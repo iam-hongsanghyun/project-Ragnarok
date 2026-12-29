@@ -251,9 +251,7 @@ def test_preview_temporal_reports_energies() -> None:
     assert out["energyAfterMwh"] == pytest.approx(92.0)
 
 
-def test_preview_surfaces_plan_error_as_warning() -> None:
-    # A plan that would fail on apply (below-zero push) previews as a warning
-    # with the match count intact, not as an HTTP-level error.
+def test_preview_says_that_a_series_goes_below_zero() -> None:
     out = fr.preview(
         _model(),
         fr.Query(target="loads", attribute="p_set", temporal=True,
@@ -261,8 +259,8 @@ def test_preview_surfaces_plan_error_as_warning() -> None:
                  edit=fr.Edit(op="add", amount=-11)),  # L1 min is 10 MW
     )
     assert out["matched"] == 1
-    assert out["seriesColumnsPresent"] == 0
-    assert out["sample"] == []
+    assert out["seriesColumnsPresent"] == 1
+    assert out["sample"] == [{"name": "L1", "before": pytest.approx(22.0), "after": pytest.approx(0.0)}]
     assert any("below zero" in w for w in out["warnings"])
 
 
@@ -349,20 +347,25 @@ def test_add_mwh_zero_energy_column_falls_back_to_offset() -> None:
     assert action["steps"] == [("offset", {"columns": ["L1"], "delta": pytest.approx(5.0)})]
 
 
-def test_add_mw_negative_below_zero_raises() -> None:
-    with pytest.raises(fr.ForgeQueryError, match="below zero"):
-        fr.resolve_temporal(
-            _model(), "loads", "p_set", ["L1"],
-            fr.Edit(op="add", amount=-11, unit="mw", scope="each"),  # min(L1)=10
-        )
+def test_amounts_below_zero_are_written_and_named() -> None:
+    # min(L1) = 10 MW, E(L1) = 22 MWh
+    plan = fr.plan_temporal(_model(), "loads", "p_set", ["L1"], fr.Edit(op="add", amount=-11, unit="mw"))
+    assert plan.columns[0].value == -11 and "below zero" in plan.warnings[0]
+    plan = fr.plan_temporal(_model(), "loads", "p_set", ["L1"], fr.Edit(op="add", amount=-33, unit="mwh"))
+    assert plan.columns[0].value == pytest.approx(-0.5) and "exceeds" in plan.warnings[0]
 
 
-def test_add_mwh_removing_more_than_available_raises() -> None:
-    with pytest.raises(fr.ForgeQueryError, match="exceeds"):
-        fr.resolve_temporal(
-            _model(), "loads", "p_set", ["L1"],
-            fr.Edit(op="add", amount=-30, unit="mwh", scope="each"),  # E(L1)=22
-        )
+def test_energy_counts_the_weightings_of_the_snapshots() -> None:
+    """L1 = 10 and 12 MW for 2 h and 5 h: 80 MWh, by hand."""
+    model = _model()
+    model["snapshots"] = [{"snapshot": r["snapshot"], "generators": h} for r, h in zip(model["loads-p_set"], (2.0, 5.0), strict=True)]
+    plan = fr.plan_temporal(model, "loads", "p_set", ["L1"], fr.Edit(op="add", amount=8, unit="mwh"))
+    assert plan.columns[0].e_before == pytest.approx(80.0)
+    assert plan.columns[0].value == pytest.approx(1.1)
+    for row in model["loads-p_set"]:
+        row["L1"] = 0.0
+    plan = fr.plan_temporal(model, "loads", "p_set", ["L1"], fr.Edit(op="add", amount=70, unit="mwh"))
+    assert (plan.columns[0].kind, plan.columns[0].value) == ("offset", pytest.approx(10.0))
 
 
 def test_add_proportional_on_zero_energy_group_raises() -> None:

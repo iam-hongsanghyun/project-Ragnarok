@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import number
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -40,11 +41,13 @@ from ..osm import (
     _DEFAULT_TIMEOUT_S,
     OSM_SOURCE_ID,
     OSM_SOURCE_LABEL,
+    REGION_FILTER,
     _dedupe,
     _element_center,
     _overpass_url,
-    _poly_filter,
+    _poly_filters,
     _slug,
+    region_note,
 )
 
 # number + optional SI power unit (W/kW/MW/GW). OSM `plant:output:electricity`
@@ -62,9 +65,9 @@ _SOURCES = [
 ]
 
 
-def _parse_power_mw(value: Any) -> float | None:
-    """Parse an OSM power string to MW. Returns ``None`` when absent, unitless,
-    or unparseable — the caller leaves p_nom empty rather than guess."""
+def _parse_power_mw(value: Any, unitless: str = "") -> float | None:
+    """Parse an OSM power string to MW. Returns ``None`` when absent or unparseable, and for a number without a unit unless
+    ``unitless`` names one (``MW``, ``kW``, ``W``) — the caller leaves p_nom empty rather than guess."""
     if value is None or value == "":
         return None
     head = str(value).split(";")[0].strip()
@@ -79,7 +82,7 @@ def _parse_power_mw(value: Any) -> float | None:
             num = float(raw.replace(",", "."))  # decimal comma
     except ValueError:
         return None
-    unit = (m.group(2) or "").lower()
+    unit = (m.group(2) or unitless).lower()
     if unit == "gw":
         return num * 1000.0
     if unit == "mw":
@@ -91,17 +94,18 @@ def _parse_power_mw(value: Any) -> float | None:
     return None  # no unit → ambiguous, skip
 
 
-def _build_query(geom: Any, timeout_s: int = _DEFAULT_TIMEOUT_S) -> str:
-    poly = _poly_filter(geom)
+def _build_query(geom: Any, timeout_s: int = _DEFAULT_TIMEOUT_S, every_part: bool = False) -> str:
     parts = [
-        f'node["power"="plant"](poly:"{poly}");',
-        f'way["power"="plant"](poly:"{poly}");',
-        f'relation["power"="plant"](poly:"{poly}");',
+        part for poly in _poly_filters(geom, every_part) for part in (
+            f'node["power"="plant"](poly:"{poly}");',
+            f'way["power"="plant"](poly:"{poly}");',
+            f'relation["power"="plant"](poly:"{poly}");',
+        )
     ]
     return f'[out:json][timeout:{timeout_s}];({"".join(parts)});out center tags;'
 
 
-def _parse_plants(payload: dict[str, Any]) -> list[dict[str, Any]]:
+def _parse_plants(payload: dict[str, Any], unitless: str = "", mixed: bool = False) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for el in payload.get("elements") or []:
         tags = el.get("tags") or {}
@@ -111,10 +115,10 @@ def _parse_plants(payload: dict[str, Any]) -> list[dict[str, Any]]:
         if center is None:
             continue
         lat, lon = center
-        source = (
-            str(tags.get("plant:source") or tags.get("plant:method") or "")
-            .split(";")[0].strip().lower()
-        )
+        stated = [s.strip().lower() for s in str(tags.get("plant:source") or tags.get("plant:method") or "").split(";") if s.strip()]
+        source = "+".join(stated) if mixed else (stated or [""])[0]
+        power = tags.get("plant:output:electricity")
+        p_nom = _parse_power_mw(power, unitless)
         osm_id = f"{el.get('type', 'n')}{el.get('id', '')}"
         name = (tags.get("name") or "").strip() or f"plant_{osm_id}"
         out.append({
@@ -123,7 +127,9 @@ def _parse_plants(payload: dict[str, Any]) -> list[dict[str, Any]]:
             "lat": lat,
             "lon": lon,
             "carrier": source,
-            "p_nom": _parse_power_mw(tags.get("plant:output:electricity")),
+            "p_nom": p_nom,
+            "sources": stated,
+            "unread": str(power) if power and p_nom is None else "",
         })
     return out
 
@@ -160,6 +166,24 @@ META = DatabaseMeta(
             ),
         ),
         Filter(
+            id="keep_untagged", label="Keep plants without a capacity", kind="toggle", default=False,
+            description="With a minimum capacity: keep the plants whose capacity is not tagged, with p_nom empty.",
+        ),
+        Filter(
+            id="unitless", label="Capacity without a unit", kind="select", default="",
+            options=[{"value": "", "label": "Leave empty"}, *({"value": u, "label": f"Read as {u}"} for u in ("MW", "kW", "W"))],
+            description="OpenStreetMap asks for the unit; some tags only have a number.",
+        ),
+        Filter(
+            id="mixed_sources", label="Plants with several sources", kind="select", default="first",
+            options=[{"value": "first", "label": "The first one is the carrier"}, {"value": "all", "label": "One carrier of all, such as coal+biomass"}],
+        ),
+        Filter(
+            id="own_sources", label="Further sources", kind="text", default="",
+            description="Other plant:source values, between commas, beside those chosen above.",
+        ),
+        REGION_FILTER,
+        Filter(
             id="sources", label="Sources", kind="multiselect", default=[],
             options=[{"value": s, "label": s} for s in _SOURCES],
             description="Limit to these plant:source values. Empty = all.",
@@ -168,36 +192,49 @@ META = DatabaseMeta(
 )
 
 
+def _notes(plants: list[dict[str, Any]], untagged: int, filters: dict[str, Any], region: Region) -> list[str]:
+    """What the tags did not say, or said in a way that was not used."""
+    unread = [p["unread"] for p in plants if p["unread"]]
+    several = sum(len(p["sources"]) > 1 for p in plants)
+    return [
+        *([f"{untagged} plant(s) without a capacity tag left out by the minimum capacity."] if untagged else []),
+        *([f"{len(unread)} capacity tag(s) not read, such as {unread[0]!r}: p_nom is empty."] if unread else []),
+        *([f"{several} plant(s) state several sources; the first one is the carrier."] if several and filters.get("mixed_sources") != "all" else []),
+        *region_note(region.polygon, filters),
+    ]
+
+
 class OsmPowerPlants:
     meta = META
 
     async def fetch(
         self, region: Region, filters: dict[str, Any], ctx: ImportContext
     ) -> FetchResult:
-        query = _build_query(region.polygon)
+        query = _build_query(region.polygon, every_part=filters.get("region_parts") == "all")
         text = await ctx.http.post_text(_overpass_url(), data={"data": query})
         payload = json.loads(text)
         raw = len(payload.get("elements") or [])
-        plants = _parse_plants(payload)
+        plants = _parse_plants(payload, str(filters.get("unitless") or ""), filters.get("mixed_sources") == "all")
 
-        try:
-            min_mw = float(filters.get("min_capacity_mw") or 0)
-        except (TypeError, ValueError):
-            min_mw = 0.0
+        min_mw = number(filters, "min_capacity_mw", 0.0)
         wanted = {str(s).lower() for s in (filters.get("sources") or []) if s}
+        wanted |= {s.strip().lower() for s in str(filters.get("own_sources") or "").split(",") if s.strip()}
+        untagged = 0
 
         kept: list[dict[str, Any]] = []
         for p in plants:
-            if wanted and p["carrier"] not in wanted:
+            if wanted and p["carrier"] not in wanted and not (filters.get("mixed_sources") == "all" and wanted & set(p["sources"])):
                 continue
+            if min_mw > 0 and p["p_nom"] is None and not filters.get("keep_untagged"):
+                untagged += 1
             # Can only honour the floor for plants whose capacity is known.
-            if min_mw > 0 and (p["p_nom"] is None or p["p_nom"] < min_mw):
+            if min_mw > 0 and (not filters.get("keep_untagged") if p["p_nom"] is None else p["p_nom"] < min_mw):
                 continue
             kept.append(p)
 
         return FetchResult(
             META.id, region, dict(filters),
-            {"plants": kept, "raw_count": raw},
+            {"plants": kept, "raw_count": raw, "notes": _notes(kept, untagged, filters, region)},
         )
 
     def _build_sheets(self, result: FetchResult) -> dict[str, list[dict[str, Any]]]:
@@ -268,7 +305,8 @@ class OsmPowerPlants:
             ]},
             notes=[
                 f"OSM: {result.payload['raw_count']} raw elements → "
-                f"{len(gens)} power plants."
+                f"{len(gens)} power plants.",
+                *result.payload.get("notes", []),
             ],
             overlay={"type": "FeatureCollection", "features": features},
         )

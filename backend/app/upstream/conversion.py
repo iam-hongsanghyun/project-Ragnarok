@@ -27,6 +27,10 @@ WIND_CUT_IN = 3.0
 WIND_RATED = 12.0
 WIND_CUT_OUT = 25.0
 
+# The hub height the sources give their wind for (m), and the exponent of the power law that brings it there (-).
+HUB_HEIGHT = 100.0
+WIND_SHEAR = 1.0 / 7.0
+
 
 def solar_cf(ghi_wm2: Sequence[float], performance_ratio: float = 0.9) -> list[float]:
     """Per-hour solar capacity factor from global horizontal irradiance (W/m²).
@@ -68,6 +72,32 @@ def wind_cf(
     flat = (v >= rated) & (v <= cut_out)
     cf[flat] = 1.0
     return np.clip(cf, 0.0, 1.0).tolist()
+
+
+def at_hub(
+    speed_ms: Sequence[float | None],
+    measured_m: float,
+    hub_height_m: float = HUB_HEIGHT,
+    shear: float = WIND_SHEAR,
+) -> list[float]:
+    """Wind speed at the hub (m/s) from a series that a source of :mod:`.sources` gives for 100 m.
+
+    Algorithm:
+        $$ v_h = v_{100} \\left(\\frac{z_0}{100}\\right)^{1/7} \\left(\\frac{h}{z_0}\\right)^{\\alpha} $$
+        ASCII: v_h = v_100 * (z0 / 100)^(1/7) * (h / z0)^a
+
+        v_100: speed the source gives (m/s), brought to 100 m with the exponent 1/7; z0: height at which the source has the wind (m);
+        h: hub height (m); a: shear exponent (-). At h = 100 m and a = 1/7 the series stays as it is.
+
+    Raises:
+        ValueError: the hub height is not above 0 m, where the power law has no value.
+    """
+    if not hub_height_m > 0:
+        raise ValueError(f"The hub height is above 0 m, not {hub_height_m:g}.")
+    speeds = np.nan_to_num(np.asarray(speed_ms, dtype=float), nan=0.0)
+    if hub_height_m == HUB_HEIGHT and shear == WIND_SHEAR:
+        return speeds.tolist()
+    return (speeds * (measured_m / HUB_HEIGHT) ** WIND_SHEAR * (hub_height_m / measured_m) ** shear).tolist()
 
 
 def combined_ghi(

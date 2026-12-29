@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import tempfile
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -44,6 +45,16 @@ MAX_PLAUSIBLE_MW = 1_000_000.0  # > the largest national system (~1.1 TW is not 
 MIN_YEAR_ROWS = 24 * 28
 MAX_REJECT_FRACTION = 0.2  # more than this rejected => treat as schema drift, not noise
 COLUMNS = ["timestamp", "load_mw", "source_url"]
+
+
+@dataclass(frozen=True)
+class Checks:
+    """What a row must be to be stored; options of the refresh command. Empty bounds are no bounds."""
+
+    lowest_mw: float | None = 0.0
+    highest_mw: float | None = MAX_PLAUSIBLE_MW
+    max_rejected: float = MAX_REJECT_FRACTION
+    off_hour: str = "drop"  # or "mean": half hours and quarters are averaged into their hour
 
 
 class SchemaDriftError(ValueError):
@@ -130,13 +141,13 @@ def slice_path(source: str, area: str, base: Path | None = None) -> Path:
 # -- validation ---------------------------------------------------------------------------------
 
 
-def validate_frame(df: pd.DataFrame, *, label: str = "slice") -> tuple[pd.DataFrame, dict[str, int]]:
+def validate_frame(df: pd.DataFrame, *, label: str = "slice", checks: Checks = Checks()) -> tuple[pd.DataFrame, dict[str, int]]:
     """Validate and clean a candidate slice; returns ``(clean_frame, rejected_by_reason)``.
 
     Required columns: ``timestamp`` (datetime, UTC), ``load_mw`` (number), ``source_url``.
-    Rejects NaT / non-finite / negative / implausible (> ``MAX_PLAUSIBLE_MW``) values,
-    timestamps not on the hour, and duplicate timestamps (last one wins). Raises
-    :class:`SchemaDriftError` when the columns are wrong or more than ``MAX_REJECT_FRACTION`` of
+    Rejects NaT / non-finite values, values outside the bounds of ``checks``, timestamps not on the
+    hour (or averages them into it), and duplicate timestamps (last one wins). Raises
+    :class:`SchemaDriftError` when the columns are wrong or more than ``checks.max_rejected`` of
     a non-trivial frame is rejected.
     """
     missing = [c for c in COLUMNS if c not in df.columns]
@@ -157,14 +168,19 @@ def validate_frame(df: pd.DataFrame, *, label: str = "slice") -> tuple[pd.DataFr
 
     drop(out["timestamp"].isna(), "bad_timestamp")
     drop(~np.isfinite(out["load_mw"].to_numpy(dtype=float)) | out["load_mw"].isna(), "non_finite")
-    drop(out["load_mw"] < 0, "negative")
-    drop(out["load_mw"] > MAX_PLAUSIBLE_MW, "implausible")
+    if checks.lowest_mw is not None:
+        drop(out["load_mw"] < checks.lowest_mw, "negative" if checks.lowest_mw == 0 else "below_lowest")
+    if checks.highest_mw is not None:
+        drop(out["load_mw"] > checks.highest_mw, "implausible")
+    if checks.off_hour == "mean":
+        out = out.drop_duplicates("timestamp", keep="last").assign(timestamp=lambda d: d["timestamp"].dt.floor("h"))
+        out = out.groupby("timestamp", as_index=False).agg({"load_mw": "mean", "source_url": "last"})
     drop((out["timestamp"].dt.minute != 0) | (out["timestamp"].dt.second != 0), "not_on_the_hour")
     out = out.sort_values("timestamp", kind="stable")
     drop(out["timestamp"].duplicated(keep="last"), "duplicate_timestamp")
     total_rejected = sum(rejected.values())
-    if n0 >= 100 and total_rejected / n0 > MAX_REJECT_FRACTION:
-        raise SchemaDriftError(f"{label}: {total_rejected}/{n0} rows rejected {rejected}")
+    if n0 >= 100 and total_rejected / n0 > checks.max_rejected:
+        raise SchemaDriftError(f"{label}: {total_rejected}/{n0} rows rejected {rejected}; the options --lowest-mw, --highest-mw, --off-hour and --max-rejected of the refresh change what is stored")
     out["load_mw"] = out["load_mw"].astype("float64")
     out["source_url"] = out["source_url"].astype(str)
     return out.reset_index(drop=True), rejected
@@ -207,6 +223,7 @@ def write_slice(
     raw_files: list[dict[str, Any]],
     base: Path | None = None,
     retrieved_at: str | None = None,
+    checks: Checks = Checks(),
 ) -> dict[str, Any]:
     """Validate ``new_rows``, merge over the stored slice, write atomically, update the manifest.
 
@@ -216,7 +233,7 @@ def write_slice(
     """
     base = base or root()
     key = slice_key(source, area)
-    clean, rejected = validate_frame(new_rows, label=key)
+    clean, rejected = validate_frame(new_rows, label=key, checks=checks)
     if clean.empty:
         raise SchemaDriftError(f"{key}: no valid rows")
     path = slice_path(source, area, base)

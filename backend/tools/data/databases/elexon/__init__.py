@@ -18,6 +18,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import RESOLUTION_FILTER, by_step, number, pairs, step_note
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -43,6 +44,7 @@ _DATE_FILTERS = [
     Filter(id="date_to", label="To", kind="date", default="2024-01-07",
            description="End of the hourly window (inclusive, UTC). Keep it short — "
                        "half-hourly settlement data is large."),
+    RESOLUTION_FILTER,
 ]
 
 
@@ -58,10 +60,12 @@ def _snap(iso: str) -> str:
 
 def _hourly_mean(pairs: list[tuple[str, float]]) -> list[tuple[str, float]]:
     """Average (usually two) half-hourly points onto the hourly grid, sorted."""
-    buckets: dict[str, list[float]] = {}
-    for iso, val in pairs:
-        buckets.setdefault(_snap(iso), []).append(val)
-    return [(k, sum(v) / len(v)) for k, v in sorted(buckets.items()) if v]
+    return _stepped(pairs, {})
+
+
+def _stepped(points: list[tuple[str, float]], filters: dict[str, Any]) -> list[tuple[str, float]]:
+    """Half-hourly points as the user asked for them: hourly means or as published."""
+    return by_step([(datetime.fromisoformat(t.replace("Z", "+00:00")), v) for t, v in points], filters)
 
 
 def _gb_bus(region: Region) -> dict[str, Any]:
@@ -108,16 +112,16 @@ class ElexonDemand:
         df, dt = _win(filters)
         body = await _get(ctx, "/demand/outturn",
                           {"settlementDateFrom": df, "settlementDateTo": dt}, "demand")
-        pairs: list[tuple[str, float]] = []
+        points: list[tuple[str, float]] = []
         for row in (body or {}).get("data") or []:
             t = row.get("startTime")
             mw = row.get("initialDemandOutturn")
             if t is not None and mw is not None:
                 try:
-                    pairs.append((str(t), float(mw)))
+                    points.append((str(t), float(mw)))
                 except (TypeError, ValueError):
                     continue
-        return FetchResult(_DEMAND_META.id, region, dict(filters), {"hourly": _hourly_mean(pairs)})
+        return FetchResult(_DEMAND_META.id, region, dict(filters), {"hourly": _stepped(points, filters)})
 
     def preview(self, result: FetchResult) -> PreviewSummary:
         hourly = result.payload["hourly"]
@@ -129,7 +133,7 @@ class ElexonDemand:
         return PreviewSummary(
             counts=counts,
             samples={"hours": [{"snapshot": s, "mw": round(v, 1)} for s, v in hourly[:24]]},
-            notes=[f"Great Britain: {len(hourly)} hourly demand points (UTC)."],
+            notes=[f"Great Britain: {len(hourly)} demand points (UTC).", *step_note([s for s, _ in hourly])],
         )
 
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:
@@ -164,7 +168,13 @@ _GEN_META = DatabaseMeta(
     ),
     targets=["buses", "carriers", "generators", "generators-p_max_pu"],
     country_coverage=["GBR"], requires_secrets=[],
-    filters=list(_DATE_FILTERS),
+    filters=[
+        *_DATE_FILTERS,
+        Filter(id="carrier_map", label="Further fuel types", kind="text", default="",
+               description="Elexon type = carrier, such as Hydro Run-of-river and poundage = ror. Solar, Wind Onshore and Wind Offshore are there as solar, onwind and offwind."),
+        Filter(id="own_capacity", label="Capacity by carrier (MW)", kind="text", default="",
+               description="Carrier = MW, such as onwind = 14000. Without an entry the peak of the window counts as the capacity."),
+    ],
 )
 
 
@@ -177,20 +187,21 @@ class ElexonRenewable:
         to_excl = (date.fromisoformat(dt) + timedelta(days=1)).isoformat()
         body = await _get(ctx, "/generation/actual/per-type",
                           {"from": f"{df}T00:00Z", "to": f"{to_excl}T00:00Z"}, "generation")
+        types = {**_VRE_PSRTYPE, **pairs(filters, "carrier_map")}
         by_carrier: dict[str, list[tuple[str, float]]] = {}
         for period in (body or {}).get("data") or []:
             t = period.get("startTime")
             if t is None:
                 continue
             for item in period.get("data") or []:
-                carrier = _VRE_PSRTYPE.get(str(item.get("psrType")))
+                carrier = types.get(str(item.get("psrType")))
                 if not carrier:
                     continue
                 try:
                     by_carrier.setdefault(carrier, []).append((str(t), float(item.get("quantity"))))
                 except (TypeError, ValueError):
                     continue
-        gen = {c: _hourly_mean(pairs) for c, pairs in by_carrier.items()}
+        gen = {c: _stepped(points, filters) for c, points in by_carrier.items()}
         return FetchResult(_GEN_META.id, region, dict(filters), {"gen": gen})
 
     def _profiles(self, result: FetchResult) -> tuple[list[dict], list[str], list[dict], list[str]]:
@@ -198,18 +209,22 @@ class ElexonRenewable:
         snaps = sorted({s for series in gen.values() for s, _ in series})
         gen_rows: list[dict] = []
         cf_by_gen: dict[str, dict[str, float]] = {}
+        own = pairs(result.filters, "own_capacity")
         notes: list[str] = []
         for carrier, series in gen.items():
-            peak = max((v for _, v in series), default=0.0)
+            peak = number(own, carrier, max((v for _, v in series), default=0.0))
             if peak <= 0:
+                notes.append(f"{carrier}: no generation in the window, so no profile.")
                 continue
+            if over := sum(v > peak for _, v in series):
+                notes.append(f"{carrier}: {over} value(s) above the capacity of {peak:g} MW, cut to 1.")
             name = f"GBR_{carrier}"
             cf_by_gen[name] = {s: max(0.0, min(1.0, v / peak)) for s, v in series}
             gen_rows.append({"name": name, "bus": "GBR", "carrier": carrier,
                              "p_nom": round(peak, 3), "p_min_pu": 0, "p_max_pu": 1,
                              "source": "Elexon (measured generation, peak-normalised)"})
             mean = sum(cf_by_gen[name].values()) / len(cf_by_gen[name]) if cf_by_gen[name] else 0.0
-            notes.append(f"{carrier}: mean CF ≈ {mean:.2f} (÷ window peak).")
+            notes.append(f"{carrier}: mean CF ≈ {mean:.2f} (÷ {'the capacity you state' if carrier in own else 'window peak'}).")
         rows = [
             {"snapshot": s, **{n: round(cf[s], 4) for n, cf in cf_by_gen.items() if s in cf}}
             for s in snaps
@@ -221,7 +236,7 @@ class ElexonRenewable:
         return PreviewSummary(
             counts={"generators": len(gen_rows), "hours": len(snaps)},
             samples={"generators": [{"name": g["name"], "carrier": g["carrier"]} for g in gen_rows]},
-            notes=[f"Great Britain: {len(gen_rows)} renewable carrier(s), {len(snaps)} hours (UTC).", *notes],
+            notes=[f"Great Britain: {len(gen_rows)} renewable carrier(s), {len(snaps)} points (UTC).", *notes, *step_note(snaps)],
         )
 
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:

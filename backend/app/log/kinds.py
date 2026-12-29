@@ -78,26 +78,18 @@ def words(kind: str, parameters: dict[str, Any]) -> str:
     return _kinds[kind].words(parameters) if kind in _kinds else kind
 
 
-def _not_below_zero(values: np.ndarray, before: np.ndarray) -> np.ndarray:
-    """An amount that takes away more than there is, is refused, as the Forge refuses it when it is entered."""
-    if values.size and np.any((values < -1e-9) & (before >= 0)):
-        raise ValueError("it would take a time series below zero")
-    return values
-
-
 def _add(values: np.ndarray, amount: float, parameters: dict[str, Any]) -> np.ndarray:
     if not parameters.get("series"):
         return np.nan_to_num(values, nan=0.0) + amount  # an empty cell counts as 0
     if parameters.get("unit") != "mwh":
-        out = values + amount
-        return _not_below_zero(out, values) if amount < 0 else out
+        return values + amount
     hours, numbers = float(parameters["step_hours"]), int(np.isfinite(values).sum())
     energy = float(np.nansum(values)) * hours
     if energy > 1e-9:
-        return _not_below_zero(values * ((energy + amount) / energy), values)
+        return values * ((energy + amount) / energy)
     if not numbers:
         return values
-    return _not_below_zero(values + amount / (numbers * hours), values)
+    return values + amount / (numbers * hours)
 
 
 def _plain(value: Any) -> str:

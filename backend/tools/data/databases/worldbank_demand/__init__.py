@@ -55,18 +55,12 @@ META = DatabaseMeta(
     country_coverage="global",
     filters=[
         Filter(
-            id="year", label="Year", kind="number", default=2014,
-            min=1971, max=2024, step=1,
+            id="year", label="Year", kind="number", default=2014, step=1,
             description="World Bank data lags 2-3 years; older years are most complete.",
         ),
         Filter(
-            id="load_name", label="Load name", kind="select",
+            id="load_name", label="Load name", kind="text",
             default="national_load",
-            options=[
-                {"value": "national_load", "label": "national_load"},
-                {"value": "system_load", "label": "system_load"},
-                {"value": "demand", "label": "demand"},
-            ],
             description="Suffixed with the country ISO so multi-country runs don't collide.",
         ),
     ],
@@ -133,11 +127,16 @@ class WorldBankDemand:
             for y in years
         ]
         mw = _annual_avg_mw(kwh, pop, year)
+        asked = year
+        if mw is None and years:  # as to_sheets does
+            year, mw = years[-1], _annual_avg_mw(kwh, pop, years[-1])
         counts: dict[str, int] = {"loads": 1 if mw else 0}
         if mw is not None:
             counts[f"annual_avg_mw_{year}"] = round(mw)
         note = (f"{year}: {round(mw, 1)} MW average load" if mw is not None
-                else f"No data for {year} (latest = {years[-1] if years else 'n/a'})")
+                else f"No data for {year}, nor for any other year.")
+        if year != asked:
+            note = f"No data for {asked}: the load is that of {year}, the latest year there is. {note}"
         return PreviewSummary(counts=counts, samples={"history": history}, notes=[note])
 
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:

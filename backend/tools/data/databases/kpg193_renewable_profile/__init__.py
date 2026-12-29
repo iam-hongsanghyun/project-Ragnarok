@@ -27,6 +27,7 @@ from ..kpg193.family import (
     fetch_days,
     fetch_fleet,
     provenance,
+    window_notes,
 )
 
 
@@ -68,6 +69,7 @@ class Kpg193RenewableProfile:
             "capacity_year": edition.capacity_year,
             "sheets": sheets,
             "snapshots": snapshots,
+            "notes": window_notes(filters, edition, window),
             "counts": {
                 "snapshots": len(snapshots),
                 "renewable_series": max((len(r) - 1 for r in p_max_pu_rows), default=0),
@@ -93,7 +95,7 @@ class Kpg193RenewableProfile:
                  "gen_wind_1": r.get("gen_wind_1")}
                 for r in result.payload["sheets"].get("generators-p_max_pu", [])[:24]
             ]},
-            notes=[note],
+            notes=[note, *result.payload["notes"]],
         )
 
     def to_sheets(

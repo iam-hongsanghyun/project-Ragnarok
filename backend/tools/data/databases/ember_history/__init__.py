@@ -28,6 +28,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import pairs
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -63,8 +64,9 @@ def map_fuel(series: str) -> str:
     return FUEL_CARRIER.get(key, key.replace(" ", "_") or "unknown")
 
 
-def rows_from_payload(data: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Ember API records → ``generation_history`` sheet rows (GWh, sorted)."""
+def rows_from_payload(data: list[dict[str, Any]], own: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """Ember API records → ``generation_history`` sheet rows (GWh, sorted). ``own``: Ember fuel -> carrier, before the built-in names."""
+    said = {k.lower(): v for k, v in (own or {}).items()}
     out: list[dict[str, Any]] = []
     for rec in data or []:
         date = str(rec.get("date", "")).strip()
@@ -78,7 +80,7 @@ def rows_from_payload(data: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         row: dict[str, Any] = {
             "snapshot": date,  # YYYY-MM month key
-            "carrier": map_fuel(str(series)),
+            "carrier": said.get(str(series).strip().lower()) or map_fuel(str(series)),
             "generation_gwh": round(gwh, 3),
             "source": "Ember",
         }
@@ -117,11 +119,11 @@ META = DatabaseMeta(
     requires_secrets=["ember_key"],
     filters=[
         Filter(id="date_from", label="From (month)", kind="date", default="2023-01-01",
-               min="2000-01-01", max="2025-12-31",
                description="Start month (inclusive)."),
         Filter(id="date_to", label="To (month)", kind="date", default="2023-12-31",
-               min="2000-01-01", max="2025-12-31",
                description="End month (inclusive)."),
+        Filter(id="carrier_map", label="Fuels under your own carrier names", kind="text", default="",
+               description="Ember fuel = carrier, such as other fossil = gas, bioenergy = waste. Without an entry 'other fossil' is written as oil."),
     ],
 )
 
@@ -152,7 +154,7 @@ class EmberHistory:
         cache_key = {"iso": region.country_iso, "from": date_from, "to": date_to}
         body = cache_get("ember", cache_key)
         if body is not None:
-            rows = rows_from_payload((body or {}).get("data") or [])
+            rows = rows_from_payload((body or {}).get("data") or [], pairs(filters, "carrier_map"))
             return FetchResult(META.id, region, dict(filters),
                                {"rows": rows, "date_from": date_from, "date_to": date_to})
         try:
@@ -166,7 +168,7 @@ class EmberHistory:
                 ) from None
             raise RuntimeError(f"Ember request failed ({msg}).") from None
         cache_put("ember", cache_key, body, ttl_days=7)
-        rows = rows_from_payload((body or {}).get("data") or [])
+        rows = rows_from_payload((body or {}).get("data") or [], pairs(filters, "carrier_map"))
         return FetchResult(META.id, region, dict(filters),
                            {"rows": rows, "date_from": date_from, "date_to": date_to})
 
@@ -183,6 +185,8 @@ class EmberHistory:
                 f"{result.region.country_name}: {len(rows)} month×fuel records "
                 f"({months[0]} → {months[-1]}) totalling {total_gwh:,.0f} GWh."
                 if rows else "No records for that range.",
+                *(["Ember's 'other fossil' is written as oil; name another carrier for it in the settings."]
+                  if any(r["carrier"] == "oil" for r in rows) and "other fossil" not in {k.lower() for k in pairs(result.filters, "carrier_map")} else []),
             ],
         )
 

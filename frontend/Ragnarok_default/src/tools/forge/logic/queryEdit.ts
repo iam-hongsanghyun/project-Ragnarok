@@ -120,6 +120,8 @@ export interface QueryApplyResult {
   sheet?: string;
   seriesSheet?: string;
   changed: number;
+  /** What the edit did besides: a series that went below zero. */
+  warnings?: string[];
 }
 
 export interface DeriveState {

@@ -380,6 +380,8 @@ async def run_import(payload: ImportRunRequest) -> dict[str, Any]:
     except PermissionError as exc:
         # Missing required API key — actionable 400, not a 502.
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError as exc:  # a setting that cannot be read
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"import failed: {exc}") from exc
     finally:

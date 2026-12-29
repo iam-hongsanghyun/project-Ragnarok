@@ -74,7 +74,7 @@ async def revert_adjustments(
     ),
     description=(
         "Increase or decrease the total installed capacity of a carrier (e.g. all gas, wind or solar generators) to a target (MW), distributed across that "
-        "carrier's generators. method: 'proportional' (keep current ratios) | 'equal' | "
+        "carrier's units of one component: generators (default), storage_units, links, stores (MWh), lines or transformers (MVA). method: 'proportional' (keep current ratios) | 'equal' | "
         "'custom' (per-generator MW in `shares`, must sum to target_mw). mode: 'cap' "
         "writes p_nom_max and marks units extendable — built capacity is bounded AT the "
         "target; 'fix' writes p_nom and marks units non-extendable — installed capacity "
@@ -90,6 +90,7 @@ async def adjust_carrier_capacity(
     mode: str = "cap",
     shares: dict[str, float] | None = None,
     confirm: bool = False,
+    component: str = "generators",
 ) -> Any:
     client = get_client()
     args: dict[str, Any] = {
@@ -98,6 +99,7 @@ async def adjust_carrier_capacity(
         "method": method,
         "mode": mode,
         "shares": shares,
+        "component": component,
     }
     resp = await client.scale_carrier_capacity(**args)
     if _needs_confirm(cheap=False) and not confirm:

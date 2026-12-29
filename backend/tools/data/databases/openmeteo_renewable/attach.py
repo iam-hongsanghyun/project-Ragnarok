@@ -16,11 +16,10 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 
-from . import _shift_label
+from . import _shift_label, turbine_cf
 
 snap = use("upstream.snap")
 solar_cf = use("upstream.solar_cf")
-wind_cf = use("upstream.wind_cf")
 
 # Carrier-name hints when the user doesn't pass explicit carrier sets.
 _SOLAR_HINTS = ("solar", "pv")
@@ -119,13 +118,15 @@ def build_profile_rows(
     targets: list[tuple[str, str, float, float]],
     point_by_key: dict[str, dict[str, Any]],
     performance_ratio: float = 0.9,
-    utc_offset: int = 0,
+    utc_offset: float = 0,
+    source: str = "open-meteo",
+    turbine: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str], list[str]]:
     """Assemble ``generators-p_max_pu`` rows attaching each target to its point.
 
     ``point_by_key`` maps :func:`point_key` → ``{"time", "ghi", "wind_ms"}``.
     ``utc_offset`` shifts snapshot labels from UTC to local time so the diurnal
-    profile lines up with local demand. Returns ``(rows, snapshots, attached)``.
+    profile lines up with local demand. ``turbine``: see :func:`.turbine_cf`. Returns ``(rows, snapshots, attached)``.
     """
     series: dict[str, list[float]] = {}
     times: list[str] = []
@@ -135,7 +136,7 @@ def build_profile_rows(
             continue
         if not times and pt.get("time"):
             times = list(pt["time"])
-        cf = solar_cf(pt.get("ghi") or [], performance_ratio) if kind == "solar" else wind_cf(pt.get("wind_ms") or [])
+        cf = solar_cf(pt.get("ghi") or [], performance_ratio) if kind == "solar" else turbine_cf(pt.get("wind_ms") or [], source, turbine or {})
         if cf:
             series[name] = cf
 

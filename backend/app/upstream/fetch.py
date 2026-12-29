@@ -25,13 +25,14 @@ async def fetch_point(
     """Fetch one point's hourly GHI + hub-height wind from ``source``, cached.
 
     Coordinates snap to the cache grid so the cached data matches its key and
-    nearby generators share a call. Unknown sources fall back to the default.
+    nearby generators share a call. An unknown source is refused.
     """
-    adapter = SOURCES.get(source) or SOURCES[DEFAULT_SOURCE]
-    src_id = source if source in SOURCES else DEFAULT_SOURCE
+    adapter = SOURCES.get(source)
+    if adapter is None:
+        raise ValueError(f"The weather source {source!r} is not known. Choose from: {', '.join(SOURCES)}.")
 
     glat, glon = cache.snap(lat), cache.snap(lon)
-    key = cache.cache_key(glat, glon, date_from, date_to, src_id)
+    key = cache.cache_key(glat, glon, date_from, date_to, source)
     hit = cache.get(key)
     if hit is not None:
         return hit

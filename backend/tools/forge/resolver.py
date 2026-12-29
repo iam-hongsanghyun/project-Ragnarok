@@ -27,6 +27,7 @@ from typing import Any
 from backend.app.hook_registry.table import use
 
 series_index_col = use("session.series_index_col")
+median_weighting_hours = use("utils.median_weighting_hours")
 
 # Bus-reference columns a one-hop join may traverse (as
 # ``clustering/cluster_model.py`` does). These are the natural ``target → buses`` links.
@@ -332,6 +333,9 @@ class TemporalPlan:
     dt_hours: float
     n_rows: int
     columns: list[ColumnPlan]
+    warnings: list[str] = field(default_factory=list)
+    #: per column: plain sum of its cells times ``dt_hours`` over its weighted energy; 1 where every row stands for the same hours.
+    even: dict[str, float] = field(default_factory=dict)
 
     @property
     def energy_before(self) -> float:
@@ -342,12 +346,32 @@ class TemporalPlan:
         return sum(c.e_after for c in self.columns)
 
 
+def row_hours(model: dict[str, list[dict]], rows: list[dict], index_col: str) -> tuple[list[float], float]:
+    """Hours every row of a series stands for, and one typical value (h).
+
+    The weightings of the ``snapshots`` sheet (``generators``, else ``objective``), as PyPSA counts energy with them; a blank one counts 1 h, as in PyPSA.
+    Without weightings, or for a series on other snapshots than the sheet: the time between the first two rows.
+    """
+    snaps = model.get("snapshots") or []
+    column = next((c for c in ("generators", "objective") if any(_to_float(r.get(c)) is not None for r in snaps)), None)
+    if column is not None:
+        hours = [h if (h := _to_float(r.get(column))) is not None else 1.0 for r in snaps]
+        if len(snaps) == len(rows):
+            return hours, median_weighting_hours(snaps) or 1.0
+        by_label = dict(zip((_s(r.get(series_index_col(list(r)))) for r in snaps), hours, strict=True))
+        found = [by_label.get(_s(r.get(index_col))) for r in rows]
+        if None not in found:
+            return [h for h in found if h is not None], median_weighting_hours(snaps) or 1.0
+    step = _step_hours(rows, index_col)
+    return [step] * len(rows), step
+
+
 def _column_stats(
-    rows: list[dict], columns: list[str]
-) -> dict[str, tuple[float, float, int]]:
-    """Per column: (sum, min, count) over its finite-numeric cells."""
-    stats = {c: [0.0, float("inf"), 0] for c in columns}
-    for r in rows:
+    rows: list[dict], columns: list[str], hours: list[float]
+) -> dict[str, tuple[float, float, int, float, float]]:
+    """Per column over its finite-numeric cells: sum, min, count, energy (MWh, ``sum(value * hours)``), hours (h)."""
+    stats: dict[str, list[Any]] = {c: [0.0, float("inf"), 0, 0.0, 0.0] for c in columns}
+    for r, h in zip(rows, hours, strict=True):
         if not isinstance(r, dict):
             continue
         for c in columns:
@@ -359,7 +383,9 @@ def _column_stats(
             if v < s[1]:
                 s[1] = v
             s[2] += 1
-    return {c: (s[0], (s[1] if s[2] else 0.0), s[2]) for c, s in stats.items()}
+            s[3] += v * h
+            s[4] += h
+    return {c: (s[0], (s[1] if s[2] else 0.0), s[2], s[3], s[4]) for c, s in stats.items()}
 
 
 _EPS = 1e-9
@@ -386,7 +412,7 @@ def _delta_energy(
     if split == "equal":
         return {c: amount / n for c in e_by_col}
     total = sum(e_by_col.values())
-    if total <= _EPS:
+    if abs(total) <= _EPS:
         raise ForgeQueryError(
             "The matched series carry no energy to split proportionally — "
             "use an equal split or 'each'."
@@ -399,8 +425,9 @@ def plan_temporal(
 ) -> TemporalPlan:
     """Plan a temporal edit as per-column primitives with energy accounting.
 
-    Algorithm (add; A = amount, Δt snapshot step [h], k_i numeric-cell count,
-    E_i = Σ_t p_i(t)·Δt the column's period energy [MWh]):
+    Algorithm (add; A = amount, w_t the hours snapshot t stands for [h] (:func:`row_hours`),
+    H_i = Σ_t w_t over the numeric cells of column i [h],
+    E_i = Σ_t w_t·p_i(t) the column's period energy [MWh]):
 
         unit = mw   each column gets a flat adder δ_i [MW]:
                     each → δ_i = A; total/equal → δ_i = A/n;
@@ -413,15 +440,14 @@ def plan_temporal(
                     scale when E_i > 0, else as a flat adder:
 
                     $$ f_i = \\frac{E_i + \\Delta E_i}{E_i} \\quad (E_i > 0);
-                       \\qquad \\delta_i = \\frac{\\Delta E_i}{k_i\\,\\Delta t}
+                       \\qquad \\delta_i = \\frac{\\Delta E_i}{H_i}
                        \\quad (E_i = 0) $$
 
-                    f_i = (E_i + dE_i)/E_i  or  delta_i = dE_i/(k_i*dt)
+                    f_i = (E_i + dE_i)/E_i  or  delta_i = dE_i/H_i
 
-    Negative amounts must not push any cell below zero (offset: min+δ ≥ 0) nor
-    remove more energy than a column has (scale: f_i ≥ 0) — mirroring the
-    dashboard demand-adjustment guards. Raises :class:`ForgeQueryError` on
-    violation, unknown unit/scope/split, a missing series sheet, or derive.
+    A result below zero is written as asked and named in ``warnings``. Raises
+    :class:`ForgeQueryError` on an unknown unit/scope/split, a missing series
+    sheet, derive, or shares of nothing (a proportional split of zero energy).
     """
     if edit.op == "derive":
         raise ForgeQueryError("Derive-from-attribute is supported for static attributes only.")
@@ -437,13 +463,14 @@ def plan_temporal(
     index_col = series_index_col(cols)
     value_cols = {c for c in cols if c != index_col}
     present = [n for n in names if n in value_cols]
-    dt = _step_hours(rows, index_col)
+    hours, dt = row_hours(model, rows, index_col)
     n_rows = len(rows)
     if not present:
         return TemporalPlan(sheet=sheet, present=[], dt_hours=dt, n_rows=n_rows, columns=[])
 
-    stats = _column_stats(rows, present)
-    e_by_col = {c: stats[c][0] * dt for c in present}
+    stats = _column_stats(rows, present, hours)
+    e_by_col = {c: stats[c][3] for c in present}
+    warnings: list[str] = []
     amount = float(edit.amount or 0.0)
     plans: list[ColumnPlan] = []
 
@@ -454,7 +481,7 @@ def plan_temporal(
     elif edit.op == "set":
         # `set` overwrites EVERY cell (blanks included) with a constant MW.
         for c in present:
-            plans.append(ColumnPlan(c, "set", amount, e_by_col[c], amount * n_rows * dt))
+            plans.append(ColumnPlan(c, "set", amount, e_by_col[c], amount * sum(hours)))
     else:  # add
         if edit.unit not in ADD_UNITS:
             raise ForgeQueryError(f"Unknown add unit {edit.unit!r} (expected mw|mwh).")
@@ -471,7 +498,7 @@ def plan_temporal(
                 deltas = {c: amount / len(present) for c in present}
             else:
                 total = sum(e_by_col.values())
-                if total <= _EPS:
+                if abs(total) <= _EPS:
                     raise ForgeQueryError(
                         "The matched series carry no energy to split proportionally — "
                         "use an equal split or 'each'."
@@ -479,43 +506,36 @@ def plan_temporal(
                 deltas = {c: amount * e_by_col[c] / total for c in present}
             for c in present:
                 delta = deltas[c]
-                _sum, mn, k = stats[c]
+                mn = stats[c][1]
                 if delta < 0 and mn + delta < -_EPS:
-                    raise ForgeQueryError(
-                        f"Adding {delta:.3f} MW would push '{c}' below zero "
-                        f"(min {mn + delta:.3f} MW)."
-                    )
-                plans.append(ColumnPlan(c, "offset", delta, e_by_col[c], e_by_col[c] + delta * k * dt))
+                    warnings.append(f"Adding {delta:.3f} MW takes '{c}' below zero (min {mn + delta:.3f} MW).")
+                plans.append(ColumnPlan(c, "offset", delta, e_by_col[c], e_by_col[c] + delta * stats[c][4]))
         else:  # mwh over the period
             d_energy = _delta_energy(e_by_col, amount, edit.scope, edit.split)
             for c in present:
                 e, de = e_by_col[c], d_energy[c]
-                _sum, _mn, k = stats[c]
+                k, held = stats[c][2], stats[c][4]
                 if abs(de) <= _EPS:
                     plans.append(ColumnPlan(c, "none", 0.0, e, e))
                     continue
                 if e > _EPS:
                     factor = (e + de) / e
                     if factor < -_EPS:
-                        raise ForgeQueryError(
-                            f"Removing {-de:.1f} MWh exceeds the {e:.1f} MWh "
-                            f"available on '{c}'."
-                        )
+                        warnings.append(f"Removing {-de:.1f} MWh exceeds the {e:.1f} MWh of '{c}': its values change sign.")
                     plans.append(ColumnPlan(c, "scale", factor, e, e + de))
                 else:
                     # Zero-energy series can't be scaled into shape — fall back
                     # to a flat adder achieving the same ΔE over its k cells.
-                    if k == 0:
+                    if k == 0 or held <= 0:
                         raise ForgeQueryError(
                             f"'{c}' has no numeric cells in '{sheet}' to receive energy."
                         )
                     if de < 0:
-                        raise ForgeQueryError(
-                            f"Removing {-de:.1f} MWh exceeds the 0.0 MWh available on '{c}'."
-                        )
-                    plans.append(ColumnPlan(c, "offset", de / (k * dt), e, e + de))
+                        warnings.append(f"Removing {-de:.1f} MWh exceeds the {e:.1f} MWh of '{c}': its values go below zero.")
+                    plans.append(ColumnPlan(c, "offset", de / held, e, e + de))
 
-    return TemporalPlan(sheet=sheet, present=present, dt_hours=dt, n_rows=n_rows, columns=plans)
+    even = {c: s[0] * dt / s[3] if s[3] > _EPS else s[2] * dt / s[4] if s[4] else 1.0 for c, s in stats.items()}
+    return TemporalPlan(sheet=sheet, present=present, dt_hours=dt, n_rows=n_rows, columns=plans, warnings=warnings, even=even)
 
 
 def resolve_temporal(
@@ -563,8 +583,8 @@ def preview(
 
     Temporal previews report PERIOD ENERGY [MWh] per matched series (before →
     after) plus the group total, so the add/split semantics are visible before
-    apply. A plan that would fail (below-zero push, missing sheet, …) previews
-    as a warning instead of an error.
+    apply. A result below zero, and a plan that would fail (missing sheet, …),
+    preview as a warning.
     """
     if query.edit is None:
         raise ForgeQueryError("An edit is required.")
@@ -582,8 +602,13 @@ def preview(
         except ForgeQueryError as exc:
             warnings.append(str(exc))
         present = len(plan.present) if plan else 0
-        before_mwh = {c: s[0] * plan.dt_hours for c, s in _column_stats(now.get(sheet) or [], plan.present).items()} if plan else {}
+        before_mwh: dict[str, float] = {}
+        if plan and plan.present:
+            shown_rows = now.get(sheet) or []
+            hours, _dt = row_hours(now if now.get("snapshots") else model, shown_rows, series_index_col(list(shown_rows[0])))
+            before_mwh = {c: s[3] for c, s in _column_stats(shown_rows, plan.present, hours).items()}
         if plan:
+            warnings.extend(plan.warnings)
             for cp in plan.columns[:_SAMPLE]:
                 sample.append({"name": cp.column, "before": before_mwh[cp.column], "after": cp.e_after})
             if present < len(names):

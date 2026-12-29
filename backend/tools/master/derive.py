@@ -6,7 +6,7 @@ imported from a multi-year Excel project — stored under its own session slot
 carves a working model out of it:
 
 * **Year selection** filters the ``snapshots`` sheet and every time-series
-  sheet to the chosen calendar years (the time axis genuinely changes).
+  sheet to the chosen years, which start in January or in the month given (the time axis genuinely changes).
 * **Attribute filters** (``{sheet, column, values}``) select the rows of a
   static sheet whose column value is among the chosen values — the generic
   "select component → select attribute → pick values" filter.
@@ -78,18 +78,25 @@ def _norm(value: Any) -> str:
     return str(value).strip()
 
 
-def _as_bool(value: Any, default: bool = True) -> bool:
-    """Read a workbook cell as a boolean (Excel may carry 'FALSE'/'0'/blank)."""
-    if value is None or value == "":
-        return default
-    if isinstance(value, bool):
-        return value
-    s = str(value).strip().lower()
-    if s in ("false", "0", "no", "off"):
-        return False
-    if s in ("true", "1", "yes", "on"):
+def _as_bool(value: Any) -> bool | None:
+    """Read a workbook cell as a boolean (Excel may carry 'FALSE'/'0'/blank): a blank is ``True``, as in PyPSA; ``None``: it says neither."""
+    s = _norm(value).lower()
+    if s in ("", "true", "yes", "on", "y", "t"):
         return True
-    return default
+    if s in ("false", "no", "off", "n", "f"):
+        return False
+    try:
+        return float(s) != 0
+    except ValueError:
+        return None
+
+
+def year_in(value: Any, first_month: int = 1) -> int | None:
+    """The year a snapshot belongs to where years start in ``first_month`` (1-12); it is named after the calendar year in which it starts."""
+    year = timeseries.year_of(value)
+    if year is None or first_month == 1:
+        return year
+    return year if timeseries.read_time(str(value)).month >= first_month else year - 1
 
 
 def component_sheets(model: dict[str, list[dict[str, Any]]]) -> list[str]:
@@ -105,13 +112,13 @@ def component_sheets(model: dict[str, list[dict[str, Any]]]) -> list[str]:
     return out
 
 
-def snapshot_years(model: dict[str, list[dict[str, Any]]]) -> list[int]:
-    """Sorted distinct calendar years present in the model's snapshots."""
+def snapshot_years(model: dict[str, list[dict[str, Any]]], first_month: int = 1) -> list[int]:
+    """Sorted distinct years (:func:`year_in`) present in the model's snapshots."""
     rows = model.get("snapshots") or []
     if not rows:
         return []
     index_col = timeseries.series_index_col(list(rows[0].keys()))
-    years = {y for r in rows if (y := timeseries.year_of(r.get(index_col))) is not None}
+    years = {y for r in rows if (y := year_in(r.get(index_col), first_month)) is not None}
     return sorted(years)
 
 
@@ -123,12 +130,13 @@ def derive_model(
     vintage: bool = True,
     mode: DeriveMode = "deactivate",
     active_capable: frozenset[str] | None = None,
+    first_month: int = 1,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
     """Derive a working model from ``master`` and report what was excluded.
 
     Args:
         master: The master ``{sheet: rows}`` model (not mutated).
-        years: Calendar years to keep; ``None``/empty keeps every year.
+        years: Years to keep; ``None``/empty keeps every year.
         filters: ``[{sheet, column, values}]`` attribute filters — a row of
             ``sheet`` is selected when ``str(row[column]).strip()`` is in
             ``values``. ANDed when a sheet appears in several filters.
@@ -142,12 +150,14 @@ def derive_model(
             their dependants + their series columns).
         active_capable: Sheets that support ``active`` — defaults to
             :func:`active_sheets` (the installed PyPSA schema).
+        first_month: Month (1-12) in which a year starts; 1: calendar years (:func:`year_in`).
 
     Returns:
         ``(model, report)`` where ``report`` is ``{years, snapshots, mode,
         excluded: {sheet: n}, components: {sheet: n_rows}, noBuildYear: {sheet:
         [name]}}`` — ``excluded`` counts deactivated (or removed) rows per sheet;
-        ``noBuildYear`` names those that state a ``lifetime`` and no ``build_year``.
+        ``noBuildYear`` names those that state a ``lifetime`` and no ``build_year``;
+        ``unreadActive`` those whose ``active`` cell says neither yes nor no (they count as active).
 
     Raises:
         ValueError: when the master is empty or the selection leaves no
@@ -155,6 +165,8 @@ def derive_model(
     """
     if not master:
         raise ValueError("No master model to derive from.")
+    if not 1 <= first_month <= 12:
+        raise ValueError(f"The first month of a year is 1 to 12, not {first_month}.")
     year_set = {int(y) for y in years} if years else None
     can_deactivate = active_sheets() if active_capable is None else active_capable
 
@@ -171,7 +183,7 @@ def derive_model(
             if sheet != "snapshots" and not is_series_sheet(sheet, rows):
                 continue
             index_col = timeseries.series_index_col(list(rows[0].keys()))
-            model[sheet] = [r for r in rows if timeseries.year_of(r.get(index_col)) in year_set]
+            model[sheet] = [r for r in rows if year_in(r.get(index_col), first_month) in year_set]
         if not model.get("snapshots"):
             raise ValueError(
                 f"Selected years {sorted(year_set)} leave no snapshots in the master."
@@ -238,6 +250,7 @@ def derive_model(
 
     # 4 — apply the exclusions.
     report_excluded: dict[str, int] = {}
+    unread: dict[str, list[str]] = {}
     if mode == "deactivate":
         for sheet in comp_sheets:
             if sheet not in can_deactivate:
@@ -250,7 +263,10 @@ def derive_model(
                     r["active"] = False
                     n += 1
                 elif "active" in r:
-                    r["active"] = _as_bool(r.get("active"))
+                    said = _as_bool(r.get("active"))
+                    if said is None:
+                        unread.setdefault(sheet, []).append(_norm(r.get("name")))
+                    r["active"] = said is not False
             if n:
                 # Make the flag visible on every row of the sheet, not only the
                 # deactivated ones — an explicit column reads better in the grid.
@@ -278,11 +294,12 @@ def derive_model(
             model[sheet] = [{k: v for k, v in r.items() if k in keep_cols} for r in rows]
 
     report = {
-        "years": sorted(year_set) if year_set else snapshot_years(model),
+        "years": sorted(year_set) if year_set else snapshot_years(model, first_month),
         "snapshots": len(model.get("snapshots") or []),
         "mode": mode,
         "excluded": report_excluded,
         "components": {s: len(model[s]) for s in comp_sheets},
         "noBuildYear": no_build_year,
+        "unreadActive": unread,
     }
     return model, report

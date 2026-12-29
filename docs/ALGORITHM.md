@@ -3166,3 +3166,16 @@ ASCII: `C[i,t] = E[i]*p[t]*x; E[i] = V[i]/x/1e6*f[s]`; `T[t] = tau*max(E[t]-D[t]
 Symbols: `C` carbon cost (project currency/yr), `E_i` emissions (tCO2e/yr), `p` price (USD2010/t), `x` project currency per USD (1 when not stated), `V` asset value (project currency), `f_s` sector factor (tCO2e per million USD), `E_t` EBITDA and `T` tax (currency/yr), `tau` tax rate (-), `D` straight-line depreciation (currency/yr), `g` growth (1/yr), `DS` debt service (currency/yr), `n` tenor (yr).
 
 Losses of several countries, whose events are independent, are read from one curve: events sorted by loss, `nu(x) = sum of f[e] with loss >= x`, loss at return period `T` where `1/nu = T`.
+
+
+## Forge energy, weather profiles and imported costs as stated
+
+Code: `backend/tools/forge/resolver.py`, `backend/app/upstream/conversion.py`, `backend/tools/data/databases/openmeteo_renewable`, `openmeteo_demand`, `climatewatch_policy`, `kpg193`. Settings: Tools > Forge (`ui:forge:wind-*`) and the settings of each dataset under Import data; MCP `attach_renewable_profiles`, `import_dataset` filters.
+
+$$ E = \sum_t w_t\, x_t; \qquad v_h = v_{100} \left(\frac{z_0}{100}\right)^{1/7} \left(\frac{h}{z_0}\right)^{\alpha}; \qquad s_t = b + \frac{1}{P} \sum_{j} \left(k_c \max(0, T_{j,t} - T_c) + k_h \max(0, T_c - T_{j,t})\right) $$
+
+$$ C_y = E_b\,10^6 \left(1 - \frac{r_y}{100}\right) \frac{H}{8760}; \qquad K(p) = k\,(c_1 p + c_2 p^2); \qquad \bar{e} = \frac{E_g}{\eta_d \sum_u P_u}, \quad \eta_s = \frac{\eta}{\eta_d} $$
+
+ASCII: `E = sum w[t]*x[t]`; `v_h = v100*(z0/100)^(1/7)*(h/z0)^a`; `s[t] = b + mean over j of (kc*max(0,T-Tc) + kh*max(0,Tc-T))`; `C[y] = Eb*1e6*(1 - r[y]/100)*H/8760`; `K(p) = k*(c1*p + c2*p^2)`; `max_hours = Eg/(eta_d*sum P); eta_s = eta/eta_d`
+
+Symbols: `E` energy an edit in MWh counts, `w` snapshot weighting (h), `x` series (MW); `v_h` wind at the hub (m/s), `v_100` wind the source gives for 100 m, `z0` height of its measurement (m), `h` hub height (m), `a` shear exponent (-); `s` demand before it is scaled to mean 1, `b` base part (-), `k_c`, `k_h` response per degree of cooling and heating (1/K), `T_j` temperature at point `j` of `P` (degC), `T_c` comfort temperature (degC); `C_y` cap of year `y` (t), `E_b` emissions of the baseline year (Mt), `r_y` cut (%), below 0 for growth and above 100 for net removal, `H` hours the snapshots stand for (h); `K` cost of a unit (project currency/h), `k` project currency per unit of the source's currency, `c1`, `c2` cost terms of the case; `E_g` energy a pumped-storage group can generate (MWh), `P` turbine power (MW), `eta` round-trip, `eta_s` storing and `eta_d` generating efficiency (-).

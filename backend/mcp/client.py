@@ -485,9 +485,9 @@ class RagnarokClient:
         )
 
     # ── master model / multi-year pathway ──────────────────────────────────────
-    async def get_master_meta(self) -> Any:
+    async def get_master_meta(self, first_month: int = 1) -> Any:
         return await self._get(
-            "/api/session/master/meta", {"session_id": self.session_id}
+            "/api/session/master/meta", {"session_id": self.session_id, "first_month": first_month}
         )
 
     async def derive_from_master(
@@ -495,6 +495,7 @@ class RagnarokClient:
         years: list[int] | None = None,
         filters: list[dict[str, Any]] | None = None,
         mode: str = "deactivate",
+        first_month: int = 1,
     ) -> Any:
         return await self._post(
             "/api/session/master/derive",
@@ -503,6 +504,7 @@ class RagnarokClient:
                 "years": years,
                 "filters": filters,
                 "mode": mode,
+                "firstMonth": first_month,
             },
         )
 

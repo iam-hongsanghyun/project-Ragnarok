@@ -41,13 +41,13 @@ def master_id(session_id: str) -> str:
     return f"{session_id}{MASTER_SUFFIX}"
 
 
-def _master_summary(session_id: str) -> dict[str, Any]:
+def _master_summary(session_id: str, first_month: int = 1) -> dict[str, Any]:
     """Master meta + the year list the derive dialog needs (cheap: snapshots only)."""
     meta = model_store.get_meta(master_id(session_id))
     if not meta:
         return {}
     page = model_store.get_sheet_page(master_id(session_id), "snapshots", offset=0, limit=10_000_000)
-    years = model_derive.snapshot_years({"snapshots": page.get("rows", [])}) if page else []
+    years = model_derive.snapshot_years({"snapshots": page.get("rows", [])}, first_month) if page else []
     return {**meta, "years": years}
 
 
@@ -86,9 +86,9 @@ async def import_master(file: UploadFile, session_id: str = Query("default", ali
 
 
 @router.get("/meta")
-def get_master_meta(session_id: str = Query("default", alias="session_id")) -> dict:
-    """Master meta (+ ``years``), or ``{}`` when no master is stored."""
-    return _master_summary(session_id)
+def get_master_meta(session_id: str = Query("default", alias="session_id"), first_month: int = Query(1, ge=1, le=12)) -> dict:
+    """Master meta (+ ``years``, which start in ``first_month``), or ``{}`` when no master is stored."""
+    return _master_summary(session_id, first_month)
 
 
 @router.get("/distinct")
@@ -119,6 +119,8 @@ class DeriveRequest(BaseModel):
     years: list[int] | None = None
     filters: list[dict[str, Any]] | None = None
     mode: str = "deactivate"
+    #: Month (1-12) in which a year starts: 4 keeps April to March for a selected year.
+    firstMonth: int = 1
     sessionId: str = "default"
 
 
@@ -132,7 +134,7 @@ async def derive_working_model(payload: DeriveRequest) -> dict:
             raise ValueError("No master model stored — import one first.")
         mode = "remove" if payload.mode == "remove" else "deactivate"
         derived, report = model_derive.derive_model(
-            master, years=payload.years, filters=payload.filters, mode=mode
+            master, years=payload.years, filters=payload.filters, mode=mode, first_month=payload.firstMonth
         )
         master_meta = model_store.get_meta(master_id(payload.sessionId)) or {}
         meta = model_store.save_model(

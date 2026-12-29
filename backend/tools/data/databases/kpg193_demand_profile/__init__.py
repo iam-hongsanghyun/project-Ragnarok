@@ -26,6 +26,7 @@ from ..kpg193.family import (
     dataset_meta,
     fetch_days,
     provenance,
+    window_notes,
 )
 
 
@@ -65,6 +66,7 @@ class Kpg193DemandProfile:
             "edition": edition.label,
             "sheets": sheets,
             "snapshots": snapshots,
+            "notes": window_notes(filters, edition, window),
             "counts": {
                 "snapshots": len(snapshots),
                 "load_series": max((len(r) - 1 for r in p_set_rows), default=0),
@@ -88,7 +90,7 @@ class Kpg193DemandProfile:
                  "load_1": r.get("load_1"), "load_2": r.get("load_2")}
                 for r in result.payload["sheets"].get("loads-p_set", [])[:24]
             ]},
-            notes=[note],
+            notes=[note, *result.payload["notes"]],
         )
 
     def to_sheets(

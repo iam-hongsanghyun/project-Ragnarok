@@ -168,6 +168,8 @@ class DemandDb:
                 f"{stats.get('energy_twh', 0)} TWh; MW, UTC, hour-beginning. Snapshot retrieved {e.get('retrieved_at')}.",
                 f"Licence: {e['licence']}. Attribution: {e['attribution']}.",
                 *result.notes,
+                *([f"Rows of the source not stored at the last refresh: {', '.join(f'{n} {why.replace("_", " ")}' for why, n in rejected.items())}."]
+                  if (rejected := {k: n for k, n in (e.get("rejected_rows") or {}).items() if n}) else []),
             ],
         )
 

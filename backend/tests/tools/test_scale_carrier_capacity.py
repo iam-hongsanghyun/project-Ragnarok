@@ -104,3 +104,17 @@ def test_bad_method_and_mode_raise():
         scale_carrier_capacity(_model(), carrier="wind", target_mw=10.0, method="nope")
     with pytest.raises(HTTPException):
         scale_carrier_capacity(_model(), carrier="wind", target_mw=10.0, mode="nope")
+
+
+def test_another_component_and_what_is_said():
+    """Links of 60 and 40 MW to 50 MW: 30 and 20 by hand; both are lowered, and L2 must be at least 25."""
+    model = {"links": [{"name": "L1", "carrier": "dc", "p_nom": 60.0}, {"name": "L2", "carrier": "dc", "p_nom": 40.0, "p_nom_min": 25.0}],
+             "lines": [{"name": "A", "carrier": "AC", "s_nom": 10.0}], "generators": [{"name": "G", "carrier": "dc", "p_nom": 1.0}]}
+    out = scale_carrier_capacity(model, carrier="dc", target_mw=50.0, component="links")
+    assert [r["p_nom_max"] for r in out["model"]["links"]] == [30.0, 20.0]
+    assert "lowered to it: L1, L2" in out["notes"][0] and out["notes"][1].endswith("L2.")
+    assert model["generators"][0]["p_nom"] == 1.0
+    out = scale_carrier_capacity(model, carrier="AC", target_mw=25.0, mode="fix", component="lines")
+    assert out["model"]["lines"][0]["s_nom"] == 25.0 and out["model"]["lines"][0]["s_nom_extendable"] is False
+    with pytest.raises(HTTPException, match="no capacity"):
+        scale_carrier_capacity(model, carrier="AC", target_mw=1.0, component="buses")

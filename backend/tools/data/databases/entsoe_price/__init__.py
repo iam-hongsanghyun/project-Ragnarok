@@ -26,6 +26,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import RESOLUTION_FILTER, by_step, step_note, text
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -40,6 +41,7 @@ from backend.tools.data.protocol import (
 
 from ..entsoe_load import (
     _EIC_BY_ISO,
+    ENTSOE_COVERAGE,
     ENTSOE_SOURCE_ID,
     ENTSOE_SOURCE_LABEL,
     _children,
@@ -131,7 +133,7 @@ def price_segments(
     ``zone`` is a ``_PRICE_ZONES`` key or ``auto``/empty. DEU/AUT/LUX split at
     ``DE_AT_LU_SPLIT``: before it Germany, Austria and Luxembourg clear in the
     joint DE-AT-LU zone, after it Germany + Luxembourg in DE-LU and Austria in
-    its own zone. Raises ``RuntimeError`` for an unmapped country / zone.
+    its own zone. Raises for a country or zone without a code.
     """
     z = (zone or "auto").strip()
     if z != "auto":
@@ -154,22 +156,13 @@ def price_segments(
         return [(eic, label, date_from, date_to)]
     mapped = _EIC_BY_ISO.get(iso)
     if not mapped:
-        raise RuntimeError(
-            f"ENTSO-E: no bidding-zone EIC mapped for {iso}. "
-            f"Covered: {', '.join(sorted(_EIC_BY_ISO))}."
-        )
+        raise ValueError(f"No ENTSO-E bidding zone is known for {iso}: type its EIC code under 'Price zone EIC code'.")
     return [(mapped[0], mapped[1], date_from, date_to)]
 
 
 def _aggregate_hourly(points: list[tuple[datetime, float]]) -> list[tuple[str, float]]:
     """Average sub-hourly prices onto the hourly grid (``YYYY-MM-DD HH:00``)."""
-    buckets: dict[str, list[float]] = {}
-    for t, price in points:
-        key = t.strftime("%Y-%m-%dT%H:00:00")
-        buckets.setdefault(key, [0.0, 0.0])
-        buckets[key][0] += price
-        buckets[key][1] += 1
-    return [(k, buckets[k][0] / buckets[k][1]) for k in sorted(buckets) if buckets[k][1] > 0]
+    return by_step(points, {})
 
 
 META = DatabaseMeta(
@@ -191,7 +184,7 @@ META = DatabaseMeta(
         "against real spot prices. Needs the same free ENTSO-E API token."
     ),
     targets=["electricity_price"],
-    country_coverage=sorted(_EIC_BY_ISO.keys()),
+    country_coverage=ENTSOE_COVERAGE,
     requires_secrets=["entsoe_key"],
     filters=[
         Filter(id="zone", label="Price zone", kind="select", default="auto",
@@ -200,13 +193,14 @@ META = DatabaseMeta(
                            "country's zone (DE/LU: DE-LU from 2018-10-01, DE-AT-LU "
                            "before; AT likewise); pick an explicit zone for "
                            "DK, IT, NO, SE or IE (default DK1 / IT-NORD / NO1 / SE3 / IE-SEM)."),
+        Filter(id="price_zone_eic", label="Price zone EIC code", kind="text", default="",
+               description="Any bidding zone by its EIC code; used in place of the zone above."),
         Filter(id="date_from", label="From", kind="date", default="2023-01-01",
-               min="2015-01-01", max="2025-12-31",
                description="Start of the hourly window (inclusive, UTC)."),
         Filter(id="date_to", label="To", kind="date", default="2023-01-07",
-               min="2015-01-01", max="2025-12-31",
                description="End of the hourly window (inclusive, UTC). ENTSO-E caps "
                            "a single request at one year."),
+        RESOLUTION_FILTER,
     ],
 )
 
@@ -218,7 +212,8 @@ class EntsoePrice:
         token = ctx.require_secret("entsoe_key")
         date_from = str(filters.get("date_from") or "2023-01-01")
         date_to = str(filters.get("date_to") or "2023-01-07")
-        segments = price_segments(
+        own = text(filters, "price_zone_eic")
+        segments = [(own, own, date_from, date_to)] if own else price_segments(
             region.country_iso, str(filters.get("zone") or "auto"), date_from, date_to
         )
         points: list[tuple[datetime, float]] = []
@@ -250,7 +245,7 @@ class EntsoePrice:
             if cur and cur not in currencies:
                 currencies.append(cur)
 
-        hourly = _aggregate_hourly(points)
+        hourly = by_step(points, filters)
         eic_label = "+".join(dict.fromkeys(e for e, *_ in segments))
         zone_name = " → ".join(dict.fromkeys(n for _e, n, *_ in segments))
         return FetchResult(
@@ -274,8 +269,8 @@ class EntsoePrice:
             counts=counts,
             samples={"hours": [{"snapshot": s, "price": round(p, 2)} for s, p in hourly[:24]]},
             notes=[f"{result.payload['zone_name']} ({result.payload['eic']}): "
-                   f"{len(hourly)} hourly day-ahead prices {span} (UTC), "
-                   f"{result.payload.get('currency') or 'currency not reported'}/MWh."],
+                   f"{len(hourly)} day-ahead prices {span} (UTC), "
+                   f"{result.payload.get('currency') or 'currency not reported'}/MWh.", *step_note([s for s, _ in hourly])],
         )
 
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:

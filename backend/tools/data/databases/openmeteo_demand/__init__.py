@@ -7,12 +7,14 @@ complement to the measured hourly-demand importers (ENTSO-E / EIA / KPG193).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC, datetime
 from typing import Any
 
 from backend.app.hook_registry.table import use
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import number
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -25,8 +27,8 @@ from backend.tools.data.protocol import (
     WorkbookFragment,
 )
 
-from ..openmeteo_renewable import _shift_label
-from .demand import demand_shape, scale_to_annual
+from ..openmeteo_renewable import _sample_points, _shift_label
+from .demand import mean_shape, scale_to_annual
 
 cache_key = use("upstream.cache_key")
 cache_get = use("upstream.get")
@@ -60,7 +62,7 @@ META = DatabaseMeta(
         Filter(id="date_to", label="To", kind="date", default="2022-12-31",
                description="Weather window end. A full year gives the most realistic profile."),
         Filter(id="utc_offset", label="Local UTC offset (hours)", kind="number",
-               default=0, min=-12, max=14, step=1, unit="h",
+               default=0, step=0.25, unit="h",
                description="Shift snapshots from UTC to local time so the daily demand "
                            "peak lands in local evening (e.g. 9 for UTC+9)."),
         Filter(id="annual_demand_gwh", label="Annual demand (GWh)", kind="number",
@@ -70,8 +72,14 @@ META = DatabaseMeta(
                default=0.5, min=0.0, max=1.0, step=0.05,
                description="Weather-independent share of the shape (0 = pure temperature response)."),
         Filter(id="t_comfort", label="Comfort temperature (°C)", kind="number",
-               default=18.0, min=0.0, max=30.0, step=1.0,
+               default=18.0, step=1.0,
                description="Below → heating demand; above → cooling demand."),
+        Filter(id="cool_coef", label="Cooling response (per °C)", kind="number", default=0.03, step=0.01,
+               description="Added to the shape per degree above the comfort temperature."),
+        Filter(id="heat_coef", label="Heating response (per °C)", kind="number", default=0.02, step=0.01,
+               description="Added to the shape per degree below the comfort temperature."),
+        Filter(id="grid_points", label="Weather points", kind="number", default=1, min=1, step=1,
+               description="1 = region centroid; more samples a grid across the region, and the response is the mean over the points."),
     ],
 )
 
@@ -104,41 +112,45 @@ class OpenMeteoDemand:
     meta = META
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
+        points = _sample_points(region.polygon, int(number(filters, "grid_points", 1)))
+        date_from, date_to = str(filters.get("date_from") or "2022-01-01"), str(filters.get("date_to") or "2022-12-31")
+        weather = await asyncio.gather(*[_fetch_temperature(ctx.http, lat, lon, date_from, date_to) for lat, lon in points])
         c = region.polygon.centroid
-        weather = await _fetch_temperature(
-            ctx.http, float(c.y), float(c.x),
-            str(filters.get("date_from") or "2022-01-01"),
-            str(filters.get("date_to") or "2022-12-31"),
-        )
         return FetchResult(META.id, region, dict(filters), {
-            "lat": round(float(c.y), 4), "lon": round(float(c.x), 4), **weather,
+            "lat": round(float(c.y), 4), "lon": round(float(c.x), 4), **weather[0], "temps": [w["temp"] for w in weather],
         })
 
     def _pset(self, result: FetchResult) -> list[float]:
         f = result.filters
-        shape = demand_shape(
-            result.payload.get("temp") or [],
-            base_fraction=float(f.get("base_fraction", 0.5) or 0.0),
-            t_comfort=float(f.get("t_comfort", 18.0) or 18.0),
+        shape = mean_shape(
+            result.payload.get("temps") or [result.payload.get("temp") or []],
+            base_fraction=number(f, "base_fraction", 0.5),
+            cool_coef=number(f, "cool_coef", 0.03),
+            heat_coef=number(f, "heat_coef", 0.02),
+            t_comfort=number(f, "t_comfort", 18.0),
         )
-        return scale_to_annual(shape, float(f.get("annual_demand_gwh", 10.0) or 0.0) * 1000.0)
+        return scale_to_annual(shape, number(f, "annual_demand_gwh", 10.0) * 1000.0)
 
     def preview(self, result: FetchResult) -> PreviewSummary:
         times = result.payload.get("time") or []
         pset = self._pset(result)
         peak = max(pset) if pset else 0.0
         energy = sum(pset)  # MWh over the window (hourly weights)
+        temps = result.payload.get("temps") or [result.payload.get("temp") or []]
+        gone = sum(v is None for t in temps for v in t)
         return PreviewSummary(
             counts={"hours": len(times), "loads": 1},
             samples={"hours": [{"time": t} for t in times[:24]]},
             notes=[
                 f"{len(times)} hourly points at ({result.payload['lat']:.2f}, {result.payload['lon']:.2f}).",
                 f"Peak {peak:.0f} MW, {energy / 1000:.1f} GWh over the window.",
+                *([f"The response is the mean over {len(temps)} weather points."] if len(temps) > 1 else []),
+                *([f"No temperature for {gone} hourly value(s); they count as the comfort temperature."] if gone else []),
             ],
         )
 
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:
-        offset = int(result.filters.get("utc_offset") or 0)
+        offset = number(result.filters, "utc_offset", 0.0)
         times = [_shift_label(str(t), offset) for t in (result.payload.get("time") or [])]
         pset = self._pset(result)
         frag = WorkbookFragment()

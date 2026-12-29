@@ -13,6 +13,7 @@ import io
 import json
 import os
 import re
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ from typing import Any
 from shapely.geometry import Point
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import pairs
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -119,10 +121,14 @@ META = DatabaseMeta(
         Filter(id="min_capacity_mw", label="Min capacity", kind="number", default=0, min=0, step=10, unit="MW"),
         Filter(id="max_capacity_mw", label="Max capacity", kind="number", default=None, min=0, step=50, unit="MW",
                description="Leave empty for no upper bound."),
-        Filter(id="commissioned_from", label="Commissioned from", kind="number", default=None, min=1900, max=2100, step=1),
-        Filter(id="commissioned_to", label="Commissioned to", kind="number", default=None, min=1900, max=2100, step=1),
-        Filter(id="owner_contains", label="Owner contains", kind="select", default="", options=[],
+        Filter(id="commissioned_from", label="Commissioned from", kind="number", default=None, step=1),
+        Filter(id="commissioned_to", label="Commissioned to", kind="number", default=None, step=1),
+        Filter(id="owner_contains", label="Owner contains", kind="text", default="",
                description="Substring filter on the owner column (case-insensitive)."),
+        Filter(id="carrier_map", label="Fuels under your own carrier names", kind="text", default="",
+               description="Fuel of the database = carrier, such as Petcoke = oil, Wave and Tidal = marine, Coal = coal. Without an entry petcoke is Coal, wave and tidal is Hydro, and a fuel not known here is Other."),
+        Filter(id="own_fuels", label="Further carriers to include", kind="text", default="",
+               description="Names of your own carriers, between commas, beside the fuels chosen above."),
     ],
 )
 
@@ -139,8 +145,13 @@ class WriGppd:
 
         polygon = region.polygon
         minx, miny, maxx, maxy = region.bbox
-        mapping = _carrier_mapping()
+        said = pairs(filters, "carrier_map")
+        mapping = {**said, **{k: v for k, v in _carrier_mapping().items() if k.lower() not in {s.lower() for s in said}}}
         wanted = {str(c).lower() for c in (filters.get("fuels") or []) if c}
+        wanted |= {c.strip().lower() for c in str(filters.get("own_fuels") or "").split(",") if c.strip()}
+        left: Counter[str] = Counter()
+        unknown: Counter[str] = Counter()
+        known = {k.strip().lower() for k in mapping}
         min_mw = _to_float(filters.get("min_capacity_mw"))
         max_mw = _to_float(filters.get("max_capacity_mw"))
         yr_from = _to_int(filters.get("commissioned_from"))
@@ -152,6 +163,7 @@ class WriGppd:
             lat = _to_float(row.get("latitude"))
             lon = _to_float(row.get("longitude"))
             if lat is None or lon is None:
+                left["without coordinates"] += row.get("country") == region.country_iso
                 continue
             if lon < minx or lon > maxx or lat < miny or lat > maxy:
                 continue
@@ -159,6 +171,7 @@ class WriGppd:
                 continue
             cap = _to_float(row.get("capacity_mw"))
             if cap is None or cap <= 0:
+                left["without a capacity"] += 1
                 continue
             if min_mw is not None and cap < min_mw:
                 continue
@@ -176,13 +189,15 @@ class WriGppd:
             carrier = _map_fuel(primary_fuel, mapping)
             if wanted and carrier.lower() not in wanted:
                 continue
+            if primary_fuel.lower() not in known:
+                unknown[primary_fuel or "(no fuel stated)"] += 1
             plants.append({
                 "name": (row.get("name") or "").strip() or row.get("gppd_idnr", "plant"),
                 "capacity_mw": cap, "lat": lat, "lon": lon,
                 "primary_fuel": primary_fuel, "carrier": carrier,
                 "raw": dict(row),
             })
-        return FetchResult(META.id, region, dict(filters), {"plants": plants})
+        return FetchResult(META.id, region, dict(filters), {"plants": plants, "left": +left, "unknown": unknown})
 
     def preview(self, result: FetchResult) -> PreviewSummary:
         plants = result.payload["plants"]
@@ -210,7 +225,9 @@ class WriGppd:
                  "lat": p["lat"], "lon": p["lon"]}
                 for p in plants[:10]
             ]},
-            notes=[f"{len(plants)} plants matched."],
+            notes=[f"{len(plants)} plants matched.",
+                   *(f"{n} plant(s) {why} left out." for why, n in result.payload.get("left", {}).items()),
+                   *(f"{n} plant(s) of fuel {fuel!r} are written as Other; name a carrier for it in the settings." for fuel, n in result.payload.get("unknown", {}).items())],
             overlay=overlay,
         )
 

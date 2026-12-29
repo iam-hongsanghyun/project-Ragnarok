@@ -32,6 +32,7 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import number
 from backend.tools.data.protocol import DatabaseMeta, FetchResult, Filter, Provenance
 
 UpstreamNotFound = use("upstream.UpstreamNotFound")
@@ -115,8 +116,6 @@ class Source:
         return [url for edition in self.checked for url in edition.file_urls()]
 
     def filters_for_profiles(self) -> list[Filter]:
-        first = min(e.calendar_year for e in self.editions)
-        last = max(e.calendar_year for e in self.editions)
         days = max(e.days for e in self.editions)
         return [
             Filter(
@@ -124,8 +123,6 @@ class Source:
                 label="Profile start (month and day)",
                 kind="date",
                 default=f"{self.default.calendar_year}-01-01",
-                min=f"{first}-01-01",
-                max=f"{last}-12-31",
                 description=(
                     "First day of the hourly window. Only the month and the day count: the hours carry the calendar "
                     "year of the chosen dataset (v1.5 days are labelled 2024). 29 February is there in leap years."
@@ -577,6 +574,18 @@ def _parse_renewable_csv(csv_text: str, carrier: str) -> list[dict[str, Any]]:
 # One CSV per day, long format: rows = (hour 1..24) x (bus 1..193).
 
 
+def window_notes(filters: dict[str, Any], edition: Edition, window: list[int]) -> list[str]:
+    """What of the start and the length the user typed was not used as typed."""
+    out: list[str] = []
+    asked = str(filters.get("profile_start") or "").strip()
+    if asked and date.fromisoformat(asked).year != edition.calendar_year:
+        out.append(f"The files carry the calendar year {edition.calendar_year}: the start is the same month and day in that year, not {asked[:4]}.")
+    days = int(number(filters, "profile_days", PROFILE_DAYS_DEFAULT))
+    if len(window) < days:
+        out.append(f"{days} days asked, {len(window)} there: the dataset ends with the year.")
+    return out
+
+
 def _resolve_profile_window(filters: dict[str, Any], edition: Edition) -> list[int]:
     """Map (start date, day count) to the days of the year, which number the daily files.
 
@@ -591,11 +600,10 @@ def _resolve_profile_window(filters: dict[str, Any], edition: Edition) -> list[i
         raise ValueError(f"{edition.source} {edition.label}: {year} has no 29 February") from None
     first = min(edition.days, start.timetuple().tm_yday)
 
-    try:
-        n_days = int(float(filters.get("profile_days")))  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        n_days = PROFILE_DAYS_DEFAULT
-    last = min(edition.days, first + max(1, n_days) - 1)
+    n_days = int(number(filters, "profile_days", PROFILE_DAYS_DEFAULT))
+    if n_days < 1:
+        raise ValueError(f"Profile length: {n_days} days is no window; at least 1 day.")
+    last = min(edition.days, first + n_days - 1)
     return list(range(first, last + 1))
 
 
@@ -762,7 +770,20 @@ def _build_thermal_generators(
     gencost_rows: list[dict[str, Any]],
     genthermal_rows: list[dict[str, Any]],
     source: str = "KPG193",
+    options: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
+    """The thermal units with their costs.
+
+    Algorithm:
+        $$ MC(p) = k (c_1 + 2 c_2 p) $$
+        ASCII: cost = k * (c1 * p + c2 * p^2)
+
+        k: ``cost_factor``, project currency per unit of the source's currency; c1 (per MWh) and c2 (per MW2h): cost terms of
+        the case, c2 only with ``quadratic_costs``; p: output (MW).
+    """
+    said = options or {}
+    factor = number(said, "cost_factor", 1.0)
+    committable = said.get("committable") is not False
     # Positional join: each block has the same row count and ordering.
     n = len(gen_rows)
     out: list[dict[str, Any]] = []
@@ -789,13 +810,14 @@ def _build_thermal_generators(
             "p_max_pu": (_num(g.get("status")) or 1),
             "p_set": _num(g.get("Pg")),
             "q_set": _num(g.get("Qg")),
-            "marginal_cost": _num(c.get("c1")),
+            "marginal_cost": _num(c.get("c1")) * factor,
+            **({"marginal_cost_quadratic": _num(c.get("c2")) * factor} if said.get("quadratic_costs") else {}),
             # MATPOWER startup / shutdown: currency per start and per stop, in the case's
             # dollars ("1000won = 1$"), like the marginal cost. The source has no
             # investment cost, so there is no capital_cost.
-            "start_up_cost": _num(c.get("startup")),
-            "shut_down_cost": _num(c.get("shutdown")),
-            "committable": True,
+            "start_up_cost": _num(c.get("startup")) * factor,
+            "shut_down_cost": _num(c.get("shutdown")) * factor,
+            "committable": committable,
             "source": source,
         })
     return out
@@ -999,7 +1021,7 @@ def _set_line_lengths(
 
 
 def _build_storage_units(
-    unit_rows: list[dict[str, str]], group_rows: list[dict[str, str]], source: str
+    unit_rows: list[dict[str, str]], group_rows: list[dict[str, str]], source: str, both_ways: bool = False
 ) -> list[dict[str, Any]]:
     """Pumped storage: one storage unit per ``psh`` row of the unit table, named ``psh_<unit_id>``.
 
@@ -1009,7 +1031,8 @@ def _build_storage_units(
 
         E_g: energy the group can generate from a full reservoir (MWh, ``available_energy_mwh``), P_u: turbine power
         of a unit (MW), P_pump: pump power (MW). The source states one round-trip efficiency. It is put on pumping, so
-        that the stored energy is the energy that can be generated, as the source states it.
+        that the stored energy is the energy that can be generated, as the source states it. With ``both_ways`` each way
+        gets its square root, and the energy in the reservoir is E_g over the way out, so that E_g can still be generated.
     """
     psh = [r for r in unit_rows if r.get("gen_type", "").lower() == "psh" and _num(r.get("gen_pmax_mw")) > 0]
     power: dict[str, float] = {}
@@ -1022,6 +1045,7 @@ def _build_storage_units(
         stored = energy.get(r["group_id"], 0.0)
         if min(pump, efficiency, stored) <= 0:
             raise ValueError(f"{source}: pumped-storage unit {r['unit_id']} has no pump power, efficiency or energy")
+        out_way = math.sqrt(efficiency) if both_ways else 1
         out.append({
             "name": f"psh_{r['unit_id']}",
             "bus": _int_str(r.get("bus_id")),
@@ -1029,9 +1053,9 @@ def _build_storage_units(
             "p_nom": turbine,
             "p_min_pu": -pump / turbine,
             "p_max_pu": 1,
-            "max_hours": stored / power[r["group_id"]],
-            "efficiency_store": efficiency,
-            "efficiency_dispatch": 1,
+            "max_hours": stored / power[r["group_id"]] / out_way,
+            "efficiency_store": efficiency / out_way,
+            "efficiency_dispatch": out_way,
             "cyclic_state_of_charge": True,
             "marginal_cost": 0,
             "kpg193_group_id": _int_str(r.get("group_id")),
@@ -1059,7 +1083,7 @@ class Fleet:
     notes: list[str]
 
 
-async def fetch_fleet(ctx: ImportContext, edition: Edition) -> Fleet:
+async def fetch_fleet(ctx: ImportContext, edition: Edition, filters: dict[str, Any] | None = None) -> Fleet:
     """Solar, wind and hydro generators by bus, and the pumped-storage units."""
     rows: list[dict[str, Any]] = []
     notes: list[str] = []
@@ -1079,10 +1103,12 @@ async def fetch_fleet(ctx: ImportContext, edition: Edition) -> Fleet:
     if not edition.operating_point_case:
         return Fleet(generators, [], notes)
     groups = _csv_rows(await fetch_text(ctx, edition, "groups"))
-    storage = _build_storage_units(units, groups, source)
+    both_ways = (filters or {}).get("storage_losses") == "both"
+    storage = _build_storage_units(units, groups, source, both_ways)
     notes.append(
         f"Pumped storage: {len(storage)} units, {sum(s['p_nom'] for s in storage):,.0f} MW of turbines, "
-        f"{sum(s['p_nom'] * s['max_hours'] for s in storage):,.0f} MWh. The round-trip efficiency is put on pumping, and "
+        f"{sum(s['p_nom'] * s['max_hours'] for s in storage):,.0f} MWh in the reservoirs. The round-trip efficiency is "
+        f"{'split evenly over pumping and generation' if both_ways else 'put on pumping'}, and "
         "the level at the end of the horizon equals the level at its start (the source states no starting level)."
     )
     if edition.hydro_from_units:

@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import number, pairs
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -63,6 +64,17 @@ DC_LINKS_FILTER = Filter(
     ),
 )
 
+COST_FILTERS = [
+    Filter(id="cost_factor", label="Currency factor", kind="number", default=1, step=0.01,
+           description="Your currency per unit of the source's costs (1000 KRW): marginal, start-up and shut-down costs are multiplied by it."),
+    Filter(id="quadratic_costs", label="Quadratic cost term", kind="toggle", default=False,
+           description="Also writes c2 of the case as marginal_cost_quadratic. The problem becomes quadratic, which HiGHS does not solve together with commitment."),
+    Filter(id="committable", label="Unit commitment", kind="toggle", default=True,
+           description="Off: the units have no on/off decision, so the run is a linear problem."),
+    Filter(id="co2_factors", label="CO2 by carrier (t/MWh thermal)", kind="text", default="",
+           description="Carrier = factor, such as coal = 0.34, gas = 0.2. The source has none; without them the carriers have no emissions."),
+]
+
 _DESCRIPTION = (
     "The transmission network from the yearly MATPOWER case: 193 buses, AC circuits, HVDC links, "
     "coal, gas and nuclear units with cost and commitment parameters, and a load per bus. Renewable, hydro and "
@@ -80,7 +92,7 @@ def network_meta(source: Source) -> DatabaseMeta:
         subcategory="Reference network",
         description=_DESCRIPTION,
         targets=["buses", "generators", "lines", "transformers", "links", "loads", "carriers"],
-        filters=[source.edition_filter, DC_LINKS_FILTER],
+        filters=[source.edition_filter, DC_LINKS_FILTER, *COST_FILTERS],
     )
 
 
@@ -116,6 +128,7 @@ class Kpg193Network:
             block("gencost", GENCOST_COLUMNS, "gencost_fuel"),
             block("genthermal", GENTHERMAL_COLUMNS, "genthermal_fuel"),
             name,
+            filters,
         )
         branches = _enrich_branches(branch_rows, buses, base_mva)
         lines = _build_lines(branches, name)
@@ -161,8 +174,17 @@ class Kpg193Network:
         if links:
             carriers.add("DC")
 
+        said = pairs(filters, "co2_factors")
+        co2 = {c: number(said, c, 0.0) for c in said}
+        if absent := sorted(co2.keys() - carriers):
+            raise ValueError(f"co2_factors: the network has no carrier {', '.join(absent)}; it has {', '.join(sorted(carriers))}.")
+        if not co2:
+            notes.append("The carriers have no CO2 factor: the source states none.")
+        if (factor := number(filters, "cost_factor", 1.0)) != 1:
+            notes.append(f"Costs are multiplied by {factor:g}.")
+
         sheets: dict[str, list[dict[str, Any]]] = {
-            "carriers": [{"name": c} for c in sorted(carriers)],
+            "carriers": [{"name": c, **({"co2_emissions": co2[c]} if c in co2 else {})} for c in sorted(carriers)],
             "buses": buses,
             "loads": loads,
             "generators": generators,

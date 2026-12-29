@@ -914,6 +914,8 @@ TABLE: dict[str, str] = {
     "upstream.AsyncClientWrapper": "backend.app.upstream.http:AsyncClientWrapper",
     "upstream.SOURCES": "backend.app.upstream.sources:SOURCES",
     "upstream.UpstreamNotFound": "backend.app.upstream.http:UpstreamNotFound",
+    "upstream.WIND_HEIGHT": "backend.app.upstream.sources:WIND_HEIGHT",
+    "upstream.at_hub": "backend.app.upstream.conversion:at_hub",
     "upstream.cache_key": "backend.app.upstream.weather_cache:cache_key",
     "upstream.fetch_point": "backend.app.upstream.fetch:fetch_point",
     "upstream.get": "backend.app.upstream.weather_cache:get",

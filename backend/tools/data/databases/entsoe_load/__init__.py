@@ -32,6 +32,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import RESOLUTION_FILTER, by_step, step_note, text
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -82,6 +83,24 @@ _EIC_BY_ISO: dict[str, tuple[str, str]] = {
     "CHE": ("10YCH-SWISSGRIDZ", "Switzerland"),
     "GBR": ("10YGB----------A", "Great Britain"),
 }
+
+
+# Countries that publish on the platform and have no code above: their zone is typed in (:data:`ZONE_FILTER`).
+ENTSOE_COVERAGE = sorted({*_EIC_BY_ISO, "BIH", "CYP", "GEO", "ISL", "MDA", "MKD", "MLT", "MNE", "SRB", "TUR", "UKR", "XKX"})
+
+ZONE_FILTER = Filter(
+    id="zone_eic", label="Zone EIC code", kind="text", default="",
+    description="Any domain of ENTSO-E by its EIC code, such as 10YDK-1--------W. Empty: the national domain of the country.",
+)
+
+
+def zone_of(iso: str, filters: dict[str, Any]) -> tuple[str, str]:
+    """``(EIC, name)``: the code the user typed, else the national domain of the country."""
+    if own := text(filters, "zone_eic"):
+        return own, own
+    if iso not in _EIC_BY_ISO:
+        raise ValueError(f"No ENTSO-E domain is known for {iso}: type its EIC code under 'Zone EIC code'.")
+    return _EIC_BY_ISO[iso]
 
 
 # The ENTSO-E datasets (national load, installed capacity) share a source so
@@ -275,17 +294,7 @@ def _parse_load_xml(xml_text: str) -> list[tuple[datetime, float]]:
 def _aggregate_hourly(points: list[tuple[datetime, float]]) -> list[tuple[str, float]]:
     """Average sub-hourly points onto an hourly grid. Snapshots are
     ``YYYY-MM-DD HH:00`` (fixed-width → lexical sort == chronological)."""
-    buckets: dict[str, list[float]] = {}
-    for t, mw in points:
-        key = t.strftime("%Y-%m-%dT%H:00:00")
-        buckets.setdefault(key, [0.0, 0.0])
-        buckets[key][0] += mw
-        buckets[key][1] += 1
-    return [
-        (key, buckets[key][0] / buckets[key][1])
-        for key in sorted(buckets)
-        if buckets[key][1] > 0
-    ]
+    return by_step(points, {})
 
 
 META = DatabaseMeta(
@@ -308,17 +317,17 @@ META = DatabaseMeta(
         "ENTSO-E API token (Settings → API keys)."
     ),
     targets=["buses", "loads", "loads-p_set", "carriers"],
-    country_coverage=sorted(_EIC_BY_ISO.keys()),
+    country_coverage=ENTSOE_COVERAGE,
     requires_secrets=["entsoe_key"],
     filters=[
         Filter(id="date_from", label="From", kind="date", default="2023-01-01",
-               min="2015-01-01", max="2025-12-31",
                description="Start of the hourly window (inclusive, UTC)."),
         Filter(id="date_to", label="To", kind="date", default="2023-01-07",
-               min="2015-01-01", max="2025-12-31",
                description="End of the hourly window (inclusive, UTC). Keep it "
                            "short — hourly load is large; ENTSO-E caps a single "
                            "request at one year."),
+        ZONE_FILTER,
+        RESOLUTION_FILTER,
     ],
 )
 
@@ -329,13 +338,7 @@ class EntsoeLoad:
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
         # BYOK: raises PermissionError (→ HTTP 400) when the user has no token.
         token = ctx.require_secret("entsoe_key")
-        mapped = _EIC_BY_ISO.get(region.country_iso)
-        if not mapped:
-            raise RuntimeError(
-                f"ENTSO-E: no bidding-zone EIC mapped for {region.country_iso}. "
-                f"Covered: {', '.join(sorted(_EIC_BY_ISO))}."
-            )
-        eic, zone_name = mapped
+        eic, zone_name = zone_of(region.country_iso, filters)
         date_from = str(filters.get("date_from") or "2023-01-01")
         date_to = str(filters.get("date_to") or "2023-01-07")
         params = {
@@ -362,7 +365,7 @@ class EntsoeLoad:
             ) from None
 
         points = _parse_load_xml(xml_text)
-        hourly = _aggregate_hourly(points)
+        hourly = by_step(points, filters)
         return FetchResult(
             META.id, region, dict(filters),
             {"iso": region.country_iso, "eic": eic, "zone_name": zone_name,
@@ -387,7 +390,7 @@ class EntsoeLoad:
                 {"snapshot": snap, "mw": round(mw, 1)}
                 for snap, mw in hourly[:24]
             ]},
-            notes=[f"{zone_name} ({eic}): {len(hourly)} hourly points {span} (UTC)."],
+            notes=[f"{zone_name} ({eic}): {len(hourly)} points {span} (UTC).", *step_note([s for s, _ in hourly])],
         )
 
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:

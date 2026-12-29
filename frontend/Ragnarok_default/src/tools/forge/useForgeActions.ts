@@ -12,6 +12,7 @@ import { forgeQueryApply, forgeQueryPreview } from './api/forge';
 import { postSeasonalRating } from 'component/network/line_rating/api/seasonalRating';
 import { postTemporalCluster, TemporalOptions, TemporalResult } from 'model/time/api/temporal';
 import type { LogMode, QueryEditRequest } from './logic/queryEdit';
+import type { TurbineSetting } from './ForgeView';
 import type { ClusterResult } from './logic/transforms';
 
 /** The Forge actions that change the working model on the server and bring the result back. */
@@ -109,6 +110,7 @@ export function useForgeActions({
       method: 'proportional' | 'equal' | 'custom';
       mode: 'cap' | 'fix';
       shares?: Record<string, number>;
+      component?: string;
     }) => {
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/transform/scale-carrier-capacity`, {
@@ -121,6 +123,7 @@ export function useForgeActions({
           method: opts.method,
           mode: opts.mode,
           shares: opts.shares ?? null,
+          component: opts.component ?? 'generators',
         }),
       });
       if (!resp.ok) {
@@ -275,7 +278,7 @@ export function useForgeActions({
   );
 
   const handleAttachRenewableProfiles = useCallback(
-    async (opts: { dateFrom: string; dateTo: string; performanceRatio: number; source: string; utcOffset?: number; solarCarriers?: string[]; windCarriers?: string[] }) => {
+    async (opts: { dateFrom: string; dateTo: string; performanceRatio: number; source: string; utcOffset?: number; solarCarriers?: string[]; windCarriers?: string[]; turbine?: TurbineSetting }) => {
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/transform/renewable-profiles`, {
         method: 'POST',
@@ -289,6 +292,7 @@ export function useForgeActions({
           utcOffset: opts.utcOffset ?? 0,
           solarCarriers: opts.solarCarriers ?? null,
           windCarriers: opts.windCarriers ?? null,
+          ...opts.turbine,
         }),
       });
       if (!resp.ok) {
@@ -301,6 +305,7 @@ export function useForgeActions({
         attached: (data.attached ?? []) as string[],
         skipped: (data.skipped ?? []) as string[],
         sites: (data.sites ?? 0) as number,
+        notes: (data.notes ?? []) as string[],
       };
     },
     [model, prepareModelForBackend, refreshStaticFromSession, showToast],

@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
 
-from .databases.openmeteo_renewable import on_log
+from .databases.openmeteo_renewable import on_log, weather_notes
 from .databases.openmeteo_renewable.attach import (
     build_profile_rows,
     guessed_kinds,
@@ -24,6 +24,7 @@ store = use("log_app.store")
 model_store = use("session.model_store")
 snap = use("upstream.snap")
 fetch_point = use("upstream.fetch_point")
+WIND_HEIGHT = use("upstream.WIND_HEIGHT")
 AsyncClientWrapper = use("upstream.AsyncClientWrapper")
 
 router = APIRouter(prefix="/api/transform", tags=["transform"])
@@ -54,6 +55,10 @@ async def _write(session_id: str, kind: str, rows: list[dict[str, Any]], assets:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+#: A turbine value is in the entry of the log only where it differs from these, so earlier entries read the same.
+_TURBINE = {"hub_height": 100.0, "wind_shear": None, "cut_in": 3.0, "rated_speed": 12.0, "cut_out": 25.0}
+
+
 def _said(carriers: list[str] | None) -> str:
     return "by name" if carriers is None else ", ".join(carriers) or "none picked"
 
@@ -64,7 +69,7 @@ class HydroInflowRequest(BaseModel):
     dateTo: str = "2019-12-31"
     # Window-mean inflow per unit = targetCapacityFactor × p_nom.
     targetCapacityFactor: float = 0.35
-    utcOffset: int = 0
+    utcOffset: float = 0
     # The hydro carriers, exactly. Not given: the pick stored in the project, else by name
     # (hydro/ror/reservoir/water; PHS/pumped excluded), and the answer names those.
     hydroCarriers: list[str] | None = None
@@ -158,7 +163,13 @@ class RenewableProfilesRequest(BaseModel):
     performanceRatio: float = 0.9
     source: str = "open-meteo"
     # Shift snapshot labels from UTC to local time (e.g. 9 for UTC+9).
-    utcOffset: int = 0
+    utcOffset: float = 0
+    # The turbine: hub height (m), shear exponent (-; None: 1/7), and the breaks of the power curve (m/s).
+    hubHeight: float = 100.0
+    windShear: float | None = None
+    cutIn: float = 3.0
+    ratedSpeed: float = 12.0
+    cutOut: float = 25.0
     # The carriers of each technology, exactly. Not given: the pick stored in the project, else by name,
     # and the answer names those.
     solarCarriers: list[str] | None = None
@@ -174,6 +185,8 @@ async def attach_renewable_profiles(req: RenewableProfilesRequest) -> dict[str, 
     attached again it replaces the earlier profiles. The answer has the complete
     sheet and a summary.
     """
+    if req.source not in WIND_HEIGHT:
+        raise HTTPException(status_code=400, detail=f"The weather source {req.source!r} is not known. Choose from: {', '.join(WIND_HEIGHT)}.")
     model = model_store.load_full_model(req.sessionId)
     if not model:
         raise HTTPException(status_code=400, detail="No working model in this session.")
@@ -217,9 +230,11 @@ async def attach_renewable_profiles(req: RenewableProfilesRequest) -> dict[str, 
             status_code=502, detail="Weather fetch failed for every point."
         )
 
-    rows, snapshots, attached = build_profile_rows(
-        targets, point_by_key, req.performanceRatio, req.utcOffset
-    )
+    turbine = {"hub_height": req.hubHeight, "wind_shear": req.windShear, "cut_in": req.cutIn, "rated_speed": req.ratedSpeed, "cut_out": req.cutOut}
+    try:
+        rows, snapshots, attached = build_profile_rows(targets, point_by_key, req.performanceRatio, req.utcOffset, req.source, turbine)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not attached:
         raise HTTPException(
             status_code=502, detail="No profiles could be built from the weather data."
@@ -227,7 +242,7 @@ async def attach_renewable_profiles(req: RenewableProfilesRequest) -> dict[str, 
 
     written = await _write(
         req.sessionId, on_log.WEATHER, rows, attached,
-        {"from": req.dateFrom, "to": req.dateTo, "source": req.source, "performance_ratio": req.performanceRatio, "utc_offset": req.utcOffset}, req.snapshots,
+        {"from": req.dateFrom, "to": req.dateTo, "source": req.source, "performance_ratio": req.performanceRatio, "utc_offset": req.utcOffset, **{k: v for k, v in turbine.items() if v != _TURBINE[k]}}, req.snapshots,
     )
     return {
         **written,
@@ -237,4 +252,5 @@ async def attach_renewable_profiles(req: RenewableProfilesRequest) -> dict[str, 
         "skipped": skipped,
         "sites": len(point_by_key),
         "failedSites": failed,
+        "notes": weather_notes(list(point_by_key.values())),
     }

@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import number
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -35,15 +36,17 @@ from backend.tools.data.protocol import (
 
 from ..entsoe_load import (
     _API_URL,
-    _EIC_BY_ISO,
+    ENTSOE_COVERAGE,
     ENTSOE_SOURCE_ID,
     ENTSOE_SOURCE_LABEL,
     PSRTYPE_CARRIER,
+    ZONE_FILTER,
     _children,
     _first_reason_text,
     _local,
     _slug,
     national_bus_name,
+    zone_of,
 )
 
 _DEFAULT_YEAR = "2023"
@@ -107,15 +110,15 @@ META = DatabaseMeta(
         "model. Needs a free ENTSO-E API token (Settings → API keys)."
     ),
     targets=["generators", "carriers"],
-    country_coverage=sorted(_EIC_BY_ISO.keys()),
+    country_coverage=ENTSOE_COVERAGE,
     requires_secrets=["entsoe_key"],
     filters=[
         Filter(
-            id="capacity_year", label="Capacity year", kind="select",
-            default=_DEFAULT_YEAR,
-            options=[{"value": str(y), "label": str(y)} for y in range(2015, 2026)],
+            id="capacity_year", label="Capacity year", kind="number",
+            default=int(_DEFAULT_YEAR), step=1,
             description="Reference year for the installed-capacity snapshot.",
         ),
+        ZONE_FILTER,
     ],
 )
 
@@ -125,18 +128,8 @@ class EntsoeCapacity:
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
         token = ctx.require_secret("entsoe_key")
-        mapped = _EIC_BY_ISO.get(region.country_iso)
-        if not mapped:
-            raise RuntimeError(
-                f"ENTSO-E: no domain EIC mapped for {region.country_iso}. "
-                f"Covered: {', '.join(sorted(_EIC_BY_ISO))}."
-            )
-        eic, zone_name = mapped
-        year = str(filters.get("capacity_year") or _DEFAULT_YEAR)
-        try:
-            y = int(year)
-        except ValueError:
-            y = int(_DEFAULT_YEAR)
+        eic, zone_name = zone_of(region.country_iso, filters)
+        y = int(number(filters, "capacity_year", int(_DEFAULT_YEAR)))
         params = {
             "securityToken": token,
             "documentType": "A68",

@@ -30,6 +30,8 @@ export interface DeriveReport {
   excluded: Record<string, number>;
   /** Per sheet the excluded components that state a lifetime but no build_year: PyPSA reads that as the year 0. */
   noBuildYear?: Record<string, string[]>;
+  /** Per sheet the components whose `active` cell says neither yes nor no; they count as active. */
+  unreadActive?: Record<string, string[]>;
   components: Record<string, number>;
 }
 
@@ -59,9 +61,9 @@ export async function importMasterModel(file: File, sessionId = DEFAULT_SESSION_
 }
 
 /** Master meta + years, or {} when no master is stored. */
-export async function getMasterMeta(sessionId = DEFAULT_SESSION_ID): Promise<MasterMeta> {
+export async function getMasterMeta(firstMonth = 1, sessionId = DEFAULT_SESSION_ID): Promise<MasterMeta> {
   const resp = await fetch(
-    `${API_BASE}/api/session/master/meta?session_id=${encodeURIComponent(sessionId)}`,
+    `${API_BASE}/api/session/master/meta?session_id=${encodeURIComponent(sessionId)}&first_month=${firstMonth}`,
   );
   return asJson<MasterMeta>(resp);
 }
@@ -82,7 +84,7 @@ export async function getMasterDistinct(
  *  Excluded components are marked `active = false` (PyPSA skips them in the
  *  solve) rather than deleted, unless mode 'remove' is requested. */
 export async function deriveFromMaster(
-  opts: { years?: number[]; filters?: MasterFilter[]; mode?: 'deactivate' | 'remove'; sessionId?: string } = {},
+  opts: { years?: number[]; filters?: MasterFilter[]; mode?: 'deactivate' | 'remove'; firstMonth?: number; sessionId?: string } = {},
 ): Promise<{ meta: SessionMeta; report: DeriveReport }> {
   const resp = await fetch(`${API_BASE}/api/session/master/derive`, {
     method: 'POST',
@@ -91,6 +93,7 @@ export async function deriveFromMaster(
       years: opts.years ?? null,
       filters: opts.filters ?? [],
       mode: opts.mode ?? 'deactivate',
+      firstMonth: opts.firstMonth ?? 1,
       sessionId: opts.sessionId ?? DEFAULT_SESSION_ID,
     }),
   });

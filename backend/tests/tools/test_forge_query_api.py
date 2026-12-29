@@ -23,7 +23,7 @@ def _session_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def _load() -> None:
+def _load(hours: tuple[float, float] | None = None) -> None:
     model = {
         "buses": [
             {"name": "b1", "province": "Seoul"},
@@ -40,6 +40,8 @@ def _load() -> None:
             {"snapshot": "2030-01-01T01:00:00", "L1": 12.0, "L2": 24.0},
         ],
     }
+    if hours:
+        model["snapshots"] = [{**row, "generators": h} for row, h in zip(model["snapshots"], hours, strict=True)]
     resp = client.post(
         "/api/session/model",
         json={"sessionId": "default", "model": model, "filename": "c.xlsx", "scenarioName": "ref"},
@@ -199,7 +201,7 @@ def test_temporal_add_mw_total_equal(_session_dir: Path) -> None:
     assert [r["L2"] for r in rows] == [25.0, 29.0]
 
 
-def test_temporal_add_below_zero_rejected(_session_dir: Path) -> None:
+def test_temporal_add_below_zero_is_written_and_named(_session_dir: Path) -> None:
     _load()
     body = {
         "sessionId": "default",
@@ -210,10 +212,21 @@ def test_temporal_add_below_zero_rejected(_session_dir: Path) -> None:
         "edit": {"op": "add", "amount": -11.0, "unit": "mw", "scope": "each"},
     }
     resp = client.post("/api/forge/query/apply", json=body)
-    assert resp.status_code == 400
-    assert "below zero" in resp.json()["detail"]
+    assert resp.status_code == 200
+    assert "below zero" in resp.json()["warnings"][0]
     rows = _load_series()
-    assert [r["L1"] for r in rows] == [10.0, 12.0]  # untouched
+    assert [r["L1"] for r in rows] == [-1.0, 1.0]
+
+
+def test_energy_is_added_by_the_weightings_of_the_snapshots(_session_dir: Path) -> None:
+    """L1 = 10 and 12 MW for 2 h and 5 h: 80 MWh; + 8 MWh is x 1.1."""
+    _load((2.0, 5.0))
+    body = {
+        "sessionId": "default", "target": "loads", "attribute": "p_set", "temporal": True,
+        "filters": [{"column": "name", "op": "eq", "value": "L1"}], "edit": {"op": "add", "amount": 8.0, "unit": "mwh"},
+    }
+    assert client.post("/api/forge/query/apply", json=body).status_code == 200
+    assert [r["L1"] for r in _load_series()] == pytest.approx([11.0, 13.2])
 
 
 def test_temporal_derive_rejected(_session_dir: Path) -> None:

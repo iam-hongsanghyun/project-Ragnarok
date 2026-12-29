@@ -126,6 +126,25 @@ def test_derive_preserves_existing_inactive_rows() -> None:
     assert _by_name(derived["generators"], "g_wind")["active"] is False
 
 
+def test_an_unclear_active_cell_is_named_and_a_numeric_zero_is_read() -> None:
+    m = _master_model()
+    m["generators"][0]["active"], m["generators"][2]["active"] = "0.0", "maybe"
+    derived, report = model_derive.derive_model(m, years=[2031])
+    assert _by_name(derived["generators"], "g_wind")["active"] is False
+    assert _by_name(derived["generators"], "g_new")["active"] is True
+    assert report["unreadActive"] == {"generators": ["g_new"]}
+
+
+def test_a_year_starts_in_the_month_the_user_names() -> None:
+    """April to March: January 2031 belongs to 2030, April 2031 to 2031."""
+    m = _master_model()
+    m["snapshots"] = [{"snapshot": s} for s in ("2030-03-31 23:00", "2030-04-01 00:00", "2031-01-15 00:00", "2031-04-01 00:00")]
+    m.pop("generators-p_max_pu")
+    assert model_derive.snapshot_years(m, 4) == [2029, 2030, 2031]
+    derived, _ = model_derive.derive_model(m, years=[2030], first_month=4)
+    assert [r["snapshot"] for r in derived["snapshots"]] == ["2030-04-01 00:00", "2031-01-15 00:00"]
+
+
 def test_derive_numeric_value_matching() -> None:
     flt = [{"sheet": "buses", "column": "v_nom", "values": ["380.0"]}]
     derived, _report = model_derive.derive_model(_master_model(), filters=flt)

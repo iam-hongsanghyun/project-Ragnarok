@@ -299,7 +299,7 @@ def match_areas(source: str, available: Iterable[str], tokens: list[str] | None)
 
 def refresh_opsd(
     dl: Downloader, base: Path, countries: list[str] | None, years: list[int] | None, *,
-    version: str = OPSD_DEFAULT_VERSION, force: bool = False, dry_run: bool = False,
+    version: str = OPSD_DEFAULT_VERSION, force: bool = False, dry_run: bool = False, checks: store.Checks = store.Checks(),
 ) -> list[dict[str, Any]]:
     """One CSV for all areas: download (sha-verified), parse selected areas, write slices."""
     folder = base / "raw" / "opsd" / version
@@ -327,7 +327,7 @@ def refresh_opsd(
         if df.empty:
             logger.warning("opsd/%s: no rows in the requested years", area)
             continue
-        out.append(store.write_slice("opsd", area, df, raw_files=[_raw_record(csv_url, side)], base=base))
+        out.append(store.write_slice("opsd", area, df, raw_files=[_raw_record(csv_url, side)], base=base, checks=checks))
     return out
 
 
@@ -337,7 +337,7 @@ def _eia_period(year: int, name: str) -> tuple[date, date]:
 
 def refresh_eia930(
     dl: Downloader, base: Path, countries: list[str] | None, years: list[int], *,
-    force: bool = False, dry_run: bool = False, today: date | None = None,
+    force: bool = False, dry_run: bool = False, today: date | None = None, checks: store.Checks = store.Checks(),
 ) -> list[dict[str, Any]]:
     today = today or datetime.now(UTC).date()
     per_area: dict[str, list[pd.DataFrame]] = {}
@@ -372,13 +372,13 @@ def refresh_eia930(
     out = []
     for area in sorted(per_area):
         df = pd.concat(per_area[area], ignore_index=True)
-        out.append(store.write_slice("eia930", area, df, raw_files=raws, base=base))
+        out.append(store.write_slice("eia930", area, df, raw_files=raws, base=base, checks=checks))
     return out
 
 
 def refresh_entsoe(
     dl: Downloader, base: Path, countries: list[str] | None, years: list[int], token: str, *,
-    force: bool = False, dry_run: bool = False, today: date | None = None,
+    force: bool = False, dry_run: bool = False, today: date | None = None, checks: store.Checks = store.Checks(),
 ) -> list[dict[str, Any]]:
     from ..databases.entsoe_load import _EIC_BY_ISO
 
@@ -413,7 +413,7 @@ def refresh_entsoe(
                 raise
             raws.append(_raw_record(url, side))
         if frames:
-            out.append(store.write_slice("entsoe", iso, pd.concat(frames, ignore_index=True), raw_files=raws, base=base))
+            out.append(store.write_slice("entsoe", iso, pd.concat(frames, ignore_index=True), raw_files=raws, base=base, checks=checks))
     return out
 
 
@@ -456,7 +456,7 @@ def default_years(today: date | None = None) -> list[int]:
 def run_refresh(
     *, base: Path, sources: list[str] | None, countries: list[str] | None, years: list[int] | None,
     downloader: Downloader, entsoe_token: str | None, force: bool = False, dry_run: bool = False,
-    opsd_version: str = OPSD_DEFAULT_VERSION,
+    opsd_version: str = OPSD_DEFAULT_VERSION, checks: store.Checks = store.Checks(),
 ) -> dict[str, Any]:
     """Run the selected sources; returns ``{source: {status, slices|error|note}}``."""
     explicit = bool(sources)
@@ -465,16 +465,16 @@ def run_refresh(
     for src in chosen:
         try:
             if src == "opsd":
-                res = refresh_opsd(downloader, base, countries, years, version=opsd_version, force=force, dry_run=dry_run)
+                res = refresh_opsd(downloader, base, countries, years, version=opsd_version, force=force, dry_run=dry_run, checks=checks)
             elif src == "eia930":
-                res = refresh_eia930(downloader, base, countries, years or default_years(), force=force, dry_run=dry_run)
+                res = refresh_eia930(downloader, base, countries, years or default_years(), force=force, dry_run=dry_run, checks=checks)
             elif src == "entsoe":
                 if not entsoe_token:
                     report[src] = {"status": "skipped", "note": "no ENTSO-E token configured (RAGNAROK_SECRET_ENTSOE_KEY)"}
                     if explicit:
                         report[src]["status"] = "error"
                     continue
-                res = refresh_entsoe(downloader, base, countries, years or default_years(), entsoe_token, force=force, dry_run=dry_run)
+                res = refresh_entsoe(downloader, base, countries, years or default_years(), entsoe_token, force=force, dry_run=dry_run, checks=checks)
             else:
                 report[src] = {"status": "error", "error": f"unknown source {src!r}"}
                 continue
@@ -502,6 +502,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--force", action="store_true", help="re-download even if the cached raw file looks current")
     ap.add_argument("--dry-run", action="store_true", help="print what would be fetched; touch nothing")
     ap.add_argument("--opsd-version", default=OPSD_DEFAULT_VERSION)
+    ap.add_argument("--lowest-mw", type=float, default=0.0, help="rows below are not stored (default 0); -inf keeps net load below 0")
+    ap.add_argument("--highest-mw", type=float, default=store.MAX_PLAUSIBLE_MW, help="rows above are not stored; inf keeps all")
+    ap.add_argument("--off-hour", choices=("drop", "mean"), default="drop", help="rows between the hours: left out, or averaged into their hour")
+    ap.add_argument("--max-rejected", type=float, default=store.MAX_REJECT_FRACTION, help="share of rows left out above which a file is refused")
     ap.add_argument("--json", action="store_true", help="print the full report as JSON")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -525,6 +529,7 @@ def main(argv: list[str] | None = None) -> int:
         report = run_refresh(
             base=base, sources=args.sources, countries=args.countries, years=years, downloader=dl,
             entsoe_token=token, force=args.force, dry_run=args.dry_run, opsd_version=args.opsd_version,
+            checks=store.Checks(args.lowest_mw, args.highest_mw, args.max_rejected, args.off_hour),
         )
     finally:
         dl.close()
