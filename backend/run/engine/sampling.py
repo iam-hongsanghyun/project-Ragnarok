@@ -46,6 +46,8 @@ from backend.app.hook_registry.table import use
 
 number = use("utils.number")
 
+MODES = ("count", "gap", "average")
+
 
 @dataclass
 class SamplingConfig:
@@ -64,7 +66,7 @@ def parse_sampling_config(raw: dict[str, Any] | None) -> SamplingConfig:
     raw = raw or {}
     enabled = bool(raw.get("enabled"))
     mode = str(raw.get("mode") or "count")
-    if mode not in ("count", "gap", "average"):
+    if mode not in MODES:  # a run refuses it (run_modes.option_problems); a stored run was sampled by count
         mode = "count"
     block_size = max(1, int(number(raw.get("blockSize"), 168)))
     block_count = max(1, int(number(raw.get("blockCount"), 4)))

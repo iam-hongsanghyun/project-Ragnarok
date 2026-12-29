@@ -173,6 +173,8 @@ export interface StochasticConfig {
 
 export interface CarbonPriceScheduleEntry {
   year: number;
+  /** Month the price starts in (1-12); absent = January. */
+  month?: number;
   price: number;
 }
 

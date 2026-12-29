@@ -433,10 +433,12 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
 
     loads = workbook_rows(model, "loads")
     generators = workbook_rows(model, "generators")
+    if not any(workbook_rows(model, sheet) for sheet in known_static if sheet not in {"snapshots", "network", "buses", "carriers"}):
+        errors.append("Nothing to solve: the model holds no component on any bus.")
     if not loads:
-        errors.append("No loads defined. The model cannot be optimised without demand.")
+        warnings.append("No loads defined: the run has no demand of its own.")
     if not generators:
-        errors.append("No generators defined. The model cannot be optimised without supply.")
+        warnings.append("No generators defined: any supply has to come from stored energy or another component.")
 
     loads_ts_rows = model.get("loads-p_set") or []
     ts_load_names: set[str] = set()
@@ -450,7 +452,7 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
         if name not in ts_load_names:
             p_set = number(row.get("p_set"), None)
             if p_set is None or p_set == 0:
-                errors.append(f"Load '{name}' has zero or missing p_set with no time-series data — it contributes no demand.")
+                warnings.append(f"Load '{name}' has zero or missing p_set with no time-series data — it contributes no demand.")
 
     for sheet in known_static:
         rows = workbook_rows(model, sheet)

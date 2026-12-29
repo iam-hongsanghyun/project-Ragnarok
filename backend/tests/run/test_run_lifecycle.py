@@ -36,7 +36,7 @@ def test_a_model_with_validation_errors_is_refused() -> None:
     with pytest.raises(HTTPException) as exc:
         submit._refuse_invalid_model(bad)
     assert exc.value.status_code == 400
-    assert "validation errors" in exc.value.detail and "No loads defined" in exc.value.detail
+    assert "validation errors" in exc.value.detail and "Nothing to solve" in exc.value.detail
 
 
 def test_a_valid_model_passes_the_gate() -> None:

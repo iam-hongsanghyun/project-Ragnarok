@@ -74,6 +74,7 @@ build_piecewise_results = use("network_engine.build_piecewise_results")
 read_run_modes = use("engine.read_run_modes")
 mga_slack = use("engine.mga_slack")
 refuse_mode_combinations = use("engine.refuse_mode_combinations")
+refuse_unreadable_options = use("engine.refuse_unreadable_options")
 auto_terminal_penalty = use("engine.auto_terminal_penalty")
 fixed_windows = use("engine.fixed_windows")
 month_windows = use("engine.month_windows")
@@ -183,6 +184,46 @@ _SUPPLY_GAP_REL_TOL = 0.01
 _SUPPLY_GAP_ABS_TOL_MW = 1.0
 
 
+def _bus_deficit(network: Any) -> pd.Series:
+    r"""MW per snapshot that no bus can account for, from the recorded flows of every component.
+
+    Algorithm:
+        $$ d_t = \sum_b \max\left(0,\ \sum_l D_{l,t} - \sum_i s_i\,p_{i,t} + \sum_k f_{k,b,t}\right) $$
+        ASCII: d[t] = sum over buses of max(0, load - sum(sign * p) + sum of what branches take out of the bus)
+
+        :math:`D`: load at the bus (MW, times minus its ``sign``), :math:`p`: output of generators, storage units and stores there (MW),
+        :math:`s`: their ``sign``, :math:`f`: what a line, transformer, link or process draws from the bus (MW, ``p0``, ``p1`` ...; below 0 where it delivers).
+
+    A solved point has 0 at every bus, whatever the conversion on the way: a heat pump delivers more than it draws.
+    """
+    snaps, columns = network.snapshots, network.buses.index
+    out = np.zeros((len(columns), len(snaps)))
+
+    def book(buses: pd.Series, flows: pd.DataFrame, factor: pd.Series | float) -> None:
+        names = pd.Index(buses.astype(str))
+        if isinstance(columns, pd.MultiIndex):  # a stochastic network: one bus per scenario
+            names = pd.MultiIndex.from_arrays([buses.index.get_level_values("scenario"), names])
+        at = columns.get_indexer(names)
+        values = (flows.reindex(index=snaps, columns=buses.index).fillna(0.0) * factor).to_numpy(dtype=float).T
+        np.add.at(out, at[at >= 0], values[at >= 0])
+
+    book(network.loads["bus"], network.get_switchable_as_dense("Load", "p_set"), -network.loads["sign"])
+    for name in ("generators", "storage_units", "stores"):
+        component = network.components[name]
+        if len(component.static):
+            book(component.static["bus"], component.dynamic["p"], -component.static["sign"])
+    for name in ("lines", "transformers", "links", "processes"):
+        if name not in network.components.keys():  # noqa: SIM118 - iterating the store gives components, not names
+            continue
+        component = network.components[name]
+        for port in [c[3:] for c in component.static.columns if c.startswith("bus") and c[3:].isdigit()]:
+            used = component.static.index[component.static[f"bus{port}"].astype(str) != ""]
+            flows = component.dynamic.get(f"p{port}")
+            if len(used) and flows is not None:
+                book(component.static.loc[used, f"bus{port}"], flows, 1.0)
+    return pd.Series(np.clip(out, 0.0, None).sum(axis=0), index=snaps)
+
+
 def _supply_gap(network: Any) -> tuple[int, int, Any, Any, float] | None:
     """Snapshots whose recorded supply falls materially short of load, or None.
 
@@ -197,7 +238,10 @@ def _supply_gap(network: Any) -> tuple[int, int, Any, Any, float] | None:
     Supply counts generator dispatch plus storage/store discharge, so a system
     that leans on storage is not mistaken for a failed solve. Link losses and
     charging only ever ADD to the generation a valid point needs, so requiring
-    supply >= load never rejects a genuine solution.
+    supply >= load never rejects a genuine solution of a model without conversion.
+    A conversion can deliver more than it draws (a heat pump), or load can sit
+    behind links; so a snapshot that this sum finds short is judged by the
+    balance of every bus (:func:`_bus_deficit`) before it counts as a gap.
     """
     try:
         load = network.get_switchable_as_dense("Load", "p_set").clip(lower=0.0).sum(axis=1)
@@ -215,6 +259,9 @@ def _supply_gap(network: Any) -> tuple[int, int, Any, Any, float] | None:
     supply = supply.reindex(load.index).fillna(0.0)
     required = (load * (1.0 - _SUPPLY_GAP_REL_TOL) - _SUPPLY_GAP_ABS_TOL_MW).clip(lower=0.0)
     suspect = (supply < required) & (load > _SUPPLY_GAP_ABS_TOL_MW)
+    if suspect.any() and any(len(network.components[c].static) for c in ("links", "processes") if c in network.components.keys()):  # noqa: SIM118
+        supply = (load - _bus_deficit(network)).clip(lower=0.0).where(suspect, supply)
+        suspect &= supply < required
     count = int(suspect.sum())
     if count == 0:
         return None
@@ -416,6 +463,7 @@ def run_pypsa(
         options.get("ownerColumn") or (options.get("merchantConfig") or {}).get("ownerColumn") or "owner"
     )
     refuse_mode_combinations(modes)
+    refuse_unreadable_options(options)
     # Module guards: the study modules (merchant, bid strategy, asset swap, ESS) layer on the plain optimise
     # path and refuse the modes that skip or reshape it - see backend/app/hook_registry/module_hooks.py (kind "guard").
     ctx = module_hooks.RunContext(
@@ -654,6 +702,8 @@ def run_pypsa(
                 notes.append(_ts_note)
             else:
                 _bounds_ok = oo.solver_name == "highs" and not stochastic.enabled and not pathway.enabled
+                if oo.fixed_limits_as_bounds and not _bounds_ok:
+                    notes.append("fixedLimitsAsBounds is on and not used: it works with HiGHS, in a run without scenarios and investment periods.")
                 limits = FixedLimits() if oo.fixed_limits_as_bounds and _bounds_ok else None
                 if limits is not None:
                     _plain_kwargs["extra_functionality"] = ctx.last_step(limits.wrap(extra_functionality))
@@ -798,6 +848,10 @@ def run_pypsa(
                 "acceptance to 'Strict' if you need vertex-optimal solutions "
                 "with exact shadow prices."
             )
+        if oo.compute_infeasibilities and "compute_infeasibilities" not in oo.optimize_kwargs():
+            notes.append(f"computeInfeasibilities is on and not used: {oo.solver_name} cannot name the rows that contradict each other.")
+        if oo.fixed_limits_as_bounds and (rolling.enabled or sclopf_enabled or oo.iterative_expansion or oo.two_stage):
+            notes.append("fixedLimitsAsBounds is on and not used: it works in a run that is one single solve.")
         # HiPO requested on a build that lacks it → we ran IPM; say so.
         if str(options.get("solverType", "auto")).lower() == "hipo" and not _highs_has_hipo():
             notes.append(

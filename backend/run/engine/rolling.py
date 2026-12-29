@@ -113,6 +113,9 @@ def resolve_rolling(cfg: RollingHorizonConfig, step_hours: float, notes: list[st
     overlap = max(0, math.ceil((cfg.overlap_hours or 0.0) / w - 1e-9))
     if overlap >= horizon:
         overlap = horizon - 1
+        if notes is not None:
+            notes.append(f"Warning: at a {w:g} h step the {cfg.overlap_hours:g} h overlap is as long as the {cfg.horizon_hours:g} h window; "
+                         f"{overlap} snapshot(s) of overlap were used, because each window has to settle at least one snapshot.")
     out = replace(cfg, horizon_snapshots=horizon, overlap_snapshots=overlap, step_snapshots=max(1, horizon - overlap))
     if notes is not None:
         notes.append(

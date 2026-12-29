@@ -406,10 +406,10 @@ def build_notes(network: pypsa.Network, config: CarbonPriceConfig, currency: str
     if n_early:
         notes.append(
             f"{n_early} snapshot(s) precede the first carbon-price schedule year "
-            f"({config.schedule[0].year}) and are priced at that entry ({config.schedule[0].price:g})."
+            f"({config.schedule[0].label}) and are priced at that entry ({config.schedule[0].price:g}). For no price before it, add an earlier row with price 0."
         )
     if config.is_scheduled and len({e.price for e in config.schedule}) > 1:
-        summary = ", ".join(f"{e.year}→{e.price:.0f}" for e in config.schedule)
+        summary = ", ".join(f"{e.label}→{e.price:g}" for e in config.schedule)
         notes.append(
             f"Carbon price schedule [{summary}] {currency}/t is added to the objective for {n_emitting} "
             "emitting generator(s): price × co2_emissions ÷ efficiency × output (marginal_cost is unchanged)."

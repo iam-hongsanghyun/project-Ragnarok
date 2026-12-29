@@ -162,7 +162,7 @@ SPECS: tuple[Spec, ...] = (
          "Debt assumed in the company results: {gearing, interestRate, tenorYears}; no on/off. " + _MODE_TEXT.replace("{} = off", "{} = the defaults")),
     Spec("constraints", "object", "", [], "Standard constraints, a list of rows {metric, carrier, value, enabled, label}: metric co2_cap, max_load_shed or "
          "carrier_max_gen, carrier_min_share, ... (GET /api/run-options?key=scenario.constraints lists them with units). The list is replaced whole, [] = none."),
-    Spec("carbonPriceSchedule", "object", "currency/tCO2", [], "Carbon price by year, a list of {year, price}; it takes the place of carbonPrice. [] = none."),
+    Spec("carbonPriceSchedule", "object", "currency/tCO2", [], "Carbon price by year, a list of {year, price}, with month (1 to 12) where a price starts later in the year; it takes the place of carbonPrice. [] = none."),
     Spec("ownerColumn", "text", "", "owner", "Column of generators and storage that names the owner, for the company studies."),
     *(Spec(key, "number", unit, None, f"{meaning} Blank = no limit; set 0 to clear it.") for key, (_, unit, meaning) in LIMITS.items()),
 )
