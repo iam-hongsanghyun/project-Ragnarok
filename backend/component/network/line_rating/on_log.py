@@ -25,7 +25,6 @@ parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 
 FUNCTION, SOURCE = "network", "Seasonal line rating"
 RATING, SHEET = "seasonal_rating", "lines-s_max_pu"
-SUMMER = (4, 5, 6, 7, 8, 9)  # the default of PyPSA: the northern half of the earth
 
 
 def _effect(values: np.ndarray, static: float, p: dict[str, Any]) -> np.ndarray:
@@ -73,12 +72,16 @@ def rate(book: Book, ratings: dict[str, dict[str, float]], summer_months: list[i
     if not book.rows("snapshots"):
         raise ValueError("The model has no snapshots; seasonal ratings need datetime snapshots.")
     shares, static = _shares(book, ratings)
+    months = sorted({int(m) for m in summer_months or []})
+    if any(not 1 <= m <= 12 for m in months):
+        raise ValueError(f"summerMonths {months} must be month numbers, 1 to 12.")
+    if not months and any(len(s) == 2 for s in shares.values()):
+        raise ValueError("Which months are summer is not stated. Give summerMonths (Network > Line rating, field Summer months), such as [4, 5, 6, 7, 8, 9], or a rating for each month.")
     book.open_series(SHEET, ratings)
     try:
         parse_snapshot_labels(list(book.stamps(SHEET)))
     except (ValueError, TypeError) as exc:
         raise ValueError(f"Snapshot labels are not datetimes: {exc}") from exc
-    months = [int(m) for m in summer_months or SUMMER]
     entry, _changed = book.apply(FUNCTION, RATING, SHEET, "", static, parameters={"shares": shares, "summer_months": months, "compose": compose}, target=", ".join(ratings),
                                  source=SOURCE, mode=mode, **store.now())
     return {"lines": sorted(ratings), "summerMonths": months, "compose": compose, "snapshots": len(book.rows(SHEET) or []), "ids": [] if entry is None else [entry]}

@@ -351,7 +351,7 @@ def test_undo_takes_back_each_edit_and_revert_all_of_them(app: App) -> None:
         assert differences(model, app.model(s)) == []
 
 
-@pytest.mark.parametrize("tool, arguments", [("cluster_network", {"method": "single", "n_clusters": 1}), ("apply_seasonal_rating", {"ratings": {"wire0": {"summer": 7, "winter": 8}}})])
+@pytest.mark.parametrize("tool, arguments", [("cluster_network", {"method": "single", "n_clusters": 1}), ("apply_seasonal_rating", {"ratings": {"wire0": {"summer": 7, "winter": 8}}, "summer_months": [6]})])
 def test_undo_of_a_model_edit_keeps_settings_made_after_it(app: App, tool: str, arguments: dict[str, Any]) -> None:
     s = app.new()
     second_bus(app, s, load=28, limit=17)
@@ -418,7 +418,7 @@ def test_seasonal_rating_scales_the_limit_once(app: App) -> None:
     """June: 13.6 MW on a line of 17 is 0.8 of it. The same rating again, with ``compose`` or without: the same, as it starts from the original limits."""
     s = app.new()
     second_bus(app, s, load=28, limit=17)
-    rating = {"ratings": {"wire0": {"summer": 13.6, "winter": 15.3}}}
+    rating = {"ratings": {"wire0": {"summer": 13.6, "winter": 15.3}}, "summer_months": [6]}
     app.tool(s, "apply_seasonal_rating", **rating)
     app.tool(s, "apply_seasonal_rating", **rating, compose=False)
     near([r["wire0"] for r in app.rows(s, "lines-s_max_pu")], [0.8] * 4)
@@ -427,7 +427,7 @@ def test_seasonal_rating_scales_the_limit_once(app: App) -> None:
     near([r["wire0"] for r in app.rows(s, "lines-s_max_pu")], [0.8] * 4)
     app.tool(s, "apply_seasonal_rating", **rating, mode="add")
     near([r["wire0"] for r in app.rows(s, "lines-s_max_pu")], [0.8 * 0.8] * 4)
-    app.tool(s, "apply_seasonal_rating", **rating, compose=False, summer_months=[12])  # June is winter now
+    app.tool(s, "apply_seasonal_rating", **(rating | {"summer_months": [12]}), compose=False)  # June is winter now
     near([r["wire0"] for r in app.rows(s, "lines-s_max_pu")], [15.3 / 17] * 4)
 
 
@@ -435,7 +435,7 @@ def test_n_minus_1_uses_the_seasonal_limit_and_halves_the_transfer(app: App) -> 
     """Two lines of 20 MW at 0.8: each alone must carry the whole flow, so 16 MW go over both, not 32; the village wants 28."""
     s = app.new()
     second_bus(app, s, load=28, limit=20, lines=2)
-    app.tool(s, "apply_seasonal_rating", ratings={f"wire{i}": {"summer": 16, "winter": 18} for i in range(2)})
+    app.tool(s, "apply_seasonal_rating", ratings={f"wire{i}": {"summer": 16, "winter": 18} for i in range(2)}, summer_months=[6])
     app.tool(s, "set_run_settings", values={"securityConstrainedConfig": {"enabled": True}})
     check_transfer(app.solve(s), flow=16, village=28, lines=2)
 
@@ -541,8 +541,8 @@ def table(times: Any = TIMES, values: Any = SHARE) -> str:
 def potential(app: App, session: str, way: str, size: float = 25, mw: float | None = 70, series: str = "") -> str:
     """Dataset, choice of the site and the plan, up to the step before the model is changed."""
     series = series or table()
-    assert app.tool(session, "validate_siting_dataset", series_csv=series, sites=SITES)["ok"]
-    data = app.tool(session, "upload_siting_dataset", series_csv=series, sites=SITES, name="sun")["id"]
+    assert app.tool(session, "validate_siting_dataset", series_csv=series, sites=SITES, timezone="UTC", default_unit="cf")["ok"]
+    data = app.tool(session, "upload_siting_dataset", series_csv=series, sites=SITES, name="sun", timezone="UTC", default_unit="cf")["id"]
     made = app.tool(session, "promote_siting_sites", dataset_id=data, sites=["hill"], **({"mw": {"hill": mw}} if mw else {}))["id"]
     app.tool(session, "set_siting_plan", potential_id=made, changes={
         "sharing": {"method": "nearest"}, "standing": {"mode": "none"}, "cut": {"sizeMw": {"solar": size}},

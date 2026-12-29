@@ -84,12 +84,13 @@
        },
        "demandResponseConfig": {
         "elasticEnabled": false,
-        "elasticFraction": 0.2,
+        "elasticFraction": null,
+        "elasticTiers": 4,
         "enabled": false,
         "loads": [],
-        "maxShiftHours": 4,
-        "shiftFraction": 0.2,
-        "wtpMax": 200
+        "maxShiftHours": null,
+        "shiftFraction": null,
+        "wtpMax": null
        },
        "discountRate": 0,
        "elccConfig": {
@@ -194,8 +195,8 @@
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
-        "rampLimitDown": 0.5,
-        "rampLimitUp": 0.5
+        "rampLimitDown": null,
+        "rampLimitUp": null
        },
        "reserveConfig": {
         "enabled": false,
@@ -480,8 +481,8 @@
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
-        "rampLimitDown": 0.5,
-        "rampLimitUp": 0.5
+        "rampLimitDown": null,
+        "rampLimitUp": null
        },
        "reserveConfig": {
         "enabled": false,
@@ -630,12 +631,13 @@
        },
        "demandResponseConfig": {
         "elasticEnabled": false,
-        "elasticFraction": 0.2,
+        "elasticFraction": null,
+        "elasticTiers": 4,
         "enabled": false,
         "loads": [],
-        "maxShiftHours": 4,
-        "shiftFraction": 0.2,
-        "wtpMax": 200
+        "maxShiftHours": null,
+        "shiftFraction": null,
+        "wtpMax": null
        },
        "discountRate": 0,
        "elccConfig": {
@@ -738,8 +740,8 @@
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
-        "rampLimitDown": 0.5,
-        "rampLimitUp": 0.5
+        "rampLimitDown": null,
+        "rampLimitUp": null
        },
        "reserveConfig": {
         "enabled": false,
@@ -1103,12 +1105,13 @@
        "dateFormat": "dmy",
        "demandResponseConfig": {
         "elasticEnabled": false,
-        "elasticFraction": 0.2,
+        "elasticFraction": null,
+        "elasticTiers": 4,
         "enabled": false,
         "loads": [],
-        "maxShiftHours": 4,
-        "shiftFraction": 0.2,
-        "wtpMax": 200
+        "maxShiftHours": null,
+        "shiftFraction": null,
+        "wtpMax": null
        },
        "elccConfig": {
         "carriers": [],
@@ -1210,8 +1213,8 @@
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
-        "rampLimitDown": 0.5,
-        "rampLimitUp": 0.5
+        "rampLimitDown": null,
+        "rampLimitUp": null
        },
        "reserveConfig": {
         "enabled": false,
@@ -1441,12 +1444,13 @@
        "dateFormat": "dmy",
        "demandResponseConfig": {
         "elasticEnabled": false,
-        "elasticFraction": 0.2,
+        "elasticFraction": null,
+        "elasticTiers": 4,
         "enabled": false,
         "loads": [],
-        "maxShiftHours": 4,
-        "shiftFraction": 0.2,
-        "wtpMax": 200
+        "maxShiftHours": null,
+        "shiftFraction": null,
+        "wtpMax": null
        },
        "elccConfig": {
         "carriers": [],
@@ -1546,8 +1550,8 @@
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
-        "rampLimitDown": 0.5,
-        "rampLimitUp": 0.5
+        "rampLimitDown": null,
+        "rampLimitUp": null
        },
        "reserveConfig": {
         "enabled": false,
@@ -1921,8 +1925,8 @@
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
-        "rampLimitDown": 0.5,
-        "rampLimitUp": 0.5
+        "rampLimitDown": null,
+        "rampLimitUp": null
        },
        "reserveConfig": {
         "enabled": false,

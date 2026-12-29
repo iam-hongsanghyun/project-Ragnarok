@@ -184,7 +184,7 @@ def set_plan(potential_id: str, plan: Plan, session_id: Session = "default") -> 
 
 @router.post("/potentials/{potential_id}/availability")
 def upload_availability(potential_id: str, file: UploadFile, sessionId: Annotated[str, Form()] = "default", layout: Annotated[str, Form()] = "wide",
-                        timezone: Annotated[str, Form()] = "UTC") -> dict[str, Any]:
+                        timezone: Annotated[str, Form(description="IANA zone; needed when the times carry no UTC offset.")] = "") -> dict[str, Any]:
     """Hourly availability (0-1) of the places: ``wide`` = a time column and one column for each place, ``long`` = site, timestamp, value. Replaces an earlier one."""
     _answer(store.save_own_series, sessionId, potential_id, _bytes(file, sessionId), file.filename or "", layout, timezone)
     return _clean(_described(sessionId, potential_id))

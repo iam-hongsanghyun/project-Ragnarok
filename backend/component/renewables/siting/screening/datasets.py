@@ -31,13 +31,12 @@ Two upload layouts are read (CSV or xlsx):
 Validation covers timestamps (unparseable rows), duplicates (averaged), gaps
 (reported per site, then interpolated up to a limit or dropped), the time zone
 (timestamps with an offset are converted; naive ones are read in the chosen
-zone, default UTC) and unit sanity (capacity factor must lie in 0-1; MW series
+zone, needed when they carry no offset) and unit sanity (capacity factor must lie in 0-1; MW series
 are divided by the site capacity first).
 """
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import uuid
 from datetime import UTC, datetime
@@ -62,8 +61,6 @@ from ..tables import TableError as DatasetError
 limits = use("project_settings.limits")
 data_root = use("project_settings.data_root")
 
-#: Gaps up to this many steps are interpolated under the ``interpolate`` policy.
-DEFAULT_MAX_INTERP_STEPS = int(os.environ.get("RAGNAROK_SITING_MAX_INTERP_STEPS", "48"))
 UNITS = ("cf", "mw")
 KINDS = ("sites", "reference", "regions")
 GAP_POLICIES = ("interpolate", "drop")
@@ -127,7 +124,7 @@ def _dataset_dir(session_id: str, dataset_id: str) -> Path:
     return datasets_dir(session_id) / dataset_id
 
 
-def parse_site_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[str, Any]]:
+def parse_site_table(df: pd.DataFrame, default_unit: str | None = None) -> list[dict[str, Any]]:
     """Normalise a site table to ``name, lat, lon, technology, region, unit, capacityMw`` rows.
 
     Raises:
@@ -165,6 +162,9 @@ def parse_site_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[st
             problems.append(f"row {i} ({name}): the technology is blank")
             continue
         unit = str(rec[found["unit"]]).strip().lower() if found["unit"] and not is_blank(rec[found["unit"]]) else default_unit
+        if not unit:
+            problems.append(f"row {i} ({name}): the unit is blank. Enter cf or mw in the column unit, or choose it in the field Unit of rows without one (defaultUnit)")
+            continue
         if unit not in UNITS:
             problems.append(f"row {i} ({name}): unit {unit!r} is not one of {list(UNITS)}")
             continue
@@ -239,7 +239,7 @@ def geometry_centroid(geometry: dict[str, Any]) -> tuple[float, float]:
     return best[1], best[2]
 
 
-def parse_region_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[str, Any]]:
+def parse_region_table(df: pd.DataFrame, default_unit: str | None = None) -> list[dict[str, Any]]:
     """Normalise a region table to ``name, lat, lon, technology, region, unit, capacityMw, geometry`` rows.
 
     ``lat`` / ``lon`` (a centroid) are optional; a ``geometry`` column (a GeoJSON polygon as text) is
@@ -282,6 +282,9 @@ def parse_region_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[
                 continue
         tech = "" if not found["technology"] or is_blank(rec[found["technology"]]) else str(rec[found["technology"]]).strip().lower()
         unit = str(rec[found["unit"]]).strip().lower() if found["unit"] and not is_blank(rec[found["unit"]]) else default_unit
+        if not unit:
+            problems.append(f"row {i} ({name}): the unit is blank. Enter cf or mw in the column unit, or choose it in the field Unit of rows without one (defaultUnit)")
+            continue
         if unit not in UNITS:
             problems.append(f"row {i} ({name}): unit {unit!r} is not one of {list(UNITS)}")
             continue
@@ -369,12 +372,12 @@ def build_dataset(
     *,
     layout: str,
     sites_df: pd.DataFrame | None,
-    timezone_name: str = "UTC",
-    gap_policy: str = "interpolate",
-    max_interp_steps: int | None = None,
+    timezone_name: str | None = None,
+    gap_policy: str | None = None,
+    max_interp_steps: int,
     kind: str = "sites",
-    default_unit: str = "cf",
-    reference_unit: str = "MW",
+    default_unit: str | None = None,
+    reference_unit: str | None = None,
     geojson: Any = None,
     max_sites: int | None = None,
 ) -> tuple[pd.DataFrame, list[dict[str, Any]], dict[str, Any]]:
@@ -384,13 +387,13 @@ def build_dataset(
         series_df: raw uploaded series table (long or wide).
         layout: ``"long"`` or ``"wide"``.
         sites_df: the site table (``kind="sites"``) or region table (``kind="regions"``); required for both.
-        timezone_name: IANA zone of naive timestamps.
-        gap_policy: ``interpolate`` (linear in time, gaps up to ``max_interp_steps``; longer
+        timezone_name: IANA zone; needed when the timestamps are naive.
+        gap_policy: needed when the series have gaps: ``interpolate`` (linear in time, gaps up to ``max_interp_steps``; longer
             gaps and leading / trailing holes are dropped) or ``drop`` (every timestamp with
             a missing value in any site is removed, giving all sites a common time base).
-        max_interp_steps: longest gap interpolated; default :data:`DEFAULT_MAX_INTERP_STEPS`.
+        max_interp_steps: longest gap interpolated (setting ``sitingScreeningConfig.maxInterpSteps``).
         kind: ``sites``, ``regions`` or ``reference``.
-        default_unit: unit of sites whose table row has none.
+        default_unit: unit of sites whose table row has none; needed when there are any.
         reference_unit: label of a reference series (``MW`` / ``currency/MWh``).
         geojson: optional GeoJSON FeatureCollection of region polygons (``kind="regions"``), matched by name.
         max_sites: the user's limit on sites / regions (Settings > Limits); ``None`` = none.
@@ -403,13 +406,13 @@ def build_dataset(
     """
     if kind not in KINDS:
         raise DatasetError(f"kind must be one of {list(KINDS)}.")
-    if gap_policy not in GAP_POLICIES:
+    if gap_policy and gap_policy not in GAP_POLICIES:
         raise DatasetError(f"gapPolicy must be one of {list(GAP_POLICIES)}.")
-    limit = DEFAULT_MAX_INTERP_STEPS if max_interp_steps is None else max(0, int(max_interp_steps))
+    limit = max(0, int(max_interp_steps))
     wide, report = to_wide(series_df, layout, timezone_name, kind)
     errors: list[str] = []
     warnings: list[str] = []
-    report["timezone"] = timezone_name
+    report["timezone"] = timezone_name or "in the timestamps"
     if report["timestamps"]["unparseable"]:
         warnings.append(f"{report['timestamps']['unparseable']} row(s) with unparseable timestamps were dropped, of {report['timestamps']['rowsRead']} read.")
     if report["duplicates"]["count"]:
@@ -474,12 +477,17 @@ def build_dataset(
         "sitesWithGaps": len(gap_sites),
         "missingStepsTotal": int(sum(g["missingSteps"] for g in gap_sites.values())),
         "bySite": gap_sites,
-        "policy": gap_policy,
+        "policy": gap_policy or None,
         "maxInterpolatedSteps": limit,
     }
     before = len(grid)
     interpolated = 0
     if gap_sites:
+        if not gap_policy:
+            message = (f"What happens to gaps is not stated: {len(gap_sites)} series miss {report['gaps']['missingStepsTotal']} step(s). Choose in the field Gaps (gapPolicy): "
+                       "interpolate = a line in time, drop = leave out each time that a series has no value for.")
+            report["errors"], report["warnings"] = [message], warnings
+            raise DatasetError(message, report)
         if gap_policy == "interpolate":
             filled = grid.interpolate(method="time", limit=limit, limit_area="inside") if limit > 0 else grid
             interpolated = int(grid.isna().sum().sum() - filled.isna().sum().sum())
@@ -530,7 +538,7 @@ def store_dataset(
     report: dict[str, Any],
     *,
     kind: str = "sites",
-    timezone_name: str = "UTC",
+    timezone_name: str | None = None,
     layout: str = "wide",
     filename: str = "",
     reference_kind: str | None = None,
@@ -551,7 +559,7 @@ def store_dataset(
         "unit": unit,
         "createdAt": datetime.now(UTC).isoformat(timespec="seconds"),
         "sessionId": session_id,
-        "timezone": timezone_name,
+        "timezone": timezone_name or "UTC",
         "layout": layout,
         "filename": filename,
         "stepMinutes": report.get("resolution", {}).get("stepMinutes"),

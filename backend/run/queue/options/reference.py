@@ -498,6 +498,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "elasticEnabled": (_B, None, "Also model price-elastic demand."),
         "elasticFraction": (_N, "fraction 0-1", "Share of each load that is price-responsive."),
         "wtpMax": (_N, "currency/MWh", "Highest willingness-to-pay tier; the curve ramps down to ~0."),
+        "elasticTiers": ("integer", None, "Number of equal steps the demand curve is cut into."),
     },
     "financeConfig": {
         "gearing": (_N, "fraction 0-1", "Debt share of overnight capex; 0 = all equity (then DSCR is null)."),

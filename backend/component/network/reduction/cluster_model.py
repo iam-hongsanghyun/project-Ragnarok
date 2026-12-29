@@ -175,6 +175,7 @@ def cluster_model(
     hac_features: list[str] | None = None,
     hac_affinity: str = "euclidean",
     hac_linkage: str = "ward",
+    kmeans_seed: int | None = None,
 ) -> dict[str, Any]:
     """Reduce a workbook model to fewer buses. Pure (no I/O) so it is
     unit-testable; the endpoint is a thin session-loading wrapper.
@@ -190,6 +191,12 @@ def cluster_model(
     Returns ``{model, busmap, method, before, after}`` where ``model`` is the
     reduced workbook model and ``busmap`` maps each original bus to its cluster.
     """
+    if conflict_strategy not in _NUMERIC_STRATEGIES:
+        raise HTTPException(status_code=400, detail=f"conflictStrategy {conflict_strategy!r} is not one of {', '.join(_NUMERIC_STRATEGIES)}.")
+    if unknown := [c for c in aggregate_components or [] if c not in _ONEPORT_ATTRS and c != "Link"]:
+        raise HTTPException(status_code=400, detail=f"aggregateComponents: {', '.join(map(repr, unknown))} not one of {', '.join([*_ONEPORT_ATTRS, 'Link'])}.")
+    if kmeans_seed is None:
+        kmeans_seed = use("project_settings.module_configs").default("networkConfig")["kmeansSeed"]
     scenario = dict(scenario or {})
     # `build_components` is the 1:1 builder: no run-time conversions, no run window or
     # sampling. The network is serialised straight back to the user's workbook, so a carbon
@@ -238,7 +245,7 @@ def cluster_model(
                 )
             weightings = pd.Series(1, index=network.buses.index)
             busmap = network.cluster.spatial.busmap_by_kmeans(
-                bus_weightings=weightings, n_clusters=n_clusters
+                bus_weightings=weightings, n_clusters=n_clusters, random_state=kmeans_seed
             )
         elif method == "hac":
             # Hierarchical agglomerative clustering on a bus-feature matrix (P36).
@@ -310,7 +317,7 @@ def cluster_model(
                 ),
             )
 
-        kind = conflict_strategy if conflict_strategy in _NUMERIC_STRATEGIES else "mean"
+        kind = conflict_strategy
         strategies: dict[str, Any] = {}
         if resolve_conflicts:
             strategies = {

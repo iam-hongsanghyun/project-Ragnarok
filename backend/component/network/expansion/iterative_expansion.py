@@ -5,6 +5,7 @@ from typing import Any
 
 import pypsa
 
+from backend.app.hook_registry.table import use
 from backend.run.engine.optimise_options import OptimiseOptions
 
 
@@ -21,12 +22,13 @@ def run_iterative_expansion(
     Returns:
         ``(status, condition, note)``.
     """
-    cfg = opts.iterative_expansion or {}
+    stated = {k: v for k, v in (opts.iterative_expansion or {}).items() if v is not None}
+    cfg = {**use("scenarios.run_settings").object_default("iterativeExpansion"), **stated}  # a field the run does not state: the project setting's default
     kwargs: dict[str, Any] = {
-        "msq_threshold": float(cfg.get("msqThreshold", 0.05)),
-        "min_iterations": int(cfg.get("minIterations", 1)),
-        "max_iterations": int(cfg.get("maxIterations", 10)),
-        "fractional_last_unit_size": bool(cfg.get("fractionalLastUnitSize", False)),
+        "msq_threshold": float(cfg["msqThreshold"]),
+        "min_iterations": int(cfg["minIterations"]),
+        "max_iterations": int(cfg["maxIterations"]),
+        "fractional_last_unit_size": bool(cfg["fractionalLastUnitSize"]),
     }
     if cfg.get("lineUnitSize"):
         kwargs["line_unit_size"] = float(cfg["lineUnitSize"])

@@ -970,6 +970,8 @@ export interface DemandResponseConfig {
   elasticFraction: number | null;
   /** Highest willingness-to-pay tier (/MWh); the curve ramps down to ~0. */
   wtpMax: number | null;
+  /** Equal steps the demand curve is cut into. */
+  elasticTiers?: number | null;
 }
 
 export interface DemandResponseLoad {

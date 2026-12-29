@@ -50,7 +50,7 @@ export interface ValidationReport {
     sitesWithGaps: number;
     missingStepsTotal: number;
     bySite: Record<string, { missingSteps: number; runs: number; longestRunSteps: number; first: GapRun[] }>;
-    policy: GapPolicy;
+    policy: GapPolicy | null;
     maxInterpolatedSteps: number;
     interpolatedValues?: number;
     rowsDropped?: number;
@@ -274,7 +274,8 @@ export interface OptimiseSettings {
   varianceCap?: number;
   maxWeight: number;
   regionCaps?: Record<string, number>;
-  frontierPoints: number;
+  /** Absent = the setting (Settings > Calculation). */
+  frontierPoints?: number;
 }
 
 export interface PortfolioSettings {
@@ -400,14 +401,15 @@ export interface UploadForm {
   sitesFile?: File | null;
   name?: string;
   layout: Layout;
-  timezone: string;
-  gapPolicy: GapPolicy;
+  /** What is not stated is sent only when it is chosen; the server names it when the file needs it. */
+  timezone?: string;
+  gapPolicy?: GapPolicy;
   maxInterpSteps?: number;
   kind: DatasetKind;
   /** GeoJSON FeatureCollection of region polygons (kind `regions`); features match regions by `properties.name`. */
   geojsonFile?: File | null;
   referenceKind?: 'load' | 'price';
-  defaultUnit: 'cf' | 'mw';
+  defaultUnit?: 'cf' | 'mw';
   unit?: string;
 }
 
@@ -419,12 +421,12 @@ function toFormData(f: UploadForm): FormData {
   fd.append('sessionId', DEFAULT_SESSION_ID);
   if (f.name) fd.append('name', f.name);
   fd.append('layout', f.layout);
-  fd.append('timezone', f.timezone);
-  fd.append('gapPolicy', f.gapPolicy);
+  if (f.timezone) fd.append('timezone', f.timezone);
+  if (f.gapPolicy) fd.append('gapPolicy', f.gapPolicy);
   if (f.maxInterpSteps !== undefined) fd.append('maxInterpSteps', String(f.maxInterpSteps));
   fd.append('kind', f.kind);
   if (f.referenceKind) fd.append('referenceKind', f.referenceKind);
-  fd.append('defaultUnit', f.defaultUnit);
+  if (f.defaultUnit) fd.append('defaultUnit', f.defaultUnit);
   if (f.unit) fd.append('unit', f.unit);
   return fd;
 }

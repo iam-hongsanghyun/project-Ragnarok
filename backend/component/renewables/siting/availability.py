@@ -7,7 +7,8 @@ Algorithm:
     :math:`a`: availability (0-1); :math:`t`: snapshot, on the clock of the model; :math:`\Delta`: hours the model's clock is ahead of UTC;
     :math:`w_t`: weight of the snapshot (h).
 
-    A snapshot takes, in this order: the value of its own time; the value of the same month, day and hour of another year (the last one in the file); the mean
+    A snapshot takes the value of its own time. What one without such a value takes is the user's choice: nothing (``none``); a line between the values
+    before and after it (``between``); or (``other_year``) the value of the same month, day and hour of another year (the last one in the file); the mean
     of its hour of the day over the file. How many took which is counted and shown.
 """
 from __future__ import annotations
@@ -51,7 +52,7 @@ class Aligned:
     unmatched: int = 0
 
 
-def align(series: pd.DataFrame, utc_offset: float, labels: list[Any], fill: str = "") -> Aligned:
+def align(series: pd.DataFrame, utc_offset: float, labels: list[Any], fill: str = "none") -> Aligned:
     """Series with a UTC index on the snapshots of the model, see the module text.
 
     A file finer than an hour is averaged to hours when the snapshots are an hour or more apart.
@@ -60,8 +61,7 @@ def align(series: pd.DataFrame, utc_offset: float, labels: list[Any], fill: str 
         series: One column per place, 0-1, index in UTC without a zone. Blank values are looked for by the next rule.
         utc_offset: Hours the model's clock is ahead of UTC.
         labels: Snapshots of the model, in order; the same label may come in several investment periods.
-        fill: What a snapshot without a value of its own takes: blank = the rules of the module text, ``between`` = a line in time between the values
-            before and after it, ``none`` = nothing.
+        fill: What a snapshot without a value of its own takes: ``other_year``, ``between`` or ``none``, see the module text.
     """
     at = times_of(labels)
     frame = series.copy()
@@ -78,7 +78,7 @@ def align(series: pd.DataFrame, utc_offset: float, labels: list[Any], fill: str 
         found = ~np.isfinite(values) & np.isfinite(known)
         values[found] = known[found]
         counts["between"] = int(found.sum())
-    for key in () if fill else ("month_day_hour", "hour_of_day"):
+    for key in ("month_day_hour", "hour_of_day") if fill == "other_year" else ():
         gaps = ~np.isfinite(values) & ~np.asarray(at.isna())[:, None]
         if not gaps.any():
             break

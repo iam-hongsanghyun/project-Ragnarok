@@ -4,6 +4,7 @@ import type { FunctionMenu } from 'app/shell/tabs/types';
 import { ProjectDefaultsSection } from './sections/ProjectDefaults';
 import { AppearanceSection } from './sections/Appearance';
 import { LimitsSection } from './sections/Limits';
+import { CalculationSection } from './sections/Calculation';
 import { ApiKeysSection } from './sections/ApiKeys';
 import { SessionsSection } from 'app/session/sections/Sessions';
 
@@ -21,6 +22,7 @@ export const menu: FunctionMenu = {
     { id: 'projectDefaults', label: 'Project defaults', render: (p) => <ProjectDefaultsSection {...p} /> },
     { id: 'appearance', label: 'Appearance', render: (p) => <AppearanceSection {...p} /> },
     { id: 'limits', label: 'Limits', render: (p) => <LimitsSection {...p} /> },
+    { id: 'calculation', label: 'Calculation', render: (p) => <CalculationSection {...p} /> },
     { id: 'apiKeys', label: 'API keys', render: () => <ApiKeysSection /> },
     { id: 'sessions', label: 'Sessions', render: () => <SessionsSection /> },
   ],

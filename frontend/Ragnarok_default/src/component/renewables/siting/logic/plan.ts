@@ -54,7 +54,7 @@ export interface Plan {
   sharing: { method: '' | 'nearest' | 'region'; within: '' | 'nearest' | 'equal' | 'load'; regionColumn: string; maxDistanceKm: number | null };
   buses: { names: string[]; carriers: string[]; minKv: number | null; maxKv: number | null };
   cut: { sizeMw: Record<string, number>; byClass: boolean; bestClass: '' | 'lowest' | 'highest'; wholeUnits: boolean };
-  availability: { utcOffset: number | null; missing: '' | 'leave_out' | 'flat'; fill?: '' | 'between' | 'none'; flat: Record<string, number> };
+  availability: { utcOffset: number | null; missing: '' | 'leave_out' | 'flat'; fill?: '' | 'other_year' | 'between' | 'none'; flat: Record<string, number> };
   weather: { source: string; dateFrom: string; dateTo: string; kinds: Record<string, string>; performanceRatio: number | null; gridPoints: number | null };
   standing: { mode: '' | 'none' | 'column' | 'model'; take: '' | 'best' | 'share' };
   mix: Mix;

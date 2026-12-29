@@ -224,7 +224,7 @@ def default_correlated_sampling_config() -> dict[str, Any]:
 
 
 def default_ramp_config() -> dict[str, Any]:
-    return {"enabled": False, "rampLimitUp": 0.5, "rampLimitDown": 0.5, "appliesTo": "all"}
+    return {"enabled": False, "rampLimitUp": None, "rampLimitDown": None, "appliesTo": "all"}
 
 
 def default_elcc_config() -> dict[str, Any]:
@@ -346,11 +346,12 @@ def default_demand_response_config() -> dict[str, Any]:
     return {
         "enabled": False,
         "loads": [],
-        "shiftFraction": 0.2,
-        "maxShiftHours": 4,
+        "shiftFraction": None,
+        "maxShiftHours": None,
         "elasticEnabled": False,
-        "elasticFraction": 0.2,
-        "wtpMax": 200,
+        "elasticFraction": None,
+        "wtpMax": None,
+        "elasticTiers": 4,
     }
 
 

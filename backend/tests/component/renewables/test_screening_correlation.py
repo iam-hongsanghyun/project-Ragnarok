@@ -315,7 +315,7 @@ def test_portfolio_metrics_on_constructed_series() -> None:
     assert_allclose(np.array(m["rampCorrelation"]["matrix"])[0, 1], 1.0, atol=1e-9)
 
     # a and c are perfectly anti-correlated: the 50/50 portfolio is flat at 0.5 -> zero variance, no low hours
-    flat = c.portfolio_metrics(df, {"a": 0.5, "c": 0.5}, low_threshold=0.1)
+    flat = c.portfolio_metrics(df, {"a": 0.5, "c": 0.5}, low_threshold=0.1, worst_n=100)
     assert_allclose(flat["portfolio"]["std"], 0.0, atol=1e-12)
     assert flat["portfolio"]["lowOutputShare"] == 0.0
     assert flat["portfolio"]["diversificationRatio"] is None
@@ -323,11 +323,11 @@ def test_portfolio_metrics_on_constructed_series() -> None:
     assert cl2[0, 1] == 0.0 and cl2[0, 0] > 0  # never low together though each is low 10 % of the time
 
     with pytest.raises(ValueError):
-        c.portfolio_metrics(df, {"zzz": 1.0})
+        c.portfolio_metrics(df, {"zzz": 1.0}, low_threshold=0.1, worst_n=10)
     with pytest.raises(ValueError):
-        c.portfolio_metrics(df, {"a": -1.0})
+        c.portfolio_metrics(df, {"a": -1.0}, low_threshold=0.1, worst_n=10)
     with pytest.raises(ValueError):
-        c.portfolio_metrics(df, {"a": 0.0})
+        c.portfolio_metrics(df, {"a": 0.0}, low_threshold=0.1, worst_n=10)
 
 
 def test_duration_curve_is_sorted_and_capped() -> None:

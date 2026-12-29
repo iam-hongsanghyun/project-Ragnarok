@@ -17,3 +17,9 @@ export function useNumberSetting(key: string, start: number): [number, NumberFie
   const [value, onCommit] = usePersistedState<number | null>(key, start);
   return [value ?? start, { value, whenEmpty: start, onCommit }];
 }
+
+/** The same for a number that has a setting in the project (Settings > Calculation): the form stores only what is entered here, and an empty field takes `setting`. */
+export function useNumberOverride(key: string, setting: number): [number, NumberField] {
+  const [value, onCommit] = usePersistedState<number | null>(key, null);
+  return [value ?? setting, { value, whenEmpty: setting, onCommit }];
+}

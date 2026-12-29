@@ -26,6 +26,7 @@ project_currency = use("project_settings.currency")
 run_currency = use("utils.currency")
 app_state = use("project_settings.app_state")
 LIMITS = use("project_settings.LIMITS")
+module_configs = use("project_settings.module_configs")
 
 fill_unset = presets.fill_unset
 
@@ -137,7 +138,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("rampConfig", "object", "", run_modes.default("rampConfig"),
          "Ramp rate of generators that state none: {enabled, rampLimitUp, rampLimitDown (share of capacity per hour), appliesTo}. " + _MODE_TEXT),
     Spec("demandResponseConfig", "object", "", run_modes.default("demandResponseConfig"),
-         "Shiftable and price-elastic load: {enabled, loads, shiftFraction, maxShiftHours, elasticEnabled, elasticFraction, wtpMax}. The run reads the "
+         "Shiftable and price-elastic load: {enabled, loads, shiftFraction, maxShiftHours, elasticEnabled, elasticFraction, wtpMax, elasticTiers}. The run reads the "
          "rows apply_demand_response writes from it. " + _MODE_TEXT),
     Spec("contingencyConfig", "object", "", run_modes.default("contingencyConfig"),
          "N-1 study after the run, loading of every branch in each single outage: {enabled, branchOutages}. " + _MODE_TEXT),
@@ -167,6 +168,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("carbonPriceSchedule", "object", "currency/tCO2", [], "Carbon price by year, a list of {year, price}, with month (1 to 12) where a price starts later in the year; it takes the place of carbonPrice. [] = none."),
     Spec("ownerColumn", "text", "", "owner", "Column of generators and storage that names the owner, for the company studies."),
     *(Spec(key, "number", unit, None, f"{meaning} Blank = no limit; set 0 to clear it.") for key, (_, unit, meaning) in LIMITS.items()),
+    *(Spec(key, "object", "", module_configs.default(key), module_configs.text(key)) for key in module_configs.MODULE_CONFIGS),
 )
 BY_KEY = {s.key: s for s in SPECS}
 #: A setting that is gone: a workbook that still has its row opens, and setting it says why there is nothing to set.
@@ -180,6 +182,7 @@ _SETTINGS_FIELDS = {
     "objectiveAutoScale": "objectiveAutoScale", "currencyCode": "currencyCode", "currencySymbol": "currencySymbol",
     "dateFormat": "dateFormat", "queuePollSeconds": "queuePollSeconds",
 }
+_SETTINGS_FIELDS |= {key: key for key in module_configs.MODULE_CONFIGS}
 # Run -> Queue -> Solver -> Advanced (the Settings object's ``advancedSolve``), with the keys each object setting accepts.
 ADVANCED_FIELDS = (
     "solverName", "crossover", "fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
@@ -211,6 +214,11 @@ _SCENARIO_FIELDS = {
 _ROLLING_FIELDS = {"rolling": "enabled", "rollingWindowHours": "horizonHours", "rollingOverlapHours": "overlapHours", "rollingTerminalSoc": "terminalSoc",
                    "rollingTerminalSocPenalty": "terminalSocPenalty", "rollingWindowMode": "window", "rollingLookaheadDays": "lookaheadDays",
                    "rollingMonthStartDay": "monthStartDay", "rollingWindowAnchor": "windowAnchor"}
+
+
+def object_default(key: str) -> dict[str, Any]:
+    """What a partly stated object setting takes for the rest: the one place a module reads such a default from."""
+    return dict(_OBJECT_DEFAULTS[key])
 
 
 def _json(state: dict[str, str], key: str) -> dict[str, Any]:
@@ -261,6 +269,8 @@ def coerce(key: str, value: Any) -> Any:
         return run_modes.coerce(key, value)
     if key in run_modes.ROW_KEYS:
         return run_modes.coerce_rows(key, value)
+    if key in module_configs.MODULE_CONFIGS:
+        return module_configs.coerce(key, value)
     if spec.kind == "object":
         return _coerce_object(key, value)
     if key == "solverName":
@@ -455,6 +465,12 @@ def apply(
             else:
                 advanced[k] = v
             settings["advancedSolve"] = advanced
+            touched_settings = True
+        elif k in module_configs.MODULE_CONFIGS:  # only what differs from the default is kept
+            merged = {**module_configs.complete(k, settings.get(k)), **v} if v else {}
+            settings[k] = {n: x for n, x in merged.items() if x != module_configs.default(k)[n]}
+            if not settings[k]:
+                del settings[k]
             touched_settings = True
         elif k in _SETTINGS_FIELDS:
             settings[_SETTINGS_FIELDS[k]] = v
@@ -661,6 +677,7 @@ def settings_options(state: dict[str, str] | None) -> dict[str, Any]:
     return {**{k: settings[k] for k in _SETTINGS_OPTION_KEYS if settings.get(k) is not None},
             run_currency.OPTION_KEY: project_currency.of_state(state).symbol,
             **({"limits": settings["limits"]} if settings.get("limits") else {}),
+            **{k: settings[k] for k in module_configs.IN_A_RUN if settings.get(k)},
             **advanced_options(settings.get("advancedSolve"))}
 
 

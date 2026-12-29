@@ -51,6 +51,7 @@ from . import datasets as ds
 
 model_store = use("session.model_store")
 limits = use("project_settings.limits")
+module_configs = use("project_settings.module_configs")
 run_store = use("history.run_store")
 column_to_iso = use("utils.column_to_iso")
 
@@ -68,6 +69,11 @@ def _within(session_id: str, key: str, n: float, what: str) -> None:
     cap = limits.of_session(session_id, key)
     if cap is not None and n > cap:
         raise HTTPException(422, f"{n:g} {what}; {limits.name_of(key)} is {cap}.")
+
+
+def _number(req: ScreenBase, stated: Any, field: str) -> Any:
+    """What the request states, else the project's setting (Settings > Calculation > Site screening)."""
+    return module_configs.of_session(req.sessionId, "sitingScreeningConfig")[field] if stated is None else stated
 
 
 def _clean(obj: Any) -> Any:
@@ -215,8 +221,8 @@ def _hourly(meta: dict[str, Any], series: pd.DataFrame, req: ScreenBase) -> pd.D
 
 async def _build_from_form(
     file: UploadFile, sites_file: UploadFile | None, sites_json: str | None, layout: str,
-    timezone_name: str, gap_policy: str, max_interp_steps: int | None, kind: str, default_unit: str,
-    reference_unit: str, geojson_file: UploadFile | None = None, geojson_text: str | None = None,
+    timezone_name: str | None, gap_policy: str | None, max_interp_steps: int | None, kind: str, default_unit: str | None,
+    reference_unit: str | None, geojson_file: UploadFile | None = None, geojson_text: str | None = None,
     session_id: str = "default",
 ) -> tuple[pd.DataFrame, list[dict[str, Any]], dict[str, Any], str]:
     data = await file.read()
@@ -242,6 +248,8 @@ async def _build_from_form(
                 raise ds.DatasetError(f"sitesJson is not a JSON list of {'region' if kind == 'regions' else 'site'} objects: {exc}") from exc
             if kind == "regions" and "geometry" in sites_df.columns:  # nested objects: keep them as JSON text
                 sites_df["geometry"] = sites_df["geometry"].map(lambda g: json.dumps(g) if isinstance(g, dict) else g)
+    if max_interp_steps is None:
+        max_interp_steps = module_configs.of_session(session_id, "sitingScreeningConfig")["maxInterpSteps"]
     grid, sites, report = ds.build_dataset(
         series_df, layout=layout, sites_df=sites_df, timezone_name=timezone_name, gap_policy=gap_policy,
         max_interp_steps=max_interp_steps, kind=kind, default_unit=default_unit, reference_unit=reference_unit,
@@ -257,12 +265,12 @@ async def validate_upload(
     sitesJson: str | None = Form(None),
     sessionId: str = Form("default"),
     layout: str = Form("wide"),
-    timezone: str = Form("UTC"),
-    gapPolicy: str = Form("interpolate"),
+    timezone: str | None = Form(None),
+    gapPolicy: str | None = Form(None),
     maxInterpSteps: int | None = Form(None),
     kind: str = Form("sites"),
-    defaultUnit: str = Form("cf"),
-    unit: str = Form("MW"),
+    defaultUnit: str | None = Form(None),
+    unit: str | None = Form(None),
     geojsonFile: UploadFile | None = None,
     geojson: str | None = Form(None),
 ) -> dict[str, Any]:
@@ -290,18 +298,26 @@ async def upload_dataset(
     sessionId: str = Form("default"),
     name: str = Form(""),
     layout: str = Form("wide"),
-    timezone: str = Form("UTC"),
-    gapPolicy: str = Form("interpolate"),
+    timezone: str | None = Form(None),
+    gapPolicy: str | None = Form(None),
     maxInterpSteps: int | None = Form(None),
     kind: str = Form("sites"),
-    referenceKind: str = Form("load"),
-    defaultUnit: str = Form("cf"),
-    unit: str = Form("MW"),
+    referenceKind: str | None = Form(None),
+    defaultUnit: str | None = Form(None),
+    unit: str | None = Form(None),
     geojsonFile: UploadFile | None = None,
     geojson: str | None = Form(None),
 ) -> dict[str, Any]:
-    """Validate and store a dataset (a site set, a region set, or one reference load / price series)."""
+    """Validate and store a dataset (a site set, a region set, or one reference load / price series).
+
+    No value is taken for ``timezone`` (timestamps without an offset), ``gapPolicy`` (series with gaps), ``defaultUnit`` (sites without a
+    unit), ``referenceKind`` and ``unit`` (a reference): 422 names the one that is missing.
+    """
     try:
+        if kind == "reference" and not referenceKind:
+            raise ds.DatasetError("What the reference series is, is not stated. Choose in the field Series is a (referenceKind): load or price.")
+        if kind == "reference" and not unit:
+            raise ds.DatasetError("The unit of the reference series is missing. Enter it in the field Unit (unit), such as MW for a load or currency/MWh for a price.")
         grid, sites, report, filename = await _build_from_form(
             file, sitesFile, sitesJson, layout, timezone, gapPolicy, maxInterpSteps, kind, defaultUnit, unit,
             geojsonFile, geojson, sessionId,
@@ -470,19 +486,20 @@ def correlation(req: CorrelationRequest) -> dict[str, Any]:
 class LaggedRequest(ScreenBase):
     site: str
     others: list[str] | None = None
-    maxLagHours: int = Field(48, ge=1)
+    maxLagHours: int | None = Field(None, ge=1, description="Longest lag (h). Blank = the setting sitingScreeningConfig.maxLagHours.")
 
 
 @router.post("/lagged")
 def lagged(req: LaggedRequest) -> dict[str, Any]:
     """Lagged cross-correlation of ``site`` against each other site, lags -N..N hours (hourly data)."""
-    _within(req.sessionId, "limitLagHours", req.maxLagHours, "hours of lag asked for")
+    max_lag = _number(req, req.maxLagHours, "maxLagHours")
+    _within(req.sessionId, "limitLagHours", max_lag, "hours of lag asked for")
     meta, series = _load(req)
     chosen = list(dict.fromkeys([req.site] + (req.others or [n["name"] for n in meta["sites"]])))
     frame = _hourly(meta, series, req.model_copy(update={"sites": chosen}))
     step_h = float(meta.get("stepMinutes") or 60.0) / 60.0
     grid = frame.asfreq(pd.Timedelta(hours=step_h))
-    lag_steps = max(1, round(req.maxLagHours / step_h))
+    lag_steps = max(1, round(max_lag / step_h))
     result: dict[str, list[float]] = {}
     best: dict[str, dict[str, float | None]] = {}
     lags_h: list[float] = []
@@ -533,12 +550,13 @@ def profiles(req: ProfilesRequest) -> dict[str, Any]:
 
 class MetricsRequest(ScreenBase):
     weights: dict[str, float] = Field(..., description="{site: weight}; normalised to sum 1.")
-    lowThreshold: float = Field(0.05, ge=0, le=1, description="CF below which an hour is low output.")
-    worstN: int = Field(100, ge=1, description="N for the worst-hours loss.")
+    lowThreshold: float | None = Field(None, ge=0, le=1, description="CF below which an hour is low output. Blank = the setting sitingScreeningConfig.lowThreshold.")
+    worstN: int | None = Field(None, ge=1, description="N for the worst-hours loss. Blank = the setting sitingScreeningConfig.worstN.")
     durationPoints: int = Field(200, ge=10)
 
 
-def _metrics_payload(hourly: pd.DataFrame, weights: dict[str, float], low: float, worst_n: int, n_points: int) -> dict[str, Any]:
+def _metrics_payload(hourly: pd.DataFrame, weights: dict[str, float], req: MetricsRequest) -> dict[str, Any]:
+    low, worst_n, n_points = _number(req, req.lowThreshold, "lowThreshold"), _number(req, req.worstN, "worstN"), req.durationPoints
     try:
         out = corr.portfolio_metrics(hourly, weights, low_threshold=low, worst_n=worst_n)
     except ValueError as exc:
@@ -558,7 +576,7 @@ def metrics(req: MetricsRequest) -> dict[str, Any]:
     meta, series = _load(req)
     sites = [s for s, w in req.weights.items() if w > 0] or list(req.weights)
     hourly = _hourly(meta, series, req.model_copy(update={"sites": sites}))
-    return _clean(_metrics_payload(hourly, req.weights, req.lowThreshold, req.worstN, req.durationPoints))
+    return _clean(_metrics_payload(hourly, req.weights, req))
 
 
 class OptimiseRequest(MetricsRequest):
@@ -568,7 +586,7 @@ class OptimiseRequest(MetricsRequest):
     varianceCap: float | None = Field(None, description="Maximum variance (CF^2) for max_mean.")
     maxWeight: float = Field(1.0, gt=0, le=1)
     regionCaps: dict[str, float] | None = Field(None, description="{region: max total weight}; regions come from the site table.")
-    frontierPoints: int = Field(12, ge=0)
+    frontierPoints: int | None = Field(None, ge=0, description="Points of the efficient frontier, 0 = none. Blank = the setting sitingScreeningConfig.frontierPoints.")
 
 
 @router.post("/optimise")
@@ -582,12 +600,12 @@ def optimise(req: OptimiseRequest) -> dict[str, Any]:
     try:
         res = corr.optimise_portfolio(
             hourly, objective=req.objective, target_mean=req.targetMeanCf, variance_cap=req.varianceCap,  # type: ignore[arg-type]
-            max_weight=req.maxWeight, regions=regions, region_caps=req.regionCaps, frontier_points=req.frontierPoints,
+            max_weight=req.maxWeight, regions=regions, region_caps=req.regionCaps, frontier_points=_number(req, req.frontierPoints, "frontierPoints"),
         )
     except ValueError as exc:
         raise _bad(422, exc) from exc
     weights = {k: v for k, v in res["weights"].items() if v > 1e-6}
-    res["metrics"] = _metrics_payload(hourly, weights, req.lowThreshold, req.worstN, req.durationPoints)
+    res["metrics"] = _metrics_payload(hourly, weights, req)
     return _clean(res)
 
 
@@ -601,7 +619,7 @@ class ClusterRequest(ScreenBase):
 def cluster(req: ClusterRequest) -> dict[str, Any]:
     """Hierarchical clustering of sites on 1 - correlation: dendrogram order, labels, linkage."""
     if req.k is None and req.threshold is None:
-        req = req.model_copy(update={"k": 3})
+        raise HTTPException(422, "The number of clusters is missing. Enter it in the field Clusters (k), or state threshold, the cut height on 1 - r.")
     meta, series = _load(req)
     frame = _select(meta, series, req.sites, req.sessionId)
     if frame.shape[1] < 2:

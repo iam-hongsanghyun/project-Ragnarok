@@ -71,26 +71,47 @@ def _loss_str(value: float) -> str:
     return f"{round(value):,}"
 
 
-def _branch_loading(network: pypsa.Network) -> list[dict[str, Any]]:
-    """Peak |flow| / rating (%) for every passive branch and link, post-flow."""
+def ratings(frame: pd.DataFrame, attr: str = "s_nom") -> pd.Series:
+    """Rating of each branch (MVA, or MW for links): what is stated, else what the run chose; ``NaN`` for a branch without one."""
+    stated = frame[attr].astype(float)
+    if f"{attr}_opt" in frame:
+        stated = stated.where(stated > 0, frame[f"{attr}_opt"].astype(float))
+    return stated.where(stated > 0)
+
+
+def unrated_note(names: list[str]) -> str:
+    """The sentence for branches whose loading cannot be stated."""
+    return (f"No loading for {', '.join(names[:5])}{f' and {len(names) - 5} more' if len(names) > 5 else ''}: no rating above 0. "
+            "Enter s_nom (MVA) on the lines and transformers sheet, p_nom (MW) on the links sheet.")
+
+
+def _branch_loading(network: pypsa.Network) -> tuple[list[dict[str, Any]], list[str]]:
+    """Peak |flow| / rating (%) for every passive branch and link, post-flow, and the branches without a rating."""
     out: list[dict[str, Any]] = []
+    unrated: list[str] = []
     if not network.lines_t.p0.empty:
-        for line in network.lines.index:
-            s_nom = max(float(network.lines.at[line, "s_nom"]), 1.0)
+        for line, s_nom in ratings(network.lines).items():
+            if pd.isna(s_nom):
+                unrated.append(str(line))
+                continue
             peak = float((network.lines_t.p0[line].abs() / s_nom * 100.0).max())
             out.append({"label": str(line), "value": round(peak, 1)})
     if not network.transformers.empty and not network.transformers_t.p0.empty:
-        for tr in network.transformers.index:
-            s_nom = max(float(network.transformers.at[tr, "s_nom"]), 1.0)
+        for tr, s_nom in ratings(network.transformers).items():
+            if pd.isna(s_nom):
+                unrated.append(str(tr))
+                continue
             peak = float((network.transformers_t.p0[tr].abs() / s_nom * 100.0).max())
             out.append({"label": str(tr), "value": round(peak, 1)})
     if not network.links.empty and not network.links_t.p0.empty:
-        for link in network.links.index:
-            p_nom = max(float(network.links.at[link, "p_nom"]), 1.0)
+        for link, p_nom in ratings(network.links, "p_nom").items():
+            if pd.isna(p_nom):
+                unrated.append(str(link))
+                continue
             peak = float((network.links_t.p0[link].abs() / p_nom * 100.0).max())
             out.append({"label": str(link), "value": round(peak, 1)})
     out.sort(key=lambda r: r["value"], reverse=True)
-    return out
+    return out, unrated
 
 
 def _voltage_profile(network: pypsa.Network) -> list[dict[str, Any]]:
@@ -147,19 +168,22 @@ def _nodal_balance(network: pypsa.Network) -> list[dict[str, Any]]:
     return out
 
 
-def pf_kwargs_from_config(cfg: dict[str, Any] | None) -> dict[str, Any]:
+def pf_kwargs_from_config(cfg: dict[str, Any] | None, numbers: dict[str, Any] | None = None) -> dict[str, Any]:
     """Translate ``powerFlowConfig`` camelCase keys into ``n.pf()`` keyword arguments.
+
+    ``numbers``: the project's ``networkConfig``, for ``xTol`` and ``slackWeights`` that ``cfg`` does not state.
 
     Raises:
         HTTPException: 400 on a non-positive ``xTol`` or an unknown ``slackWeights``.
     """
     from fastapi import HTTPException
 
-    cfg = cfg or {}
-    x_tol = float(cfg.get("xTol", 1e-6))
+    numbers = numbers or use("project_settings.module_configs").default("networkConfig")
+    cfg = {**{k: numbers[k] for k in ("xTol", "slackWeights")}, **{k: v for k, v in (cfg or {}).items() if v is not None}}
+    x_tol = float(cfg["xTol"])
     if not x_tol > 0:
         raise HTTPException(status_code=400, detail="powerFlowConfig.xTol must be > 0.")
-    weights = str(cfg.get("slackWeights", "p_set"))
+    weights = str(cfg["slackWeights"])
     if weights not in ("p_set", "p_nom", "p_nom_opt"):
         raise HTTPException(
             status_code=400,
@@ -184,6 +208,7 @@ def run_power_flow(
     notes: list[str],
     model: dict[str, list[dict[str, Any]]] | None = None,
     pf_options: dict[str, Any] | None = None,
+    numbers: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run a power-flow study and return the focused result payload.
 
@@ -199,8 +224,9 @@ def run_power_flow(
             ``slackWeights`` (``p_set`` | ``p_nom`` | ``p_nom_opt``-style weighting of
             the slack over all generators) and ``skipPre`` (skip topology
             determination; used by both ``pf`` and ``lpf``).
+        numbers: the project's ``networkConfig``, for what ``pf_options`` does not state.
     """
-    pf_kwargs = pf_kwargs_from_config(pf_options)
+    pf_kwargs = pf_kwargs_from_config(pf_options, numbers)
     weights = (
         network.snapshot_weightings["generators"].reindex(network.snapshots).fillna(1.0)
     )
@@ -247,7 +273,7 @@ def run_power_flow(
     method = "Linear (DC) power flow" if linear else "AC power flow (Newton-Raphson)"
 
     # ── Derived readouts ──────────────────────────────────────────────────────
-    line_loading = _branch_loading(network) if error_msg is None else []
+    line_loading, unrated = _branch_loading(network) if error_msg is None else ([], [])
     voltage_profile = (
         _voltage_profile(network) if (not linear and error_msg is None) else []
     )
@@ -288,6 +314,8 @@ def run_power_flow(
             notes.append(
                 "One or more snapshots did NOT converge — results are unreliable."
             )
+        if unrated:
+            notes.append(unrated_note(unrated))
     notes.append(
         "Power-flow mode reports network physics only — no costs, prices, or emissions "
         "(those come from an optimisation run)."

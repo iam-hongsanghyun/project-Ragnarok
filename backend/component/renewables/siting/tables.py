@@ -78,13 +78,13 @@ def is_blank(v: Any) -> bool:
     return v is None or (isinstance(v, float) and np.isnan(v)) or str(v).strip() == "" or str(v).lower() == "nan"
 
 
-def _parse_timestamps(col: pd.Series, tz_name: str) -> tuple[pd.DatetimeIndex, str, int]:
-    """Timestamps to naive UTC. Returns ``(index with NaT for unparseable, how, n_unparseable)``."""
+def _parse_timestamps(col: pd.Series, tz_name: str | None) -> tuple[pd.DatetimeIndex, str, int]:
+    """Timestamps to naive UTC; ``tz_name`` is needed when they carry no offset. Returns ``(index with NaT for unparseable, how, n_unparseable)``."""
     try:
-        zone = ZoneInfo(tz_name)
+        zone = ZoneInfo(tz_name) if tz_name else None
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise TableError(f"Unknown time zone {tz_name!r} (use an IANA name such as 'UTC' or 'Europe/Berlin').") from exc
-    how = f"read in {tz_name}, converted to UTC" if tz_name.upper() != "UTC" else "read as UTC"
+    how = f"read in {tz_name}, converted to UTC" if (tz_name or "").upper() != "UTC" else "read as UTC"
     if pd.api.types.is_datetime64_any_dtype(col):
         ts = pd.DatetimeIndex(col)
     else:
@@ -100,6 +100,8 @@ def _parse_timestamps(col: pd.Series, tz_name: str) -> tuple[pd.DatetimeIndex, s
         if has_offset:
             how = "timestamps carry a UTC offset; converted to UTC (selected zone ignored)"
     if ts.tz is None:
+        if not tz_name:
+            raise TableError("The time zone is missing: the timestamps of the file carry no UTC offset. Enter it in the field Time zone (timezone), an IANA name such as UTC or Europe/Berlin.")
         if tz_name.upper() != "UTC":
             ts = ts.tz_localize(zone, ambiguous="NaT", nonexistent="NaT")
             ts = ts.tz_convert("UTC").tz_localize(None)
@@ -110,7 +112,7 @@ def _parse_timestamps(col: pd.Series, tz_name: str) -> tuple[pd.DatetimeIndex, s
 
 
 def to_wide(
-    df: pd.DataFrame, layout: str, tz_name: str, kind: str
+    df: pd.DataFrame, layout: str, tz_name: str | None, kind: str
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Reshape an upload into a UTC-indexed wide frame + the timestamp / duplicate findings."""
     cols = list(df.columns)

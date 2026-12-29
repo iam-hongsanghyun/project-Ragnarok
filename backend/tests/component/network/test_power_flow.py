@@ -99,3 +99,19 @@ def test_power_flow_rejects_combination_with_optimise_modes() -> None:
                 "securityConstrainedConfig": {"enabled": True},
             },
         )
+
+
+def test_a_line_without_a_rating_has_no_loading() -> None:
+    model = _two_bus_model()
+    model["lines"][0]["s_nom"] = 0.0
+    res = run_pypsa(model, SCENARIO, {"powerFlowConfig": {"enabled": True, "linear": True}})
+    assert res["lineLoading"] == [] and any("No loading for AB" in n and "s_nom" in n for n in res["narrative"])
+
+
+def test_tolerance_and_slack_come_from_the_project_setting_unless_the_run_states_them() -> None:
+    from backend.component.network.security.power_flow import pf_kwargs_from_config as kwargs
+
+    project = {"xTol": 1e-4, "slackWeights": "p_nom"}
+    assert (kwargs({})["x_tol"], kwargs({"xTol": None})["slack_weights"]) == (1e-6, "p_set")
+    assert (kwargs({}, project)["x_tol"], kwargs({}, project)["slack_weights"]) == (1e-4, "p_nom")
+    assert kwargs({"xTol": 1e-3}, project)["x_tol"] == 1e-3

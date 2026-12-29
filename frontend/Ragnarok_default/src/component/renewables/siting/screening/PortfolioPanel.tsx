@@ -35,7 +35,8 @@ import { useAsync } from 'app/hooks/useAsync';
 import { useDebouncedValue } from 'app/hooks/useDebouncedValue';
 import { ChartPanel } from './ChartPanel';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { useNumberSetting } from 'app/hooks/useNumberSetting';
+import { useNumberOverride, useNumberSetting } from 'app/hooks/useNumberSetting';
+import { readModuleConfig } from 'app/project_settings/logic/moduleConfigs';
 
 interface Props {
   /** Window / clock part of the analysis params; the sites are the portfolio. */
@@ -52,8 +53,9 @@ export function PortfolioPanel({ params, sites, level, selected, siteColors, the
   const regionLevel = level === 'region';
   const noun = regionLevel ? 'region' : 'site';
   const [weights, setWeights] = usePersistedState<Record<string, number>>('ui:screening:portfolio:weights', {});
-  const [lowThreshold, lowThresholdField] = useNumberSetting('ui:screening:portfolio:low-threshold', 0.05);
-  const [worstN, worstNField] = useNumberSetting('ui:screening:portfolio:worst-n', 100);
+  const setting = readModuleConfig('sitingScreeningConfig');
+  const [lowThreshold, lowThresholdField] = useNumberOverride('ui:screening:portfolio:low-threshold', setting.lowThreshold);
+  const [worstN, worstNField] = useNumberOverride('ui:screening:portfolio:worst-n', setting.worstN);
   const [objective, setObjective] = usePersistedState<'min_variance' | 'max_mean'>('ui:screening:portfolio:objective', 'min_variance');
   const [targetMean, setTargetMean] = usePersistedState('ui:screening:portfolio:target-mean', '');
   const [stdCap, setStdCap] = usePersistedState('ui:screening:portfolio:std-cap', '');
@@ -117,7 +119,6 @@ export function PortfolioPanel({ params, sites, level, selected, siteColors, the
           varianceCap: objective === 'max_mean' ? std * std : undefined,
           maxWeight,
           regionCaps,
-          frontierPoints: 12,
         },
         settings,
       );

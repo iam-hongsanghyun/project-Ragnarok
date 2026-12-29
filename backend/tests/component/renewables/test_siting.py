@@ -156,7 +156,7 @@ def test_hourly_series_reach_the_model(client: TestClient) -> None:
     series = pd.DataFrame({"time": HOURS, "W1": [0, 0.5, 1, 0.5], "E1": [0.1] * 4}).to_csv(index=False).encode()
     url = f"/api/siting/potentials/{p['id']}/availability"
     assert client.post(url, files={"file": ("a.csv", series.replace(b"0.1", b"55"))}).status_code == 422
-    assert client.post(url, files={"file": ("a.csv", series)}).json()["availability"]["series"] == 2
+    assert client.post(url, files={"file": ("a.csv", series)}, data={"timezone": "UTC"}).json()["availability"]["series"] == 2
     post(client, "apply", p, stated(p, cut={}, availability={}))
     rows = model_store.load_full_model("default")["generators-p_max_pu"]
     np.testing.assert_allclose([r["siting_solar_north_1"] for r in rows], [0, 0.5, 1, 0.5])
@@ -178,7 +178,7 @@ def sky(monkeypatch: pytest.MonkeyPatch) -> list[tuple[float, float]]:
 def test_the_weather_fills_only_what_the_file_does_not_have(client: TestClient, sky: list[Any]) -> None:
     p = upload(client)
     series = pd.DataFrame({"time": HOURS, "W1": [1.0] * 4}).to_csv(index=False).encode()
-    client.post(f"/api/siting/potentials/{p['id']}/availability", files={"file": ("a.csv", series)})
+    client.post(f"/api/siting/potentials/{p['id']}/availability", files={"file": ("a.csv", series)}, data={"timezone": "UTC"})
     plan = stated(p, cut={}, availability={}, weather={"source": "open-meteo", "dateFrom": "2030-01-01", "dateTo": "2030-01-01", "kinds": {"solar": "solar"}})
     assert "performance ratio" in post(client, "weather", p, plan).json()["detail"]
     plan["weather"]["performanceRatio"] = 0.8
@@ -188,6 +188,17 @@ def test_the_weather_fills_only_what_the_file_does_not_have(client: TestClient, 
     rows = model_store.load_full_model("default")["generators-p_max_pu"]
     np.testing.assert_allclose([r["siting_solar_south_1"] for r in rows], [0, 0.4, 0.8, 0])
     np.testing.assert_allclose([r["siting_solar_north_1"] for r in rows], 1)
+
+
+def test_the_zone_of_a_series_and_what_its_gaps_take_are_asked_for(client: TestClient) -> None:
+    p = upload(client)
+    url, series = f"/api/siting/potentials/{p['id']}/availability", pd.DataFrame({"time": HOURS, "W1": [1.0, None, 0.5, 0.5], "E1": 0.5}).to_csv(index=False).encode()
+    r = client.post(url, files={"file": ("a.csv", series)})
+    assert r.status_code == 422 and "time zone is missing" in r.json()["detail"]
+    client.post(url, files={"file": ("a.csv", series)}, data={"timezone": "UTC"})
+    missing = post(client, "preview", p, stated(p, cut={}, availability={})).json()["missing"]
+    assert any("availability.fill = other_year, between or none" in m for m in missing)
+    assert post(client, "preview", p, stated(p, cut={}, availability={"fill": "between"})).json()["missing"] == []
 
 
 def test_a_grid_of_weather_and_the_limit_on_its_points(client: TestClient, sky: list[Any]) -> None:
@@ -208,7 +219,7 @@ def dataset(client: TestClient) -> str:
     index = pd.date_range("2030-01-01", periods=48, freq="h")
     series = pd.DataFrame({"time": index, "S1": np.tile(np.arange(24) / 23, 2), "S2": 0.5}).to_csv(index=False).encode()
     sites = b"name,lat,lon,technology,region,capacity_mw\nS1,37.4,127.1,solar,N,80\nS2,35.3,129.0,wind,S,\n"
-    r = client.post("/api/screening/datasets", files={"file": ("s.csv", series), "sitesFile": ("t.csv", sites)}, data={"layout": "wide", "name": "history"})
+    r = client.post("/api/screening/datasets", files={"file": ("s.csv", series), "sitesFile": ("t.csv", sites)}, data={"layout": "wide", "name": "history", "timezone": "UTC", "defaultUnit": "cf"})
     assert r.status_code == 200, r.text
     return r.json()["id"]
 
@@ -267,7 +278,7 @@ def test_an_agent_goes_from_a_file_to_plants(mcp_on: TestClient, tmp_path: Path,
     [there] = asyncio.run(tools.list_siting_potentials())["applied"]
     assert call(tools.remove_siting_plants, [there["application"]])["removed"] == {"generators": 3}
     assert asyncio.run(tools.set_siting_plan(p["id"], {"cut": {"sizeMw": None}}))["totals"]["plants"] == 2
-    call(tools.set_siting_availability, p["id"], text="time,W1,E1\n2030-01-01 00:00,1,1\n")
+    call(tools.set_siting_availability, p["id"], text="time,W1,E1\n2030-01-01 00:00,1,1\n", timezone="UTC")
     call(tools.set_siting_availability, p["id"], clear="availability")
     call(tools.delete_siting_potential, p["id"])
     assert asyncio.run(tools.list_siting_potentials()) == {"potentials": [], "applied": []}

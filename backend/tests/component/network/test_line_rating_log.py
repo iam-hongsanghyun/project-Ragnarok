@@ -27,6 +27,7 @@ from backend.tests._base_model import SHEETS, TIMES
 
 S, SHEET = "rating-log", "lines-s_max_pu"
 S_NOM, STATIC = 20.0, 0.7
+SUMMER = [4, 5, 6, 7, 8, 9]
 FIRST, SECOND = {"wire": {"summer": 16, "winter": 18}}, {"wire": {"summer": 12, "winter": 18}}
 
 
@@ -53,11 +54,11 @@ def ok(answer: Any) -> Any:
 
 
 def by_route(api: TestClient, ratings: dict[str, Any], **more: Any) -> dict[str, Any]:
-    return ok(api.post("/api/transform/seasonal-rating", json={"sessionId": S, "ratings": ratings, **more}))
+    return ok(api.post("/api/transform/seasonal-rating", json={"sessionId": S, "ratings": ratings, "summerMonths": SUMMER, **more}))
 
 
 def by_tool(_api: TestClient, ratings: dict[str, Any], **more: Any) -> dict[str, Any]:
-    return asyncio.run(tools.apply_seasonal_rating(ratings, **more))
+    return asyncio.run(tools.apply_seasonal_rating(ratings, **{"summer_months": SUMMER, **more}))
 
 
 def limits(line: str = "wire", session: str = S) -> list[Any] | None:
@@ -87,7 +88,7 @@ def test_it_is_the_rule_of_pypsa(compose: bool, before: list[Any] | None) -> Non
         n.lines_t.s_max_pu = pd.DataFrame({"wire": np.array(before, dtype=float)}, index=n.snapshots)
     n.c.lines.apply_seasonal_rating(pd.DataFrame(FIRST).T, compose=compose)
     book = Book(model.get, model)
-    on_log.rate(book, FIRST, None, compose, "replace")
+    on_log.rate(book, FIRST, SUMMER, compose, "replace")
     np.testing.assert_allclose([r["wire"] for r in book.rows(SHEET) or []], n.lines_t.s_max_pu["wire"], rtol=1e-12)
 
 
@@ -103,6 +104,16 @@ def test_applied_twice_is_applied_once_from_the_original(api: TestClient, send: 
     assert limits() == pytest.approx([16 / S_NOM] * 4) and len(lines(api)) == 1
     asyncio.run(log_tools.go_back_in_log("network"))
     assert limits() is None and lines(api) == []
+
+
+def test_the_summer_months_are_asked_for_where_they_are_needed(api: TestClient) -> None:
+    def said(ratings: dict[str, Any], months: list[int] | None) -> str:
+        r = api.post("/api/transform/seasonal-rating", json={"sessionId": S, "ratings": ratings, "summerMonths": months})
+        return "" if r.status_code == 200 else str(r.json()["detail"])
+
+    assert "Which months are summer is not stated" in said(FIRST, None) and "summerMonths" in said(FIRST, [])
+    assert "1 to 12" in said(FIRST, [13]) and limits() is None
+    assert said({"wire": {str(m): 10 for m in range(1, 13)}}, None) == ""  # a rating for each month needs no summer
 
 
 def test_on_top_of_it_and_one_taken_out(api: TestClient) -> None:
@@ -138,7 +149,7 @@ def test_saved_and_opened_again(api: TestClient) -> None:
     saved = api.get("/api/project-file", params={"session_id": S})
     ok(api.post("/api/project-file", params={"session_id": "again"}, files={"file": ("p.db", io.BytesIO(saved.content))}))
     assert limits(session="again") == pytest.approx([STATIC * 0.6] * 4) and len(lines(api, "again")) == 1
-    ok(api.post("/api/transform/seasonal-rating", json={"sessionId": "again", "ratings": FIRST}))
+    ok(api.post("/api/transform/seasonal-rating", json={"sessionId": "again", "ratings": FIRST, "summerMonths": SUMMER}))
     assert limits(session="again") == pytest.approx([STATIC * 0.8] * 4) and len(lines(api, "again")) == 1
     back(api, "again")
     assert limits(session="again") is None

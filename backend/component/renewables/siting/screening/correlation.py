@@ -518,8 +518,8 @@ def portfolio_metrics(
     df: pd.DataFrame,
     weights: dict[str, float],
     *,
-    low_threshold: float = 0.05,
-    worst_n: int = 100,
+    low_threshold: float,
+    worst_n: int,
 ) -> dict[str, Any]:
     """Complementarity metrics of a weighted portfolio of sites.
 

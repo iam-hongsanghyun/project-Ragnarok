@@ -186,11 +186,11 @@ def test_hourly_and_flat_places_in_one_plant() -> None:
 
 def test_alignment_takes_own_time_then_same_day_then_same_hour() -> None:
     frame = hourly({"a": [i / 100 for i in range(48)]}, "2019-01-01")
-    got = align(frame, 0, ["2019-01-01 05:00", "2030-01-02 03:00", "2030-07-01 03:00"])
+    got = align(frame, 0, ["2019-01-01 05:00", "2030-01-02 03:00", "2030-07-01 03:00"], "other_year")
     np.testing.assert_allclose(got.values[:, 0], [0.05, 0.27, (0.03 + 0.27) / 2])
-    assert got.counts == {"exact": 1, "month_day_hour": 1, "hour_of_day": 1} and got.unmatched == 0
+    assert got.counts == {"exact": 1, "month_day_hour": 1, "hour_of_day": 1, "between": 0} and got.unmatched == 0
     np.testing.assert_allclose(align(frame, 9, ["2019-01-01 14:00"]).values[0], 0.05)  # 05:00 UTC is 14:00 on a clock 9 hours ahead
-    gap = align(hourly({"a": [np.nan, 0.5] + [0.1] * 22 + [0.3, 0.7]}), 0, ["2030-01-01 00:00"])
+    gap = align(hourly({"a": [np.nan, 0.5] + [0.1] * 22 + [0.3, 0.7]}), 0, ["2030-01-01 00:00"], "other_year")
     np.testing.assert_allclose(gap.values[0], 0.3)  # a blank value is no value
 
 

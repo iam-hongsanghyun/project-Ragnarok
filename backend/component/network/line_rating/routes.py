@@ -20,7 +20,7 @@ class SeasonalRatingRequest(BaseModel):
     sessionId: str
     # {line: {"summer": MVA, "winter": MVA}} or a rating for each month, {line: {"1": MVA, ... "12": MVA}}
     ratings: dict[str, dict[str, float]]
-    summerMonths: list[int] | None = None  # default NH 4..9; SH e.g. [10,11,12,1,2,3]
+    summerMonths: list[int] | None = None  # needed with summer and winter ratings; not with twelve monthly ones
     compose: bool = True
     mode: Literal["replace", "add"] = "replace"  # of a rating that is applied already; add: on top of it
 
