@@ -25,6 +25,7 @@ separate ``stochasticResult`` payload exposes per-scenario totals.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import pandas as pd
@@ -43,6 +44,8 @@ is_scenario_invariant = use("engine.is_scenario_invariant")
 parse_stochastic_config = use("engine.parse_stochastic_config")
 fixed_cost = use("retirement_app.fixed_cost")
 is_shedding = use("utils.is_shedding")
+
+_log = logging.getLogger(__name__)
 
 
 def apply_scenarios(network: pypsa.Network, config: StochasticConfig, notes: list[str] | None = None) -> None:
@@ -307,7 +310,8 @@ def collapse_to_representative_scenario(
                     # linopy duals are the sensitivity of the (minimise)
                     # objective to the rhs; PyPSA stores them with the same sign.
                     gcs.at[gc_name, "mu"] = mu
-                except Exception:  # noqa: BLE001 — dual not available; keep PyPSA's value
+                except Exception as exc:  # noqa: BLE001 — dual not available; keep PyPSA's value
+                    _log.warning("stochastic: no price of the limit %s could be read (%s); it is reported as 0", gc_name, exc)
                     continue
             gcs.at[gc_name, "mu"] = float(gcs.at[gc_name, "mu"]) / representative.weight
 
