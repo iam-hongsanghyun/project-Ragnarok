@@ -3154,3 +3154,35 @@ It charges at a price up to the charge quantile (when the spread pays for the lo
 **An offer as a share of the cost** (`basis` = `cost_share`): $b = c + s\,|c|$ with the unit's cost $c$ (currency/MWh) and the stated share $s$.
 
 **Reserve requirement.** The largest unit counts $c$ times (`largestUnitCount`, blank = 1), $R^{unit}_t = c \max_g P_g$, also with a size the run chooses. A carrier with a share $\epsilon_k$ in `carrierErrors` adds $\epsilon_k \sum_{g \in k} P_g \bar p_{g,t}$ (MW), whatever its name.
+
+## Fuel costs as entered
+
+`backend/market/market/fuel/plan.py`, `inputs.py`.
+
+$$ c = p_f / \eta + v, \qquad p_f = p_u / e_u $$
+
+ASCII: `c = p_f / eta + v; p_f = p_u / e_u`
+
+with $p_f$ the fuel price (currency/MWh thermal), $\eta$ the efficiency (-), $v$ the variable O&M (currency/MWh, below 0 allowed), $p_u$ the price in a unit of the user (currency/unit) and $e_u$ the energy of that unit (`fuel_unit_mwh`, MWh/unit). An efficiency below 0 is used as entered and named in a note; at 0 there is no quotient. The variable O&M of a storage unit is on what it discharges.
+
+## Contract prices, turns and the basis of a return
+
+`backend/market/market/contracts/contract_terms.py`, `companies/market_ledger/`, `companies/project_finance/`.
+
+**A price that rises.** With `escalation` $e$ (1/year) and the year $y_0$ the price $p$ is stated for (`price_year`, else `from_year`):
+
+$$ p_y = p\,(1+e)^{y-y_0} $$
+
+ASCII: `p[y] = p * (1 + e)^(y - y0)`
+
+The accounts of a day, a period that ends after its year, the finance of a project and the search for partners all use $p_y$. Without `escalation` the price is $p$ in every year. Example: 50 stated for 2028 at 10 % is 60.5 in 2030.
+
+**Turns.** Contracts are settled by `priority`, the smallest first; blank = 2 ppa, 3 reduction, 4 tariff, 5 cfd, 6 capacity. Each covers what the earlier ones left.
+
+**A return before tax.** With `return_basis` = `before_tax` the needed price makes
+
+$$ -E_0(1+r_e) + \sum_t \frac{CFADS_t + T_t - S_t}{(1+r_e)^t} = 0 $$
+
+ASCII: `-E0 (1 + re) + sum (CFADS + T - S) / (1 + re)^t = 0`
+
+with $E_0$ the equity, $T_t$ the tax, $S_t$ the debt service (currency/MW) and $r_e$ the stated return (1/year).

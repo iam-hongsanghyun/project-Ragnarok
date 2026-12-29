@@ -17,7 +17,7 @@ name_of = from_table("exchange.name_of")
 Reach = from_table("support.Reach")
 opening = from_table("market_clock.opening")
 
-COLUMNS = ("kind", "applies_to", "bus", "region", "mw", "from_year", "to_year", "source")
+COLUMNS = ("kind", "applies_to", "bus", "region", "mw", "from_year", "to_year", "source", "queue")
 _USE = ("item", "year", "standing", "building", "waiting", "left", "tightest_year")
 
 

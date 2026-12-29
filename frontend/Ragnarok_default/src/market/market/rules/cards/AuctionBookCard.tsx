@@ -8,16 +8,11 @@
  */
 import React from 'react';
 import { MarketSimulationResult } from 'app/types';
+import { carrierColor } from 'app/utils/helpers';
 
 interface Props {
   data: MarketSimulationResult;
 }
-
-const CARRIER_COLORS: Record<string, string> = {
-  wind: '#4e79a7', solar: '#edc948', gas: '#e15759', coal: '#59514f',
-  nuclear: '#b07aa1', hydro: '#76b7b2', oil: '#9c755f', biomass: '#59a14f',
-};
-const colorFor = (c: string, i: number) => CARRIER_COLORS[c?.toLowerCase()] ?? ['#4e79a7', '#f28e2b', '#e15759', '#76b7b2', '#59a14f', '#edc948'][i % 6];
 
 export function AuctionBookCard({ data }: Props) {
   const cur = data.currency || '';
@@ -32,10 +27,12 @@ export function AuctionBookCard({ data }: Props) {
   const maxMW = offers[offers.length - 1].cumulativeMW;
   const wtp = book.wtp ?? 0;
   const maxPrice = Math.max(book.clearingPrice, wtp, ...offers.map((o) => o.bid)) * 1.12 || 1;
+  const minPrice = Math.min(0, book.clearingPrice, ...offers.map((o) => o.bid)) * 1.12;  // bids below 0 are drawn below the axis
   const totalDemand = book.firmDemandMW + book.elasticDemandMW;
 
   const sx = (mw: number) => pad.l + (mw / (maxMW || 1)) * plotW;
-  const sy = (p: number) => pad.t + plotH - (p / maxPrice) * plotH;
+  const sy = (p: number) => pad.t + plotH - ((p - minPrice) / (maxPrice - minPrice)) * plotH;
+  const zero = sy(0);
 
   return (
     <div className="econ-card">
@@ -43,7 +40,7 @@ export function AuctionBookCard({ data }: Props) {
         <svg viewBox={`0 0 ${W} ${H}`} className="auction-book" role="img" aria-label="Auction bid stack">
           {/* axes */}
           <line x1={pad.l} y1={pad.t} x2={pad.l} y2={pad.t + plotH} className="ab-axis" />
-          <line x1={pad.l} y1={pad.t + plotH} x2={W - pad.r} y2={pad.t + plotH} className="ab-axis" />
+          <line x1={pad.l} y1={zero} x2={W - pad.r} y2={zero} className="ab-axis" />
           <text x={4} y={pad.t + 8} className="ab-label">{cur}/MWh</text>
           <text x={W - pad.r} y={H - 6} className="ab-label" textAnchor="end">cumulative MW</text>
 
@@ -51,17 +48,18 @@ export function AuctionBookCard({ data }: Props) {
           {offers.map((o, i) => {
             const x0 = sx(o.cumulativeMW - o.capacityMW);
             const x1 = sx(o.cumulativeMW);
-            const y = sy(o.bid);
+            const y = Math.min(sy(o.bid), zero);
+            const h = Math.abs(sy(o.bid) - zero);
             const dispW = o.capacityMW > 0 ? (o.dispatchedMW / o.capacityMW) : 0;
             return (
               <g key={i}>
                 {/* full offer (light) */}
-                <rect x={x0} y={y} width={Math.max(0, x1 - x0)} height={pad.t + plotH - y}
-                  fill={colorFor(o.carrier, i)} opacity={0.25} stroke="var(--surface)" strokeWidth={0.5} />
+                <rect x={x0} y={y} width={Math.max(0, x1 - x0)} height={h}
+                  fill={carrierColor(o.carrier)} opacity={0.25} stroke="var(--surface)" strokeWidth={0.5} />
                 {/* dispatched portion (solid) */}
                 {dispW > 0 && (
-                  <rect x={x0} y={y} width={Math.max(0, (x1 - x0) * dispW)} height={pad.t + plotH - y}
-                    fill={colorFor(o.carrier, i)} opacity={o.marginal ? 0.95 : 0.7} />
+                  <rect x={x0} y={y} width={Math.max(0, (x1 - x0) * dispW)} height={h}
+                    fill={carrierColor(o.carrier)} opacity={o.marginal ? 0.95 : 0.7} />
                 )}
               </g>
             );

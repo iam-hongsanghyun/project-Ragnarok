@@ -10,6 +10,9 @@ Algorithm:
     ASCII: CFADS = revenue - operating cost - tax; D0 = min(share * I * g, sum CFADS_P90 / DSCR / (1 + r_d)^t);
     p* is the price at which equity spent, grown at r_e to time 0, equals the equity cash flow discounted at r_e.
 
+    With ``before_tax`` the return r_e is one on the equity cash flow before tax: T_t is added back to CFADS_t - S_t in the line of p*.
+    ASCII: -E0 * (1 + r_e) + sum (CFADS + T - S) / (1 + r_e)^t = 0. The loan is still sized on the cash flow after tax.
+
     O holds what carbon costs in the year (:mod:`backend.market.policy.carbon.carbon`), or its price in the variable cost.
     Symbols: R revenue, O operating cost, T tax, S debt service [currency/MW/yr]; I net investment [currency/MW]; delta most debt
     share [-]; g growth of the drawn loan by interest during building [-]; r_d loan rate, r_e return of equity [1/yr]; N tenor [yr].
@@ -78,6 +81,7 @@ class Terms:
     cushion: tuple[float, ...] = ()  # 1 / DSCR by operating year; empty = from dscr and contract_dscr
     carbon: tuple[Carbon, ...] = ()  # what carbon costs one MW, by operating year; empty = it is in variable_cost
     co2: float = 0.0  # t/MWh, used with ``carbon``
+    before_tax: bool = False  # ``equity_return`` is a return on the equity cash flow before tax
 
     @property
     def net_investment(self) -> float:
@@ -257,7 +261,7 @@ def cash_flow(terms: Terms, price: Array) -> CashFlow:
         repaid=service - interest, service=service, equity=equity,
         balances={x.name: b for x, b in zip(loans, balances)}, services={x.name: s for x, s in zip(loans, services)},
         spend_times=times, spend=spend, drawn=drawn, building_interest=building_interest,
-        npv_equity=present_value(terms.equity_return, equity, years) - present_value(terms.equity_return, own, times),
+        npv_equity=present_value(terms.equity_return, equity + tax if terms.before_tax else equity, years) - present_value(terms.equity_return, own, times),
         limited_by=limited, lowest_dscr=float((cfads[paying] / service[paying]).min()) if paying.any() else None,
     )
 
@@ -311,7 +315,7 @@ class Wacc:
 
     after_tax: float | None  # discount rate of the after-tax cash flow without loans that gives the needed price
     before_tax: float | None  # the same with the cash flow before tax
-    first_year: float  # the usual formula with the debt share of the start-up day
+    first_year: float  # the usual formula with the debt share of the start-up day; before tax where the return of equity is
     parts: dict[str, float] = field(default_factory=dict)
 
 
@@ -325,7 +329,7 @@ def wacc(terms: Terms, flow: CashFlow) -> Wacc:
     rate = sum(x.share * x.rate for x in terms.loans) if d else 0.0
     return Wacc(
         after_tax=_rate(times, np.concatenate([-flow.spend, free])), before_tax=_rate(times, np.concatenate([-flow.spend, margin])),
-        first_year=weighted_cost_of_capital(d, rate, terms.equity_return, tax_rate=terms.tax_rate), parts={"debt_share": d, "loan_rate": rate},
+        first_year=weighted_cost_of_capital(d, rate, terms.equity_return, tax_rate=0.0 if terms.before_tax else terms.tax_rate), parts={"debt_share": d, "loan_rate": rate},
     )
 
 

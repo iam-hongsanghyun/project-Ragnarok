@@ -274,6 +274,7 @@
   "problems": [
    "RAGNAROK_SimMarket: no row named certificate_price_rule that holds on 2030-01-01"
   ],
+  "notes": [],
   "sheets": [
    {
     "id": "contracts",
@@ -671,6 +672,33 @@
       "unstated": "not on-site",
       "from": "sites",
       "of": "ppa",
+      "need": false
+     },
+     {
+      "name": "escalation",
+      "title": "Yearly rise of the price",
+      "kind": "number",
+      "unit": "0-1",
+      "about": "0.02 = 2 % more every year; below 0 it falls. Not for a tariff with rows in Tariffs by hour.",
+      "unstated": "the same price every year",
+      "need": false
+     },
+     {
+      "name": "price_year",
+      "title": "Year of the price",
+      "kind": "year",
+      "unit": "year",
+      "about": "The year the price is stated for.",
+      "unstated": "from_year",
+      "need": false
+     },
+     {
+      "name": "priority",
+      "title": "Turn in the settlement",
+      "kind": "number",
+      "unit": "-",
+      "about": "The smallest number first: what an earlier contract covers is not there for a later one.",
+      "unstated": "ppa 2, reduction 3, tariff 4, cfd 5, capacity 6",
       "need": false
      }
     ],

@@ -29,6 +29,9 @@ from .inputs import CONTRACTS, HOURS, MARKET, PROJECTS, Case, find
 from .inputs import unit_of as money_unit
 from .outlook import History
 
+price_in = from_table("contracts_market.price_in")
+rank = from_table("contracts_market.rank")
+
 OUTSIDE = from_table("exchange.OUTSIDE")
 ExchangeError = from_table("exchange.ExchangeError")
 is_blank = from_table("exchange.is_blank")
@@ -144,7 +147,7 @@ def cap_of(c: Cells) -> tuple[float | None, float]:
 
 
 def ppas(tables: Tables, year: int, named: str | None = None, online: dict[str, int] | None = None) -> list[Cells]:
-    """The ppas in force in a year, in the order of the table. ``named``: the contract that the policy opens. ``online``: plant or project -> its first year."""
+    """The ppas in force in a year, by their turn in a day and the order of the table. ``named``: the contract that the policy opens. ``online``: plant or project -> its first year."""
     opened = closed_contracts(tables)
     first = {str(a[k]): int(a["online_year"]) for a in tables.get("state_assets") or [] for k in ("asset", "project") if not is_blank(a.get(k)) and not is_blank(a.get("online_year"))}
     first |= online or {}
@@ -160,7 +163,7 @@ def ppas(tables: Tables, year: int, named: str | None = None, online: dict[str, 
             if not begins <= year < begins + c.whole("years", 1):
                 continue
         out.append(c)
-    return out
+    return sorted(out, key=lambda c: rank(c.row, c.number))
 
 
 def allocate(year: Year, contracts: list[Cells], also: dict[str, str] | None = None, given: dict[str, Array] | None = None) -> dict[str, Take]:
@@ -276,6 +279,7 @@ class Kept:
     terms: Terms
     take: Take
     settled: Settled
+    year: int  # the operating year
 
 
 def typical(history: History, year: int) -> Year:
@@ -327,7 +331,7 @@ def by_year(case: Case, life: int, energy: float, lost: float, compensated: bool
             if slot not in done:
                 done[slot] = settle_year(year, terms, take, stated, cap, curtailed=held, credit=before)
             credit[name] = done[slot].credit
-            here[name] = Kept(c, terms, take, done[slot])
+            here[name] = Kept(c, terms, take, done[slot], case.start + t)
         found.append(here)
     return found
 
@@ -344,7 +348,8 @@ class Paid:
 
 def to_seller(kept: Kept, name: str, size: float, year: Year) -> Paid:
     """The part of a ppa that belongs to the plant ``name`` of ``size`` MW."""
-    s, due, price = kept.settled, kept.settled.due, kept.contract.number_in("price")
+    s, due, c = kept.settled, kept.settled.due, kept.contract
+    price = price_in(c.row, c.number, c.number_in("price"), kept.year)
     mine = year.mwh(kept.take.parts[name]) / s.offered / size if s.offered else 1.0 / size
     to_buyer = kept.terms.untaken == "buyer"
     sold = s.taken + due.replaced + (due.unused if to_buyer else 0.0)

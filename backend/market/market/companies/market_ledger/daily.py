@@ -310,12 +310,18 @@ def settle(tables: Tables, step: Row) -> Tables:
     for contract in contracts:
         if contract.terms.on_site and contract.kind == "ppa":
             _on_site(day, book, contract)
-    for kind, act in (("ppa", _ppa), ("reduction", _reduction_sold), ("tariff", _tariff), ("cfd", _cfd), ("capacity", _capacity)):
-        if kind == "tariff":
+    acts = {"ppa": _ppa, "reduction": _reduction_sold, "tariff": _tariff, "cfd": _cfd, "capacity": _capacity}
+    order, shared = sorted(contracts, key=lambda c: (c.turn, list(acts).index(c.kind))), False
+    for contract in order:
+        if contract.kind not in ("ppa", "reduction") and not shared:
             day.share_offers()
-        for contract in contracts:
-            if contract.kind == kind:
-                act(day, book, contract)
+            shared = True
+        elif shared and day.as_offered:
+            raise ExchangeError(f"RAGNAROK_SimContracts, row {contract.index}: a {contract.kind} comes after a contract that is no ppa or reduction. With payment_rule as_offered the "
+                                "price of use is the mean of what is left after all of them, so it is not known before. Give it a smaller priority")
+        acts[contract.kind](day, book, contract)
+    if not shared:
+        day.share_offers()
     _run_periods(day, periods)
     allowances = Allowances(tables, step, day.covered)
     _market(day, book, allowances)

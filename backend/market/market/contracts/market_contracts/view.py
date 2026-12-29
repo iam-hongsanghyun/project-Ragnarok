@@ -163,11 +163,28 @@ def _problems(tables: Tables, year: int | None) -> list[str]:
     return out
 
 
+def _notes(tables: Tables) -> list[str]:
+    """What the rows do that they do not say."""
+    rows, out = tables.get("RAGNAROK_SimContracts") or [], []
+    other = {m for r in rows if not is_blank(r.get("price_unit")) and (m := str(r["price_unit"]).split("/")[0].strip()) not in ("currency", "MWh", "MW")}
+    if other:
+        out.append(f"price_unit names {', '.join(sorted(other))}. Every price is read as money of the project's currency; nothing is converted.")
+    by_hour = {str(r.get("contract")) for r in tables.get("RAGNAROK_SimTariffs") or []}
+    if fixed := [str(r["contract"]) for r in rows if str(r.get("contract")) in by_hour and not is_blank(r.get("escalation"))]:
+        out.append(f"escalation of {', '.join(fixed)} is not used: the prices are those of Tariffs by hour, which state their own years.")
+    stands = {str(a.get("asset")) for a in tables.get("state_assets") or [] if a.get("status") != "retired"}
+    if tables.get("RAGNAROK_SimPpaOffers") and (both := [n for p in tables.get("RAGNAROK_SimProjects") or [] if (n := str(p.get("project"))) in stands]):
+        out.append(f"{', '.join(both)}: a part stands under the name of the project, so a new PPA is judged for that part alone and not for what may still be built.")
+    if silent := [str(i) for i, r in enumerate(tables.get("RAGNAROK_SimCertificates") or [], start=1) if "ask_price" in r and is_blank(r["ask_price"])]:
+        out.append(f"ask_price is blank in row {', '.join(silent)} of Certificates: at a stated price they are offered at 0.")
+    return out
+
+
 def contracts(tables: Tables, year: int | None = None) -> dict[str, Any]:
     """Every sheet with its fields and rows, the names a cell can hold, the market rules they need and what is wrong."""
     known = named(tables)
     return {
-        "year": year, "names": known, "rules": _rules(tables), "problems": _problems(tables, year),
+        "year": year, "names": known, "rules": _rules(tables), "problems": _problems(tables, year), "notes": _notes(tables),
         "sheets": [s | {"rows": [{"row": i, "values": {f["name"]: r.get(f["name"]) for f in s["fields"] if not is_blank(r.get(f["name"]))}, "wrong": wrong_in(s, i, r, tables, known)}
                                  for i, r in enumerate(tables.get(s["sheet"]) or [], start=1)]} for s in sheets().values()],
     }

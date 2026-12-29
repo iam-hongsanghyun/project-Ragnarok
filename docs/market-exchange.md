@@ -502,6 +502,7 @@ One row: One limit on capacity: how much can begin to be built in a year, or the
 | `from_year` | year |  | Begin. Blank = from the start |
 | `to_year` | year |  | Last year. Blank = to the end |
 | `source` | - |  | Source |
+| `queue` | - |  | Only for `building` and `connection`: who goes when the first that waits does not fit in what is left of the year. `in_order`: nobody behind it begins before it. `next_that_fits`: the next one that fits begins, and the first keeps its place. Blank = `in_order` |
 
 #### `RAGNAROK_SimFinance`
 
@@ -520,7 +521,7 @@ One row: One set of finance terms. Key: `finance`
 | `terms` | - | yes | `real` or `nominal` |
 | `contract_spread` | 0-1 |  | Spread of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract |
 | `contract_dscr` | - |  | DSCR of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract. Blank with `from_risk` = the same as `dscr` |
-| `return_basis` | - |  | Basis of `equity_return`. Only `after_tax` (after corporate tax) is accepted. Needed when the tax rate is above 0 |
+| `return_basis` | - |  | Basis of `equity_return`: `after_tax` (after corporate tax) or `before_tax` (on the cash flow of the equity before it). Needed when the tax rate is above 0 |
 | `depreciation_years` | year |  | Years of straight-line depreciation for tax. If the life is shorter, all that is left is written off in the last year. Needed when the tax rate is above 0 |
 | `tax_losses` | - |  | Tax in a year with a loss. `carry`: taken off the profits of later years. `refund`: taken off other profit of that year, so the tax comes back. `none`: lost. Needed when the tax rate is above 0 |
 | `inflation` | 0-1/year |  | Inflation rate. Needed with `nominal`, blank with `real` |
@@ -619,6 +620,9 @@ One row: One contract. Key: `contract`
 | `other_charge` | currency/MWh |  | Other charges the buyer pays, for all energy it receives. Blank = none |
 | `other_charge_to` | - |  | Actor that gets these charges, or `outside`. Needed when there is an `other_charge` |
 | `on_site` | - |  | For an on-site PPA, the site (`RAGNAROK_SimSites`) where the plant is. That site uses the energy first and pays no grid charge; only the rest goes to the grid. Blank = not on site |
+| `escalation` | 0-1 |  | Yearly rise of the price as a share (0.02 = 2 % a year, below 0 = it falls). The price of year y is `price` x (1 + escalation)^(y - price_year). Not for a tariff with rows in `RAGNAROK_SimTariffs`. Blank = the same price every year |
+| `price_year` | year |  | The year `price` is stated for. Needed with `escalation` when `from_year` is blank. Blank = `from_year` |
+| `priority` | - |  | Turn in the settlement of a day, the smallest number first. What an earlier contract covers is not there for a later one. Blank = 2 for a ppa, 3 for a reduction, 4 for a tariff, 5 for a cfd, 6 for a capacity contract; equal numbers go in the order of the table. The part of an on-site ppa that its site uses always comes first |
 
 #### `RAGNAROK_SimPolicies`
 

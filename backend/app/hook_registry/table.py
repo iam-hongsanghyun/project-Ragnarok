@@ -137,6 +137,8 @@ TABLE: dict[str, str] = {
     "contracts_market.hours_of": "backend.market.market.contracts.contract_terms:hours_of",
     "contracts_market.of_policy": "backend.market.market.contracts.tariff_rules:of_policy",
     "contracts_market.period_of": "backend.market.market.contracts.contract_terms:period_of",
+    "contracts_market.price_in": "backend.market.market.contracts.contract_terms:price_in",
+    "contracts_market.rank": "backend.market.market.contracts.contract_terms:rank",
     "contracts_market.read": "backend.market.market.contracts.contract_terms:read",
     "contracts_market.refund_rules_RULES": "backend.market.market.contracts.refund_rules:RULES",
     "contracts_market.refund_rules_lacking": "backend.market.market.contracts.refund_rules:lacking",

@@ -38,7 +38,7 @@ from backend.market.market.companies.project_finance.outlook import Expected, Hi
 from backend.market.policy.carbon.carbon import Carbon
 from backend.market.policy.support.policy_reach import Subject
 
-from ..contract_terms import COLUMNS
+from ..contract_terms import COLUMNS, price_in
 from ..refund_rules import Worth
 from ..tariff_rules import Found
 from ..tariffs import Tariffs
@@ -255,7 +255,7 @@ def tariffs_of(tables: Tables, buyer: str, year: Year, of: int, sheet: Tariffs) 
             if c.has("quantity"):
                 raise c.stop(f"the tariff has a quantity, so what {buyer} saves by a ppa is not known. Leave quantity blank")
             name = str(c.row["contract"])
-            out[d] = sheet.prices(name, year.labels, of) if sheet.has(name) else np.full(len(year.labels), c.number_in("price"))
+            out[d] = sheet.prices(name, year.labels, of) if sheet.has(name) else np.full(len(year.labels), price_in(c.row, c.number, c.number_in("price"), of))
             if found:  # what a tariff that follows cost adds; its capacity part stays with whoever buys a ppa
                 out[d] = out[d] + found.of(str(c.row["seller"]), d, home[d], of)[0]
             if worth:  # a refund per MWh goes with the MWh of the tariff; a lump sum is paid either way

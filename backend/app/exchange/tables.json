@@ -485,6 +485,12 @@
     "unit": "-",
     "need": "no",
     "meaning": "Source"
+   },
+   {
+    "name": "queue",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Only for `building` and `connection`: who goes when the first that waits does not fit in what is left of the year. `in_order`: nobody behind it begins before it. `next_that_fits`: the next one that fits begins, and the first keeps its place. Blank = `in_order`"
    }
   ]
  },
@@ -566,7 +572,7 @@
     "name": "return_basis",
     "unit": "-",
     "need": "no",
-    "meaning": "Basis of `equity_return`. Only `after_tax` (after corporate tax) is accepted. Needed when the tax rate is above 0"
+    "meaning": "Basis of `equity_return`: `after_tax` (after corporate tax) or `before_tax` (on the cash flow of the equity before it). Needed when the tax rate is above 0"
    },
    {
     "name": "depreciation_years",
@@ -1028,6 +1034,24 @@
     "unit": "-",
     "need": "no",
     "meaning": "For an on-site PPA, the site (`RAGNAROK_SimSites`) where the plant is. That site uses the energy first and pays no grid charge; only the rest goes to the grid. Blank = not on site"
+   },
+   {
+    "name": "escalation",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Yearly rise of the price as a share (0.02 = 2 % a year, below 0 = it falls). The price of year y is `price` x (1 + escalation)^(y - price_year). Not for a tariff with rows in `RAGNAROK_SimTariffs`. Blank = the same price every year"
+   },
+   {
+    "name": "price_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "The year `price` is stated for. Needed with `escalation` when `from_year` is blank. Blank = `from_year`"
+   },
+   {
+    "name": "priority",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Turn in the settlement of a day, the smallest number first. What an earlier contract covers is not there for a later one. Blank = 2 for a ppa, 3 for a reduction, 4 for a tariff, 5 for a cfd, 6 for a capacity contract; equal numbers go in the order of the table. The part of an on-site ppa that its site uses always comes first"
    }
   ]
  },

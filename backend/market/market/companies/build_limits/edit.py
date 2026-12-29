@@ -33,10 +33,10 @@ def _year(name: str, value: Any) -> int | None:
 def state(sheets: Tables, choice: dict[str, Any]) -> dict[str, Any]:
     """State a limit, change its MW, last year or source, or remove it (``mw`` ``None``).
 
-    ``kind`` (blank: total), ``applies_to`` (blank: all), ``bus``, ``region`` and ``from_year`` name the row. ``to_year`` and ``source`` stay where they are not given, and a
+    ``kind`` (blank: total), ``applies_to`` (blank: all), ``bus``, ``region`` and ``from_year`` name the row. ``to_year``, ``source`` and ``queue`` stay where they are not given, and a
     blank text clears them. A row that no run would take is refused.
     """
-    only(choice, "kind", "applies_to", "bus", "region", "from_year", "to_year", "mw", "source")
+    only(choice, "kind", "applies_to", "bus", "region", "from_year", "to_year", "mw", "source", "queue")
     if "mw" not in choice:
         raise ExchangeError(f"{LIMITS}: mw: state the MW, or null to remove the row")
     plan = SheetPlan(LIMITS, sheets.get(LIMITS) or [])
@@ -61,6 +61,8 @@ def state(sheets: Tables, choice: dict[str, Any]) -> dict[str, Any]:
         cells["to_year"] = _year("to_year", choice["to_year"])
     if choice.get("source") is not None:
         cells["source"] = name_of(choice["source"]) or None
+    if choice.get("queue") is not None:
+        cells["queue"] = name_of(choice["queue"]) or None
     if at is None:
         plan.add(kind=kind, applies_to=whom, bus=bus, region=region, from_year=since, **cells)
     else:

@@ -42,6 +42,8 @@ NEAR = use("expansion_app.NEAR")
 stands_in_later_years = use("expansion_app.stands_in_later_years")
 
 TOTAL, YEARLY = "total", ("building", "connection")
+#: What happens behind a plant that does not fit in what is left of a year.
+IN_ORDER, NEXT_THAT_FITS = "in_order", "next_that_fits"
 KINDS = (*YEARLY, TOTAL)
 _EVER = math.inf
 
@@ -107,6 +109,8 @@ def yearly_rows(tables: Tables) -> list[Cells]:
     for c in out:
         if stated := [k for k in ("bus", "region") if c.has(k)]:
             raise c.stop(f"{stated[0]} is for kind total only; {c.row.get('kind')} takes its {'bus' if c.row.get('kind') == 'connection' else 'carrier'} from applies_to")
+        if c.has("queue"):
+            c.text("queue", (IN_ORDER, NEXT_THAT_FITS))
     return out
 
 
@@ -115,6 +119,8 @@ def limit_of(c: Cells, reach: Reach) -> TotalLimit:
     where = f"{LIMITS}, row {c.number}"
     if c.has("bus") and c.has("region"):
         raise c.stop("bus and region are both stated; a total is for one bus or for regions")
+    if c.has("queue"):
+        raise c.stop("queue is for building and connection only; a total never holds up one that fits behind another")
     buses, place = None, "everywhere"
     if c.has("bus"):
         bus = name_of(c.row["bus"])

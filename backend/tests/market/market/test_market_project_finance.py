@@ -317,7 +317,7 @@ def test_a_plant_that_sells_only_when_the_price_pays_its_cost() -> None:
 # ── what is refused ────────────────────────────────────────────────────────────
 @pytest.mark.parametrize(("table", "change", "said"), [
     ("RAGNAROK_SimFinance", {"depreciation_years": None}, "SimFinance, row 1: depreciation_years is blank"),
-    ("RAGNAROK_SimFinance", {"return_basis": "before_tax"}, "return_basis is 'before_tax'"),
+    ("RAGNAROK_SimFinance", {"return_basis": "gross"}, "return_basis is 'gross'"),
     ("RAGNAROK_SimFinance", {"terms": "nominal"}, "inflation is blank"),
     ("RAGNAROK_SimFinance", {"inflation": 0.02}, "real rates and prices hold no inflation"),
     ("RAGNAROK_SimFinance", {"base_rate": "low"}, "base_rate is 'low', not a number"),

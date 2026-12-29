@@ -30,6 +30,7 @@ export interface Contracts {
   names: Record<string, string[]>;
   rules: { name: string; about: string; stated: { value: unknown; from_date: unknown }[] }[];
   problems: string[];
+  notes?: string[];
   sheets: Sheet[];
 }
 

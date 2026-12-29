@@ -596,7 +596,7 @@ Recipes:
 | `set_fuel_contracts` | W+confirm | Set fuel contracts: a yearly quantity at a contract price, and a quantity that is paid for even when it is not used |
 | `set_fuel_price` | W+confirm | Set (or remove) a carrier's fuel price (one value or a time series |
 | `set_fuel_price_scenario` | W+confirm | Set (or remove) how a STOCHASTIC scenario changes a carrier's fuel price (high / low gas), one row of RAGNAROK_FuelPriceScenarios: scenario… |
-| `set_vom` | W+confirm | Set (or remove) one variable O&M row (VOM, currency per MWh of ELECTRIC output, >= 0) of the fuel-costs module, sheet RAGNAROK_VariableOM.… |
+| `set_vom` | W+confirm | Set (or remove) one variable O&M row (VOM, currency per MWh of ELECTRIC output, of a StorageUnit per MWh discharged |
 
 Recipes:
 
