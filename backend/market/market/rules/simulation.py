@@ -62,7 +62,6 @@ number = use("utils.number")
 _snapshot_label = use("results_engine._snapshot_label")
 backstop_names = use("utils.backstop_names")
 
-DEFAULT_VOLL = 3000.0  # currency/MWh applied to unserved energy where none is stated; the run says so
 _EPS = 1e-9
 
 
@@ -298,7 +297,9 @@ def storage_rule(network: pypsa.Network, prices: np.ndarray, weights: np.ndarray
 
     eta_in, eta_out, inflow, loss = of("efficiency_store", 1.0), of("efficiency_dispatch", 1.0), of("inflow"), of("standing_loss")
     charge, discharge = np.clip(-of("p_min_pu", -1.0) * power, 0.0, None), np.clip(of("p_max_pu", 1.0) * power, 0.0, None)
-    q_charge, q_discharge = number(config.get("chargeQuantile"), 0.25), number(config.get("dischargeQuantile"), 0.75)
+    q_charge, q_discharge = (
+        (settings.required(config, key, f"the price rule of the storage units needs it ({', '.join(map(str, names))})") for key in ("chargeQuantile", "dischargeQuantile"))
+        if names else (0.0, 1.0))
     for i, name in enumerate(names):
         if eta_in[:, i].min(initial=1.0) <= 0 or eta_out[:, i].min(initial=1.0) <= 0:
             notes.append(f"Storage {name}: an efficiency of 0 or below is used as entered; what is charged or discharged at it is lost.")
@@ -334,13 +335,13 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
 
     ``config`` keys (all optional):
         pricing        — "uniform" (default) | "payAsBid"
-        voll           — currency/MWh for unserved energy (3000 where none is stated, which the run says)
+        voll           — currency/MWh for unserved energy; needed as soon as some demand cannot be met (an error names it)
         bids           — {generator_name: bid currency/MWh} overriding the
                          unit's cost, the same number in every snapshot
         markups        — {generator_name: adder currency/MWh} bid the unit's cost of each
                          snapshot plus the adder; wins over ``bids`` (B4)
         withheldMw     — {generator_name: MW withheld from every hour} (B4)
-        chargeQuantile / dischargeQuantile — storage thresholds (0.25 / 0.75)
+        chargeQuantile / dischargeQuantile — storage thresholds, shares of the hours; needed with storage units
 
     Basis: every energy (MWh) and currency total is snapshot-weight weighted —
     a snapshot represents ``snapshot_weightings['objective']`` hours, so e.g.
@@ -350,7 +351,7 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
     """
     cfg = config or {}
     pricing = str(cfg.get("pricing") or "uniform")
-    voll = number(cfg.get("voll"), DEFAULT_VOLL)
+    voll = settings.stated(cfg, "voll")
     bid_overrides = {str(k): float(v) for k, v in (cfg.get("bids") or {}).items() if v is not None}
     markups = {str(k): float(v) for k, v in (cfg.get("markups") or {}).items() if v is not None}
     withheld = {str(k): float(v) for k, v in (cfg.get("withheldMw") or {}).items() if v is not None}
@@ -361,13 +362,12 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
     # (demandElasticFraction @ demandWtp) plus optional extra steps (demandBids:
     # [{fraction, wtp}, …]) → a stepped demand curve.
     # Steps that add up to more than the load leave no firm demand, and are more demand than the load.
-    demand_wtp = number(cfg.get("demandWtp"), voll)
-    demand_steps = settings.demand_steps(cfg, voll)
+    demand_steps = settings.demand_steps(cfg)
     total_elastic_fraction = sum(f for f, _ in demand_steps)
     firm_share, whole_share = max(0.0, 1.0 - total_elastic_fraction), max(1.0, total_elastic_fraction)
     two_sided = clearing_model == "twoSided" and total_elastic_fraction > _EPS
     # Keep a representative WTP for reporting (highest-value step).
-    demand_wtp = max((w for _, w in demand_steps), default=demand_wtp) if two_sided else demand_wtp
+    demand_wtp = max((w for _, w in demand_steps), default=None) if two_sided else None
     elastic_fraction = total_elastic_fraction
 
     snapshots = network.snapshots
@@ -414,9 +414,13 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
         if two_sided:
             firm = demand * firm_share / whole_share
             segments = [(demand * frac / whole_share, wtp) for frac, wtp in demand_steps]
-            return _clear_two_sided(firm, segments, avail, bids, voll)
-        d, p, u, m = _clear_market(demand, avail, bids, voll)
-        return d, p, u, np.zeros(len(demand)), m
+            found = _clear_two_sided(firm, segments, avail, bids, np.nan if voll is None else voll)
+        else:
+            d, p, u, m = _clear_market(demand, avail, bids, np.nan if voll is None else voll)
+            found = d, p, u, np.zeros(len(demand)), m
+        if voll is None and (short := np.flatnonzero(found[2] > _EPS)).size:
+            raise settings.missing("voll", f"demand cannot be met in {short.size} hour(s), the first at {_snapshot_label(snapshots[short[0]])[0]}, so those hours have no price")
+        return found
 
     # Pass 1: clear without storage → the price shape the storage rule reads.
     dispatch, price, unserved, curtailed, marginal = _clear(load)
@@ -707,7 +711,7 @@ def run_market_sim_study(
         {"label": "Average price", "value": f"{currency}{s['avgPrice']:,.2f}/MWh",
          "detail": f"{sim['pricing']} settlement"},
         {"label": "Peak price", "value": f"{currency}{s['peakPrice']:,.2f}/MWh",
-         "detail": f"VOLL {currency}{sim['voll']:,.0f}/MWh"},
+         "detail": f"VOLL {currency}{sim['voll']:,.0f}/MWh" if sim["voll"] is not None else "All demand is met"},
         {"label": "Cost to load", "value": f"{currency}{s['totalCost']:,.0f}",
          "detail": f"{s['totalLoadMWh']:,.0f} MWh served"},
     ]

@@ -9,7 +9,6 @@
  */
 import React from 'react';
 import type { StochasticConfig } from 'app/types';
-import { DEFAULT_RISK_PREFERENCE } from 'run/queue/options/logic/advancedSolve';
 import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from 'settings/sections/OptionRow';
 
@@ -38,7 +37,7 @@ export function RiskTwoStageSection({ advancedSolve, onAdvancedSolveChange, stoc
       </header>
 
       <OptionRow label="CVaR risk preference" field={alphaFields['options.riskPreference']}>
-        <OnOff value={!!risk} onChange={(on) => set({ riskPreference: on ? { ...DEFAULT_RISK_PREFERENCE } : undefined })} offLabel="Risk-neutral" onLabel="CVaR" />
+        <OnOff value={!!risk} onChange={(on) => set({ riskPreference: on ? { alpha: null, omega: null } : undefined })} offLabel="Risk-neutral" onLabel="CVaR" />
       </OptionRow>
       {risk && !stochasticReady && (
         <p className="sg-setting-hint" role="alert">
@@ -49,14 +48,14 @@ export function RiskTwoStageSection({ advancedSolve, onAdvancedSolveChange, stoc
         <>
           <OptionRow label="Confidence level alpha" field={alphaFields['options.riskPreference.alpha']} htmlFor="rs-cvar-alpha">
             <NullableNumberInput
-              id="rs-cvar-alpha" min={0.01} max={0.99} step={0.01} value={risk.alpha}
-              onChange={(n) => { if (n !== null && n > 0 && n < 1) set({ riskPreference: { ...risk, alpha: n } }); }}
+              id="rs-cvar-alpha" min={0.01} max={0.99} step={0.01} value={risk.alpha} placeholder="needed"
+              onChange={(n) => { if (n === null || (n > 0 && n < 1)) set({ riskPreference: { ...risk, alpha: n } }); }}
             />
           </OptionRow>
           <OptionRow label="CVaR weight omega" field={alphaFields['options.riskPreference.omega']} htmlFor="rs-cvar-omega">
             <NullableNumberInput
-              id="rs-cvar-omega" min={0} max={1} step={0.05} value={risk.omega}
-              onChange={(n) => { if (n !== null && n >= 0 && n <= 1) set({ riskPreference: { ...risk, omega: n } }); }}
+              id="rs-cvar-omega" min={0} max={1} step={0.05} value={risk.omega} placeholder="needed"
+              onChange={(n) => { if (n === null || (n >= 0 && n <= 1)) set({ riskPreference: { ...risk, omega: n } }); }}
             />
           </OptionRow>
         </>

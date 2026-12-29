@@ -36,12 +36,12 @@ const emptyStochastic = { enabled: false, scenarios: [] } as unknown as Stochast
 const twoScenarios = { enabled: true, scenarios: [{ id: 'a' }, { id: 'b' }] } as unknown as StochasticConfig;
 
 describe('RiskTwoStageSection', () => {
-  it('turns CVaR on with the default weights, warns without stochastic mode, and edits alpha', async () => {
+  it('turns CVaR on without weights of its own, warns without stochastic mode, and edits alpha', async () => {
     const onChange = jest.fn<(v: AdvancedSolveOptions) => void>();
     mounted = await mount(<RiskTwoStageSection advancedSolve={{}} onAdvancedSolveChange={onChange} stochasticConfig={emptyStochastic} />);
     expect(mounted.container.textContent).toContain('help for options.riskPreference');
     await click(button(mounted.container, 'CVaR'));
-    expect(onChange).toHaveBeenLastCalledWith({ riskPreference: { alpha: 0.95, omega: 0.5 } });
+    expect(onChange).toHaveBeenLastCalledWith({ riskPreference: { alpha: null, omega: null } });
     await mounted.unmount();
 
     const onChange2 = jest.fn<(v: AdvancedSolveOptions) => void>();

@@ -496,7 +496,7 @@
     "name": "queue",
     "unit": "-",
     "need": "no",
-    "meaning": "Only for `building` and `connection`: who goes when the first that waits does not fit in what is left of the year. `in_order`: nobody behind it begins before it. `next_that_fits`: the next one that fits begins, and the first keeps its place. Blank = `in_order`"
+    "meaning": "Only for `building` and `connection`: who goes when the first that waits does not fit in what is left of the year. `in_order`: nobody behind it begins before it. `next_that_fits`: the next one that fits begins, and the first keeps its place. Needed when one waits and another behind it would fit"
    }
   ]
  },
@@ -1003,7 +1003,7 @@
     "name": "quantity_form",
     "unit": "-",
     "need": "no",
-    "meaning": "`as_produced` (as much as is produced, with the quantity as the upper limit), `fixed` (the fixed quantity is the basis of take-or-pay). Blank = `as_produced`"
+    "meaning": "`as_produced` (as much as is produced, with the quantity as the upper limit), `fixed` (the fixed quantity is the basis of take-or-pay). Needed when there is a `take_or_pay`"
    },
    {
     "name": "min_mw",

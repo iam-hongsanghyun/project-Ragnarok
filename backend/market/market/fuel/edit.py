@@ -122,7 +122,7 @@ def stated_unit(model: dict[str, Any] | None, carrier: str) -> tuple[str, float]
     return None
 
 
-def convert_price(carrier: str, value: Any, unit: str, model: dict[str, Any] | None = None) -> float:
+def convert_price(carrier: str, value: Any, unit: str | None, model: dict[str, Any] | None = None) -> float:
     """``value`` as currency/MWh_thermal. ``unit``: ``MWh_th``, the unit the carriers sheet states for the carrier, or its built-in native unit.
 
     Algorithm:
@@ -130,6 +130,8 @@ def convert_price(carrier: str, value: Any, unit: str, model: dict[str, Any] | N
 
         ASCII: p_th = p_unit / e, with e = ``fuel_unit_mwh`` in MWh of heat per unit.
     """
+    if not unit:
+        raise _bad(f"unit is not stated: say what the price of {carrier!r} is per: MWh_th (MWh of fuel heat), its fuel_unit in the carriers sheet, or its native unit (GET /api/fuel-costs/inputs lists them).")
     x = _number(value)
     if x is None:
         raise _bad(f"price must be a finite number, got {value!r} (currency per {unit}).")
@@ -137,7 +139,7 @@ def convert_price(carrier: str, value: Any, unit: str, model: dict[str, Any] | N
     if own is not None and unit == own[0]:
         return x / own[1]
     try:
-        return to_thermal(carrier, x, unit or "MWh_th")
+        return to_thermal(carrier, x, unit)
     except ValueError as exc:
         raise _bad(str(exc)) from exc
 
@@ -176,7 +178,7 @@ def _series_points(series: Any) -> list[tuple[str, Any]]:
 
 
 def set_price_series(
-    model: dict[str, Any], price_rows: list[dict[str, Any]], carrier: str, series: Any, unit: str, merge: bool,
+    model: dict[str, Any], price_rows: list[dict[str, Any]], carrier: str, series: Any, unit: str | None, merge: bool,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """The price sheet with the ``carrier`` column set from ``series`` (``[{snapshot, price}]``).
 
@@ -343,7 +345,7 @@ def _scenario_row_key(r: dict[str, Any], model: dict[str, Any]) -> tuple[str, st
 
 
 def set_scenario_price(
-    model: dict[str, Any], scenario: str, carrier: str, snapshot: Any, price: Any, multiplier: Any, unit: str = "MWh_th",
+    model: dict[str, Any], scenario: str, carrier: str, snapshot: Any, price: Any, multiplier: Any, unit: str | None = None,
 ) -> list[dict[str, Any]]:
     """The ``RAGNAROK_FuelPriceScenarios`` rows with one ``(scenario, carrier, snapshot)`` row set; ``price`` is
     currency per ``unit`` and stored as currency/MWh_thermal, ``multiplier`` scales the carrier's base price (price first)."""

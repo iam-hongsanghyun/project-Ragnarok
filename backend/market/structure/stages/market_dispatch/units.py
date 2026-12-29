@@ -10,6 +10,7 @@ import pandas as pd
 from backend.app.hook_registry.table import use
 
 from .problem import Values
+from .settings import not_stated
 from .supply import Supply
 
 store_link_pairs = use("utils.store_link_pairs")
@@ -114,7 +115,7 @@ def _fuel_prices(s: Supply, market: Values, links: list[str]) -> pd.DataFrame:
     return out
 
 
-def _parts(price: pd.DataFrame, use: pd.DataFrame, rule: str) -> np.ndarray:
+def _parts(price: pd.DataFrame, use: pd.DataFrame, rule: str | None) -> np.ndarray:
     r"""The part of each supply (columns) in the fuel of a link in each row; the parts of a row add up to 1.
 
     Algorithm:
@@ -127,6 +128,8 @@ def _parts(price: pd.DataFrame, use: pd.DataFrame, rule: str) -> np.ndarray:
     c, f = price.to_numpy(dtype=float), use.to_numpy(dtype=float)
     used = f > 1e-6
     some = used.any(axis=1)
+    if rule is None and (used.sum(axis=1) > 1).any():
+        not_stated("fuel_price_rule", f"a link burns fuel from several supplies at once ({', '.join(map(str, price.columns))})")
     if rule == "mean_used":
         given = np.where(used, f, 0.0)
         mean = given / np.where(some, given.sum(axis=1), 1.0)[:, None]

@@ -21,16 +21,14 @@ import {
   StrategicBiddingConfig,
   WorkbookModel,
 } from 'app/types';
-import { defaultAuctionConfig, defaultMarketSimConfig } from 'run/scenarios/logic/scenarios';
+import { defaultAuctionConfig } from 'run/scenarios/logic/scenarios';
 import { AuctionSettings } from 'market/market/rules/sections/Auction';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
-/** What a field that is left empty stands for. */
-const unset = defaultMarketSimConfig();
-
-const DEFAULT_STRATEGIC: StrategicBiddingConfig = {
+/** Nothing is prefilled: a run asks for the numbers its strategy needs. */
+const EMPTY_STRATEGIC: StrategicBiddingConfig = {
   enabled: false, owner: '', strategy: 'markup',
-  maxAdder: 100, maxWithholdPct: 0.5, steps: 12, rivalOwner: '', rounds: 4,
+  maxAdder: null, maxWithholdPct: null, steps: null, rivalOwner: '', rounds: null,
 };
 
 const OFFERS = [
@@ -139,7 +137,7 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
   const set = (patch: Partial<MarketSimConfig>) =>
     props.onMarketSimConfigChange({ ...cfg, ...patch });
   const auction = cfg.engine === 'auction';
-  const strategic = cfg.strategic ?? DEFAULT_STRATEGIC;
+  const strategic = cfg.strategic ?? EMPTY_STRATEGIC;
   const setStrategic = (patch: Partial<StrategicBiddingConfig>) =>
     set({ strategic: { ...strategic, ...patch } });
 
@@ -232,10 +230,10 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
               <div className="sg-btn-row" style={{ gap: 8 }}>
                 <NumberDraftInput
                   className="sg-number-input" min={0} step={0.05} value={cfg.demandElasticFraction}
-                  whenEmpty={unset.demandElasticFraction} onCommit={(demandElasticFraction) => set({ demandElasticFraction })}
+                  aria-label="Elastic share of the load" placeholder="needed" onCommit={(demandElasticFraction) => set({ demandElasticFraction })}
                 />
                 <NumberDraftInput
-                  className="sg-number-input" step={10} value={cfg.demandWtp} whenEmpty={unset.demandWtp}
+                  className="sg-number-input" step={10} value={cfg.demandWtp} aria-label="Willingness to pay" placeholder="needed"
                   onCommit={(demandWtp) => set({ demandWtp })}
                 />
               </div>
@@ -313,25 +311,25 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label">Value of lost load (per MWh)</label>
             <NumberDraftInput
-              className="sg-number-input" step={100} value={cfg.voll} whenEmpty={unset.voll} onCommit={(voll) => set({ voll })}
+              className="sg-number-input" step={100} value={cfg.voll} aria-label="Value of lost load" placeholder="not stated" onCommit={(voll) => set({ voll })}
             />
-            <p className="sg-setting-hint">Price applied in hours where demand cannot be met.</p>
+            <p className="sg-setting-hint">Price of the hours in which demand cannot be met. Blank: a run in which that happens stops and asks for it.</p>
           </div>
           {!(auction && cfg.auction?.storage === 'cleared') && <div className="sg-setting-row">
             <label className="sg-setting-label">Storage rule (price quantiles)</label>
             <div className="sg-btn-row" style={{ gap: 8 }}>
               <NumberDraftInput
-                className="sg-number-input" min={0} max={1} step={0.05} value={cfg.chargeQuantile} whenEmpty={unset.chargeQuantile}
+                className="sg-number-input" min={0} max={1} step={0.05} value={cfg.chargeQuantile} aria-label="Charge quantile" placeholder="needed"
                 onCommit={(chargeQuantile) => set({ chargeQuantile })}
               />
               <NumberDraftInput
                 className="sg-number-input" min={0} max={1} step={0.05} value={cfg.dischargeQuantile}
-                whenEmpty={unset.dischargeQuantile} onCommit={(dischargeQuantile) => set({ dischargeQuantile })}
+                aria-label="Discharge quantile" placeholder="needed" onCommit={(dischargeQuantile) => set({ dischargeQuantile })}
               />
             </div>
             <p className="sg-setting-hint">
               Charge in hours priced at/below the first quantile, discharge at/above the
-              second. Storage stays idle when the spread cannot pay for round-trip losses.
+              second. Storage stays idle when the spread cannot pay for round-trip losses. Both are needed when the model has storage units.
             </p>
           </div>}
 
@@ -394,17 +392,17 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
                 <div className="sg-btn-row" style={{ gap: 8 }}>
                   {strategic.strategy === 'markup' ? (
                     <NumberDraftInput
-                      className="sg-number-input" min={0} step={10} value={strategic.maxAdder} whenEmpty={DEFAULT_STRATEGIC.maxAdder}
+                      className="sg-number-input" min={0} step={10} value={strategic.maxAdder} placeholder="needed"
                       onCommit={(maxAdder) => setStrategic({ maxAdder })}
                     />
                   ) : (
                     <NumberDraftInput
                       className="sg-number-input" min={0} max={1} step={0.05} value={strategic.maxWithholdPct}
-                      whenEmpty={DEFAULT_STRATEGIC.maxWithholdPct} onCommit={(maxWithholdPct) => setStrategic({ maxWithholdPct })}
+                      placeholder="needed" onCommit={(maxWithholdPct) => setStrategic({ maxWithholdPct })}
                     />
                   )}
                   <NumberDraftInput
-                    className="sg-number-input" min={2} step={1} integer value={strategic.steps} whenEmpty={DEFAULT_STRATEGIC.steps}
+                    className="sg-number-input" min={2} step={1} integer value={strategic.steps} aria-label="Strategy levels" placeholder="needed"
                     onCommit={(steps) => setStrategic({ steps })}
                   />
                 </div>
@@ -417,6 +415,10 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
                   placeholder="empty = single strategic owner"
                   onChange={(e) => setStrategic({ rivalOwner: e.target.value })}
                 />
+                {strategic.rivalOwner && <NumberDraftInput
+                  className="sg-number-input" min={1} step={1} integer value={strategic.rounds} aria-label="Rounds of best responses" placeholder="rounds needed"
+                  onCommit={(rounds) => setStrategic({ rounds })}
+                />}
                 <p className="sg-setting-hint">
                   With a rival, both owners alternate best responses (≈ Nash equilibrium).
                 </p>

@@ -13,6 +13,7 @@ export interface PlanningSectionProps {
 }
 
 export function PlanningSection({ pathwayConfig, onPathwayConfigChange }: PlanningSectionProps) {
+  const [next, setNext] = React.useState<number | null>(null);
   const rate = pathwayConfig.socialDiscountRate;
   const firstPeriod = Math.min(...pathwayConfig.periods.map((p) => p.period));
   const setRate = (value: number | null) => {
@@ -40,13 +41,6 @@ export function PlanningSection({ pathwayConfig, onPathwayConfigChange }: Planni
               ...pathwayConfig,
               enabled: true,
               planningMode: 'pathway',
-              periods: pathwayConfig.periods.length
-                ? pathwayConfig.periods
-                : [
-                  { period: 2030, objectiveWeight: 1, yearsWeight: 5 },
-                  { period: 2040, objectiveWeight: 1, yearsWeight: 10 },
-                ],
-              selectedPeriod: pathwayConfig.selectedPeriod ?? 2030,
             })}
           >
             Pathway
@@ -113,19 +107,21 @@ export function PlanningSection({ pathwayConfig, onPathwayConfigChange }: Planni
                 </React.Fragment>
               ))}
             </div>
-            <button
-              className="tb-btn sg-full"
-              style={{ marginTop: 8 }}
-              onClick={() => {
-                const last = pathwayConfig.periods[pathwayConfig.periods.length - 1]?.period ?? 2030;
-                onPathwayConfigChange({
-                  ...pathwayConfig,
-                  periods: [...pathwayConfig.periods, { period: last + 10, objectiveWeight: 1, yearsWeight: 10 }],
-                });
-              }}
-            >
-              Add period
-            </button>
+            <div className="sg-btn-row" style={{ marginTop: 8 }}>
+              <NumberDraftInput aria-label="New period" className="sg-pathway-input" placeholder="year" value={next} onCommit={setNext} />
+              <button
+                className="tb-btn"
+                disabled={next === null || pathwayConfig.periods.some((p) => p.period === next)}
+                onClick={() => {
+                  if (next === null) return;
+                  onPathwayConfigChange({ ...pathwayConfig, periods: [...pathwayConfig.periods, { period: next, objectiveWeight: null, yearsWeight: null }] });
+                  setNext(null);
+                }}
+              >
+                Add period
+              </button>
+            </div>
+            <p className="sg-setting-hint">Type the year of the period first. An empty weight, or empty years, counts as 1.</p>
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-pathway-discount">Social discount rate (%/year)</label>

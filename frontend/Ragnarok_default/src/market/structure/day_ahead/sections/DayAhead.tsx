@@ -12,13 +12,13 @@ export interface DayAheadSectionProps {
   rollingConfig: RollingHorizonConfig;
 }
 
-type NumberKey = { [K in keyof DayAheadConfig]: DayAheadConfig[K] extends number ? K : never }[keyof DayAheadConfig];
+type NumberKey = { [K in keyof DayAheadConfig]: DayAheadConfig[K] extends number | null ? K : never }[keyof DayAheadConfig];
 
 export function DayAheadSection({ dayAheadConfig, onDayAheadConfigChange, rollingConfig }: DayAheadSectionProps) {
   const cfg = { ...defaultDayAheadConfig(), ...dayAheadConfig };
   const set = (patch: Partial<DayAheadConfig>) => onDayAheadConfigChange({ ...cfg, ...patch });
   const field = (key: NumberKey, label: string, hint?: string) => (
-    <OptionalNumber key={key} label={label} hint={hint} value={cfg[key]} placeholder={String(defaultDayAheadConfig()[key])}
+    <OptionalNumber key={key} label={label} hint={hint} value={cfg[key]} placeholder={String(defaultDayAheadConfig()[key] ?? 'needed')}
       onChange={(value) => set({ [key]: value ?? defaultDayAheadConfig()[key] })} />
   );
   const toggle = (label: string, on: boolean, change: (on: boolean) => void, off = 'Off', yes = 'On') => (

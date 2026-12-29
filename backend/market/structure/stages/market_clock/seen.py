@@ -63,7 +63,7 @@ def empty_past() -> dict[str, Any]:
 def published_after(tables: Tables, day: str) -> int | None:
     """Days after which an offer is public by the rules that hold on ``day``; ``None`` = offers are not published.
 
-    ``offers_published`` is yes or no (not stated = no), ``offers_published_after_days`` a whole number (not stated = 1, the next day).
+    ``offers_published`` is yes or no (not stated = no), ``offers_published_after_days`` a whole number, needed with yes.
     """
     said = market_value(tables, "offers_published", {"start": day}, needed=False)
     word = "no" if said is None else said.strip().lower()
@@ -72,7 +72,9 @@ def published_after(tables: Tables, day: str) -> int | None:
     if word in NO:
         return None
     value = market_value(tables, "offers_published_after_days", {"start": day}, needed=False)
-    return 1 if value is None else _days(value)
+    if value is None:
+        raise ExchangeError("RAGNAROK_SimMarket: offers_published is yes, and offers_published_after_days (days from an offer to its publication) is not stated. Enter it under Market > Rules")
+    return _days(value)
 
 
 def _days(value: Any) -> int:

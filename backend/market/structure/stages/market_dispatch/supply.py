@@ -120,8 +120,8 @@ class Supply:
     limits: list[limits.Limit] = field(default_factory=list)
     #: What was applied in the place of what is stated, or left as the user may not expect it. A run says each once.
     applied: list[str] = field(default_factory=list)
-    #: How the fuel price of a link with several supplies is found (``fuel_price_rule``).
-    fuel_price_rule: str = "dearest_used"
+    #: How the fuel price of a link with several supplies is found (``fuel_price_rule``); ``None`` = not stated.
+    fuel_price_rule: str | None = None
     #: How many of the notes are about the building of the network and not about the market.
     told: int = 0
     #: The part of ``cost`` that is carbon (currency/MWh) and the emissions (t/MWh) of the generators whose carbon is a payment of its own.
@@ -372,7 +372,7 @@ def _offers(tables: Tables, step: Row, s: Supply, market: Market, *, at_cost: bo
     ``at_cost``: a unit without a price offers its own variable cost (also ``missing_price``); without it such a unit stops the day.
     """
     n, w = s.n, s.window
-    at_cost = at_cost or market.missing_price == "at_cost"
+    looks_ahead, at_cost = at_cost, at_cost or market.missing_price == "at_cost"
     quantity: dict[str, np.ndarray] = {}
     price: dict[str, np.ndarray] = {}
     units = set(s.generators)
@@ -406,14 +406,21 @@ def _offers(tables: Tables, step: Row, s: Supply, market: Market, *, at_cost: bo
                 raise ExchangeError(f"decisions: {name} has no offer with a price for {w.day_labels[int(np.isnan(given).argmax())]}, and offer_rule is offer. "
                                     "missing_price = at_cost in RAGNAROK_SimMarket lets such a unit offer its cost")
             _put(n, "generators", "marginal_cost", name, given[same_hour], s.sns)
-        columns = [c for c in ("start_up_cost", "shut_down_cost", "stand_by_cost") if c in n.generators] if market.offer_covers == "all" else []
+        costs = [c for c in ("start_up_cost", "shut_down_cost", "stand_by_cost") if c in n.generators]
+        if any((s.on_cost[c][sorted(units)].to_numpy() > 0).any() for c in costs):
+            market.chosen("offer_covers", "offer_rule is offer and a unit has a cost of starting or being on")
+        columns = costs if market.offer_covers == "all" else []
         n.generators.loc[sorted(units), columns] = 0.0
         for c in columns:
             if c in n.generators_t:
                 n.generators_t[c] = n.generators_t[c].drop(columns=[x for x in n.generators_t[c].columns if x in units])
     most, least = s.dense("Generator", "p_max_pu"), s.dense("Generator", "p_min_pu")
+    asked = sorted(units) if market.offer_rule == "offer" else list(quantity)
+    blank = next((x for x in asked if x not in quantity or np.isnan(quantity[x]).any()), None)
+    if blank is not None and not looks_ahead:
+        market.chosen("missing_offer", f"{blank} states no quantity for some hour")
     if market.missing_offer == "none":
-        for name in sorted(units) if market.offer_rule == "offer" else list(quantity):
+        for name in asked:
             q = quantity.setdefault(name, np.full(w.days, np.nan))
             q[np.isnan(q)] = 0.0
     lifted = []

@@ -106,8 +106,8 @@ class Product:
 
     @property
     def hours(self) -> float:
-        """How long a storage unit must be able to give it."""
-        return base._number(self.cfg, "reserveDurationHours", 1.0)
+        """How long storage and flexible demand must be able to give it; stated wherever they hold it (:func:`.reserves.validate_reserve_config`)."""
+        return base._number(self.cfg, "reserveDurationHours", 0.0)
 
     @property
     def spinning(self) -> bool:
