@@ -94,7 +94,7 @@ def _units(**sheets: Any) -> dict[str, Any]:
 def _day_ahead() -> dict[str, Any]:
     return _run(_units(), enableLoadShedding=True, loadSheddingCost=3000.0,
                 rollingConfig={"enabled": True, "horizonHours": 12, "overlapHours": 0},
-                dayAheadConfig={"enabled": True, "intervalHours": 2, "lookaheadHours": 2, "windErrorPct": 15, "seed": 3})
+                dayAheadConfig={"enabled": True, "intervalHours": 2, "lookaheadHours": 2, "windErrorPct": 15, "errorPersistence": 0.9, "errorCorrelation": 0.5, "seed": 3})
 
 
 def _follows_a_storage_plan() -> dict[str, Any]:
