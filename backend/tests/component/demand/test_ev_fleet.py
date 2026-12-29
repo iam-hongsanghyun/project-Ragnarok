@@ -175,13 +175,32 @@ def test_an_invalid_fleet_is_refused_with_the_reason(patch: dict[str, Any], mess
         ev.compute_rows(_model(), {"fleets": [{**FLEET, **patch}]})
 
 
-def test_defaults_are_complete_and_flagged_as_assumptions() -> None:
-    d = ev.defaults()
-    assert all(p["verified"] == "assumption" for p in d["parameters"].values())
-    assert len(d["profiles"]["availability"]["values"]) == 24
-    assert sum(d["profiles"]["driving"]["values"]) == pytest.approx(1.0)
-    fleet = ev.normalise_fleet({"name": "f", "bus": "b", "vehicles": 10, "batteryKWh": 60, "chargerKW": 7, "dailyKWh": 8}, {"b"})
-    assert fleet["v2gShare"] == 0.0 and fleet["cyclic"] is True and fleet["initialSoc"] == 0.5
+REQUIRED: dict[str, Any] = {k: FLEET[k] for k in ("name", "bus", "vehicles", "batteryKWh", "chargerKW", "dailyKWh", "cyclic", "driving")}
+
+
+@pytest.mark.parametrize(("patch", "message"), [
+    *(({k: None}, f"{k} is required") for k in ("vehicles", "batteryKWh", "chargerKW", "dailyKWh", "cyclic")),
+    ({"driving": None}, "driving is required when dailyKWh is above 0"), ({"cyclic": False}, "initialSoc is required when the battery is not cyclic"),
+])
+def test_a_required_value_that_is_missing_stops_with_its_name(patch: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValueError, match=f"EV fleet 'city': {message}.*Enter it"):
+        ev.compute_rows(_model(), {"fleets": [{**REQUIRED, **patch}]})
+
+
+def test_what_is_blank_has_no_effect() -> None:
+    fleet = ev.normalise_fleet(REQUIRED, {"b"})
+    assert (fleet["chargeEfficiency"], fleet["dischargeEfficiency"], fleet["v2gShare"], fleet["degradationCost"]) == (1, 1, 0, 0)
+    assert fleet["availability"] == ALWAYS
+    model = ev.compute_rows(_model(), {"fleets": [{**REQUIRED, "dailyKWh": 0, "driving": None}]})["model"]
+    assert "state_of_charge_initial" not in model["storage_units"][0]
+    assert [r["ev_city"] for r in model["storage_units-inflow"]] == [0.0] * 4
+
+
+def test_the_example_data_come_only_when_asked_for_and_as_fields_of_a_fleet() -> None:
+    assert ev_api.ev_fleet_defaults("no-such-session") == {"buses": [], "fleets": []}
+    example = ev_api.ev_fleet_defaults("no-such-session", load=True)["example"]
+    assert len(example["availability"]) == 24 and sum(example["driving"]) == pytest.approx(1.0)
+    assert ev.normalise_fleet({**{k: v for k, v in REQUIRED.items() if k not in ("cyclic", "driving")}, **example}, {"b"})["chargeEfficiency"] == example["chargeEfficiency"]
 
 
 def test_run_pypsa_reports_the_fleet_in_a_single_solve_and_a_rolling_run() -> None:

@@ -189,3 +189,19 @@ def test_carbon_term_uses_a_passed_map_and_the_hook_passes_the_run_context_map()
     ctx_map = {"coal": 0.9}
     part = hook.fn(SimpleNamespace(emissions_factors=ctx_map))
     assert part.keywords["carrier_factors"] is ctx_map
+
+
+@pytest.mark.parametrize(("config", "name"), [
+    ({**SHIFT, "shiftFraction": None}, "shiftFraction is required while shiftable demand"), ({**SHIFT, "maxShiftHours": None}, "maxShiftHours is required while shiftable demand"),
+    ({**ELASTIC, "elasticFraction": None}, "elasticFraction is required while price-elastic demand"), ({"elasticEnabled": True, "elasticFraction": 0.4}, "wtpMax is required while price-elastic demand"),
+])
+def test_a_number_that_a_switch_needs_is_named(config: dict[str, Any], name: str) -> None:
+    with pytest.raises(ValueError, match=f"Demand response: {name}"):
+        dr.compute_rows(_model(), config)
+
+
+def test_the_steps_of_the_curve_are_a_setting() -> None:
+    """One step has the middle of the curve as its price: half of 200. A config that says nothing has the steps of a new project."""
+    one = dr.compute_rows(_model(), {**ELASTIC, "elasticTiers": 1, "loads": ["L"]})["rows"]["generators"]
+    assert [r["marginal_cost"] for r in one] == [100.0]
+    assert len(dr.compute_rows(_model(), {**ELASTIC, "loads": ["L"]})["rows"]["generators"]) == 4

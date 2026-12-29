@@ -3,10 +3,10 @@
 The user-scoped simplification of "EV energy physically moves between regions":
 rather than modelling a migrating state of charge (a new component class), we
 reshape each region's demand series BEFORE the solve. Vehicles charge where
-they are: the home-charging share lands on each region's **home** share with an
-overnight shape, the rest lands on the **work** share with a workday shape — so
-home-heavy regions gain overnight load and work-heavy regions gain daytime
-load. The energy follows the fleet's location by time of day, which is exactly
+they are: the home-charging share lands on each region's **home** share with the
+home profile, the rest lands on the **work** share with the work profile — so
+home-heavy regions gain load in the hours at home and work-heavy regions in the
+hours at work. The energy follows the fleet's location by time of day, which is exactly
 the region-to-region shift, without new PyPSA components.
 
 Algorithm (per snapshot t, load column c):
@@ -16,8 +16,7 @@ Algorithm (per snapshot t, load column c):
 Symbols: E = fleet charging energy over the window [MWh] = vehicles ×
 kWh/vehicle/day × window_days / 1000; α = home-charging share [-]; h_c, w_c =
 region c's share of homes / workplaces (default: ∝ base energy); n_t, m_t =
-unit-sum overnight (22–06) / workday (09–17) charging shapes, or the 24 stated weights
-by hour of day.
+unit-sum charging shapes at home and at work, from the 24 stated weights by hour of day.
 
 Pure over the ``loads-p_set`` row shape; unit-tested analytically.
 """
@@ -49,22 +48,28 @@ def _hour(stamp: str) -> int:
     return 0
 
 
-def overnight_weight(hour: int) -> float:
-    """Home charging: overnight plug-in (22:00–06:00), light shoulder."""
-    return 1.0 if (hour >= 22 or hour < 6) else 0.1
+def check_inputs(fleet_size: float, kwh_per_vehicle_day: float | None, home_charging_share: float | None, home_profile: Any, work_profile: Any) -> None:
+    """Refuse a fleet whose charging cannot be placed. Raises ``ValueError`` with the input that is missing; a fleet of 0 needs none."""
+    def need(missing: bool, what: str) -> None:
+        if missing:
+            raise ValueError(f"EV charging load: {what}. Enter it with the fleet in the EV demand tool.")
 
-
-def workday_weight(hour: int) -> float:
-    """Workplace charging: office hours (09:00–17:00)."""
-    return 1.0 if 9 <= hour <= 17 else 0.05
+    if not fleet_size > 0:
+        return
+    need(kwh_per_vehicle_day is None, "kwhPerVehicleDay (charging energy of a vehicle in a day, kWh) is required")
+    if not kwh_per_vehicle_day:
+        return
+    need(home_charging_share is None, "homeChargingShare (share of the energy charged at home, 0 to 1) is required")
+    need(home_charging_share > 0 and home_profile in (None, "", [], ()), "homeProfile (24 weights by hour of day) is required while energy is charged at home")
+    need(home_charging_share < 1 and work_profile in (None, "", [], ()), "workProfile (24 weights by hour of day) is required while energy is charged at work")
 
 
 def ev_demand_adjustment(
     rows: list[dict[str, Any]],
     *,
     fleet_size: float,
-    kwh_per_vehicle_day: float,
-    home_charging_share: float = 0.7,
+    kwh_per_vehicle_day: float | None = None,
+    home_charging_share: float | None = None,
     home_shares: dict[str, float] | None = None,
     work_shares: dict[str, float] | None = None,
     snapshot_weight: float = 1.0,
@@ -83,7 +88,7 @@ def ev_demand_adjustment(
             each normalised over the demand columns. Default: ∝ base energy of the ``electric`` ones.
         snapshot_weight: Hours represented per row.
         electric: Columns that take the energy when no shares are given; ``None`` = all.
-        home_profile / work_profile: 24 weights by hour of day in the place of the two shapes.
+        home_profile / work_profile: 24 weights by hour of day of the charging at home and at work; needed where that part has energy.
 
     Returns:
         ``(new_rows, meta)`` with the added energy split reported.
@@ -93,12 +98,13 @@ def ev_demand_adjustment(
     index_col = series_index_col(list(rows[0].keys()))
     cols = [c for c in rows[0] if c != index_col]
 
+    check_inputs(fleet_size, kwh_per_vehicle_day, home_charging_share, home_profile, work_profile)
     if fleet_size > 0:
         check_stamps(r.get(index_col, "") for r in rows)
     h_share, w_share = charging_shares(rows, cols, home_shares, work_shares, electric)
-    alpha = min(1.0, max(0.0, home_charging_share))
+    alpha = min(1.0, max(0.0, home_charging_share or 0.0))
     window_days = len(rows) * max(snapshot_weight, 1e-9) / HOURS_PER_DAY
-    night, day, energy_mwh = charging_mw(tuple(str(r.get(index_col, "")) for r in rows), fleet_size, kwh_per_vehicle_day, alpha, snapshot_weight,
+    night, day, energy_mwh = charging_mw(tuple(str(r.get(index_col, "")) for r in rows), fleet_size, kwh_per_vehicle_day or 0.0, alpha, snapshot_weight,
                                          weights(home_profile, 24, "home_profile"), weights(work_profile, 24, "work_profile"))
 
     new_rows: list[dict[str, Any]] = []
@@ -146,8 +152,8 @@ def charging_mw(
     window_days = len(stamps) * max(snapshot_weight, 1e-9) / HOURS_PER_DAY
     energy_mwh = fleet_size * kwh_per_vehicle_day * window_days / 1000.0
     hours = [_hour(s) for s in stamps]
-    night = np.array([home_profile[h] if home_profile else overnight_weight(h) for h in hours])
-    day = np.array([work_profile[h] if work_profile else workday_weight(h) for h in hours])
+    night = np.array([home_profile[h] if home_profile else 0.0 for h in hours])
+    day = np.array([work_profile[h] if work_profile else 0.0 for h in hours])
     for what, share, shape in (("home", alpha, night), ("workplace", 1.0 - alpha, day)):
         if energy_mwh * share > 0 and not shape.sum() > 0:
             raise ValueError(f"The {what} charging profile is 0 in every snapshot of the model, so its energy has no hour to go to.")

@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import logging
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -60,12 +60,14 @@ _NOT_BUILT = ("mgaConfig", "merchantConfig", "bidStrategyConfig", "assetSwapConf
 class Contract:
     """A purchase contract for the output of a plant, and the price of what stays unmatched."""
 
-    strike: float = 0.0
-    mw: float = 0.0
+    #: Price per MWh; needed for a contract of more than 0 MW.
+    strike: float | None = None
+    #: Size; ``None``: no contract.
+    mw: float | None = None
     #: Generator of the run whose available output the contract follows; blank for the same output in every hour.
     generator: str = ""
-    #: Share of the price paid for output beyond the own use (0 to 1).
-    excess_share: float = 1.0
+    #: Share of the price paid for output beyond the own use (0 to 1); needed for a contract of more than 0 MW.
+    excess_share: float | None = None
     #: Price of a MWh not covered by own output in its hour; ``None``: no matching.
     unmatched_price: float | None = None
 
@@ -142,6 +144,18 @@ def _tidy(value: Any) -> Any:
     return round(value, 4) + 0.0 if isinstance(value, float) else value
 
 
+def _stated(contract: Contract) -> Contract:
+    """The contract with 0 for the terms that no output makes use of. Raises ``ValueError`` for one that is needed and missing."""
+    def need(missing: bool, what: str) -> None:
+        if missing:
+            raise ValueError(f"Value of flexible demand: {what}. Enter it with the PPA.")
+
+    need(contract.mw is None and (contract.strike is not None or bool(contract.generator)), "mw (the size of the contract, MW) is required")
+    need(bool(contract.mw) and contract.strike is None, "strike (the price of the contract per MWh) is required")
+    need(bool(contract.mw) and contract.excess_share is None, "excessShare (share of the price paid for output beyond the own use, 0 to 1) is required")
+    return replace(contract, mw=contract.mw or 0.0, strike=contract.strike or 0.0, excess_share=contract.excess_share or 0.0)
+
+
 def value_of_flexibility(bundle: dict[str, Any], *, loads: list[str] | None = None, contract: Contract | None = None) -> dict[str, Any]:
     """The bill of the buyer with and without flexibility, by price and form of purchase.
 
@@ -164,7 +178,7 @@ def value_of_flexibility(bundle: dict[str, Any], *, loads: list[str] | None = No
         raise ValueError(f"The run has no flexible demand ({flex.SHEET} is empty). Name the loads to buy for, or add resources.")
     resources = [r for r in everything if (r.load or r.name) in names]
     plain = [n for n in names if n not in serves]
-    contract = contract or Contract()
+    contract = _stated(contract or Contract())
     for value, what in ((contract.strike, "price"), (contract.mw, "size"), (contract.excess_share, "share for excess output"), (contract.unmatched_price or 0.0, "price of unmatched energy")):
         if not math.isfinite(value):
             raise ValueError(f"The {what} of the contract is not a number.")

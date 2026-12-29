@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -14,11 +15,14 @@ from backend.app.log import kinds, store
 from backend.app.log.book import Book
 from backend.app.main import app
 from backend.app.session import model_store, session_store
+from backend.component.demand.ev import on_log as ev_log
+from backend.component.demand.forecast import on_log as forecast_log
 from backend.tests._base_model import LOAD, SHEETS
 
 S = "demand-log"
 RESPONSE = {"enabled": True, "shiftFraction": 0.1, "maxShiftHours": 1, "elasticEnabled": True, "elasticFraction": 0.1, "wtpMax": 200}
-FLEETS = {"fleets": [{"name": "cars", "bus": "grid", "vehicles": 1000, "batteryKWh": 60, "chargerKW": 7, "dailyKWh": 7}]}
+FLEETS = {"fleets": [{"name": "cars", "bus": "grid", "vehicles": 1000, "batteryKWh": 60, "chargerKW": 7, "dailyKWh": 7, "cyclic": True, "driving": [1] * 24}]}
+NIGHT = [1.0 if h >= 22 or h < 6 else 0.1 for h in range(24)]
 OFF = {"enabled": False}
 
 
@@ -48,11 +52,11 @@ def forecast(api: TestClient, start: int, end: int, growth: float = 0.0, **more:
 
 
 def drivers(api: TestClient, **more: Any) -> dict[str, Any]:
-    return post(api, "session/snapshots/driver-forecast", fromYear=2030, toYear=2031, popGrowthPct=10, gdpGrowthPct=0, evAddedGWh=1, **more)
+    return post(api, "session/snapshots/driver-forecast", fromYear=2030, toYear=2031, popGrowthPct=10, gdpGrowthPct=0, evAddedGWh=1, evProfile=NIGHT, **more)
 
 
 def cars(api: TestClient, fleet: float = 10000, **more: Any) -> dict[str, Any]:
-    return post(api, "session/snapshots/ev-demand", fleetSize=fleet, kwhPerVehicleDay=10, homeChargingShare=0.8, **more)
+    return post(api, "session/snapshots/ev-demand", fleetSize=fleet, kwhPerVehicleDay=10, homeChargingShare=0.8, homeProfile=NIGHT, workProfile=[1] * 24, **more)
 
 
 def back(api: TestClient) -> None:
@@ -195,6 +199,15 @@ def test_the_charging_load_replaces_itself(api: TestClient) -> None:
     assert once["addedMwh"] > 0
     back(api)
     assert model() == before
+
+
+def test_an_entry_without_shapes_keeps_the_numbers_it_was_written_with() -> None:
+    """Written before the shapes had to be stated. By hand, hours 0 and 12: cars at home 1 and 0.1, at work 0.05 and 1; the forecast 1 and 0.5."""
+    stamps, zero = ("2030-01-01T00:00:00", "2030-01-01T12:00:00"), np.zeros(2)
+    cars_before = {"name": "town", "stamps": stamps, "fleet_size": 1000, "kwh_per_vehicle_day": 12, "home_charging_share": 0.5, "step_hours": 1, "home_shares": None, "work_shares": None}
+    assert list(ev_log._effect(zero, 1.0, cars_before)) == near([0.5 / 1.1 + 0.5 * 0.05 / 1.05, 0.05 / 1.1 + 0.5 / 1.05])
+    drivers_before = {"method": "drivers", "factor": 1, "stamps": stamps, "heat_mwh": 0, "ev_mwh": 3, "step_hours": 1}
+    assert list(forecast_log._effect(zero, 1.0, drivers_before)) == near([2.0, 1.0])
 
 
 def test_the_sizes_of_the_response_follow_the_demand(api: TestClient) -> None:

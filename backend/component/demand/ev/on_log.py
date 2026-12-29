@@ -26,9 +26,13 @@ FUNCTION, SOURCE = "demand", "Electric vehicles"
 LOAD, FLEETS = "ev_load", "ev_fleets"
 
 
+#: Shapes of an entry written before the profiles had to be stated: it holds none, and going back in the log has to work out the numbers it wrote.
+_BEFORE = {"home_profile": tuple(1.0 if h >= 22 or h < 6 else 0.1 for h in range(24)), "work_profile": tuple(1.0 if 9 <= h <= 17 else 0.05 for h in range(24))}
+
+
 def _effect(values: np.ndarray, amount: float, p: dict[str, Any]) -> np.ndarray:
     night, day, _energy = ev_movement.charging_mw(p["stamps"], p["fleet_size"], p["kwh_per_vehicle_day"], p["home_charging_share"], p["step_hours"],
-                                                  *(tuple(p[k]) if p.get(k) else None for k in ("home_profile", "work_profile")))
+                                                  *(tuple(p.get(k) or shape) for k, shape in _BEFORE.items()))
     home, work = (amount if p[key] is None else p[key].get(p["name"], 0.0) for key in ("home_shares", "work_shares"))
     return np.round(np.nan_to_num(values, nan=0.0) + home * night + work * day, 6)
 
@@ -47,18 +51,20 @@ kinds.register(LOAD, _effect, lambda p: f"+ charging of {p['fleet_size']:,.10g} 
 kinds.register(FLEETS, lambda v, _a, _p: v, lambda p: ", ".join(p["fleets"]), undo=_undo)
 
 
-def add_load(book: Book, sheet: str, *, fleet_size: float, kwh_per_vehicle_day: float, home_charging_share: float, home_shares: dict[str, float] | None,
+def add_load(book: Book, sheet: str, *, fleet_size: float, kwh_per_vehicle_day: float | None, home_charging_share: float | None, home_shares: dict[str, float] | None,
              work_shares: dict[str, float] | None, step_hours: float, electric: Any, mode: str,
              home_profile: list[float] | None = None, work_profile: list[float] | None = None) -> dict[str, Any]:
     """Add the charging load of a fleet to the demand series ``sheet``. ``electric``: ``rows -> columns`` that are electricity."""
     names = [n for n in book.names(sheet) if n != "period"]
     profiles = {k: ev_movement.weights(v, 24, k) for k, v in (("home_profile", home_profile), ("work_profile", work_profile))}
+    ev_movement.check_inputs(fleet_size, kwh_per_vehicle_day, home_charging_share, home_profile, work_profile)
+    kwh_per_vehicle_day = kwh_per_vehicle_day or 0.0
     if fleet_size > 0:
         ev_movement.check_stamps(book.stamps(sheet))
     values = book.before(LOAD, sheet, "", names, mode)
     base = [{n: values[n][i] for n in names} for i in range(len(book.rows(sheet) or []))]
     home, work = ev_movement.charging_shares(base, names, home_shares, work_shares, electric(base))
-    alpha = min(1.0, max(0.0, home_charging_share))
+    alpha = min(1.0, max(0.0, home_charging_share or 0.0))
     default = ev_movement.charging_shares(base, names, None, None, electric(base))[0]
     parameters = {
         "fleet_size": fleet_size, "kwh_per_vehicle_day": kwh_per_vehicle_day, "home_charging_share": alpha, "step_hours": step_hours,

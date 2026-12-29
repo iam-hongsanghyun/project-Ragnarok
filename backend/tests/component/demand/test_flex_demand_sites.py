@@ -128,7 +128,7 @@ def test_rolling_keeps_a_deadline_that_only_the_sites_make_tight() -> None:
 # ── EV fleets ───────────────────────────────────────────────────────────────────────
 
 FLEET = {"name": "cars", "bus": "b", "vehicles": 1000, "batteryKWh": 60, "chargerKW": 7, "dailyKWh": 8, "chargeEfficiency": 0.9,
-         "v2gShare": 0, "cyclic": True}
+         "dischargeEfficiency": 0.9, "v2gShare": 0, "cyclic": True, **{k: fleet.example_fleet()[k] for k in ("availability", "driving")}}
 
 
 def _day(price: float = 25) -> dict[str, Any]:

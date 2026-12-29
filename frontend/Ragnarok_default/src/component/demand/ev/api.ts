@@ -1,14 +1,14 @@
 /**
  * EV fleet module (backend/component/demand/ev/routes.py): EVs at a fixed bus as storage units (smart charging, vehicle-to-grid).
  *
- *  - `GET  /api/ev-fleet/defaults`: default parameters and hour-of-day profiles, the buses, the fleets the workbook holds.
+ *  - `GET  /api/ev-fleet/defaults?load=true`: the shipped example values as fields of a fleet, only when the user asks for them.
  *  - `POST /api/ev-fleet/preview` and `/apply`: the `ev_*` storage units and series columns the module writes.
  *
  * All read the SESSION workbook; the caller pushes the browser's working model first and reloads it after an apply.
  */
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
-import type { EvFleetConfig } from 'app/types';
+import type { EvFleetConfig, EvFleetSpec } from 'app/types';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, init);
@@ -24,15 +24,6 @@ const post = <T>(path: string, body: Record<string, unknown>) => request<T>(path
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
 });
-
-export interface EvFleetDefaults {
-  defaults: {
-    parameters: Record<string, { value: number | boolean | null; unit: string; verified: string; note?: string }>;
-    profiles: Record<'availability' | 'driving', { about: string; verified: string; values: number[] }>;
-  };
-  buses: string[];
-  fleets: string[];
-}
 
 export interface EvFleetSummary {
   name: string;
@@ -61,8 +52,8 @@ export interface EvFleetApplied extends Omit<EvFleetPreview, 'existing' | 'sheet
   sheetsWritten: string[];
 }
 
-export const getEvFleetDefaults = () =>
-  request<EvFleetDefaults>(`/api/ev-fleet/defaults?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`);
+export const loadEvFleetExample = async (): Promise<Partial<EvFleetSpec>> =>
+  (await request<{ example: Partial<EvFleetSpec> }>(`/api/ev-fleet/defaults?load=true&session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`)).example;
 
 export const previewEvFleets = (config: EvFleetConfig) => post<EvFleetPreview>('/api/ev-fleet/preview', { config });
 

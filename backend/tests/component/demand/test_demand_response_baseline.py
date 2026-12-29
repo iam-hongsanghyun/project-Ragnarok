@@ -31,7 +31,7 @@ CONFIGS: dict[str, dict[str, Any]] = {
     "shift_one": {**SHIFT, "loads": ["north"]},
     "elastic_all": ELASTIC,
     "both": {**SHIFT, **ELASTIC},
-    "defaults": {"enabled": True, "elasticEnabled": True},
+    "defaults": {"enabled": True, "shiftFraction": 0.2, "maxShiftHours": 4, "elasticEnabled": True, "elasticFraction": 0.2, "wtpMax": 200},
     "over_one": {**SHIFT, "shiftFraction": 1.7},          # clamped to 1
     "zero_hours": {**SHIFT, "maxShiftHours": 0.0},        # nothing to shift
     "unknown_load": {**SHIFT, "loads": ["north", "gone"]},

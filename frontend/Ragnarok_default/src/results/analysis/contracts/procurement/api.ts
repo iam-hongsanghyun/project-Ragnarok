@@ -105,7 +105,7 @@ export interface FlexibilityRequest {
   compareRun?: string;
   /** Empty: the loads and work that have flexible demand resources. */
   loads: string[];
-  contract: { strike: number; mw: number; generator: string; excessShare: number; unmatchedPrice: number | null };
+  contract: { strike: number | null; mw: number | null; generator: string; excessShare: number | null; unmatchedPrice: number | null };
 }
 
 /** A bill, in the currency of the run. */

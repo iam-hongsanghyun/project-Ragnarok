@@ -3,8 +3,7 @@
 T1's forecast scales an existing series (same shape, bigger numbers). I3 derives
 a *new* shape from exogenous drivers: macro growth (population + GDP) scales the
 base profile, while electrification adds load components that follow their own
-hourly patterns — heat (winter-peaking, morning/evening ridges) and EV charging
-(overnight-peaking with a midday work bump). A decade out, the peak can move to
+hourly patterns, heat and EV charging. A decade out, the peak can move to
 a winter evening even though the base shape was summer-peaking: exactly the
 effect pathway studies need and uniform scaling cannot produce.
 
@@ -18,13 +17,10 @@ elasticity [-], Δ = toYear − fromYear [yr]; H, E = added heat / EV energy ove
 the modeled window [MWh], scaled from annual GWh by (window hours / 8760);
 h_t, e_t = unit-sum hourly shapes; s_c = column c's share of base energy.
 
-Shape templates (deterministic, documented):
-    heat  h_t ∝ season_m · diurnal_h,  season_m = (1+cos(2π(m−1)/12))/2 (Jan=1,
-          Jul=0), diurnal_h = 0.4 + 0.6·(morning 06–09 + evening 17–22 ridges)
-    The season peaks in January; with the peak month k it is (1+cos(2π(m−k)/12))/2.
-    ev    e_t ∝ 1.0 overnight (22–06, home charging) + 0.5 midday (10–16, work)
-          + 0.15 otherwise; season-flat.
-    Stated shapes take their place: ``heat_profile`` / ``ev_profile`` (24 weights by hour of day) and ``heat_months`` (12 weights by month).
+Shapes, stated by the user where the energy is above 0:
+    heat  h_t ∝ season_m · diurnal_h, diurnal = ``heat_profile`` (24 weights by hour of day); season = ``heat_months`` (12 weights by month), or
+          with the peak month k (``heat_peak_month``) season_m = (1+cos(2π(m−k)/12))/2.
+    ev    e_t ∝ ``ev_profile`` (24 weights by hour of day); the same in every season.
 
 Pure over list-of-row dicts (the session sheet shape); unit-tested analytically.
 """
@@ -88,24 +84,22 @@ def _month_hour(stamp: str) -> tuple[int, int]:
     return max(1, min(12, month)), max(0, min(23, hour))
 
 
-def heat_shape_weight(month: int, hour: int, peak_month: int = 1) -> float:
-    """Unnormalised heat-electrification weight: winter-peaking seasonal factor
-    times a morning/evening diurnal ridge."""
-    season = (1.0 + math.cos(2.0 * math.pi * (month - peak_month) / 12.0)) / 2.0  # 1 in the peak month, 0 half a year away
-    diurnal = 0.4
-    if 6 <= hour <= 9 or 17 <= hour <= 22:
-        diurnal = 1.0
-    return season * diurnal
+def season_weight(month: int, peak_month: int) -> float:
+    """Unnormalised weight of a month in the heat season: 1 in the peak month, 0 half a year away."""
+    return (1.0 + math.cos(2.0 * math.pi * (month - peak_month) / 12.0)) / 2.0
 
 
-def ev_shape_weight(hour: int) -> float:
-    """Unnormalised EV-charging weight: overnight home charging + a work-hours
-    bump; season-flat."""
-    if hour >= 22 or hour < 6:
-        return 1.0
-    if 10 <= hour <= 16:
-        return 0.5
-    return 0.15
+def check_inputs(gdp_growth_pct: float, gdp_elasticity: float | None, heat_gwh: float, ev_gwh: float, shape: dict[str, Any]) -> None:
+    """Refuse a driver without the input it needs. Raises ``ValueError`` with its name; a driver of 0 needs none. ``shape``: :func:`shapes`."""
+    def need(missing: bool, what: str) -> None:
+        if missing:
+            raise ValueError(f"Demand drivers: {what}. Enter it in the driver-based demand forecast.")
+
+    need(bool(gdp_growth_pct) and gdp_elasticity is None, "gdpElasticity (growth of the demand per growth of the GDP) is required while gdpGrowthPct is not 0")
+    need(bool(heat_gwh) and "heat_profile" not in shape, "heatProfile (24 weights by hour of day) is required while heatAddedGWh is not 0")
+    need(bool(heat_gwh) and not {"heat_months", "heat_peak_month"} & set(shape),
+         "heatPeakMonth (1 to 12) or heatMonths (12 weights) is required while heatAddedGWh is not 0")
+    need(bool(ev_gwh) and "ev_profile" not in shape, "evProfile (24 weights by hour of day) is required while evAddedGWh is not 0")
 
 
 def shapes(plan: dict[str, Any]) -> dict[str, Any]:
@@ -127,7 +121,7 @@ def driver_demand_forecast(
     to_year: int,
     pop_growth_pct: float = 0.0,
     gdp_growth_pct: float = 0.0,
-    gdp_elasticity: float = 0.5,
+    gdp_elasticity: float | None = None,
     heat_added_gwh: float = 0.0,
     ev_added_gwh: float = 0.0,
     snapshot_weight: float = 1.0,
@@ -140,12 +134,12 @@ def driver_demand_forecast(
         rows: The demand series rows (``loads-p_set`` shape).
         from_year / to_year: Base and target years (Δ may be 0 for shape-only).
         pop_growth_pct / gdp_growth_pct: Annual driver growth (%/yr).
-        gdp_elasticity: Demand elasticity to GDP (0–1 typical).
+        gdp_elasticity: Demand elasticity to GDP; needed where the GDP grows.
         heat_added_gwh / ev_added_gwh: ANNUAL electrified heat / EV charging
             energy added by the target year (GWh/yr), window-scaled.
         snapshot_weight: Hours represented per row (aligns annual → window).
         electric: Columns that take the heat and EV energy; ``None`` = all.
-        **stated: Shapes of the added load (:func:`shapes`).
+        **stated: Shapes of the added load (:func:`shapes`); needed where there is some.
 
     Returns:
         ``(new_rows, meta)`` — snapshots re-dated to the target year, values
@@ -154,6 +148,7 @@ def driver_demand_forecast(
     if not rows:
         return [], {"macroFactor": 1.0, "heatAddedMwh": 0.0, "evAddedMwh": 0.0}
     index_col = series_index_col(list(rows[0].keys()))
+    check_inputs(gdp_growth_pct, gdp_elasticity, heat_added_gwh, ev_added_gwh, shapes(stated))
     delta = int(to_year) - int(from_year)
     g = macro_factor(delta, pop_growth_pct, gdp_growth_pct, gdp_elasticity)
     cols = [c for c in rows[0] if c != index_col]
@@ -188,9 +183,9 @@ def driver_demand_forecast(
     }
 
 
-def macro_factor(years: int, pop_growth_pct: float, gdp_growth_pct: float, gdp_elasticity: float) -> float:
-    """Growth of the base profile over ``years`` from population and GDP."""
-    return ((1.0 + pop_growth_pct / 100.0) ** years) * ((1.0 + gdp_elasticity * gdp_growth_pct / 100.0) ** years)
+def macro_factor(years: int, pop_growth_pct: float, gdp_growth_pct: float, gdp_elasticity: float | None) -> float:
+    """Growth of the base profile over ``years`` from population and GDP (no elasticity: the GDP has no part in it)."""
+    return ((1.0 + pop_growth_pct / 100.0) ** years) * ((1.0 + (gdp_elasticity or 0.0) * gdp_growth_pct / 100.0) ** years)
 
 
 def energy_shares(rows: list[dict[str, Any]], cols: list[str], electric: list[str] | None = None) -> dict[str, float]:
@@ -208,15 +203,14 @@ def energy_shares(rows: list[dict[str, Any]], cols: list[str], electric: list[st
 @functools.lru_cache(maxsize=8)
 def added_mw(
     stamps: tuple[str, ...], heat_mwh: float, ev_mwh: float, snapshot_weight: float, heat_profile: tuple[float, ...] | None = None,
-    heat_months: tuple[float, ...] | None = None, ev_profile: tuple[float, ...] | None = None, heat_peak_month: int = 1,
+    heat_months: tuple[float, ...] | None = None, ev_profile: tuple[float, ...] | None = None, heat_peak_month: int | None = None,
 ) -> np.ndarray:
     """The heat and EV load of all columns together at each snapshot (MW); over the snapshots it is ``heat_mwh + ev_mwh``."""
     mh = [_month_hour(s) for s in stamps]
-    # A stated part takes the place of its half of the template: noon and the peak month are where the other half is alone.
-    season = [heat_months[m - 1] if heat_months else heat_shape_weight(m, 6, heat_peak_month) for m, _ in mh]
-    diurnal = [heat_profile[h] if heat_profile else heat_shape_weight(heat_peak_month, h, heat_peak_month) for _, h in mh]
+    season = [heat_months[m - 1] if heat_months else season_weight(m, heat_peak_month) if heat_peak_month else 0.0 for m, _ in mh]
+    diurnal = [heat_profile[h] if heat_profile else 0.0 for _, h in mh]
     heat = np.array(season) * np.array(diurnal)
-    ev = np.array([ev_profile[h] if ev_profile else ev_shape_weight(h) for _, h in mh])
+    ev = np.array([ev_profile[h] if ev_profile else 0.0 for _, h in mh])
     for what, mwh, shape in (("heat", heat_mwh, heat), ("EV", ev_mwh, ev)):
         if mwh > 0 and not shape.sum() > 0:
             raise ValueError(f"The {what} shape is 0 in every snapshot of the model, so {mwh:,.6g} MWh have no hour to go to.")

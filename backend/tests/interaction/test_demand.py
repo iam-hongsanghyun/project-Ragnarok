@@ -201,8 +201,9 @@ def test_demand_08(part: Part) -> None:
     inflow = rows(part, session, "storage_units-inflow")
     assert [row["snapshot"] for row in inflow] == [row["snapshot"] for row in rows(part, session, "snapshots")]
     assert mwh([row["ev_cars"] for row in inflow]) == near(-2000 * most / 1000 * 8 / 24)  # the driving is not the load: it does not grow
-    with pytest.raises(Exception, match="more than the chargers can put back"):  # edge: exactly the most is accepted, more is not
-        tool(part, session, "apply_ev_fleets", config={"fleets": [FLEET | {"dailyKWh": most + 1}]})
+    # edge: exactly the most says nothing, more is said
+    said = [json.dumps(tool(part, session, "apply_ev_fleets", config={"fleets": [FLEET | {"dailyKWh": day}]})) for day in (most, most + 1)]
+    assert ["more than the chargers can put back" in text for text in said] == [False, True]
 
 
 SHED_COST = 300.0  # currency per MWh
@@ -226,7 +227,8 @@ def test_demand_09(part: Part) -> None:
 # ── drivers and EVs written into the load ────────────────────────────────────
 
 MACRO = 1.02 * (1 + 0.5 * 0.03)  # population 2 %, GDP 3 % at an elasticity of 0.5, one year
-DRIVERS = {**ONE_YEAR, "pop_growth_pct": 2, "gdp_growth_pct": 3, "gdp_elasticity": 0.5, "heat_added_gwh": 54.75, "ev_added_gwh": 109.5}
+DRIVERS = {**ONE_YEAR, "pop_growth_pct": 2, "gdp_growth_pct": 3, "gdp_elasticity": 0.5, "heat_added_gwh": 54.75, "ev_added_gwh": 109.5, "heat_peak_month": 1,
+           "heat_profile": [1.0 if 6 <= h <= 9 or 17 <= h <= 22 else 0.4 for h in range(24)], "ev_profile": [1.0 if h >= 22 or h < 6 else 0.15 for h in range(24)]}
 HEAT, DRIVEN = 54750 * base.YEARS, 109500 * base.YEARS  # 50 and 100 MWh in the 8 hours
 
 
@@ -246,7 +248,8 @@ def test_demand_10(part: Part, driven: tuple[str, str]) -> None:
     assert mwh(loads(part, session)) == near(1000 * MACRO + 50 + 100, atol=1e-4)
     # doors
     route = base.copy(part, "base", "drivers")
-    body = {"fromYear": 2030, "toYear": 2031, "popGrowthPct": 2, "gdpGrowthPct": 3, "gdpElasticity": 0.5, "heatAddedGWh": 54.75, "evAddedGWh": 109.5}
+    body = {"fromYear": 2030, "toYear": 2031, "popGrowthPct": 2, "gdpGrowthPct": 3, "gdpElasticity": 0.5, "heatAddedGWh": 54.75, "evAddedGWh": 109.5,
+            "heatPeakMonth": 1, "heatProfile": DRIVERS["heat_profile"], "evProfile": DRIVERS["ev_profile"]}
     part.api("POST", "/api/session/snapshots/driver-forecast", {"sessionId": route, **body})
     assert rows(part, route, "loads-p_set") == rows(part, session, "loads-p_set")
     # edge: drivers of 0
@@ -273,9 +276,10 @@ def test_demand_13(part: Part, shaped: str) -> None:
     assert mwh(loads(part, session, H2)) == near(64 * MACRO, atol=1e-4)
 
 
-CARS = {"fleet_size": 30000, "kwh_per_vehicle_day": 10, "home_charging_share": 0.8}  # 300 MWh a day, 100 MWh in the 8 hours
+NIGHT = [1.0 if h >= 22 or h < 6 else 0.1 for h in range(24)]
+CARS = {"fleet_size": 30000, "kwh_per_vehicle_day": 10, "home_charging_share": 0.8, "home_profile": NIGHT, "work_profile": [1] * 24}  # 300 MWh a day, 100 MWh in the 8 hours
 HOME = [80 * w / (2 * 3.1) for w in (1.0, 1.0, 1.0, 0.1)]  # MW: at home from 22 to 6 o'clock, a tenth at other hours
-WORK = [20 / 8] * 4  # MW: no working hour among the four, so the same in all
+WORK = [20 / 8] * 4  # MW: the same in all hours
 
 
 def test_demand_14(part: Part, shaped: str) -> None:
@@ -293,7 +297,7 @@ def test_demand_15(part: Part) -> None:
     assert kpis(part, run)["dispatchMwh"] == near(1000 + 100, atol=1e-4)
     # doors
     route = base.copy(part, "base", "cars")
-    part.api("POST", "/api/session/snapshots/ev-demand", {"sessionId": route, "fleetSize": 30000, "kwhPerVehicleDay": 10, "homeChargingShare": 0.8})
+    part.api("POST", "/api/session/snapshots/ev-demand", {"sessionId": route, "fleetSize": 30000, "kwhPerVehicleDay": 10, "homeChargingShare": 0.8, "homeProfile": NIGHT, "workProfile": [1] * 24})
     assert rows(part, route, "loads-p_set") == rows(part, session, "loads-p_set")
     # edge: no cars takes the charging out again
     tool(part, route, "ev_reshape_demand", fleet_size=0)
@@ -329,7 +333,7 @@ def test_demand_16(part: Part, shifted: tuple[str, str]) -> None:
     assert part.api("POST", "/api/demand-response/apply", {"sessionId": route, "config": RESPONSE})["rows"] == preview["rows"]
     assert {sheet: rows(part, route, sheet) for sheet in STATIC} == {sheet: rows(part, session, sheet) for sheet in STATIC}
     # edge: a share of 0 takes everything out again
-    tool(part, route, "apply_demand_response", config={"enabled": True, "shiftFraction": 0})
+    tool(part, route, "apply_demand_response", config={"enabled": True, "shiftFraction": 0, "maxShiftHours": 0.5})
     for sheet in STATIC:
         assert (rows(part, route, sheet) or None) == base.SHEETS.get(sheet), sheet
 
@@ -475,7 +479,7 @@ def test_demand_29(part: Part, still: str, moving: tuple[str, str]) -> None:
 # ── EV fleets as storage ─────────────────────────────────────────────────────
 
 # 20 MW of chargers of which 0.4 are plugged in: at most 8 MW; 72 MWh of driving a day, the same in every hour: 24 MWh in the 8 hours
-FLEET = {"name": "cars", "bus": "grid", "vehicles": 2000, "batteryKWh": 50, "chargerKW": 10, "dailyKWh": 36, "chargeEfficiency": 0.8, "availability": [0.4] * 24, "driving": [1] * 24}
+FLEET = {"name": "cars", "bus": "grid", "vehicles": 2000, "batteryKWh": 50, "chargerKW": 10, "dailyKWh": 36, "cyclic": True, "chargeEfficiency": 0.8, "availability": [0.4] * 24, "driving": [1] * 24}
 CHARGED = 72 / 24 * 8 / 0.8  # 30 MWh from the grid
 
 
@@ -524,9 +528,9 @@ PARAMETERS = {
     "electrolyser_aec.availability": 0.8, "water.supply_cost": 1.5,
 }
 # 8 MW of hydrogen at an efficiency of 33.33 / 66.66 = 0.5 are 16 MW of electricity: exactly the 0.8 that is available of 20 MW
-CHAIN = {"chainId": "gas_works", "discountRate": 0.07, "electrolyser": {"extendable": False, "pNom": 20}, "storage": {"type": "none"},
+CHAIN = {"chainId": "gas_works", "products": ["H2"], "discountRate": 0.07, "electrolyser": {"tech": "aec", "extendable": False, "pNom": 20}, "storage": {"type": "none"},
          "offtake": {"H2": {"mode": "flat", "mw": 8}}, "params": PARAMETERS, "designatedGenerators": ["gas"]}
-PLANT = {"plantId": "gas_works", "discountRate": 0.07, "pNom": 20, "extendable": False, "storage": "none", "offtakeMw": 8, "chain": {"params": PARAMETERS}, "designatedGenerators": ["gas"]}
+PLANT = {"plantId": "gas_works", "product": "H2", "electrolyserTech": "aec", "discountRate": 0.07, "pNom": 20, "extendable": False, "storage": "none", "offtakeMw": 8, "chain": {"params": PARAMETERS}, "designatedGenerators": ["gas"]}
 H2 = "gas_works_load_H2"
 DRAWN = 8 / 0.5  # MW
 WEAR, WATER = 100 * 1000 / 50000, 0.2 * 1.5  # 2 and 0.3 per MWh of electricity

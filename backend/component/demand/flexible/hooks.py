@@ -37,6 +37,13 @@ def _rewire(ctx: mh.RunContext) -> None:
     workbooks whose ``options.demandResponseConfig`` asks for demand response but which carry no ``dr_*`` rows:
     it creates the same components, as builds did before the apply step existed, and says so in the notes.
     """
+    try:
+        _build_response(ctx)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+
+
+def _build_response(ctx: mh.RunContext) -> None:
     dr_cfg = ctx.options.get("demandResponseConfig") or {}
     shift, elastic = shift_kwargs(dr_cfg), elastic_kwargs(dr_cfg)
 

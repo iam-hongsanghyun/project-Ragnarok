@@ -19,10 +19,10 @@ router = APIRouter(prefix="/api/procurement", tags=["procurement"])
 
 
 class FlexContract(BaseModel):
-    strike: float = Field(0.0, description="Price of the contract, currency/MWh.")
-    mw: float = Field(0.0, description="Its size, MW.")
+    strike: float | None = Field(None, description="Price of the contract, currency/MWh; required for a size above 0.")
+    mw: float | None = Field(None, description="Its size, MW; null or 0 = no contract.")
     generator: str = Field("", description="Generator of the run whose available output it follows; blank = the same output in every hour.")
-    excessShare: float = Field(1.0, description="Share of the price paid for output beyond the own use, 0 to 1.")
+    excessShare: float | None = Field(None, description="Share of the price paid for output beyond the own use, 0 to 1; required for a size above 0.")
     unmatchedPrice: float | None = Field(None, description="Price of each MWh that own output does not cover in its hour, currency/MWh; null = no matching.")
 
 

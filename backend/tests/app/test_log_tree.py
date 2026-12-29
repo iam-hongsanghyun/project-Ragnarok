@@ -169,7 +169,7 @@ def test_a_typed_series_and_the_log_on_it(s: Session) -> None:
     assert town(s) == [2 * LOAD[0], 10, 2 * LOAD[2], 2 * LOAD[3]]
 
 
-FLEETS = {"fleets": [{"name": "cars", "bus": "grid", "vehicles": 1000, "batteryKWh": 60, "chargerKW": 7, "dailyKWh": 7}]}
+FLEETS = {"fleets": [{"name": "cars", "bus": "grid", "vehicles": 1000, "batteryKWh": 60, "chargerKW": 7, "dailyKWh": 7, "cyclic": True, "driving": [1] * 24}]}
 RESPONSE = {"enabled": True, "shiftFraction": 0.1, "maxShiftHours": 1, "elasticEnabled": True, "elasticFraction": 0.1, "wtpMax": 200}
 
 

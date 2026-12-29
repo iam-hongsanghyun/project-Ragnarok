@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from .fleet import (
     compute_rows,
-    defaults,
+    example_fleet,
     fleet_names,
     normalise_fleet,
     remove_rows,
@@ -22,4 +22,4 @@ from .fleet import (
 )
 from .results import build_ev_fleets
 
-__all__ = ["build_ev_fleets", "compute_rows", "defaults", "fleet_names", "normalise_fleet", "remove_rows", "workbook_rows"]
+__all__ = ["build_ev_fleets", "compute_rows", "example_fleet", "fleet_names", "normalise_fleet", "remove_rows", "workbook_rows"]

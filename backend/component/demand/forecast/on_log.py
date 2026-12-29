@@ -33,13 +33,20 @@ FUNCTION, KIND, SOURCE = "demand", "forecast", "Demand forecast"
 DRIVERS = "drivers"
 
 
+#: Shapes of an entry written before they had to be stated: it holds none, and going back in the log has to work out the numbers it wrote.
+_BEFORE: dict[str, Any] = {
+    "heat_profile": tuple(1.0 if 6 <= h <= 9 or 17 <= h <= 22 else 0.4 for h in range(24)), "heat_peak_month": 1,
+    "ev_profile": tuple(1.0 if h >= 22 or h < 6 else 0.5 if 10 <= h <= 16 else 0.15 for h in range(24)),
+}
+
+
 def _effect(values: np.ndarray, amount: float, p: dict[str, Any]) -> np.ndarray:
     if p["method"] != DRIVERS:
         return values * amount
     if "stamps" not in p:  # a load with one number: it takes no part of what is added
         return np.round(values * p["factor"], 6)
     return np.round(np.nan_to_num(values, nan=0.0) * p["factor"] + amount * drivers.added_mw(
-        p["stamps"], p["heat_mwh"], p["ev_mwh"], p["step_hours"], **drivers.shapes(p)), 6)
+        p["stamps"], p["heat_mwh"], p["ev_mwh"], p["step_hours"], **{**_BEFORE, **drivers.shapes(p)}), 6)
 
 
 def _words(p: dict[str, Any]) -> str:
@@ -223,7 +230,7 @@ def drive(book: Book, *, from_year: int, to_year: int, plan: dict[str, Any], she
     from_year = start(book, from_year, mode)
     present = {s: rows for s in sheets if (rows := book.rows(s)) and timeseries.is_series_sheet_name(s)}
     steady = _steady(book, sheets, 0.0)
-    drivers.shapes(plan)
+    drivers.check_inputs(plan["gdp_growth_pct"], plan["gdp_elasticity"], plan["heat_added_gwh"], plan["ev_added_gwh"], drivers.shapes(plan))
     if plan["heat_added_gwh"] or plan["ev_added_gwh"]:
         for sheet in present:
             drivers.check_stamps(book.stamps(sheet))
