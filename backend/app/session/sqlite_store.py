@@ -468,6 +468,8 @@ def _build_db(
     from legacy files *without* :func:`clear` wiping those files mid-migration.
     """
     model, state = app_state_mod.split_from_model(model)
+    if state is not None:
+        state, _ = app_state_mod.filter_forbidden(state)
     model, run_values = run_settings_mod.reader().split_from_model(model)
     model = {k: v for k, v in model.items() if k != TEMPLATE_README_SHEET}
     if run_values:
@@ -686,6 +688,8 @@ def merge_static_model(session_id: str, model: dict[str, list[dict[str, Any]]]) 
     if meta is None:
         return None
     model, state = app_state_mod.split_from_model(model)
+    if state is not None:
+        state, _ = app_state_mod.filter_forbidden(state)
     model, run_values = run_settings_mod.reader().split_from_model(model)
     model = {k: v for k, v in model.items() if k != TEMPLATE_README_SHEET}
     if state is not None:
@@ -790,7 +794,7 @@ def get_sheet_page(
         total = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
         cur = conn.execute(f"SELECT d FROM {tbl} ORDER BY __row LIMIT ? OFFSET ?", (limit, offset))
         rows = [json.loads(r[0]) for r in cur.fetchall()]
-    columns = list(rows[0].keys()) if rows else list(entry.get("columns", []))
+    columns = ss.columns_of_rows(rows) if rows else list(entry.get("columns", []))
     return {
         "name": sheet, "kind": entry.get("kind"), "total": total,
         "offset": offset, "limit": limit, "columns": columns, "rows": rows,
@@ -866,12 +870,25 @@ def load_full_model(
 
 # ── app state (every app setting, verbatim; see app_state.py) ─────────────────
 
+def _strip_forbidden_app_state_rows(conn: sqlite3.Connection) -> list[str]:
+    """Delete any forbidden keys already present in ``_app_state`` (e.g. an imported ``project.db``)."""
+    if not _has_table(conn, "_app_state"):
+        return []
+    keys = [str(r[0]) for r in conn.execute("SELECT key FROM _app_state").fetchall()]
+    dropped = [k for k in keys if app_state_mod.is_forbidden_key(k)]
+    if dropped:
+        conn.executemany("DELETE FROM _app_state WHERE key = ?", [(k,) for k in dropped])
+        logger.warning("Removed forbidden _app_state key(s) from project.db: %s", sorted(dropped))
+    return dropped
+
+
 def _write_app_state(conn: sqlite3.Connection, state: dict[str, str]) -> None:
     _create_layout(conn)
+    clean, _ = app_state_mod.filter_forbidden(state)
     conn.execute("DELETE FROM _app_state")
     conn.executemany(
         "INSERT INTO _app_state(key, value) VALUES(?, ?)",
-        [(str(k), str(v)) for k, v in sorted(state.items())],
+        [(str(k), str(v)) for k, v in sorted(clean.items())],
     )
 
 
@@ -894,11 +911,13 @@ def set_app_state(session_id: str, state: dict[str, str], *, replace: bool = Tru
     if not ss._is_safe_id(session_id) or _raw_meta(session_id) is None:
         return None
     current = {} if replace else (get_app_state(session_id) or {})
-    for key, value in state.items():
+    clean_incoming, _ = app_state_mod.filter_forbidden(state)
+    for key, value in clean_incoming.items():
         if value is None:
             current.pop(str(key), None)
         else:
             current[str(key)] = str(value)
+    current, _ = app_state_mod.filter_forbidden(current)
     with _connect(session_id) as conn:
         _write_app_state(conn, current)
         conn.commit()
@@ -941,7 +960,7 @@ def patch_sheet(session_id: str, sheet: str, ops: list[dict[str, Any]]) -> dict[
             f"INSERT INTO {tbl}(d) VALUES(?)",
             [(json.dumps(row, ensure_ascii=False, default=ss.json_default),) for row in rows],
         )
-        columns = list(rows[0].keys()) if rows else list(entry.get("columns", []))
+        columns = ss.columns_of_rows(rows) if rows else list(entry.get("columns", []))
         entry["rowCount"] = len(rows)
         entry["columns"] = columns
         if sheet == "snapshots":
@@ -968,7 +987,7 @@ def append_rows(session_id: str, sheet: str, rows: list[dict[str, Any]]) -> dict
         else:
             conn.executemany(f"INSERT INTO {tables[sheet]}(d) VALUES(?)", [(json.dumps(row, ensure_ascii=False, default=ss.json_default),) for row in rows])
             entry["rowCount"] = int(entry.get("rowCount") or 0) + len(rows)
-            entry["columns"] = entry.get("columns") or ss.columns_of_rows(rows)
+            entry["columns"] = list(dict.fromkeys([*(entry.get("columns") or []), *ss.columns_of_rows(rows)]))
         _save_meta(conn, meta, tables)
         conn.commit()
     return meta
@@ -1079,6 +1098,10 @@ def import_file(session_id: str, src: Path, filename: str = "") -> dict[str, Any
     shutil.copyfile(src, staged)
     try:
         validate_file(staged)
+        # Never allow an imported project.db to introduce forbidden _app_state keys.
+        with _connect(session_id, staged) as conn:
+            if _strip_forbidden_app_state_rows(conn):
+                conn.commit()
     except BaseException:
         _discard_db_files(staged)
         raise
@@ -1120,7 +1143,8 @@ def build_file(
     """
     model, report = _ingest_cost_basis(dict(model), legacy_origin=False)
     if app_state is not None:
-        model = {**model, app_state_mod.SHEET: app_state_mod.to_rows(app_state)}
+        clean_state, _ = app_state_mod.filter_forbidden(app_state)
+        model = {**model, app_state_mod.SHEET: app_state_mod.to_rows(clean_state)}
     dest.parent.mkdir(parents=True, exist_ok=True)
     _discard_db_files(dest)
     meta = _build_db("file", model, filename=filename, scenario_name=scenario_name, db_path=dest, migration_report=report)

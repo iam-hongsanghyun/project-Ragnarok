@@ -1,29 +1,56 @@
 # Ragnarok Documentation
 
-Ragnarok is a local browser-based GUI for building and solving PyPSA power-system
-models (React + TypeScript frontend, FastAPI + PyPSA + linopy backend, HiGHS solver).
+Ragnarok is a local browser-based GUI for building, solving, and analysing [PyPSA](https://pypsa.org) power-system models (React 19 + TypeScript 5.8 + Vite 6 frontend, FastAPI + PyPSA 1.4.0 + linopy backend, HiGHS solver).
 
-The manual is six documents:
+New here? Start with [user-manual.md](./user-manual.md) (§1 launches the app in one command), then [architecture.md](./architecture.md) for the big picture.
+
+## Core Manual
 
 | # | Document | For |
 |---|---|---|
 | 1 | [user-manual.md](./user-manual.md) | Using the app: install, launch, every view and feature, import/export, capabilities |
-| 2 | [architecture.md](./architecture.md) | How the system is built: tech stack, repo layout, topology, data flow, process logic, design |
-| 3 | [backend.md](./backend.md) | Backend details: HTTP API, solve pipeline, network build, results, modes, constraints, utils |
-| 4 | [frontend.md](./frontend.md) | Frontend details: App state, views, features, the plugin host, shared utils and types |
-| 5 | [plugin.md](./plugin.md) | Building a plugin (frontend JS or backend Python): manifest, GUI schema, hooks, own local server, constraint flow, examples |
-| 6 | [module.md](./module.md) | The menu bar and how a function gets its entry; external modules: managing them in Plugins → External modules, and authoring one (a whole tab) |
+| 2 | [architecture.md](./architecture.md) | Tech stack, repo layout, topology, data flow, process logic, design |
+| 3 | [backend.md](./backend.md) | Backend details: HTTP API, solve pipeline, network build, results, modes, constraints, piecewise curves |
+| 4 | [frontend.md](./frontend.md) | Frontend details: App state, views, features, plugin host, shared utils and types |
+| 5 | [plugin.md](./plugin.md) | Building a plugin (frontend JS or backend Python): manifest, GUI schema, hooks, own server, examples |
+| 6 | [module.md](./module.md) | Menu bar structure, external modules (Plugins → External modules), and authoring a tab module |
 
-Supporting material:
+## Reference & Specifications
 
-- [module-map.md](./module-map.md) — where every file goes, and where a new feature goes. A test checks it.
-- [hook-tree.md](./hook-tree.md) — the cross-unit import table (`backend/app/hook_registry/table.py`) and its scripts/guards.
-- [mcp-coverage.md](./mcp-coverage.md) — every feature with its screen, `/api` routes, and MCP tools.
-- [ALGORITHM.md](./ALGORITHM.md) — the equations behind a feature, with their assumptions.
-- [project-file.md](./project-file.md) — the SQLite project (`project.db`) and run (`<run>.db`) file format: what an input model holds, what a run stores, and how to build one by script.
-- [plan-experimental.md](./plan-experimental.md) & [plan-flow.md](./plan-flow.md) — design plans for Experimental function gating and the graphical Flow scenario tree.
-- [SUPPORT_MATRIX.md](./SUPPORT_MATRIX.md) — generated PyPSA feature/attribute support matrix.
-- [TODO.md](./TODO.md) — living project task log and roadmap.
+| Document | For |
+|---|---|
+| [project-file.md](./project-file.md) | SQLite project (`project.db` v2) and solved run (`<run>.db`) file format and scripting guide |
+| [bifrost-agent.md](./bifrost-agent.md) | Bifrost MCP server: 374 tools, default unified `call` mode, runtime exposure switching, client setup |
+| [mcp-coverage.md](./mcp-coverage.md) | MCP reach audit: features mapped to screens, `/api` routes, MCP tools, and documented exclusions |
+| [ALGORITHM.md](./ALGORITHM.md) | Mathematical equations behind Ragnarok features and their assumptions |
+| [SUPPORT_MATRIX.md](./SUPPORT_MATRIX.md) | Generated PyPSA feature/attribute support matrix (`npm run generate:support-matrix`) |
+| [module-map.md](./module-map.md) | Where every file lives and where new features go (enforced by `test_module_map.py`) |
+| [structure-map.md](./structure-map.md) | Feature-order folder layout across the repository |
+| [hook-tree.md](./hook-tree.md) | Cross-unit import table (`backend/app/hook_registry/table.py`) and guards |
+| [reference-model.md](./reference-model.md) | Reference model used for regression and bug tests |
+| [assets/README.md](./assets/README.md) | Recommended screenshots, GIFs, and dimensions for the README UI Preview section |
 
-New here? Start with [user-manual.md](./user-manual.md) (§1 launches the app in one command),
-then [architecture.md](./architecture.md) for the big picture.
+## Domain & Design Notes
+
+| Document | For |
+|---|---|
+| [optimisation-chain.md](./optimisation-chain.md) | LT–PASA–MT–ST optimisation chain design |
+| [market-simulation-concept.md](./market-simulation-concept.md) | Concept for power market simulation with optimisation as baseline |
+| [market-exchange.md](./market-exchange.md) | Exchange table definitions between Ragnarok and market decision actors |
+| [flexible-demand.md](./flexible-demand.md) | Common format for temporal/spatial flexible demand and reduction |
+| [physical-risk-worker.md](./physical-risk-worker.md) | Physical-risk CLIMADA worker design |
+| [pypsa-earth-integration.md](./pypsa-earth-integration.md) | Feasibility and integration notes for PyPSA-Earth |
+| [mago-power-pack.md](./mago-power-pack.md) | Historical note on the superseded embedded Mago pack (optional private extension, default OFF) |
+| [plexos-gap.md](./plexos-gap.md) | Feature gap tracking against PLEXOS |
+| [chain-d-upgrade-plan.md](./chain-d-upgrade-plan.md) | Multi-year (stage `d`) upgrade plan |
+
+## Plans, Status & Roadmap
+
+| Document | For |
+|---|---|
+| [STATUS.md](./STATUS.md) | Current work status, recent merges, and execution summary |
+| [TODO.md](./TODO.md) | Living project task log and roadmap (`B1`–`B3`, `F1`–`F2`, `R1`–`R2`, `D1`, `I1`–`I3`) |
+| [plan-experimental.md](./plan-experimental.md) | Design plan for Experimental function registry and UI/MCP gating |
+| [plan-flow.md](./plan-flow.md) | Design plan for **Flow** graphical project process and layered scenario tree |
+| [plan-confirm.md](./plan-confirm.md) | Design plan for pre-run project confirmation |
+| [function-log-todo.md](./function-log-todo.md) | Tracking list for functions pending change-log integration |

@@ -4,10 +4,27 @@ Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here import
 """
 from __future__ import annotations
 
+from collections.abc import Awaitable
 from typing import Any
 
 from backend.mcp.catalogue import declare_areas
+from backend.mcp.client import RagnarokAPIError
 from backend.mcp.server import _EDIT, _RO, _SUBMIT, _needs_confirm, _preview, get_client, mcp
+
+
+async def _call_market(coro: Awaitable[Any]) -> Any:
+    """Return a structured disabled dict when the backend replies HTTP 501."""
+    try:
+        return await coro
+    except RagnarokAPIError as exc:
+        if exc.status == 501:
+            return {
+                "disabled": True,
+                "status": 501,
+                "error": "mago_disabled",
+                "reason": exc.detail,
+            }
+        raise
 
 
 @mcp.tool(
@@ -15,7 +32,9 @@ from backend.mcp.server import _EDIT, _RO, _SUBMIT, _needs_confirm, _preview, ge
     description="Check the inputs of a market run of the market simulation, in which each company decides year by year (LT), month by month (MT) and day by day (ST), and PASA checks whether load can be served. Any combination of the four may run (setting stages). Lists every problem that would stop it with sheet, row and column, remarks that do not stop it, among them what stands in the place of a stage that is off and which periods PASA looks at, the parts and sources of decisions that are connected, and an estimate of the work under steps: the number of steps of each stage, the length of one round (period), and for each year its days, or runAs = the year whose days stand for it. include_plan=true adds every step with its number, first and last snapshot and the days it stands for (the numbers the sheet RAGNAROK_Sim_decisions uses). settings={...} tries settings without saving them. Sheets: RAGNAROK_SimActors, SimRules, SimSites, SimDemands, SimShapes, SimMoves, SimProjects, SimFinance, SimContracts, SimPolicies, SimMarket, and RAGNAROK_Sim_<state table> for opening states (columns: docs/market-exchange.md; edit with edit_sheet). Rules of adequacy (PASA) are rows of RAGNAROK_SimMarket: pasa_margin, pasa_region_column, pasa_regions, pasa_reserve, operator. A missing value is the user's to give: ask, do not fill it in.",
 )
 async def check_market_inputs(settings: dict[str, Any] | None = None, include_plan: bool = False) -> Any:
-    found = await get_client().check_market_inputs(settings or {})
+    found = await _call_market(get_client().check_market_inputs(settings or {}))
+    if isinstance(found, dict) and found.get("disabled"):
+        return found
     if not include_plan and isinstance(found.get("steps"), dict):
         found["steps"].pop("plan", None)
     return found
@@ -44,11 +63,13 @@ async def set_market_settings(settings: dict[str, Any]) -> Any:
 async def start_market_run(title: str = "", settings: dict[str, Any] | None = None, confirm: bool = False) -> Any:
     client = get_client()
     if _needs_confirm(cheap=False) and not confirm:
-        found = await client.check_market_inputs(settings or {})
+        found = await _call_market(client.check_market_inputs(settings or {}))
+        if isinstance(found, dict) and found.get("disabled"):
+            return found
         if isinstance(found.get("steps"), dict):
             found["steps"].pop("plan", None)
         return _preview("start a market run", {"title": title, "settings": found.get("settings")}) | {"check": found}
-    return await client.start_market_run(title, settings or {})
+    return await _call_market(client.start_market_run(title, settings or {}))
 
 
 @mcp.tool(annotations=_RO, description="Stored market runs, newest first: title, status, steps done of all, settings, the stages each ran.")

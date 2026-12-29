@@ -1,15 +1,99 @@
-"""Schema, validation, representative-delta summaries, and starter templates for Flow."""
+"""Schema, validation, representative-delta summaries, assumption helpers, and starter templates for Flow."""
 from __future__ import annotations
 
 import copy
+import re
 from typing import Any
 
 FLOW_VERSION = 1
 APP_STATE_KEY = "ragnarok:flow:definition"
 
+#: Universal assumptions sheet stored inside ``project.db`` (section ``ragnarok``, table ``config_<i>``).
+ASSUMPTIONS_SHEET = "RAGNAROK_Assumptions"
+ASSUMPTION_COLUMNS: tuple[str, ...] = ("key", "value", "unit", "category", "status", "source", "notes")
+VALID_ASSUMPTION_STATUSES = frozenset({"verified", "uncalibrated", "placeholder"})
+
+#: Matches ``${assumption:some_key}`` or ``@assumption:some_key`` inside strings.
+ASSUMPTION_REF_PATTERN = re.compile(
+    r"\$\{assumption:([A-Za-z0-9_.\-]+)\}|@assumption:([A-Za-z0-9_.\-]+)"
+)
+
 VALID_GROUP_KINDS = frozenset({"group", "loop"})
 VALID_NODE_KINDS = frozenset({"base", "edit", "policy", "solve", "extract", "feedback", "evaluate"})
 VALID_LOOP_MODES = frozenset({"years", "convergence"})
+
+
+def coerce_assumption_value(raw: Any) -> Any:
+    """Keep numbers/bools typed; parse numeric strings cleanly for Flow parameter math."""
+    if raw is None or isinstance(raw, (bool, int, float)):
+        return raw
+    if isinstance(raw, str):
+        s = raw.strip()
+        if not s:
+            return ""
+        low = s.lower()
+        if low == "true":
+            return True
+        if low == "false":
+            return False
+        try:
+            if "." in s or "e" in low:
+                return float(s)
+            return int(s)
+        except ValueError:
+            return raw
+    return raw
+
+
+def normalize_assumption_row(row: dict[str, Any]) -> dict[str, Any] | None:
+    """Normalize one ``RAGNAROK_Assumptions`` row; returns ``None`` when ``key`` is blank."""
+    if not isinstance(row, dict):
+        return None
+    key = str(row.get("key") or "").strip()
+    if not key:
+        return None
+    raw_status = str(row.get("status") or "uncalibrated").strip().lower()
+    status = raw_status if raw_status in VALID_ASSUMPTION_STATUSES else "uncalibrated"
+    return {
+        "key": key,
+        "value": coerce_assumption_value(row.get("value")),
+        "unit": str(row.get("unit") or "").strip(),
+        "category": str(row.get("category") or "").strip(),
+        "status": status,
+        "source": str(row.get("source") or "").strip(),
+        "notes": str(row.get("notes") or "").strip(),
+    }
+
+
+def load_assumptions_map(rows: list[dict[str, Any]] | None) -> dict[str, dict[str, Any]]:
+    """Build ``{key: normalized_row}`` from ``RAGNAROK_Assumptions`` rows."""
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows or []:
+        norm = normalize_assumption_row(row)
+        if norm is not None:
+            out[norm["key"]] = norm
+    return out
+
+
+def summarize_assumptions(rows: list[dict[str, Any]] | None) -> dict[str, int]:
+    """Count total assumptions and breakdown by status."""
+    amap = load_assumptions_map(rows)
+    counts = {"total": len(amap), "verified": 0, "uncalibrated": 0, "placeholder": 0}
+    for entry in amap.values():
+        st = entry["status"]
+        if st in counts:
+            counts[st] += 1
+    return counts
+
+
+def extract_assumption_key(raw: Any) -> str | None:
+    """Return the key if ``raw`` is an exact ``${assumption:k}`` or ``@assumption:k`` reference."""
+    if not isinstance(raw, str):
+        return None
+    m = ASSUMPTION_REF_PATTERN.fullmatch(raw.strip())
+    if not m:
+        return None
+    return m.group(1) or m.group(2)
 
 
 class FlowValidationError(ValueError):
@@ -186,11 +270,22 @@ def normalize_flow(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def summarize_node_delta(node: dict[str, Any]) -> list[str]:
+def summarize_node_delta(node: dict[str, Any], assumptions: dict[str, dict[str, Any]] | None = None) -> list[str]:
     """Return short representative-value delta chips for a Flow box."""
     kind = node.get("kind", "")
     params = node.get("params") or {}
+    amap = assumptions or {}
+    bindings = params.get("assumptionBindings") if isinstance(params.get("assumptionBindings"), dict) else {}
     chips: list[str] = []
+
+    def fmt_val(target_param: str, raw: Any) -> str:
+        bkey = bindings.get(target_param) if isinstance(bindings.get(target_param), str) else None
+        rkey = bkey or extract_assumption_key(raw)
+        if rkey:
+            if rkey in amap:
+                return f"@{rkey} ({amap[rkey]['value']})"
+            return f"@{rkey} (missing)"
+        return str(raw)
 
     if kind == "base":
         if params.get("snapshotStart") is not None or params.get("snapshotEnd") is not None:
@@ -203,27 +298,38 @@ def summarize_node_delta(node: dict[str, Any]) -> list[str]:
         for adj in (params.get("adjustments") or [])[:3]:
             col = adj.get("column") or "field"
             op = adj.get("op") or "set"
-            val = adj.get("value")
+            akey = str(adj.get("assumptionKey") or "").strip() if isinstance(adj, dict) else ""
+            if akey:
+                val_str = f"@{akey} ({amap[akey]['value']})" if akey in amap else f"@{akey} (missing)"
+            else:
+                val_str = fmt_val("value", adj.get("value"))
             carrier = f" ({adj['carrier']})" if adj.get("carrier") else ""
             sym = "=" if op == "set" else ("×" if op == "multiply" else "+")
-            chips.append(f"{col}{carrier} {sym} {val}")
+            chips.append(f"{col}{carrier} {sym} {val_str}")
     elif kind == "policy":
         if params.get("disableCo2Cap"):
             chips.append("CO₂ cap: off")
-        if params.get("co2Cap") is not None:
-            chips.append(f"CO₂ cap: {params['co2Cap']:,.0f} t")
-        if params.get("carbonPrice") is not None:
-            chips.append(f"Carbon: {params['carbonPrice']}")
+        if params.get("co2Cap") is not None or "co2Cap" in bindings:
+            raw_cap = params.get("co2Cap")
+            if isinstance(raw_cap, (int, float)) and "co2Cap" not in bindings:
+                chips.append(f"CO₂ cap: {raw_cap:,.0f} t")
+            else:
+                chips.append(f"CO₂ cap: {fmt_val('co2Cap', raw_cap)} t")
+        if params.get("carbonPrice") is not None or "carbonPrice" in bindings:
+            chips.append(f"Carbon: {fmt_val('carbonPrice', params.get('carbonPrice'))}")
         if params.get("carbonPriceSchedule"):
             chips.append(f"Carbon schedule ({len(params['carbonPriceSchedule'])} yrs)")
-        if params.get("discountRate") is not None:
-            chips.append(f"Discount: {params['discountRate']}")
+        if params.get("discountRate") is not None or "discountRate" in bindings:
+            chips.append(f"Discount: {fmt_val('discountRate', params.get('discountRate'))}")
         if params.get("customDsl"):
             chips.append("Custom DSL")
     elif kind == "solve":
         chips.append("PyPSA optimise")
         if params.get("dryRun"):
             chips.append("Dry run")
+        for tk, ak in list(bindings.items())[:2]:
+            if isinstance(ak, str) and ak.strip():
+                chips.append(f"{tk}: {fmt_val(tk, None)}")
     elif kind == "extract":
         src = params.get("source") or "annual_budgets.dual"
         var = params.get("targetVar") or "var"
@@ -236,13 +342,18 @@ def summarize_node_delta(node: dict[str, Any]) -> list[str]:
             damp_str = f" (ψ={damp})" if damp is not None and damp != 1 else ""
             chips.append(f"{rule.get('from')} → {rule.get('to')}{damp_str}")
     elif kind == "evaluate":
-        if params.get("socialWacc") is not None:
-            chips.append(f"Social WACC: {params['socialWacc']}")
-        if params.get("carbonValuationPrice") is not None:
-            chips.append(f"CO₂ value: {params['carbonValuationPrice']}")
+        if params.get("socialWacc") is not None or "socialWacc" in bindings:
+            chips.append(f"Social WACC: {fmt_val('socialWacc', params.get('socialWacc'))}")
+        if params.get("carbonValuationPrice") is not None or "carbonValuationPrice" in bindings:
+            chips.append(f"CO₂ value: {fmt_val('carbonValuationPrice', params.get('carbonValuationPrice'))}")
         checks = params.get("checks") or []
         if checks:
             chips.append(f"{len(checks)} check(s)")
+
+    if isinstance(params.get("assumptionKey"), str) and params["assumptionKey"].strip():
+        rk = params["assumptionKey"].strip()
+        if not any(rk in c for c in chips):
+            chips.append(f"@{rk} ({amap[rk]['value']})" if rk in amap else f"@{rk} (missing)")
 
     for sf in node.get("sideFeeds") or []:
         chips.append(f"⇠ {sf['targetParam']} ← {sf['varName']}")

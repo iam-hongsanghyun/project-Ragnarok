@@ -80,17 +80,9 @@ jobs:
             backend/requirements-dev.txt
 
       - name: Install Python dependencies
-        env:
-          MAGO_READ_TOKEN: ${{ secrets.MAGO_READ_TOKEN }}
         run: |
           python -m pip install --upgrade pip
-          if [ -n "$MAGO_READ_TOKEN" ]; then
-            git config --global url."https://x-access-token:${MAGO_READ_TOKEN}@github.com/".insteadOf "https://github.com/"
-            pip install -r backend/requirements.txt -r backend/requirements-dev.txt
-          else
-            grep -v 'git+https://github.com/iam-hongsanghyun/' backend/requirements.txt > /tmp/requirements-public.txt
-            pip install -r /tmp/requirements-public.txt -r backend/requirements-dev.txt
-          fi
+          pip install -r backend/requirements.txt -r backend/requirements-dev.txt
 
       - name: Ruff lint
         run: ruff check backend/ scripts/

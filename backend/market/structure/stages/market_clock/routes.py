@@ -21,6 +21,7 @@ from .parts import connected
 from .store import RunError, RunStore, result_tables
 
 events_bus = use("events.events_bus")
+mago_gate = use("project_settings.mago_gate")
 model_store = use("session.model_store")
 default_page_size = use("session.default_page_size")
 app_state = use("project_settings.app_state")
@@ -116,10 +117,18 @@ def _checked(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     return found[0] | {"ok": all(f["ok"] for f in found), "problems": joined("problems"), "notes": joined("notes"), "runs": len(each)}
 
 
+def _require_mago_if_used(settings: dict[str, Any]) -> None:
+    """Return HTTP 501 when ``actors`` is ``"mago"`` and the Mago extension is inactive."""
+    if settings.get("actors") == "mago" and (reason := mago_gate.unavailable_reason()):
+        raise HTTPException(501, reason)
+
+
 @router.post("/check")
 def check(body: CheckRequest) -> dict[str, Any]:
     """Everything that would stop a run, and remarks. Nothing is changed."""
-    now, sheets = _settings(body.sessionId, body.settings), _sheets(body.sessionId)
+    now = _settings(body.sessionId, body.settings)
+    _require_mago_if_used(now)
+    sheets = _sheets(body.sessionId)
     return _checked(sheets, now) | {"settings": now}
 
 
@@ -132,7 +141,9 @@ def list_runs() -> dict[str, Any]:
 def start_run(body: StartRequest) -> dict[str, Any]:
     """Start a run on a copy of the model and settings as they are now. With ``policies`` one run for each set, one after the other: the answer is the
     first, and ``together`` names all."""
-    now, sheets = _settings(body.sessionId, body.settings), _sheets(body.sessionId)
+    now = _settings(body.sessionId, body.settings)
+    _require_mago_if_used(now)
+    sheets = _sheets(body.sessionId)
     checked = _checked(sheets, now)
     if not checked["ok"]:
         raise HTTPException(422, "\n".join(checked["problems"]))

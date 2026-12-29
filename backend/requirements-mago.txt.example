@@ -1,0 +1,16 @@
+# Optional private Mago extension for the actor-market backend.
+#
+# Copy this file to backend/requirements-mago.txt (gitignored), fill in your
+# private repository URLs and pinned commit SHAs, install into the backend
+# virtualenv, and explicitly enable it with RAGNAROK_ENABLE_MAGO=1:
+#
+#   pip install -r backend/requirements-mago.txt
+#
+# PyPI's "mago" is an unrelated package; install the private core distribution
+# (MAGOHalmi, import name "mago") and its power pack (mago-ragnarok, import
+# name "mago_ragnarok"). Uninstall legacy MAGOHalmi-power first if present.
+#
+# Do NOT commit backend/requirements-mago.txt or real private repository URLs.
+
+MAGOHalmi @ git+https://github.com/<owner>/<mago-repo>@<commit-sha>
+mago-ragnarok @ git+https://github.com/<owner>/<mago-ragnarok-repo>@<commit-sha>

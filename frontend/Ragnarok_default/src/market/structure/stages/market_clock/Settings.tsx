@@ -1,5 +1,6 @@
 /** The settings of a market run as a whole. A blank field is missing; nothing is filled in for the user. What belongs to one stage is on its tab. */
 import React from 'react';
+import { getMagoCapability, MAGO_DISABLED_TOOLTIP, magoStatusSummary } from 'app/project_settings/logic/magoCapability';
 import { STAGES, wayOf, type Connected, type MarketSettings, type Period } from './api';
 import { PolicyChoice } from './PolicyChoice';
 import { StageChoices } from './StageChoices';
@@ -57,7 +58,10 @@ interface Props { settings: MarketSettings; onChange: (s: MarketSettings) => voi
 
 export function RunSettings({ settings, onChange, policies, connected }: Props) {
   const set = (patch: MarketSettings) => onChange({ ...settings, ...patch });
-  const sources = Object.keys(connected ?? {}).filter((k) => k.startsWith('actors.') && connected?.[k]).map((k) => k.slice('actors.'.length));
+  const mago = getMagoCapability();
+  const magoActive = mago.active && connected?.['actors.mago'] !== false;
+  const connectedSources = Object.keys(connected ?? {}).filter((k) => k.startsWith('actors.') && connected?.[k]).map((k) => k.slice('actors.'.length));
+  const sources = connectedSources.includes('mago') ? connectedSources : [...connectedSources, 'mago'];
   const on = STAGES.filter((s) => wayOf(settings.stages, s) !== 'off');
   // Nobody decides in a stage that is optimised, so a run of such stages needs no source of decisions and no seed.
   const decides = on.some((s) => s !== 'PASA' && wayOf(settings.stages, s) === 'simulate');
@@ -71,13 +75,39 @@ export function RunSettings({ settings, onChange, policies, connected }: Props) 
           <span>Series of year</span><NumberField label="Series of year" value={settings.seriesYear} onChange={(seriesYear) => set({ seriesYear })} />
         </label>
         {decides && <label className="msim-field"><span>Decisions from</span>
-          <select aria-label="Decisions from" value={settings.actors ?? ''} onChange={(e) => set({ actors: e.target.value || undefined })}>
+          <select
+            aria-label="Decisions from"
+            value={settings.actors ?? ''}
+            onChange={(e) => {
+              const next = e.target.value || undefined;
+              if (next === 'mago' && !magoActive) return;
+              set({ actors: next });
+            }}
+          >
             <option value="">Choose...</option>
-            {withNow(sources, settings.actors).map((a) => <option key={a} value={a}>{a === 'table' ? 'table (RAGNAROK_Sim_decisions)' : a}</option>)}
+            {withNow(sources, settings.actors).map((a) => {
+              const isDisabledMago = a === 'mago' && !magoActive;
+              return (
+                <option
+                  key={a}
+                  value={a}
+                  disabled={isDisabledMago}
+                  className={isDisabledMago ? 'mago-disabled' : undefined}
+                  title={isDisabledMago ? MAGO_DISABLED_TOOLTIP : undefined}
+                >
+                  {a === 'table' ? 'table (RAGNAROK_Sim_decisions)' : a}
+                </option>
+              );
+            })}
           </select>
         </label>}
         {decides && <label className="msim-field" title="Whole number. The same seed gives the same result."><span>Seed</span><NumberField label="Seed" value={settings.seed} onChange={(seed) => set({ seed })} /></label>}
       </div>
+      {decides && !magoActive && settings.actors === 'mago' && (
+        <p className="mago-disabled-banner" role="status" title={MAGO_DISABLED_TOOLTIP}>
+          {magoStatusSummary(mago)}
+        </p>
+      )}
       <StageChoices stages={settings.stages} onChange={(stages) => set({ stages })} />
       {on.includes('LT') && on.length > 1 && (
         <label className="msim-field"><span>Order of the years</span>

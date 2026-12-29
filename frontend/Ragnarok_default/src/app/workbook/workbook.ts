@@ -27,6 +27,7 @@ export const P2X_REGISTRY_SHEET = 'RAGNAROK_P2X';
 /** One row per composite instance (name, type, ports, size, build_year, lifetime): the user's surface for a composite; and the saved templates. */
 export const COMPOSITES_SHEET = 'RAGNAROK_Composites';
 export const COMPOSITE_TEMPLATES_SHEET = 'RAGNAROK_CompositeTemplates';
+export const ASSUMPTIONS_SHEET = 'RAGNAROK_Assumptions';
 /** One-row sheet `{ ragnarok_schema_version }` stamping the cost basis the workbook is written for. 2 = PyPSA cost
  *  semantics (`capital_cost` per modelled horizon, `overnight_cost` annuitised by PyPSA); 3 = the carbon price is an
  *  objective term (not in `marginal_cost`) and `e_sum_*` / GlobalConstraint constants are PyPSA horizon totals, with yearly
@@ -533,11 +534,20 @@ export function buildWorkbook(model: WorkbookModel, dateFormat: DateFormat = 'au
     appendTemporalSheet(workbook, sheet, prepared);
   });
   appendPiecewiseSheets(workbook, model);
-  [PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET, ROLLING_CONFIG_SHEET, SCENARIO_SHEET, CARBON_LIBRARY_SHEET, PLANT_REGISTRY_SHEET, P2X_REGISTRY_SHEET, COMPOSITES_SHEET, COMPOSITE_TEMPLATES_SHEET, SCHEMA_SHEET].forEach((sheet) => {
+  const writtenRagnarok = new Set<string>();
+  [PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET, ROLLING_CONFIG_SHEET, SCENARIO_SHEET, CARBON_LIBRARY_SHEET, PLANT_REGISTRY_SHEET, P2X_REGISTRY_SHEET, COMPOSITES_SHEET, COMPOSITE_TEMPLATES_SHEET, ASSUMPTIONS_SHEET, SCHEMA_SHEET].forEach((sheet) => {
     const rows = (model as any)[sheet] as GridRow[] | undefined;
     if (!rows || rows.length === 0) return;
     appendJsonSheet(workbook, sheet, rows);
+    writtenRagnarok.add(sheet);
   });
+  Object.keys(model)
+    .filter((sheet) => sheet.startsWith('RAGNAROK_') && !writtenRagnarok.has(sheet) && !isProjectMetadataSheet(sheet) && !isInputTemporalSheet(sheet) && !isPiecewiseSheet(sheet) && sheet !== APP_STATE_SHEET && sheet !== 'RAGNAROK_RunSettings')
+    .forEach((sheet) => {
+      const rows = (model as any)[sheet] as GridRow[] | undefined;
+      if (!rows || rows.length === 0) return;
+      appendJsonSheet(workbook, sheet, rows);
+    });
   return workbook;
 }
 
@@ -718,11 +728,20 @@ export function buildProjectWorkbook(
     appendTemporalSheet(workbook, sheet, prepared);
   });
 
-  [PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET, ROLLING_CONFIG_SHEET, SCENARIO_SHEET, CARBON_LIBRARY_SHEET, PLANT_REGISTRY_SHEET, P2X_REGISTRY_SHEET, COMPOSITES_SHEET, COMPOSITE_TEMPLATES_SHEET, SCHEMA_SHEET].forEach((sheet) => {
+  const writtenProjectRagnarok = new Set<string>();
+  [PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET, ROLLING_CONFIG_SHEET, SCENARIO_SHEET, CARBON_LIBRARY_SHEET, PLANT_REGISTRY_SHEET, P2X_REGISTRY_SHEET, COMPOSITES_SHEET, COMPOSITE_TEMPLATES_SHEET, ASSUMPTIONS_SHEET, SCHEMA_SHEET].forEach((sheet) => {
     const rows = (model as any)[sheet] as GridRow[] | undefined;
     if (!rows || rows.length === 0) return;
     appendJsonSheet(workbook, sheet, rows);
+    writtenProjectRagnarok.add(sheet);
   });
+  Object.keys(model)
+    .filter((sheet) => sheet.startsWith('RAGNAROK_') && !writtenProjectRagnarok.has(sheet) && !isProjectMetadataSheet(sheet) && !isInputTemporalSheet(sheet) && !isPiecewiseSheet(sheet) && sheet !== APP_STATE_SHEET && sheet !== 'RAGNAROK_RunSettings')
+    .forEach((sheet) => {
+      const rows = (model as any)[sheet] as GridRow[] | undefined;
+      if (!rows || rows.length === 0) return;
+      appendJsonSheet(workbook, sheet, rows);
+    });
 
   const resultMetaEntries: Array<[string, unknown]> = [];
   if (metadata.runMeta) resultMetaEntries.push(['runMeta', metadata.runMeta]);

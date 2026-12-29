@@ -175,7 +175,23 @@ Left (user-defined directories & loops)    Right (aligned boxes & branches insid
   - Saved projects that already carry a Flow still open and run with the Experimental banner.
   - Marked with the `Experimental` badge and inline notice when `showExperimental` is on.
 - **Project storage (`docs/project-file.md`)**: stored inside `project.db` (flow definition + node
-  run-cache references) so opening the project restores the exact Flow and its cached run pointers.
+  run-cache references in `_app_state` under `ragnarok:flow:definition`) so opening the project
+  restores the exact Flow and its cached run pointers.
+- **Universal assumptions binding (`RAGNAROK_Assumptions`)**:
+  - `RAGNAROK_Assumptions` (`config_<i>`, static columns: `key`, `value`, `unit`, `category`,
+    `status` in `verified | uncalibrated | placeholder`, `source`, `notes`) holds shared project
+    assumptions inside the same `project.db`.
+  - Flow nodes (`edit`, `policy`, `solve`, `evaluate`) can reference assumptions via:
+    - `assumptionKey` on an `edit` adjustment row (or top-level convenience field on `policy`/`evaluate`),
+    - `assumptionBindings` (`{targetParam: assumptionKey}`) on a node's `params`, or
+    - `${assumption:<key>}` / `@assumption:<key>` syntax inside parameter values and DSL text.
+  - Resolved assumption values for the keys referenced by a node/branch are folded into
+    `effective["inputHash"]`, so changing a single assumption immediately invalidates downstream
+    cache status and refreshes outputs on the next Flow run. Flows without `RAGNAROK_Assumptions`
+    remain backward compatible (the `"assumptions"` field is omitted from `effective`).
+  - `GET /api/flow` returns `assumptions` and `assumptionsSummary` (status counts); the UI edits
+    rows via `FlowAssumptionsPanel.tsx` backed by `GET`/`PATCH /api/session/sheet/RAGNAROK_Assumptions`
+    and binds keys directly in `FlowNodeInspector.tsx`.
 - **MCP parity**: agents can inspect, author, branch, run, import, and export Flows through MCP
   tools (gated by `showExperimental` like every experimental tool).
 

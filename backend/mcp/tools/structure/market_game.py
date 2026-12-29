@@ -4,10 +4,27 @@ Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here import
 """
 from __future__ import annotations
 
+from collections.abc import Awaitable
 from typing import Any
 
 from backend.mcp.catalogue import declare_areas
+from backend.mcp.client import RagnarokAPIError
 from backend.mcp.server import _EDIT, _RO, _SUBMIT, _needs_confirm, _preview, get_client, mcp
+
+
+async def _call_mago(coro: Awaitable[Any]) -> Any:
+    """Return a structured disabled dict when the backend replies HTTP 501."""
+    try:
+        return await coro
+    except RagnarokAPIError as exc:
+        if exc.status == 501:
+            return {
+                "disabled": True,
+                "status": 501,
+                "error": "mago_disabled",
+                "reason": exc.detail,
+            }
+        raise
 
 
 @mcp.tool(
@@ -20,7 +37,7 @@ from backend.mcp.server import _EDIT, _RO, _SUBMIT, _needs_confirm, _preview, ge
     ),
 )
 async def check_market_game(day: str, run: str = "", settings: dict[str, Any] | None = None) -> Any:
-    return await get_client().check_market_game({"day": day, "run": run, "settings": settings or {}})
+    return await _call_mago(get_client().check_market_game({"day": day, "run": run, "settings": settings or {}}))
 
 
 @mcp.tool(
@@ -33,7 +50,7 @@ async def check_market_game(day: str, run: str = "", settings: dict[str, Any] | 
     ),
 )
 async def set_market_game_settings(settings: dict[str, Any]) -> Any:
-    return await get_client().set_market_game_settings(settings)
+    return await _call_mago(get_client().set_market_game_settings(settings))
 
 
 @mcp.tool(
@@ -47,9 +64,11 @@ async def set_market_game_settings(settings: dict[str, Any]) -> Any:
 async def start_market_game(day: str, run: str = "", settings: dict[str, Any] | None = None, confirm: bool = False) -> Any:
     client, asked = get_client(), {"day": day, "run": run, "settings": settings or {}}
     if _needs_confirm(cheap=False) and not confirm:
-        found = await client.check_market_game(asked)
+        found = await _call_mago(client.check_market_game(asked))
+        if isinstance(found, dict) and found.get("disabled"):
+            return found
         return _preview(f"play the offers of {day} as a game, with at most {found['count']['most']} dispatches", asked) | {"check": found}
-    return await client.start_market_game(asked)
+    return await _call_mago(client.start_market_game(asked))
 
 
 @mcp.tool(
@@ -62,30 +81,32 @@ async def start_market_game(day: str, run: str = "", settings: dict[str, Any] | 
 )
 async def get_market_game(game: str = "", include_valued: bool = False) -> Any:
     if not game:
-        return await get_client().list_market_games()
-    found = await get_client().get_market_game(game)
-    if not include_valued:
+        return await _call_mago(get_client().list_market_games())
+    found = await _call_mago(get_client().get_market_game(game))
+    if isinstance(found, dict) and not found.get("disabled") and not include_valued:
         found.pop("valued", None)
     return found
 
 
 @mcp.tool(annotations=_EDIT, description="Ask a game of a day's offers to stop after the dispatch it is in. What was dispatched is kept, and continue_market_game goes on from there.")
 async def stop_market_game(game: str) -> Any:
-    return await get_client().stop_market_game(game)
+    return await _call_mago(get_client().stop_market_game(game))
 
 
 @mcp.tool(annotations=_SUBMIT, description="Go on with a game of a day's offers that was stopped, interrupted or failed. What was dispatched is not dispatched again.")
 async def continue_market_game(game: str) -> Any:
-    return await get_client().continue_market_game(game)
+    return await _call_mago(get_client().continue_market_game(game))
 
 
 @mcp.tool(annotations=_EDIT, description="Delete a stored game of a day's offers for good. GUARDED: without confirm=true it returns what would be deleted.")
 async def delete_market_game(game: str, confirm: bool = False) -> Any:
     client = get_client()
     if _needs_confirm(cheap=False) and not confirm:
-        found = await client.get_market_game(game)
+        found = await _call_mago(client.get_market_game(game))
+        if isinstance(found, dict) and found.get("disabled"):
+            return found
         return _preview(f"delete the game of {found['day']} with {found['done']} dispatches; it cannot be undone", {"game": game})
-    return await client.delete_market_game(game)
+    return await _call_mago(client.delete_market_game(game))
 
 
 # Tool areas (see catalogue.py).

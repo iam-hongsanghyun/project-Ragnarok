@@ -201,6 +201,7 @@ def test_a_missing_or_old_power_pack_is_named(monkeypatch: pytest.MonkeyPatch, t
     class Spec:
         submodule_search_locations = (str(tmp_path),)
 
+    monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
     for there, message in (({}, "Mago (MAGOHalmi) is not installed"), ({"mago"}, "mago-ragnarok is not installed"),
                            ({"mago", "mago_ragnarok"}, "mago-ragnarok is older than")):
         monkeypatch.setattr("backend.market.structure.stages.market_clock.pack.importlib.util.find_spec", lambda name, there=there: Spec() if name in there else None)

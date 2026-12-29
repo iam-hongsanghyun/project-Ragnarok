@@ -8,6 +8,7 @@
  * edit params & side-feeds, delete box.
  */
 import type {
+  AssumptionRow,
   FlowAdjustment,
   FlowDefinition,
   FlowFeedbackRule,
@@ -879,9 +880,26 @@ export function pasteBoxIntoTargets(
   return { flow: { ...flow, nodes: [...flow.nodes, ...added] }, createdIds };
 }
 
+const ASSUMPTION_EXACT_RE = /^(?:\$\{assumption:([A-Za-z0-9_.-]+)\}|@assumption:([A-Za-z0-9_.-]+))$/;
+
 /** Short representative-value delta chips shown on each right-pane box. */
-export function summarizeNodeDelta(node: FlowNode): string[] {
+export function summarizeNodeDelta(node: FlowNode, assumptions: readonly AssumptionRow[] = []): string[] {
   const p = node.params ?? {};
+  const amap = new Map(assumptions.map((r) => [r.key, r]));
+  const bindings = (p.assumptionBindings && typeof p.assumptionBindings === 'object' && !Array.isArray(p.assumptionBindings))
+    ? (p.assumptionBindings as Record<string, string>)
+    : {};
+  const fmtVal = (targetParam: string, raw: unknown): string => {
+    const bkey = bindings[targetParam];
+    const match = typeof raw === 'string' ? raw.trim().match(ASSUMPTION_EXACT_RE) : null;
+    const rkey = bkey || (match ? (match[1] || match[2]) : null);
+    if (rkey) {
+      const hit = amap.get(rkey);
+      return hit ? `@${rkey} (${String(hit.value)})` : `@${rkey} (missing)`;
+    }
+    return String(raw);
+  };
+
   const chips: string[] = [];
   if (node.kind === 'base') {
     if (p.snapshotStart !== undefined || p.snapshotEnd !== undefined) {
@@ -894,17 +912,24 @@ export function summarizeNodeDelta(node: FlowNode): string[] {
     for (const adj of adjs.slice(0, 3)) {
       const sym = adj.op === 'multiply' ? '×' : adj.op === 'add' ? '+' : '=';
       const carrier = adj.carrier ? ` (${adj.carrier})` : '';
-      chips.push(`${adj.column}${carrier} ${sym} ${adj.value}`);
+      const valStr = adj.assumptionKey
+        ? (amap.has(adj.assumptionKey) ? `@${adj.assumptionKey} (${String(amap.get(adj.assumptionKey)?.value)})` : `@${adj.assumptionKey} (missing)`)
+        : fmtVal('value', adj.value);
+      chips.push(`${adj.column}${carrier} ${sym} ${valStr}`);
     }
   } else if (node.kind === 'policy') {
     if (p.disableCo2Cap) chips.push('CO₂ cap: off');
-    if (typeof p.co2Cap === 'number') chips.push(`CO₂ cap: ${p.co2Cap.toLocaleString()} t`);
-    if (typeof p.carbonPrice === 'number') chips.push(`Carbon: ${p.carbonPrice}`);
-    if (typeof p.discountRate === 'number') chips.push(`Discount: ${p.discountRate}`);
+    if (typeof p.co2Cap === 'number' && !bindings.co2Cap) chips.push(`CO₂ cap: ${p.co2Cap.toLocaleString()} t`);
+    else if (p.co2Cap !== undefined || bindings.co2Cap) chips.push(`CO₂ cap: ${fmtVal('co2Cap', p.co2Cap)} t`);
+    if (p.carbonPrice !== undefined || bindings.carbonPrice) chips.push(`Carbon: ${fmtVal('carbonPrice', p.carbonPrice)}`);
+    if (p.discountRate !== undefined || bindings.discountRate) chips.push(`Discount: ${fmtVal('discountRate', p.discountRate)}`);
     if (typeof p.customDsl === 'string' && p.customDsl.trim()) chips.push('Custom DSL');
   } else if (node.kind === 'solve') {
     chips.push('PyPSA optimise');
     if (p.dryRun) chips.push('Dry run');
+    for (const [tk, ak] of Object.entries(bindings).slice(0, 2)) {
+      if (ak) chips.push(`${tk}: ${fmtVal(tk, undefined)}`);
+    }
   } else if (node.kind === 'extract') {
     const src = String(p.source ?? 'annual_budgets.dual');
     const target = String(p.targetVar ?? 'var');
@@ -917,8 +942,8 @@ export function summarizeNodeDelta(node: FlowNode): string[] {
       chips.push(`${r.from} → ${r.to}${damp}`);
     }
   } else if (node.kind === 'evaluate') {
-    if (typeof p.socialWacc === 'number') chips.push(`Social WACC: ${p.socialWacc}`);
-    if (typeof p.carbonValuationPrice === 'number') chips.push(`CO₂ value: ${p.carbonValuationPrice}`);
+    if (p.socialWacc !== undefined || bindings.socialWacc) chips.push(`Social WACC: ${fmtVal('socialWacc', p.socialWacc)}`);
+    if (p.carbonValuationPrice !== undefined || bindings.carbonValuationPrice) chips.push(`CO₂ value: ${fmtVal('carbonValuationPrice', p.carbonValuationPrice)}`);
     const checks = Array.isArray(p.checks) ? p.checks : [];
     if (checks.length > 0) chips.push(`${checks.length} check(s)`);
   }

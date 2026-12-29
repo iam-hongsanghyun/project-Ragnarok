@@ -30,7 +30,8 @@ from backend.mcp.server import (
     description=(
         "Read the working project's Flow (experimental): user-defined process groups (directories and yearly/convergence "
         "Loop containers), individual step/branch/Feedback boxes inside each group, dashed side-feed bindings, "
-        "representative value deltas, and the current cached vs. stale execution plan."
+        "representative value deltas, the current cached vs. stale execution plan, and the project's "
+        "RAGNAROK_Assumptions rows (assumptions) plus status summary (assumptionsSummary)."
     ),
 )
 async def get_flow() -> Any:
@@ -43,7 +44,8 @@ async def get_flow() -> Any:
         "Save or replace the working project's Flow definition (experimental) in project.db (_app_state). "
         "flow holds {name, description, groups: [{id, name, kind: group|loop, collapsed, parentLoopId, loop}], "
         "nodes: [{id, groupId, parentId, order, name, kind: base|edit|policy|solve|extract|feedback|evaluate, "
-        "params, sideFeeds}]}. Open Flow screens refresh live."
+        "params, sideFeeds}]}. Nodes (edit, policy, solve, evaluate) may bind RAGNAROK_Assumptions via "
+        "assumptionKey, assumptionBindings, ${assumption:<key>}, or @assumption:<key>. Open Flow screens refresh live."
     ),
 )
 async def save_flow(flow: dict[str, Any], confirm: bool = False) -> Any:
@@ -59,8 +61,10 @@ async def save_flow(flow: dict[str, Any], confirm: bool = False) -> Any:
     annotations=_RO,
     description=(
         "Preview the Flow execution plan without solving (experimental): resolves top-to-bottom branch inheritance, "
-        "loop iterations (years or convergence steps), side-feed variable bindings, representative deltas, and which "
-        "boxes are already cached vs. stale. Optional flow previews an unsaved Flow; target_node_ids narrows to one branch."
+        "loop iterations (years or convergence steps), side-feed variable bindings, RAGNAROK_Assumptions bindings "
+        "(assumptionKey, assumptionBindings, ${assumption:<key>}, @assumption:<key>; folded into inputHash), "
+        "representative deltas, and which boxes are already cached vs. stale. Optional flow previews an unsaved Flow; "
+        "target_node_ids narrows to one branch."
     ),
 )
 async def plan_flow(
@@ -74,10 +78,11 @@ async def plan_flow(
 @mcp.tool(
     annotations=_SUBMIT,
     description=(
-        "Run stale boxes of the saved Flow (experimental): queues PyPSA solves for solve boxes, extracts duals/KPIs "
-        "for side-feed arrows, carries loop state from year t to t+1 via Feedback boxes, and evaluates Collect/Compare "
-        "boxes (including social-WACC re-annuitisation and checks). dry_run=true checks without queueing solves; "
-        "force=true ignores cached hashes. Re-call with confirm=true to run."
+        "Run stale boxes of the saved Flow (experimental): resolves RAGNAROK_Assumptions bindings into node params "
+        "and inputHash (editing an assumption via set_assumptions invalidates downstream caches), queues PyPSA solves "
+        "for solve boxes, extracts duals/KPIs for side-feed arrows, carries loop state from year t to t+1 via Feedback "
+        "boxes, and evaluates Collect/Compare boxes (including social-WACC re-annuitisation and checks). dry_run=true "
+        "checks without queueing solves; force=true ignores cached hashes. Re-call with confirm=true to run."
     ),
 )
 async def run_flow(

@@ -26,9 +26,10 @@ def test_bundle_loads_from_backend_data_config():
     assert "components" in bundle.schema
     assert bundle.standard_types, "standard_types is empty"
     assert bundle.network_import_policy, "network_import_policy is empty"
-    # capabilities can legitimately be an empty list in test envs; just
-    # confirm the field exists and is a list.
-    assert isinstance(bundle.capabilities, list)
+    # capabilities carries solver backends and the optional Mago gate state.
+    assert isinstance(bundle.capabilities, dict)
+    assert isinstance(bundle.capabilities["backends"], list)
+    assert set(bundle.capabilities["mago"].keys()) == {"enabled", "installed", "active", "reason"}
     # build_id has the version-then-hash shape.
     assert "-" in bundle.build_id
     assert len(bundle.build_id) > 12
@@ -73,6 +74,15 @@ def test_build_id_flips_on_version_change():
     policy = {"fields": []}
     a = _build_id(schema, types, policy, "1.0")
     b = _build_id(schema, types, policy, "1.1")
+    assert a != b
+
+
+def test_build_id_flips_on_mago_state_change():
+    schema = {"a": 1}
+    types = {"line_types": []}
+    policy = {"fields": []}
+    a = _build_id(schema, types, policy, "1.0", mago={"enabled": False, "installed": True, "active": False, "reason": "off"})
+    b = _build_id(schema, types, policy, "1.0", mago={"enabled": True, "installed": True, "active": True, "reason": ""})
     assert a != b
 
 

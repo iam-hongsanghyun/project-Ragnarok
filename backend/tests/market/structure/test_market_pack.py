@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from backend.app.exchange import ExchangeError, Row, Tables
+from backend.app.project_settings import mago_gate
 from backend.market.market.companies import market_ledger
 from backend.market.structure.stages.market_clock import pack
 from backend.market.structure.stages.market_clock.inputs import check_inputs
@@ -18,8 +19,9 @@ from backend.market.structure.stages.market_clock.parts import Parts, resolve
 from backend.market.structure.stages.market_clock.runner import Done, Simulation
 from backend.tests._market_example import EXAMPLE, dispatch, sheets
 
-if pack.unavailable():
-    pytest.skip(str(pack.unavailable()), allow_module_level=True)
+_installed, _install_reason = mago_gate.mago_installed()
+if not _installed:
+    pytest.skip(str(_install_reason), allow_module_level=True)
 
 SETTINGS = {"fromYear": 2030, "toYear": 2030, "days": "all", "seed": 7, "actors": "mago"}
 MONEY = "currency/MWh"
@@ -27,6 +29,7 @@ MONEY = "currency/MWh"
 
 @pytest.fixture(autouse=True)
 def _stand_in_for_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
     monkeypatch.setenv("RAGNAROK_MARKET_PARTS", "dispatch=backend.tests._market_example:dispatch")
 
 

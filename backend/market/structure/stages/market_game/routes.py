@@ -20,9 +20,16 @@ from .day import Day, Source, from_opening
 from .game import look
 
 events_bus = use("events.events_bus")
+mago_gate = use("project_settings.mago_gate")
 model_store = use("session.model_store")
 
 router = APIRouter(prefix="/api/market/games", tags=["market"])
+
+
+def _require_mago() -> None:
+    """Return HTTP 501 whenever the optional Mago extension is inactive."""
+    if reason := mago_gate.unavailable_reason():
+        raise HTTPException(501, reason)
 
 
 class GameRequest(BaseModel):
@@ -72,6 +79,7 @@ def _source(body: GameRequest) -> Source:
 @router.post("/settings")
 def set_settings(body: SettingsRequest) -> dict[str, Any]:
     """Change settings of the project and return them all; without any, they are only returned."""
+    _require_mago()
     now = _settings(body.sessionId, body.settings)
     if model_store.set_app_state(body.sessionId, {game_settings.STATE_KEY: json.dumps(now, ensure_ascii=False)}, replace=False) is None:
         raise HTTPException(409, f"No project in session {body.sessionId!r}.")
@@ -82,18 +90,21 @@ def set_settings(body: SettingsRequest) -> dict[str, Any]:
 @router.post("/check")
 def check(body: GameRequest) -> dict[str, Any]:
     """The companies that play with their markups, and how many dispatches the search may take. Nothing is dispatched or stored."""
+    _require_mago()
     now, source = _settings(body.sessionId, body.settings), _source(body)
     return {"day": body.day, "run": body.run, "settings": now, "count": _answer(lambda: look(Day(source), now))}
 
 
 @router.get("")
 def list_games() -> dict[str, Any]:
+    _require_mago()
     return {"games": _answer(jobs.listed)}
 
 
 @router.post("")
 def start_game(body: GameRequest) -> dict[str, Any]:
     """Start a game on a copy of the day's inputs."""
+    _require_mago()
     now, source = _settings(body.sessionId, body.settings), _source(body)
     return _answer(lambda: jobs.start(source, now, body.sessionId))
 
@@ -101,20 +112,24 @@ def start_game(body: GameRequest) -> dict[str, Any]:
 @router.get("/{game}")
 def get_game(game: str) -> dict[str, Any]:
     """A game, how far it is, what it found, and every profile that was dispatched."""
+    _require_mago()
     return _answer(lambda: jobs.describe(game, full=True))
 
 
 @router.post("/{game}/stop")
 def stop_game(game: str) -> dict[str, Any]:
+    _require_mago()
     return _answer(lambda: jobs.stop(game))
 
 
 @router.post("/{game}/continue")
 def continue_game(game: str) -> dict[str, Any]:
+    _require_mago()
     return _answer(lambda: jobs.go_on(game))
 
 
 @router.delete("/{game}")
 def delete_game(game: str) -> dict[str, Any]:
+    _require_mago()
     _answer(lambda: jobs.delete(game))
     return {"deleted": game}

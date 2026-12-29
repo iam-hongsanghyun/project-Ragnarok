@@ -19,9 +19,10 @@ from backend.app.hook_registry.table import use
 ExchangeError = use("exchange.ExchangeError")
 is_blank = use("exchange.is_blank")
 runs_in = use("exchange.runs_in")
+mago_gate = use("project_settings.mago_gate")
 
 NAME = "mago"
-_NEEDS = "see the two pins in backend/requirements.txt"
+_NEEDS = "see optional private extension backend/requirements-mago.txt.example"
 #: What the pack reads to say which rules a project uses and what they miss.
 _RULE_SHEETS = ("RAGNAROK_SimActors", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues", "RAGNAROK_SimRuleDocuments")
 #: Where the pack looks for what a value of a rule needs besides. One that is not handed over is not looked at.
@@ -29,7 +30,9 @@ _LOOKED_AT = ("RAGNAROK_SimMarket", "RAGNAROK_ForecastLoad")
 
 
 def unavailable() -> str | None:
-    """Why the pack cannot be used, or ``None``. Looks at what is installed without importing it."""
+    """Why the pack cannot be used, or ``None``. Looks at the gate and what is installed without importing it."""
+    if not mago_gate.mago_enabled():
+        return str(mago_gate.mago_capability()["reason"])
     for package, what in (("mago", "Mago (MAGOHalmi)"), ("mago_ragnarok", "the power pack mago-ragnarok")):
         spec = importlib.util.find_spec(package)
         if spec is None:

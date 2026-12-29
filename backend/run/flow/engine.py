@@ -1,6 +1,7 @@
 """Flow execution planner, branch resolver, loop runner, extractor, and social-cost evaluator."""
 from __future__ import annotations
 
+import contextlib
 import copy
 import hashlib
 import json
@@ -10,7 +11,13 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 
-from .schema import summarize_node_delta
+from .schema import (
+    ASSUMPTION_REF_PATTERN,
+    ASSUMPTIONS_SHEET,
+    extract_assumption_key,
+    load_assumptions_map,
+    summarize_node_delta,
+)
 
 model_store = use("session.model_store")
 run_store = use("history.run_store")
@@ -125,6 +132,120 @@ def _resolve_params_with_side_feeds(
     return params
 
 
+def load_session_assumption_rows(session_id: str) -> list[dict[str, Any]]:
+    """Read raw ``RAGNAROK_Assumptions`` rows for ``session_id`` (``[]`` when absent)."""
+    try:
+        page = model_store.get_sheet_page(session_id, ASSUMPTIONS_SHEET, offset=0, limit=100_000)
+    except Exception:  # noqa: BLE001
+        return []
+    if not isinstance(page, dict):
+        return []
+    rows = page.get("rows")
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
+def load_session_assumptions(session_id: str) -> dict[str, dict[str, Any]]:
+    """Return ``{key: normalized_row}`` from ``RAGNAROK_Assumptions`` in ``session_id``."""
+    return load_assumptions_map(load_session_assumption_rows(session_id))
+
+
+def _record_assumption_value(
+    key: str,
+    assumptions: dict[str, dict[str, Any]],
+    used: dict[str, Any],
+) -> tuple[bool, Any]:
+    """Look up ``key`` in ``assumptions`` and record it in ``used`` for cache hashing."""
+    if key in assumptions:
+        val = assumptions[key]["value"]
+        used[key] = val
+        return True, val
+    used[key] = {"__missing__": True}
+    return False, None
+
+
+def _resolve_assumption_value(
+    raw: Any,
+    assumptions: dict[str, dict[str, Any]],
+    used: dict[str, Any],
+    *,
+    is_root_params: bool = False,
+) -> Any:
+    """Recursively substitute ``${assumption:k}``, ``@assumption:k``, and ``assumptionKey`` refs."""
+    if isinstance(raw, str):
+        exact = extract_assumption_key(raw)
+        if exact is not None:
+            found, val = _record_assumption_value(exact, assumptions, used)
+            return val if found else raw
+
+        def _repl(match: Any) -> str:
+            key = match.group(1) or match.group(2)
+            found, val = _record_assumption_value(key, assumptions, used)
+            return str(val) if found else match.group(0)
+
+        return ASSUMPTION_REF_PATTERN.sub(_repl, raw)
+
+    if isinstance(raw, list):
+        return [_resolve_assumption_value(item, assumptions, used) for item in raw]
+
+    if isinstance(raw, dict):
+        out: dict[str, Any] = {}
+        for k, v in raw.items():
+            if k in ("assumptionKey", "assumptionBindings", "assumptionTarget"):
+                out[k] = copy.deepcopy(v)
+            else:
+                out[k] = _resolve_assumption_value(v, assumptions, used)
+        if not is_root_params:
+            akey = str(raw.get("assumptionKey") or "").strip()
+            if akey:
+                found, val = _record_assumption_value(akey, assumptions, used)
+                if found:
+                    out["value"] = val
+        return out
+
+    return raw
+
+
+def _resolve_params_with_bindings(
+    node: dict[str, Any],
+    variables: dict[str, Any],
+    assumptions: dict[str, dict[str, Any]],
+    used_assumptions: dict[str, Any],
+) -> dict[str, Any]:
+    """Return effective params after applying side-feeds and ``RAGNAROK_Assumptions`` bindings."""
+    params = _resolve_params_with_side_feeds(node, variables)
+    kind = node.get("kind")
+
+    # Apply nested refs (${assumption:...}, @assumption:..., adjustment.assumptionKey).
+    if kind in ("edit", "policy", "solve", "evaluate"):
+        params = _resolve_assumption_value(params, assumptions, used_assumptions, is_root_params=True)
+
+        # Explicit map: {targetParam: assumptionKey}
+        bindings = params.get("assumptionBindings")
+        if isinstance(bindings, dict):
+            for target_param, raw_key in bindings.items():
+                akey = str(raw_key or "").strip()
+                if not akey:
+                    continue
+                found, val = _record_assumption_value(akey, assumptions, used_assumptions)
+                if found:
+                    params[str(target_param)] = val
+
+        # Optional top-level assumptionKey convenience field.
+        top_key = str(params.get("assumptionKey") or "").strip()
+        if top_key:
+            default_target = (
+                "carbonPrice" if kind == "policy"
+                else "socialWacc" if kind == "evaluate"
+                else None
+            )
+            target = str(params.get("assumptionTarget") or default_target or "").strip()
+            found, val = _record_assumption_value(top_key, assumptions, used_assumptions)
+            if found and target:
+                params[target] = val
+
+    return params
+
+
 def resolve_branch(
     flow: dict[str, Any],
     node_id: str,
@@ -132,10 +253,12 @@ def resolve_branch(
     iteration: str = "default",
     variables: dict[str, Any] | None = None,
     carried_state: dict[str, Any] | None = None,
+    assumptions: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Resolve effective adjustments, scenario settings, run options, and deterministic input hash."""
+    """Resolve effective adjustments, scenario settings, run options, assumptions, and input hash."""
     vars_map = variables or {}
     carry = carried_state or {}
+    amap = assumptions or {}
     path = _ancestors(flow, node_id)
 
     adjustments: list[dict[str, Any]] = list(carry.get("adjustments") or [])
@@ -143,12 +266,13 @@ def resolve_branch(
     options: dict[str, Any] = {}
     co2_cap: float | None = None
     custom_dsl_parts: list[str] = []
+    used_assumptions: dict[str, Any] = {}
 
     if carry.get("carbonPrice") is not None:
         scenario["carbonPrice"] = carry["carbonPrice"]
 
     for step in path:
-        params = _resolve_params_with_side_feeds(step, vars_map)
+        params = _resolve_params_with_bindings(step, vars_map, amap, used_assumptions)
         kind = step["kind"]
         if kind == "base":
             if params.get("snapshotStart") is not None:
@@ -163,13 +287,18 @@ def resolve_branch(
             if params.get("disableCo2Cap"):
                 co2_cap = None
             if params.get("co2Cap") is not None:
-                co2_cap = float(params["co2Cap"])
+                try:
+                    co2_cap = float(params["co2Cap"])
+                except (TypeError, ValueError):
+                    co2_cap = None
             if params.get("carbonPrice") is not None:
-                scenario["carbonPrice"] = float(params["carbonPrice"])
+                with contextlib.suppress(TypeError, ValueError):
+                    scenario["carbonPrice"] = float(params["carbonPrice"])
             if params.get("carbonPriceSchedule"):
                 scenario["carbonPriceSchedule"] = params["carbonPriceSchedule"]
             if params.get("discountRate") is not None:
-                scenario["discountRate"] = float(params["discountRate"])
+                with contextlib.suppress(TypeError, ValueError):
+                    scenario["discountRate"] = float(params["discountRate"])
             if params.get("customDsl"):
                 custom_dsl_parts.append(str(params["customDsl"]).strip())
             if isinstance(params.get("options"), dict):
@@ -179,11 +308,14 @@ def resolve_branch(
                 options.update(params["options"])
             if params.get("dryRun") is not None:
                 options["dryRun"] = bool(params["dryRun"])
+        elif kind == "evaluate":
+            # Include assumption-bound evaluation params in inputHash via used_assumptions.
+            pass
 
     if custom_dsl_parts:
         options["customDsl"] = "\n".join(p for p in custom_dsl_parts if p)
 
-    effective = {
+    effective: dict[str, Any] = {
         "nodeId": node_id,
         "iteration": iteration,
         "path": [s["name"] for s in path],
@@ -193,6 +325,8 @@ def resolve_branch(
         "options": options,
         "carriedState": carry,
     }
+    if used_assumptions:
+        effective["assumptions"] = used_assumptions
     effective["inputHash"] = _hash_payload(effective)
     return effective
 
@@ -345,9 +479,11 @@ def evaluate_collect(
     flow: dict[str, Any],
     eval_node: dict[str, Any],
     variables: dict[str, Any],
+    assumptions: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Aggregate solved branches, re-annuitise at social WACC when set, and run checks."""
-    params = _resolve_params_with_side_feeds(eval_node, variables)
+    used_assumptions: dict[str, Any] = {}
+    params = _resolve_params_with_bindings(eval_node, variables, assumptions or {}, used_assumptions)
     by_id = _node_map(flow)
     source_ids: list[str] = list(params.get("sourceNodeIds") or [])
     if not source_ids:
@@ -438,8 +574,10 @@ def plan_flow(
     *,
     target_node_ids: list[str] | None = None,
     force: bool = False,
+    assumptions: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Compute topological execution plan, representative deltas, and cached vs. stale status."""
+    amap = assumptions or {}
     ordered = _topological_nodes(flow)
     target_set = set(target_node_ids) if target_node_ids else None
     if target_set is not None:
@@ -468,7 +606,7 @@ def plan_flow(
         loop_group = _loop_of_node(flow, node)
         iterations = _iterations_of_loop(loop_group)
         for it in iterations:
-            resolved = resolve_branch(flow, node["id"], iteration=it, variables=variables)
+            resolved = resolve_branch(flow, node["id"], iteration=it, variables=variables, assumptions=amap)
             cached_entry = (node.get("cache") or {}).get(it)
             is_cached = (
                 not force
@@ -479,7 +617,7 @@ def plan_flow(
             if node["kind"] == "extract" and isinstance(cached_entry, dict) and cached_entry.get("extracted") is not None:
                 var_name = str((node.get("params") or {}).get("targetVar") or "extracted")
                 variables[var_name] = cached_entry["extracted"]
-            steps.append({
+            step_entry: dict[str, Any] = {
                 "nodeId": node["id"],
                 "name": node["name"],
                 "groupId": node["groupId"],
@@ -487,11 +625,14 @@ def plan_flow(
                 "iteration": it,
                 "loopId": loop_group["id"] if loop_group else None,
                 "path": resolved["path"],
-                "deltas": summarize_node_delta(node),
+                "deltas": summarize_node_delta(node, amap),
                 "inputHash": resolved["inputHash"],
                 "status": "cached" if is_cached else "stale",
                 "runName": cached_entry.get("runName") if isinstance(cached_entry, dict) else None,
-            })
+            }
+            if resolved.get("assumptions"):
+                step_entry["resolvedAssumptions"] = resolved["assumptions"]
+            steps.append(step_entry)
 
     return {
         "flowId": flow["id"],
@@ -511,9 +652,11 @@ def execute_flow(
     target_node_ids: list[str] | None = None,
     force: bool = False,
     dry_run: bool = False,
+    assumptions: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Execute stale Flow steps (queueing PyPSA solves for ``solve`` nodes, extracting, carrying, evaluating)."""
-    plan = plan_flow(flow, target_node_ids=target_node_ids, force=force)
+    amap = load_session_assumptions(session_id) if assumptions is None else assumptions
+    plan = plan_flow(flow, target_node_ids=target_node_ids, force=force, assumptions=amap)
     base_model = model_store.load_full_model(session_id) or {}
     by_id = _node_map(flow)
     variables: dict[str, Any] = dict(plan["variables"])
@@ -529,15 +672,25 @@ def execute_flow(
 
         branch_key = node.get("parentId") or node["id"]
         carry = carried_by_branch.get(branch_key, {})
-        resolved = resolve_branch(flow, node["id"], iteration=it, variables=variables, carried_state=carry)
+        resolved = resolve_branch(
+            flow, node["id"], iteration=it, variables=variables, carried_state=carry, assumptions=amap
+        )
         now = _now_iso()
+        resolved_assumptions = resolved.get("assumptions")
 
         if node["kind"] == "solve":
             if dry_run or not base_model:
+                summary_obj: dict[str, Any] = {"dryRun": True, "path": resolved["path"]}
+                if resolved_assumptions:
+                    summary_obj["resolvedAssumptions"] = resolved_assumptions
+                if resolved["scenario"]:
+                    summary_obj["scenario"] = resolved["scenario"]
+                if resolved["adjustments"]:
+                    summary_obj["adjustments"] = resolved["adjustments"]
                 node["cache"][it] = {
                     "inputHash": resolved["inputHash"],
                     "status": "done" if dry_run else "error",
-                    "summary": {"dryRun": True, "path": resolved["path"]},
+                    "summary": summary_obj,
                     "updatedAt": now,
                     **({} if dry_run else {"error": f"No model loaded in session {session_id!r}."}),
                 }
@@ -599,7 +752,9 @@ def execute_flow(
                 "updatedAt": now,
             }
         elif node["kind"] == "evaluate":
-            ev = evaluate_collect(flow, node, variables)
+            ev = evaluate_collect(flow, node, variables, assumptions=amap)
+            if resolved_assumptions:
+                ev["resolvedAssumptions"] = resolved_assumptions
             evaluations.append(ev)
             node["cache"][it] = {
                 "inputHash": resolved["inputHash"],
@@ -608,10 +763,13 @@ def execute_flow(
                 "updatedAt": now,
             }
         else:
+            other_summary: dict[str, Any] = {"deltas": summarize_node_delta(node, amap)}
+            if resolved_assumptions:
+                other_summary["resolvedAssumptions"] = resolved_assumptions
             node["cache"][it] = {
                 "inputHash": resolved["inputHash"],
                 "status": "done",
-                "summary": {"deltas": summarize_node_delta(node)},
+                "summary": other_summary,
                 "updatedAt": now,
             }
 

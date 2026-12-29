@@ -4,6 +4,7 @@
  */
 import React from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
+import { getMagoCapability, MAGO_DISABLED_TOOLTIP, magoStatusSummary } from 'app/project_settings/logic/magoCapability';
 import { isActive, MARKET_SETTINGS_KEY, type MarketRun, type MarketSettings } from '../market_clock/api';
 import {
   continueGame, countGame, deleteGame, GAME_SETTINGS_KEY, listGames, startGame, stopGame,
@@ -23,6 +24,8 @@ const markups = (p: Profile) => p.companies.map((c) => `${c.company} ${num(c.mar
 const prices = (p: Profile) => Object.entries(p.price ?? {}).map(([place, v]) => `${place ? `${place} ` : ''}${num(v, 2)}`).join(', ');
 
 export function OffersGameCard({ runs, pollSeconds }: { runs: readonly MarketRun[]; pollSeconds: number }) {
+  const mago = getMagoCapability();
+  const magoActive = mago.active;
   const [settings, setSettings] = usePersistedState<GameSettings>(GAME_SETTINGS_KEY, {});
   const [from, setFrom] = usePersistedState<GameSource>('ui:market:game-day', { run: '', day: '' });
   const [open, setOpen] = usePersistedState<string | null>('ui:market:game-open', null);
@@ -33,18 +36,23 @@ export function OffersGameCard({ runs, pollSeconds }: { runs: readonly MarketRun
   const [error, setError] = React.useState<string | null>(null);
 
   const refresh = React.useCallback(async () => {
+    if (!magoActive) return;
     try { setGames(await listGames()); } catch (e) { setError((e as Error).message); }
-  }, []);
-  React.useEffect(() => { void refresh(); }, [refresh]);
+  }, [magoActive]);
+  React.useEffect(() => {
+    if (!magoActive) return;
+    void refresh();
+  }, [magoActive, refresh]);
   React.useEffect(() => { setCount(null); }, [settings, from, runSettings]);
   const working = games.some((g) => isActive(g.status));
   React.useEffect(() => {
-    if (!working) return undefined;
+    if (!magoActive || !working) return undefined;
     const timer = setInterval(() => { void refresh(); }, pollSeconds * 1000);
     return () => clearInterval(timer);
-  }, [working, pollSeconds, refresh]);
+  }, [magoActive, working, pollSeconds, refresh]);
 
   const act = async (work: () => Promise<void>) => {
+    if (!magoActive) return;
     setBusy(true);
     setError(null);
     try { await work(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -52,51 +60,60 @@ export function OffersGameCard({ runs, pollSeconds }: { runs: readonly MarketRun
   const then = (work: (game: string) => Promise<unknown>, game: string) => act(async () => { await work(game); await refresh(); });
   const play = () => act(async () => { setOpen((await startGame(from, settings, runSettings)).game); setCount(null); await refresh(); });
   const set = (key: keyof GameSettings, value: unknown) => {
+    if (!magoActive) return;
     const { [key]: _, ...rest } = settings;
     setSettings(value === '' || value === undefined ? rest : { ...rest, [key]: value });
   };
   const choice = (key: 'ask' | 'turn' | 'ties', label: string, options: [string, string][]) => (
     <label className="msim-field"><span>{label}</span>
-      <select aria-label={label} value={settings[key] ?? ''} onChange={(e) => set(key, e.target.value)}>
+      <select aria-label={label} disabled={!magoActive} value={settings[key] ?? ''} onChange={(e) => set(key, e.target.value)}>
         <option value="">Not stated</option>
         {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
       </select>
     </label>
   );
   const shown = games.find((g) => g.game === open);
+  const disabledTitle = magoActive ? undefined : MAGO_DISABLED_TOOLTIP;
 
   return (
     <>
+      {!magoActive && (
+        <p className="mago-disabled-banner" role="status" title={MAGO_DISABLED_TOOLTIP}>
+          {magoStatusSummary(mago)}
+        </p>
+      )}
       <p className="msim-note">
         Companies whose offer rule has a list of markups play; each set of markups is dispatched and settled as in a run. What is not stated is left to Mago.
       </p>
-      <div className="msim-row">
-        <label className="msim-field"><span>State before the day</span>
-          <select aria-label="State before the day" value={from.run} onChange={(e) => setFrom({ ...from, run: e.target.value })}>
-            <option value="">Opening state of the project</option>
-            {runs.filter((r) => r.done > 0).map((r) => <option key={r.run} value={r.run}>{`Run ${r.title || r.run}`}</option>)}
-          </select>
-        </label>
-        <label className="msim-field"><span>Day</span><input type="date" aria-label="Day of the game" value={from.day} onChange={(e) => setFrom({ ...from, day: e.target.value })} /></label>
-        {choice('ask', 'Search', Object.entries(ASK))}
-        {choice('turn', 'Turns', [['in turn', 'In turn'], ['at once', 'At once']])}
-        {choice('ties', 'Equally good markups', [['first', 'First'], ['last', 'Last'], ['random', 'Drawn']])}
-      </div>
-      <div className="msim-row">
-        {NUMBERS.map(([key, label, step]) => (
-          <label key={key} className="msim-field"><span>{label}</span>
-            <input type="number" min={0} step={step} aria-label={label} value={(settings[key] as number | undefined) ?? ''}
-              onChange={(e) => set(key, e.target.value === '' ? '' : Number(e.target.value))} />
+      <fieldset disabled={!magoActive} className={magoActive ? undefined : 'mago-disabled'} title={disabledTitle} style={magoActive ? { border: 0, padding: 0, margin: 0, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 } : undefined}>
+        <div className="msim-row">
+          <label className="msim-field"><span>State before the day</span>
+            <select aria-label="State before the day" disabled={!magoActive} value={from.run} onChange={(e) => setFrom({ ...from, run: e.target.value })}>
+              <option value="">Opening state of the project</option>
+              {runs.filter((r) => r.done > 0).map((r) => <option key={r.run} value={r.run}>{`Run ${r.title || r.run}`}</option>)}
+            </select>
           </label>
-        ))}
-        <label className="msim-field"><span>Order of the companies</span>
-          <input aria-label="Order of the companies" placeholder="A, B or random" value={settings.order ?? ''} onChange={(e) => set('order', e.target.value)} />
-        </label>
-      </div>
-      <div className="msim-row">
-        <button type="button" className="ghost-button sm" disabled={busy || !from.day} onClick={() => void act(async () => setCount(await countGame(from, settings, runSettings)))}>Count dispatches</button>
-        <button type="button" className="primary-button sm" disabled={busy || !count} onClick={() => void play()}>{count ? `Play, at most ${num(count.most)} dispatches` : 'Play'}</button>
-      </div>
+          <label className="msim-field"><span>Day</span><input type="date" aria-label="Day of the game" disabled={!magoActive} value={from.day} onChange={(e) => setFrom({ ...from, day: e.target.value })} /></label>
+          {choice('ask', 'Search', Object.entries(ASK))}
+          {choice('turn', 'Turns', [['in turn', 'In turn'], ['at once', 'At once']])}
+          {choice('ties', 'Equally good markups', [['first', 'First'], ['last', 'Last'], ['random', 'Drawn']])}
+        </div>
+        <div className="msim-row">
+          {NUMBERS.map(([key, label, step]) => (
+            <label key={key} className="msim-field"><span>{label}</span>
+              <input type="number" min={0} step={step} aria-label={label} disabled={!magoActive} value={(settings[key] as number | undefined) ?? ''}
+                onChange={(e) => set(key, e.target.value === '' ? '' : Number(e.target.value))} />
+            </label>
+          ))}
+          <label className="msim-field"><span>Order of the companies</span>
+            <input aria-label="Order of the companies" disabled={!magoActive} placeholder="A, B or random" value={settings.order ?? ''} onChange={(e) => set('order', e.target.value)} />
+          </label>
+        </div>
+        <div className="msim-row">
+          <button type="button" className="ghost-button sm" disabled={!magoActive || busy || !from.day} title={disabledTitle} onClick={() => void act(async () => setCount(await countGame(from, settings, runSettings)))}>Count dispatches</button>
+          <button type="button" className="primary-button sm" disabled={!magoActive || busy || !count} title={disabledTitle} onClick={() => void play()}>{count ? `Play, at most ${num(count.most)} dispatches` : 'Play'}</button>
+        </div>
+      </fieldset>
       {error && <p className="msim-error" role="alert">{error}</p>}
       {count && <Counted count={count} />}
       {games.length > 0 && (

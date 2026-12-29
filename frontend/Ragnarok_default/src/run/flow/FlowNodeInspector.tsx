@@ -5,6 +5,7 @@
  */
 import React from 'react';
 import type {
+  AssumptionRow,
   FlowAdjustment,
   FlowCheckRule,
   FlowDefinition,
@@ -34,6 +35,7 @@ function numOrNull(raw: string): number | null {
 export function FlowNodeInspector({
   flow,
   node,
+  assumptions = [],
   onClose,
   onRename,
   onChangeKind,
@@ -43,6 +45,7 @@ export function FlowNodeInspector({
 }: {
   flow: FlowDefinition;
   node: FlowNode;
+  assumptions?: AssumptionRow[];
   onClose: () => void;
   onRename: (name: string) => void;
   onChangeKind: (kind: FlowNodeKind) => void;
@@ -57,6 +60,33 @@ export function FlowNodeInspector({
     else next[key] = val;
     onChangeParams(next);
   };
+  const bindings = (p.assumptionBindings && typeof p.assumptionBindings === 'object' && !Array.isArray(p.assumptionBindings))
+    ? (p.assumptionBindings as Record<string, string>)
+    : {};
+  const setBinding = (targetParam: string, assumptionKey: string) => {
+    const next = { ...bindings };
+    if (!assumptionKey) delete next[targetParam];
+    else next[targetParam] = assumptionKey;
+    setParam('assumptionBindings', Object.keys(next).length > 0 ? next : null);
+  };
+  const amap = new Map(assumptions.map((a) => [a.key, a]));
+  const renderBindingSelect = (targetParam: string, label: string) => (
+    assumptions.length > 0 ? (
+      <select
+        className="flow-input flow-input--sm"
+        aria-label={`Bind ${label} to assumption`}
+        value={bindings[targetParam] ?? ''}
+        onChange={(e) => setBinding(targetParam, e.target.value)}
+      >
+        <option value="">Manual value</option>
+        {assumptions.map((a) => (
+          <option key={a.key} value={a.key}>
+            @{a.key} = {String(a.value)}{a.unit ? ` ${a.unit}` : ''} [{a.status}]
+          </option>
+        ))}
+      </select>
+    ) : null
+  );
 
   const otherNodes = flow.nodes.filter((n) => n.id !== node.id);
   const extractNodes = otherNodes.filter((n) => n.kind === 'extract' || n.kind === 'solve');
@@ -206,13 +236,40 @@ export function FlowNodeInspector({
                 type="number"
                 step="any"
                 className="flow-input"
-                value={adj.value}
+                disabled={Boolean(adj.assumptionKey)}
+                placeholder={adj.assumptionKey ? `@${adj.assumptionKey}` : 'value'}
+                value={adj.assumptionKey && amap.has(adj.assumptionKey) ? String(amap.get(adj.assumptionKey)?.value ?? '') : adj.value}
                 onChange={(e) => {
                   const n = Number(e.target.value);
                   const next = adjustments.map((r, i) => (i === idx ? { ...r, value: Number.isFinite(n) ? n : e.target.value } : r));
                   setParam('adjustments', next);
                 }}
               />
+              {assumptions.length > 0 && (
+                <select
+                  className="flow-input flow-input--sm"
+                  aria-label={`Assumption for override ${idx + 1}`}
+                  value={adj.assumptionKey ?? ''}
+                  onChange={(e) => {
+                    const key = e.target.value;
+                    const next = adjustments.map((r, i) => {
+                      if (i !== idx) return r;
+                      if (!key) {
+                        const rest = { ...r };
+                        delete rest.assumptionKey;
+                        return rest;
+                      }
+                      return { ...r, assumptionKey: key };
+                    });
+                    setParam('adjustments', next);
+                  }}
+                >
+                  <option value="">Manual</option>
+                  {assumptions.map((a) => (
+                    <option key={a.key} value={a.key}>@{a.key} ({String(a.value)})</option>
+                  ))}
+                </select>
+              )}
               <button
                 type="button"
                 className="tb-btn tb-btn--muted"
@@ -234,10 +291,12 @@ export function FlowNodeInspector({
                 type="number"
                 step="any"
                 className="flow-input"
-                placeholder="unset"
+                disabled={Boolean(bindings.carbonPrice)}
+                placeholder={bindings.carbonPrice ? `@${bindings.carbonPrice}` : 'unset'}
                 value={p.carbonPrice === undefined ? '' : String(p.carbonPrice)}
                 onChange={(e) => setParam('carbonPrice', numOrNull(e.target.value))}
               />
+              {renderBindingSelect('carbonPrice', 'carbon price')}
             </div>
             <div className="flow-field">
               <label>CO₂ cap (tCO₂)</label>
@@ -245,10 +304,12 @@ export function FlowNodeInspector({
                 type="number"
                 step="any"
                 className="flow-input"
-                placeholder="unset"
+                disabled={Boolean(bindings.co2Cap)}
+                placeholder={bindings.co2Cap ? `@${bindings.co2Cap}` : 'unset'}
                 value={p.co2Cap === undefined ? '' : String(p.co2Cap)}
                 onChange={(e) => setParam('co2Cap', numOrNull(e.target.value))}
               />
+              {renderBindingSelect('co2Cap', 'CO2 cap')}
             </div>
             <div className="flow-field">
               <label>Discount rate</label>
@@ -256,10 +317,12 @@ export function FlowNodeInspector({
                 type="number"
                 step="0.001"
                 className="flow-input"
-                placeholder="unset"
+                disabled={Boolean(bindings.discountRate)}
+                placeholder={bindings.discountRate ? `@${bindings.discountRate}` : 'unset'}
                 value={p.discountRate === undefined ? '' : String(p.discountRate)}
                 onChange={(e) => setParam('discountRate', numOrNull(e.target.value))}
               />
+              {renderBindingSelect('discountRate', 'discount rate')}
             </div>
           </div>
           <label className="flow-check-row">
@@ -293,6 +356,14 @@ export function FlowNodeInspector({
             />
             Dry run (build & validate without queueing solve)
           </label>
+          <div className="flow-field">
+            <label>Assumption binding (optional)</label>
+            {renderBindingSelect('loadSheddingCost', 'load shedding cost') ?? (
+              <span style={{ fontSize: 11, color: 'var(--muted, #64748b)' }}>
+                Add rows in the Assumptions panel to bind solver options.
+              </span>
+            )}
+          </div>
         </div>
       )}
 
@@ -407,10 +478,12 @@ export function FlowNodeInspector({
                 type="number"
                 step="0.001"
                 className="flow-input"
-                placeholder="unset"
+                disabled={Boolean(bindings.socialWacc)}
+                placeholder={bindings.socialWacc ? `@${bindings.socialWacc}` : 'unset'}
                 value={p.socialWacc === undefined ? '' : String(p.socialWacc)}
                 onChange={(e) => setParam('socialWacc', numOrNull(e.target.value))}
               />
+              {renderBindingSelect('socialWacc', 'social WACC')}
             </div>
             <div className="flow-field">
               <label>Carbon valuation price</label>
@@ -418,10 +491,12 @@ export function FlowNodeInspector({
                 type="number"
                 step="any"
                 className="flow-input"
-                placeholder="unset or side-feed"
+                disabled={Boolean(bindings.carbonValuationPrice)}
+                placeholder={bindings.carbonValuationPrice ? `@${bindings.carbonValuationPrice}` : 'unset or side-feed'}
                 value={p.carbonValuationPrice === undefined ? '' : String(p.carbonValuationPrice)}
                 onChange={(e) => setParam('carbonValuationPrice', numOrNull(e.target.value))}
               />
+              {renderBindingSelect('carbonValuationPrice', 'carbon valuation price')}
             </div>
           </div>
           <div className="flow-field">

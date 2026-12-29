@@ -30,6 +30,7 @@ WAYS = ("off", "optimise", "simulate")
 @pytest.fixture(autouse=True)
 def _own_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RAGNAROK_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
 
 
 def model() -> Tables:

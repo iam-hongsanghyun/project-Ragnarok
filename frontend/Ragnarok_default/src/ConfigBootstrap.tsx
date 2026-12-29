@@ -36,6 +36,7 @@ import {
 } from 'app/constants/pypsa_standard_types';
 import { applySimulationDefaults } from 'app/constants/config';
 import { applyExperimentalConfig } from 'app/project_settings/logic/experimental';
+import { applyMagoCapability } from 'app/project_settings/logic/magoCapability';
 import { RagnarokLogo } from 'app/shell/RagnarokLogo';
 
 type Phase = 'connecting' | 'warming' | 'fetching_config' | 'ready' | 'error';
@@ -72,6 +73,7 @@ export function ConfigBootstrap({ children }: Props) {
       );
       applySimulationDefaults(bundle.simulation_defaults);
       applyExperimentalConfig(bundle.experimental);
+      applyMagoCapability(bundle.capabilities);
       if (cancelledRef.current) return;
       setPhase('ready');
     };

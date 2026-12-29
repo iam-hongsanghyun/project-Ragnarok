@@ -4,6 +4,7 @@
  */
 import React from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
+import { getMagoCapability, MAGO_DISABLED_TOOLTIP, magoStatusSummary } from 'app/project_settings/logic/magoCapability';
 import { getCompanyRules, type Asked, type CompanyRules, type Rule } from '../rules/market_rules/api';
 import { Cell, isNumber } from '../rules/market_rules/Cell';
 import { OtherRows } from '../rules/market_rules/MarketRulesCard';
@@ -23,6 +24,7 @@ export const StRulesCard = (props: Props) => <CompanyRulesCard {...props} only="
 
 /** `only`: the decisions of one stage. What is missing and rows that fit nothing are of all of them, so none is hidden with a stage. */
 export function CompanyRulesCard({ model, onEdit, only }: Props & { only?: string }) {
+  const mago = getMagoCapability();
   const actorRows = rowsOf(model, ACTORS);
   const rules = rowsOf(model, RULES);
   const values = rowsOf(model, VALUES);
@@ -61,7 +63,11 @@ export function CompanyRulesCard({ model, onEdit, only }: Props & { only?: strin
   return (
     <>
       {error && <p className="msim-error" role="alert">{error}</p>}
-      {!said.connected && <p className="msim-warning" role="status">The rules cannot be listed: {said.why} What the project states is shown below.</p>}
+      {!said.connected && (
+        <p className="msim-warning mago-disabled-banner" role="status" title={MAGO_DISABLED_TOOLTIP}>
+          The rules cannot be listed: {said.why} ({magoStatusSummary(mago)}) What the project states is shown below.
+        </p>
+      )}
       {said.missing.length > 0 && (
         <div role="status" aria-label="Missing values"><p className="msim-warning">Still to be stated:</p><ul className="msim-list">{said.missing.map((m) => <li key={m}>{m}</li>)}</ul></div>
       )}

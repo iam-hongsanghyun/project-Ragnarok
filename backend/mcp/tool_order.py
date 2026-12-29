@@ -35,6 +35,8 @@ TOOL_ORDER: tuple[str, ...] = (
     "remove_tab_module",
     "describe_analytics",
     "edit_sheet",
+    "get_assumptions",
+    "set_assumptions",
     "edit_columns",
     "clear_sheet",
     "round_values",

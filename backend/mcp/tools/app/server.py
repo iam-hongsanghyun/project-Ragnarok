@@ -85,10 +85,20 @@ async def list_backends() -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="Which Ragnarok this is and whether it is ready: health checks (store, queue, solver, disk), warm-up status, checkout root + data dir, optimisation backends and build id. Call first when something looks wrong.",
+    description="Which Ragnarok this is and whether it is ready: health checks (store, queue, solver, disk), warm-up status, checkout root + data dir, optimisation backends, optional Mago capability status (enabled, installed, active, reason), and build id. Call first when something looks wrong.",
 )
 async def get_server_info() -> Any:
-    return await get_client().server_info()
+    client = get_client()
+    info = await client.server_info()
+    if isinstance(info, dict):
+        try:
+            cfg = await client.get_config()
+            caps = cfg.get("capabilities") if isinstance(cfg, dict) else None
+            if isinstance(caps, dict) and "mago" in caps:
+                info = {**info, "mago": caps["mago"]}
+        except Exception:  # noqa: BLE001 — optional capability enrichment must not break server_info
+            pass
+    return info
 
 
 @mcp.tool(

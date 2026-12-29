@@ -39,11 +39,6 @@ pint>=0.24  # units of the hydro cascade builder (backend/component/generation/p
 # the server then failed at import.
 mcp>=1.2,<2
 
-# mago, the ABSD core: the "mago" backend (backend/mago) hands a project to it as a power market.
-# Its power pack is a distribution of its own, mago-ragnarok (import name mago_ragnarok); mago finds it
-# through the entry point group mago.packs, under the name "power". Both are pinned to a commit of a
-# private repository, so installing needs GitHub access to both. PyPI's "mago" is an unrelated package;
-# the core's distribution is MAGOHalmi, its import name mago. An environment that has the pack's former
-# distribution, MAGOHalmi-power, must uninstall it first: both bring a pack named "power".
-MAGOHalmi @ git+https://github.com/iam-hongsanghyun/mago@6647aaa06aec942c3843c09ee53e0c5fea790ce5
-mago-ragnarok @ git+https://github.com/iam-hongsanghyun/mago-ragnarok@df635cc841a9c347529f3300a47968b26a1e9eb6
+# Optional private Mago extension (MAGOHalmi + mago-ragnarok): intentionally NOT
+# installed from this public requirements file. See
+# backend/requirements-mago.txt.example and set RAGNAROK_ENABLE_MAGO=1 to enable.

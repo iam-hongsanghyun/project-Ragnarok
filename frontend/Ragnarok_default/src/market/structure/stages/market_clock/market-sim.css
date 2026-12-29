@@ -36,3 +36,7 @@
 .msim-wrong { color: var(--danger-strong); font-size: var(--fs-sm); line-height: 1.45; }
 .msim-stage { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; font-size: var(--fs-sm); }
 .msim-stage strong { min-width: 44px; }
+.mago-disabled { opacity: 0.55; cursor: not-allowed; }
+.mago-disabled button, .mago-disabled input, .mago-disabled select { cursor: not-allowed; }
+fieldset.mago-disabled { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.mago-disabled-banner { margin: 0; font-size: var(--fs-sm); line-height: 1.45; border-radius: var(--radius-sm); padding: 6px 9px; background: var(--panel-strong); border: 1px solid var(--border); color: var(--muted); }

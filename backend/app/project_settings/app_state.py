@@ -16,7 +16,10 @@ never sits among the model sheets. A value longer than one Excel cell is split a
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 #: Sheet name of the app state when it travels inside a model or a workbook.
 SHEET = "RAGNAROK_AppState"
@@ -27,15 +30,49 @@ SETTINGS_KEY = "project_ragnarok_settings"
 #: Key of the live run controls (run window, carbon price, constraints, ...).
 CONTROLS_KEY = "ragnarok:session:controls"
 
+#: Key prefixes that must NEVER be persisted in a project's ``_app_state`` table
+#: (secrets, plugin-trust consent, caches, build markers, per-learner progress).
+#: Mirrors ``EXCLUDE_PREFIXES`` in ``frontend/.../logic/appState.ts``.
+FORBIDDEN_KEY_PREFIXES: tuple[str, ...] = (
+    "ragnarok:secret:",
+    "ragnarok:fe-plugins:trusted",
+    "ragnarok:config:",
+    "ragnarok:build-id",
+    "ragnarok:training:",
+    "ragnarok:tour:",
+)
+
 #: Excel caps a cell at 32 767 characters; stay safely under it.
 _CHUNK = 30_000
 
 
+def is_forbidden_key(key: str) -> bool:
+    """Return True when ``key`` must never be stored in a project's ``_app_state``."""
+    return str(key).startswith(FORBIDDEN_KEY_PREFIXES)
+
+
+def filter_forbidden(state: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Strip forbidden keys from ``state``; returns ``(clean_state, dropped_keys)``."""
+    clean: dict[str, Any] = {}
+    dropped: list[str] = []
+    for key, value in state.items():
+        k = str(key)
+        if is_forbidden_key(k):
+            dropped.append(k)
+        else:
+            clean[k] = value
+    if dropped:
+        # Log key names only — never values (they may contain secrets).
+        logger.warning("Stripped forbidden _app_state key(s): %s", sorted(dropped))
+    return clean, dropped
+
+
 def to_rows(state: dict[str, str]) -> list[dict[str, Any]]:
     """``{key: value}`` -> sheet rows ``{key, part, value}`` (long values split across parts)."""
+    clean, _ = filter_forbidden(state)
     rows: list[dict[str, Any]] = []
-    for key in sorted(state):
-        value = str(state[key])
+    for key in sorted(clean):
+        value = str(clean[key])
         parts = [value[i:i + _CHUNK] for i in range(0, len(value), _CHUNK)] or [""]
         rows.extend({"key": key, "part": n, "value": chunk} for n, chunk in enumerate(parts))
     return rows
@@ -55,7 +92,9 @@ def from_rows(rows: list[Any]) -> dict[str, str]:
         except (TypeError, ValueError):
             part = 0
         parts.setdefault(key, {})[part] = _as_text(row.get("value"))
-    return {key: "".join(chunks[i] for i in sorted(chunks)) for key, chunks in parts.items()}
+    joined = {key: "".join(chunks[i] for i in sorted(chunks)) for key, chunks in parts.items()}
+    clean, _ = filter_forbidden(joined)
+    return clean
 
 
 def _as_text(value: Any) -> str:

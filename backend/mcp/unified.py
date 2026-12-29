@@ -6,8 +6,8 @@ Supports three exposure modes controlled by ``RAGNAROK_MCP_MODE`` (or CLI flags
 * ``unified`` (default) — exposes a single ``call`` tool capable of discovering,
   describing, invoking (read AND write unrestricted), batching every tool, and
   dynamically switching which individual tools are exposed at runtime.
-* ``both`` — exposes all 372 individual tools alongside ``call``.
-* ``full`` — exposes all 372 individual tools without ``call``.
+* ``both`` — exposes all 374 individual tools alongside ``call``.
+* ``full`` — exposes all 374 individual tools without ``call``.
 
 Runtime exposure switching (``action="mode"`` / ``action="expose"`` /
 ``action="hide"``) mutates the active server's tool registry, advertises
@@ -425,6 +425,8 @@ def _describe_tool(tool_name: str) -> dict[str, Any]:
 def _result_status(result: Any) -> str:
     """Infer a step status label from a tool's raw return payload."""
     if isinstance(result, dict):
+        if result.get("disabled") is True:
+            return "disabled"
         status = result.get("status")
         if status in _STOP_STATUSES:
             return str(status)

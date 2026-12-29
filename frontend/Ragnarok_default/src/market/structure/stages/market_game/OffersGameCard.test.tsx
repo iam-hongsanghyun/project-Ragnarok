@@ -1,6 +1,7 @@
 /** The game card: the count before a start, what is sent, progress and stop, and the answer with its limits. */
 import React from 'react';
 import { afterEach, beforeEach, expect, it } from '@jest/globals';
+import { applyMagoCapability, MAGO_DISABLED_TOOLTIP, resetMagoCapability } from 'app/project_settings/logic/magoCapability';
 import { button, click, mount, setValue, settle, stubFetch, type Mounted } from 'app/testing/dom';
 import type { MarketRun } from '../market_clock/api';
 import type { Game, GameCount, Profile } from './api';
@@ -22,8 +23,12 @@ const runs = [{ run: 'r1', title: 'two days', done: 5, status: 'done' }, { run: 
 
 let view: Mounted;
 let games: Game[];
-beforeEach(() => { localStorage.clear(); games = []; });
-afterEach(async () => { await view.unmount(); });
+beforeEach(() => {
+  localStorage.clear();
+  games = [];
+  applyMagoCapability({ backends: [], mago: { enabled: true, installed: true, active: true, reason: '' } });
+});
+afterEach(async () => { resetMagoCapability(); await view.unmount(); });
 
 const open = async () => {
   const calls = stubFetch((url: string) => {
@@ -87,4 +92,24 @@ it('says that it goes round, that it did not settle, and why there is no day at 
   expect(text).toContain('The search goes round: A 0, B 10 > A 10, B 0 > and again.');
   expect(text).toContain('The search did not settle in 4 rounds; it stands at A 10, B 10.');
   expect(text).toContain('Everyone at costprice 10 is below price_floor 15');
+});
+
+it('grays out and disables all controls with tooltip when Mago is inactive, without calling listGames', async () => {
+  resetMagoCapability();
+  const calls = await open();
+  expect(calls.filter((c) => c.url.includes('/api/market/games'))).toHaveLength(0);
+  const banner = view.container.querySelector('.mago-disabled-banner');
+  expect(banner?.textContent).toContain(MAGO_DISABLED_TOOLTIP);
+  expect(banner?.textContent).toContain('flag: disabled');
+  expect(banner?.textContent).toContain('package: not installed');
+  expect(banner?.getAttribute('title')).toBe(MAGO_DISABLED_TOOLTIP);
+  const fieldset = view.container.querySelector('fieldset.mago-disabled') as HTMLFieldSetElement | null;
+  expect(fieldset).not.toBeNull();
+  expect(fieldset?.disabled).toBe(true);
+  expect(fieldset?.getAttribute('title')).toBe(MAGO_DISABLED_TOOLTIP);
+  expect(field('State before the day')?.disabled).toBe(true);
+  expect(field('Day of the game')?.disabled).toBe(true);
+  expect(field('Search')?.disabled).toBe(true);
+  expect(button(view.container, 'Count dispatches')?.disabled).toBe(true);
+  expect(button(view.container, 'Play')?.disabled).toBe(true);
 });

@@ -29,12 +29,32 @@ export interface FlowSideFeed {
   multiplier: number;
 }
 
+export type AssumptionStatus = 'verified' | 'uncalibrated' | 'placeholder';
+
+export interface AssumptionRow {
+  key: string;
+  value: number | string | boolean;
+  unit: string;
+  category: string;
+  status: AssumptionStatus;
+  source: string;
+  notes: string;
+}
+
+export interface FlowAssumptionsSummary {
+  total: number;
+  verified: number;
+  uncalibrated: number;
+  placeholder: number;
+}
+
 export interface FlowAdjustment {
   sheet: string;
   column: string;
   carrier?: string;
   op: 'set' | 'multiply' | 'add';
   value: number | string;
+  assumptionKey?: string;
 }
 
 export interface FlowFeedbackRule {
@@ -95,6 +115,7 @@ export interface FlowPlanStep {
   inputHash: string;
   status: 'cached' | 'stale';
   runName?: string | null;
+  resolvedAssumptions?: Record<string, unknown>;
 }
 
 export interface FlowPlan {

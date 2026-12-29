@@ -21,6 +21,8 @@ import {
 } from './logic/ops';
 import { createDefaultFlow, type FlowDefinition } from './logic/types';
 import { FlowView } from './FlowView';
+import { FlowAssumptionsPanel } from './FlowAssumptionsPanel';
+import type { AssumptionRow } from './logic/types';
 
 function makeSampleBranchFlow(): FlowDefinition {
   return {
@@ -222,5 +224,64 @@ describe('FlowView UI', () => {
     const buttons = Array.from(document.querySelectorAll('button')).map((b) => b.textContent?.trim());
     expect(buttons).toContain('Import Flow');
     expect(buttons).toContain('Export Flow');
+    expect(buttons).toContain('Assumptions (0)');
+  });
+
+  it('renders FlowAssumptionsPanel status badges, edits rows, saves, and formats assumption chips', async () => {
+    const initial: AssumptionRow[] = [
+      { key: 'wacc_solar', value: 0.05, unit: 'fraction', category: 'finance', status: 'verified', source: 'IEA', notes: '' },
+      { key: 'co2_price', value: 80, unit: 'EUR/t', category: 'policy', status: 'uncalibrated', source: 'Draft', notes: '' },
+      { key: 'social_wacc', value: 0.035, unit: 'fraction', category: 'finance', status: 'placeholder', source: '', notes: '' },
+    ];
+    const onSave = jest.fn(async (_rows: AssumptionRow[]) => {});
+    const onClose = jest.fn();
+
+    m = await mount(
+      <FlowAssumptionsPanel
+        assumptions={initial}
+        onSave={onSave}
+        onClose={onClose}
+      />,
+    );
+    await settle();
+
+    expect(document.querySelector('[data-assumption-count="verified"]')?.textContent).toContain('1 verified');
+    expect(document.querySelector('[data-assumption-count="uncalibrated"]')?.textContent).toContain('1 uncalibrated');
+    expect(document.querySelector('[data-assumption-count="placeholder"]')?.textContent).toContain('1 placeholder');
+    expect(document.querySelectorAll('[data-assumption-row]').length).toBe(3);
+
+    // Add a new row, fill key/value, save.
+    await click(document.querySelector('[data-assumption-add]'));
+    expect(document.querySelectorAll('[data-assumption-row]').length).toBe(4);
+    const keyInput = document.querySelector<HTMLInputElement>('input[aria-label="Assumption key 4"]')!;
+    const valInput = document.querySelector<HTMLInputElement>('input[aria-label="Assumption value 4"]')!;
+    const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    nativeSetter.call(keyInput, 'grid_loss');
+    keyInput.dispatchEvent(new Event('input', { bubbles: true }));
+    nativeSetter.call(valInput, '0.03');
+    valInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+
+    await click(document.querySelector('[data-assumption-save]'));
+    await settle();
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const savedRows = onSave.mock.calls[0][0];
+    expect(savedRows).toHaveLength(4);
+    expect(savedRows[3].key).toBe('grid_loss');
+    expect(savedRows[3].value).toBe(0.03);
+
+    // summarizeNodeDelta displays bound assumption keys and resolved values.
+    const editNode = {
+      id: 'n-e',
+      groupId: 'grp-base',
+      parentId: null,
+      order: 0,
+      name: 'Edit',
+      kind: 'edit' as const,
+      params: { adjustments: [{ sheet: 'generators', column: 'discount_rate', op: 'set', value: 0.06, assumptionKey: 'wacc_solar' }] },
+      sideFeeds: [],
+      cache: {},
+    };
+    expect(summarizeNodeDelta(editNode, initial)).toContain('discount_rate = @wacc_solar (0.05)');
   });
 });

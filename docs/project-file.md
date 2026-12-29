@@ -84,6 +84,7 @@ PyPSA's default.
 | Sheet | Holds |
 |---|---|
 | `RAGNAROK_Schema` | `{"ragnarok_schema_version": 5}`. **Without it, Ragnarok treats the model as an old file and rewrites its cost columns on first open.** The builders in §7 add it. |
+| `RAGNAROK_Assumptions` | Universal project assumptions table (`config_<i>`, static): `key`, `value`, `unit`, `category`, `status` (`verified` \| `uncalibrated` \| `placeholder`), `source`, `notes`. Referenced by Flow nodes (`assumptionKey`, `assumptionBindings`, `${assumption:<key>}`, or `@assumption:<key>`) and edited in `Run → Flow → Assumptions` or via `GET`/`PATCH /api/session/sheet/RAGNAROK_Assumptions`. |
 | `RAGNAROK_Scenarios` | One row per saved scenario: `id`, `label`, `active`, `notes`, `json` (its run options) |
 | `RAGNAROK_Pathway`, `RAGNAROK_PathwayPeriods`, `RAGNAROK_Rolling` | Multi-period and rolling-horizon set-up |
 | `RAGNAROK_CustomDSL` | Custom constraints |
@@ -168,10 +169,7 @@ cannot reach one, lasts until the page is closed; the message says that too.
 | `ragnarok:dashboard:*`, `ui:card:*`, `ui:comparison:*`, `ui:reporting:*`, `ui:history:*`, `ui:scenario-diff:*` | Analytics layouts, chart choices, compared runs, reports |
 | `ui:app:*` (`tab`, `active-run-name`, `chart-sections`, `dry-run`), other `ui:*`, `pypsa.*` | Where the screen was: open tab, shown run, panel sizes, column widths, hidden columns, map layers |
 
-Not carried (by design): API keys (`ragnarok:secret:*`) - a security boundary; caches and build markers; which
-plugin code a browser may run; files uploaded to a plugin (a config keeps the file name, the user re-picks the file); training and
-tour progress (per learner). Data the server keeps per installation - uploaded Screening datasets and Siting potentials, physical-risk
-portfolios, the PyPSA-Earth folder, the run History - stays on that machine; the project keeps the reference (its id).
+Not carried (by design, and **enforced server-side** by `app_state.FORBIDDEN_KEY_PREFIXES` in `sqlite_store.build_file`, `import_file`, `set_app_state`, `_write_app_state`, and `save_model`): API keys (`ragnarok:secret:*`) — a security boundary; caches and build markers (`ragnarok:config:*`, `ragnarok:build-id`); which plugin code a browser may run (`ragnarok:fe-plugins:trusted`); files uploaded to a plugin (a config keeps the file name, the user re-picks the file); training and tour progress (`ragnarok:training:*`, `ragnarok:tour:*`, per learner). Any forbidden key submitted via API, `RAGNAROK_AppState`, or an imported `project.db` is stripped and logged (key name only, never its value). Data the server keeps per installation — uploaded Screening datasets and Siting potentials, physical-risk portfolios, the PyPSA-Earth folder, the run History — stays on that machine; the project keeps the reference (its id).
 
 Outside `project.db` the same pairs travel as a `RAGNAROK_AppState` sheet
 (`key`, `part`, `value`; a value longer than one Excel cell is split across

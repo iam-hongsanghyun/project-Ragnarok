@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+title: Ragnarok
+message: "If you use Ragnarok in your research or work, please cite it using the metadata from this file."
+type: software
+authors:
+  - family-names: Hong
+    given-names: Sanghyun
+version: "0.1.0"
+date-released: "2026-12-29"
+license: AGPL-3.0
+repository-code: "https://github.com/iam-hongsanghyun/project-Ragnarok"
+url: "https://github.com/iam-hongsanghyun/project-Ragnarok"
+abstract: >-
+  A local React and FastAPI application built on PyPSA 1.4.0 and HiGHS for
+  editing power-system models, running capacity-expansion and market/financial
+  simulations, persisting projects in a single SQLite file (project.db), and
+  driving workflows through the Bifrost MCP server.
+keywords:
+  - pypsa
+  - power-systems
+  - energy-modeling
+  - project-finance
+  - mcp
+  - fastapi
+  - react

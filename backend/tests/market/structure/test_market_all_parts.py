@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from backend.app.exchange import ExchangeError, Part, Row, Tables
+from backend.app.project_settings import mago_gate
 from backend.market.structure.stages.market_clock import pack
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.parts import resolve
@@ -19,8 +20,14 @@ from backend.market.structure.stages.market_clock.runner import Done, Simulation
 from backend.market.structure.stages.market_clock.store import RunStore
 from backend.tests._market_example import EXAMPLE, sheets
 
-if pack.unavailable():
-    pytest.skip(str(pack.unavailable()), allow_module_level=True)
+_installed, _install_reason = mago_gate.mago_installed()
+if not _installed:
+    pytest.skip(str(_install_reason), allow_module_level=True)
+
+
+@pytest.fixture(autouse=True)
+def _enable_mago(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
 
 LAST = 2032  # wind takes two years, so it runs in the last one
 #: With every other plant out, the 50 MW of wind are all there is: 45 % of them in N, or 40 % in S.

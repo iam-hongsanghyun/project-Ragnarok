@@ -47,12 +47,16 @@ class ImportFlowBody(BaseModel):
 
 @router.get("")
 def get_flow(session_id: str = Query("default")) -> dict[str, Any]:
-    """Return the session's Flow definition, saved flag, and current cache plan."""
+    """Return the session's Flow definition, saved flag, assumptions table, and current cache plan."""
     flow = store.load_flow(session_id)
+    assumption_rows = engine.load_session_assumption_rows(session_id)
+    amap = schema.load_assumptions_map(assumption_rows)
     return {
         "saved": store.has_saved_flow(session_id),
         "flow": flow,
-        "plan": engine.plan_flow(flow),
+        "plan": engine.plan_flow(flow, assumptions=amap),
+        "assumptions": assumption_rows,
+        "assumptionsSummary": schema.summarize_assumptions(assumption_rows),
         "templates": [
             {"id": "default", "name": "Minimal starter"},
         ],
@@ -66,7 +70,8 @@ def put_flow(body: SaveFlowBody) -> dict[str, Any]:
         saved = store.save_flow(body.sessionId, body.flow)
     except schema.FlowValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"saved": True, "flow": saved, "plan": engine.plan_flow(saved)}
+    amap = engine.load_session_assumptions(body.sessionId)
+    return {"saved": True, "flow": saved, "plan": engine.plan_flow(saved, assumptions=amap)}
 
 
 @router.post("/plan")
@@ -76,19 +81,22 @@ def post_plan_flow(body: PlanFlowBody) -> dict[str, Any]:
         flow = schema.normalize_flow(body.flow) if body.flow is not None else store.load_flow(body.sessionId)
     except schema.FlowValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return engine.plan_flow(flow, target_node_ids=body.targetNodeIds, force=body.force)
+    amap = engine.load_session_assumptions(body.sessionId)
+    return engine.plan_flow(flow, target_node_ids=body.targetNodeIds, force=body.force, assumptions=amap)
 
 
 @router.post("/run")
 def post_run_flow(body: RunFlowBody) -> dict[str, Any]:
     """Execute stale steps of the saved Flow (or selected targets), persisting updated cache."""
     flow = store.load_flow(body.sessionId)
+    amap = engine.load_session_assumptions(body.sessionId)
     outcome = engine.execute_flow(
         body.sessionId,
         flow,
         target_node_ids=body.targetNodeIds,
         force=body.force,
         dry_run=body.dryRun,
+        assumptions=amap,
     )
     store.save_flow(body.sessionId, outcome["flow"])
     return outcome
@@ -107,4 +115,5 @@ def post_import_flow(body: ImportFlowBody) -> dict[str, Any]:
         out = store.import_flow_package(body.sessionId, body.package, load_model=body.loadModel)
     except schema.FlowValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {**out, "plan": engine.plan_flow(out["flow"])}
+    amap = engine.load_session_assumptions(body.sessionId)
+    return {**out, "plan": engine.plan_flow(out["flow"], assumptions=amap)}

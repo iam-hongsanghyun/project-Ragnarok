@@ -17,12 +17,12 @@ from typing import Any
 import pytest
 
 from backend.app.exchange import ExchangeError, Row, Tables
+from backend.app.project_settings import mago_gate
 from backend.market.market.companies import market_ledger, project_finance
 from backend.market.market.companies.market_ledger.routes import read_statement
 from backend.market.structure.stages import market_pasa
 from backend.market.structure.stages.market_baseline.compare import compare
 from backend.market.structure.stages.market_baseline.results import Stored
-from backend.market.structure.stages.market_clock import pack
 from backend.market.structure.stages.market_clock.calendar import END, OPEN, plan, step_row
 from backend.market.structure.stages.market_clock.files import RunError
 from backend.market.structure.stages.market_clock.inputs import check_inputs
@@ -359,10 +359,11 @@ def test_a_run_of_an_earlier_version_still_opens_and_goes_on() -> None:
     assert store.page("fleet", 0, 10)["total"] == 4
 
 
-@pytest.mark.skipif(bool(pack.unavailable()), reason=str(pack.unavailable()))
+@pytest.mark.skipif(not mago_gate.mago_installed()[0], reason=str(mago_gate.mago_installed()[1]))
 @pytest.mark.parametrize(("stated", "built"), [([], []), (["wind_s"], ["wind_s"]), (["wind_n", "wind_s"], ["wind_n", "wind_s"])])
-def test_the_pack_builds_only_what_has_an_expected_price(stated: list[str], built: list[str]) -> None:
+def test_the_pack_builds_only_what_has_an_expected_price(stated: list[str], built: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
     """LT alone, one year, a price of 500 stated for some projects: the others are left out and do not stop the choice."""
+    monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
     tables = sheets("zonal", RAGNAROK_SimOutlookValues=[{"applies_to": p, "year": 2029, "price": 500, "source": "test"} for p in stated])
     store, _, _ = _run(("LT",), tables, resolve(tables, "mago", ("LT",)), toYear=2030, actors="mago")
     chosen = {r["subject"] for r in store.page("decisions", 0, 100, {"kind": "build"})["rows"] if r["quantity"]}

@@ -29,6 +29,9 @@ claude_desktop_config.ragnarok.json
 .claude/
 .codex/
 
+# Optional private Mago extension pins (copy from backend/requirements-mago.txt.example)
+backend/requirements-mago.txt
+
 # Local plugin-server registry (user-specific absolute paths)
 plugins.env
 

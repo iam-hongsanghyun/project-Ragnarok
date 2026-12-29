@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from backend.app.exchange import ExchangeError, Tables
 from backend.app.exchange import market_names as names
 from backend.app.main import app
+from backend.app.project_settings import mago_gate
 from backend.app.session.session_store import _apply_ops
 from backend.market.market.companies import rules_edit, rules_routes, rules_view
 from backend.market.market.reserves.products import DIRECTIONS
@@ -28,7 +29,8 @@ from backend.tests._market_example import EXAMPLE, sheets
 MARKET = [REPO_ROOT / "backend" / name for name in (
     "app/exchange", "app/expansion", "app/finance", "market/market", "market/policy/carbon", "market/policy/support", "market/structure/stages")]
 MONEY = "currency/MWh"
-needs_pack = pytest.mark.skipif(pack.unavailable() is not None, reason=str(pack.unavailable()))
+_installed, _install_reason = mago_gate.mago_installed()
+needs_pack = pytest.mark.skipif(not _installed, reason=str(_install_reason))
 
 
 def choose(tables: Tables, kind: str, **given: Any) -> Tables:
@@ -139,7 +141,8 @@ def test_a_reserve_product_has_the_items_of_the_reserve() -> None:
 
 @needs_pack
 @pytest.mark.parametrize("rule", ["uniform", "zonal"])
-def test_the_example_chosen_row_by_row_is_the_example(rule: str) -> None:
+def test_the_example_chosen_row_by_row_is_the_example(rule: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
     want = sheets(rule)
     made = {k: v for k, v in want.items() if k not in ("RAGNAROK_SimMarket", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues")}
     for name, value in (("price_rule", rule), ("constrained_on", "cost"), ("constrained_off", "lost_margin"), ("buyer", "Kepco")):
@@ -158,7 +161,8 @@ def test_the_example_chosen_row_by_row_is_the_example(rule: str) -> None:
 
 
 @needs_pack
-def test_an_actors_row_wins_over_its_types_and_a_list_grows_and_shrinks() -> None:
+def test_an_actors_row_wins_over_its_types_and_a_list_grows_and_shrinks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
     made = choose(sheets(), "rule", applies_to="generator", stage="ST", decision="offer", rule="offer_for_profit")
     made = choose(made, "values", applies_to="generator", decision="offer", values={"markup": [0, 10, 20], "price_cap": 200, "trying": 0, "forgetting": 0.5})
     assert [r["name"] for r in made["RAGNAROK_SimRuleValues"][-6:]] == ["markup/1", "markup/2", "markup/3", "price_cap", "trying", "forgetting"]
@@ -194,7 +198,8 @@ def test_an_actors_row_wins_over_its_types_and_a_list_grows_and_shrinks() -> Non
     ("values", {"applies_to": "GenA", "decision": "outage", "values": {"months": [1, 2]}}, "give one number"),
     ("values", {"applies_to": "GenA", "decision": "outage", "values": {"months": "some"}}, "not a number"),
 ])
-def test_a_choice_that_cannot_hold_is_refused(kind: str, given: dict[str, Any], said: str) -> None:
+def test_a_choice_that_cannot_hold_is_refused(kind: str, given: dict[str, Any], said: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
     with pytest.raises(ExchangeError, match=said):
         rules_routes.KIND[kind](sheets(), given)
 
@@ -251,6 +256,7 @@ def test_the_tools_show_choose_and_ask_first(monkeypatch: pytest.MonkeyPatch) ->
     from backend.mcp.tools.market import company_rules
     from backend.mcp.tools.market import market_rules as tools
 
+    monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
     client = _Client()
     monkeypatch.setattr(server, "_client", client)
     monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "manual")

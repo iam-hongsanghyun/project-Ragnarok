@@ -14,14 +14,15 @@ from typing import Any
 import pytest
 
 from backend.app.exchange import OUTSIDE, Row, Tables
-from backend.market.structure.stages.market_clock import pack
+from backend.app.project_settings import mago_gate
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.parts import resolve
 from backend.market.structure.stages.market_clock.runner import Done, Simulation
 from backend.market.structure.stages.market_clock.store import RunStore
 
-if pack.unavailable():
-    pytest.skip(str(pack.unavailable()), allow_module_level=True)
+_installed, _install_reason = mago_gate.mago_installed()
+if not _installed:
+    pytest.skip(str(_install_reason), allow_module_level=True)
 
 LAST = 2032
 CLOCK = ("00:00", "06:00", "12:00", "18:00")
@@ -169,6 +170,7 @@ def standing(run: Simulation) -> dict[str, Row]:
 
 @pytest.fixture(autouse=True)
 def _own_folder(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
     monkeypatch.setenv("RAGNAROK_DATA_DIR", str(tmp_path))
 
 

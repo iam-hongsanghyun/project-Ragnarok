@@ -669,6 +669,7 @@ TOOLS: dict[str, dict[str, Any]] = {
     "get_distinct_values": {"sheet": "generators", "column": "carrier"}, "get_report": {"perspective": "policy-maker"},
     "get_plugin_options": {"name": "carriers"}, "run_plugin_action": {"hook": "fill"}, "run_plugin_analysis": {"config": {"value": 7}},
     "edit_sheet": {"name": "generators", "ops": [{"op": "set", "row": 0, "col": "p_nom", "value": 510}]}, "edit_columns": {"sheet": "generators", "add": {"note": "x"}},
+    "get_assumptions": {}, "set_assumptions": {"rows": [{"key": "discount_rate", "value": 0.06, "unit": "fraction", "status": "verified"}]},
     "clear_sheet": {"sheet": "loads"}, "round_values": {"sheet": "generators", "decimals": 1}, "import_series_file": {"sheet": "loads-p_set", "path": path_of("series.csv")},
     "seed_series_sheet": {"sheet": "generators-p_max_pu", "value": 0.5, "replace": True}, "transform_series": {"sheet": "loads-p_set", "op": "scale", "factor": 1.1},
     "ev_reshape_demand": {"fleet_size": 1000}, "cluster_network": {"n_clusters": 1}, "cluster_network_hac": {"n_clusters": 1}, "adjust_carrier_capacity": {"target_mw": 400},

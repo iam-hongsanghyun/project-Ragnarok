@@ -909,6 +909,7 @@ TOOL_AREA: dict[str, str] = {}
 #: ``edit_sheet`` alone has no tool of its own; its columns are in docs/project-file.md. A test keeps the list complete.
 SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_RunSettings": ("how the project runs, a row per setting", ("get_run_settings", "set_run_settings")),
+    "RAGNAROK_Assumptions": ("universal project assumptions (key, value, unit, category, status, source, notes) bound by Flow", ("get_assumptions", "set_assumptions", "get_sheet_page", "edit_sheet", "get_flow")),
     "RAGNAROK_Scenarios": ("saved scenarios", ("list_scenarios", "save_scenario", "delete_scenario")),
     "RAGNAROK_CustomDSL": ("custom constraints as text", ("list_scenarios", "set_custom_dsl")),
     "RAGNAROK_CarbonSchedules": ("carbon price schedules by year", ("list_scenarios", "set_carbon_schedule", "delete_carbon_schedule")),

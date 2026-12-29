@@ -1,6 +1,7 @@
 /** The Actor market tab: settings as a project key, check, start, follow, stop, continue, and the cards of a run. */
 import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { applyMagoCapability, MAGO_DISABLED_TOOLTIP, resetMagoCapability } from 'app/project_settings/logic/magoCapability';
 import { button, click, mount, setValue, settle, type Mounted } from 'app/testing/dom';
 import { MARKET_SETTINGS_KEY, type MarketRunDetail } from './api';
 import { cardsOf, HOME_LABEL, MARKET_CARDS, tabsOf, type MarketHome } from './cards';
@@ -197,10 +198,31 @@ describe('settings', () => {
     expect(last('/check').body?.settings).toMatchObject({ ...kept, timing: { LT: { ...none, every: 5 }, PASA: none, MT: none, ST: none } });
   });
 
-  it('offers only the connected sources of decisions', async () => {
+  it('keeps mago visible but disabled and grayed out with tooltip when inactive', async () => {
+    resetMagoCapability();
     await show();
-    expect(Array.from(field('Decisions from')?.querySelectorAll('option') ?? []).map((o) => o.getAttribute('value'))).toEqual(['', 'table']);
+    const options = Array.from(field('Decisions from')?.querySelectorAll('option') ?? []);
+    expect(options.map((o) => o.getAttribute('value'))).toEqual(['', 'table', 'mago']);
+    const magoOption = options.find((o) => o.getAttribute('value') === 'mago') as HTMLOptionElement;
+    expect(magoOption.disabled).toBe(true);
+    expect(magoOption.className).toContain('mago-disabled');
+    expect(magoOption.getAttribute('title')).toBe(MAGO_DISABLED_TOOLTIP);
     expect(view.container.textContent).toContain('Project finance: not connected');
+  });
+
+  it('enables mago option when capability is active and connected', async () => {
+    applyMagoCapability({ backends: [], mago: { enabled: true, installed: true, active: true, reason: '' } });
+    (globalThis as { fetch: unknown }).fetch = jest.fn(((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://x');
+      if (url.pathname.endsWith('/settings')) {
+        return Promise.resolve(reply({ connected: { dispatch: true, ledger: true, finance: false, pasa: false, 'actors.table': true, 'actors.mago': true }, chainSettings: { LT: [], MT: [CHAIN_STEP] } }));
+      }
+      return serve(input, init);
+    }) as never);
+    await show();
+    const magoOption = field('Decisions from')?.querySelector('option[value="mago"]') as HTMLOptionElement;
+    expect(magoOption.disabled).toBe(false);
+    resetMagoCapability();
   });
 });
 

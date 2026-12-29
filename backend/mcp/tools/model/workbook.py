@@ -17,7 +17,8 @@ from typing import Any
 from mcp.types import ToolAnnotations
 
 from backend.mcp.catalogue import declare_areas
-from backend.mcp.server import _BUILD_ANN, _MUT, _RO, _gated_preview, _needs_confirm, _preview, get_client, mcp
+from backend.mcp.client import RagnarokAPIError
+from backend.mcp.server import _BUILD_ANN, _EDIT, _MUT, _RO, _gated_preview, _needs_confirm, _preview, get_client, mcp
 
 
 @mcp.tool(
@@ -345,12 +346,185 @@ async def remove_component(
     return await client.delete_components(sheet, names)
 
 
+_ASSUMPTIONS_SHEET = "RAGNAROK_Assumptions"
+_ASSUMPTION_COLS = ("key", "value", "unit", "category", "status", "source", "notes")
+_VALID_ASSUMPTION_STATUSES = ("verified", "uncalibrated", "placeholder")
+
+
+def _summarize_assumptions(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    counts = dict.fromkeys(_VALID_ASSUMPTION_STATUSES, 0)
+    categories: set[str] = set()
+    for row in rows:
+        st = str(row.get("status") or "uncalibrated").strip().lower()
+        if st in counts:
+            counts[st] += 1
+        cat = str(row.get("category") or "").strip()
+        if cat:
+            categories.add(cat)
+    return {
+        "total": len(rows),
+        "verified": counts["verified"],
+        "uncalibrated": counts["uncalibrated"],
+        "placeholder": counts["placeholder"],
+        "categories": sorted(categories),
+    }
+
+
+async def _read_assumption_rows(client: Any) -> list[dict[str, Any]]:
+    try:
+        page = await client.get_sheet_page(_ASSUMPTIONS_SHEET, offset=0, limit=10000)
+    except RagnarokAPIError as exc:
+        if exc.status == 404:
+            return []
+        raise
+    rows = page.get("rows") if isinstance(page, dict) else []
+    return [dict(r) for r in (rows or []) if isinstance(r, dict)]
+
+
+@mcp.tool(
+    annotations=_RO,
+    description=(
+        "Read universal project assumptions from the RAGNAROK_Assumptions sheet in project.db "
+        "(key, value, unit, category, status: verified|uncalibrated|placeholder, source, notes). "
+        "Optional category (case-insensitive) and status filters narrow the returned rows while "
+        "summary always reflects the full sheet."
+    ),
+)
+async def get_assumptions(
+    category: str | None = None,
+    status: str | None = None,
+) -> Any:
+    status_filter = status.strip().lower() if isinstance(status, str) and status.strip() else None
+    if status_filter is not None and status_filter not in _VALID_ASSUMPTION_STATUSES:
+        return {
+            "error": (
+                f"Invalid assumption status {status!r}. "
+                f"Expected one of: {', '.join(_VALID_ASSUMPTION_STATUSES)}."
+            )
+        }
+    cat_filter = category.strip().lower() if isinstance(category, str) and category.strip() else None
+    all_rows = await _read_assumption_rows(get_client())
+    filtered: list[dict[str, Any]] = []
+    for row in all_rows:
+        if cat_filter is not None and str(row.get("category") or "").strip().lower() != cat_filter:
+            continue
+        if status_filter is not None and str(row.get("status") or "uncalibrated").strip().lower() != status_filter:
+            continue
+        filtered.append(row)
+    return {
+        "sheet": _ASSUMPTIONS_SHEET,
+        "rows": filtered,
+        "summary": _summarize_assumptions(all_rows),
+        "filteredCount": len(filtered),
+    }
+
+
+@mcp.tool(
+    annotations=_EDIT,
+    description=(
+        "Upsert, remove, or replace rows in RAGNAROK_Assumptions (stored inside project.db). "
+        "Each row needs a non-empty 'key' and may set 'value', 'unit', 'category', "
+        "'status' (verified|uncalibrated|placeholder; defaults to uncalibrated), 'source', and 'notes'. "
+        "Updating an assumption invalidates cached Flow nodes that bind to that key. "
+        "Set replace=true to overwrite the full sheet; remove_keys deletes named keys."
+    ),
+)
+async def set_assumptions(
+    rows: list[dict[str, Any]] | None = None,
+    remove_keys: list[str] | None = None,
+    replace: bool = False,
+    confirm: bool = False,
+) -> Any:
+    incoming_raw = list(rows or [])
+    normalized: list[dict[str, Any]] = []
+    for idx, raw in enumerate(incoming_raw):
+        if not isinstance(raw, dict):
+            return {"error": f"rows[{idx}] must be an object."}
+        key = str(raw.get("key") or "").strip()
+        if not key:
+            return {"error": f"rows[{idx}] is missing a non-empty 'key'."}
+        raw_status = raw.get("status")
+        st = str(raw_status).strip().lower() if raw_status is not None and str(raw_status).strip() else "uncalibrated"
+        if st not in _VALID_ASSUMPTION_STATUSES:
+            return {
+                "error": (
+                    f"rows[{idx}] ({key!r}) has invalid status {raw_status!r}. "
+                    f"Expected one of: {', '.join(_VALID_ASSUMPTION_STATUSES)}."
+                )
+            }
+        val = raw.get("value")
+        norm_val: Any = val if isinstance(val, (bool, int, float, str)) else ("" if val is None else str(val))
+        clean_row: dict[str, Any] = {
+            "key": key,
+            "value": norm_val,
+            "unit": str(raw.get("unit") or "") if raw.get("unit") is not None else "",
+            "category": str(raw.get("category") or "") if raw.get("category") is not None else "",
+            "status": st,
+            "source": str(raw.get("source") or "") if raw.get("source") is not None else "",
+            "notes": str(raw.get("notes") or "") if raw.get("notes") is not None else "",
+        }
+        # Keep column order canonical.
+        normalized.append({col: clean_row[col] for col in _ASSUMPTION_COLS})
+
+    clean_remove = [str(k).strip() for k in (remove_keys or []) if str(k).strip()]
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(
+            f"Update {_ASSUMPTIONS_SHEET} ({len(normalized)} upsert(s), {len(clean_remove)} removal(s), replace={replace}).",
+            {
+                "sheet": _ASSUMPTIONS_SHEET,
+                "upsertCount": len(normalized),
+                "removeKeys": clean_remove,
+                "replace": replace,
+            },
+        )
+
+    client = get_client()
+    existing_rows = await _read_assumption_rows(client)
+    base_rows = [] if replace else list(existing_rows)
+    remove_set = set(clean_remove)
+    final_rows: list[dict[str, Any]] = [
+        r for r in base_rows if str(r.get("key") or "").strip() not in remove_set
+    ]
+    index_by_key = {str(r.get("key") or "").strip(): i for i, r in enumerate(final_rows)}
+    for item in normalized:
+        k = item["key"]
+        if k in index_by_key:
+            final_rows[index_by_key[k]] = item
+        else:
+            index_by_key[k] = len(final_rows)
+            final_rows.append(item)
+
+    if existing_rows or final_rows:
+        ops: list[dict[str, Any]] = []
+        if existing_rows:
+            ops.append({"op": "deleteRows", "rows": list(range(len(existing_rows)))})
+        ops.extend({"op": "addRow", "values": r} for r in final_rows)
+        try:
+            await client.patch_sheet(_ASSUMPTIONS_SHEET, ops)
+        except RagnarokAPIError as exc:
+            if exc.status != 404:
+                raise
+            model = await client.load_full_model()
+            model[_ASSUMPTIONS_SHEET] = final_rows
+            await client.save_model(model)
+
+    return {
+        "status": "saved",
+        "sheet": _ASSUMPTIONS_SHEET,
+        "count": len(final_rows),
+        "summary": _summarize_assumptions(final_rows),
+        "rows": final_rows,
+    }
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
     "list_standard_types": "inspect",
     "merge_fragment": "data",
     "list_components": "inspect",
     "describe_component": "inspect",
+    "get_assumptions": "inspect",
+    "set_assumptions": "build",
     "edit_sheet": "build",
     "add_bus": "build",
     "add_generator": "build",

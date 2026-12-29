@@ -1,5 +1,6 @@
 import { API_BASE } from 'app/constants/config';
 import type { ExperimentalConfig } from 'app/project_settings/logic/experimental';
+import type { MagoCapability } from 'app/project_settings/logic/magoCapability';
 /**
  * Boot-bundle client.
  *
@@ -97,12 +98,18 @@ export async function fetchStartupStatus(): Promise<StartupStatus> {
   return resp.json() as Promise<StartupStatus>;
 }
 
+export interface CapabilitiesBundle {
+  backends: Array<Record<string, unknown>>;
+  mago?: MagoCapability;
+}
+
 export interface ConfigBundle {
   schema: PypsaSchemaBundle;
   standard_types: PypsaStandardTypesBundle;
   network_import_policy: NetworkImportPolicyBundle;
   experimental?: ExperimentalConfig;
-  capabilities: Array<Record<string, unknown>>;
+  /** New object shape `{ backends, mago }`; legacy array shape tolerated defensively. */
+  capabilities: CapabilitiesBundle | Array<Record<string, unknown>>;
   simulation_defaults: SimulationDefaults;
   build_id: string;
   backend_version: string;

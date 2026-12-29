@@ -51,6 +51,11 @@ def test_config_bundle_contract():
     assert "maxSnapshots" not in sim  # removed: it was never enforced anywhere
     assert sim["defaultSnapshotCount"] > 0
     assert sim["defaultSnapshotWeight"] > 0
+    # Capabilities carries solver backends list plus optional Mago status.
+    caps = body["capabilities"]
+    assert isinstance(caps, dict)
+    assert isinstance(caps["backends"], list)
+    assert set(caps["mago"].keys()) == {"enabled", "installed", "active", "reason"}
     # build_id has the version-dash-hash shape.
     assert "-" in body["build_id"]
 

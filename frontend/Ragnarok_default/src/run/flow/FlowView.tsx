@@ -19,6 +19,7 @@ import {
   importFlowRemote,
   planFlowRemote,
   runFlowRemote,
+  saveAssumptionsSheet,
   saveFlowRemote,
 } from './api/flowApi';
 import {
@@ -53,12 +54,14 @@ import {
 } from './logic/ops';
 import {
   createDefaultFlow,
+  type AssumptionRow,
   type FlowDefinition,
   type FlowGroup,
   type FlowNode,
   type FlowPackage,
   type FlowPlan,
 } from './logic/types';
+import { FlowAssumptionsPanel } from './FlowAssumptionsPanel';
 import { FlowNodeInspector } from './FlowNodeInspector';
 
 export interface FlowViewProps {
@@ -78,6 +81,9 @@ interface ConnectorLine {
 export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
   const [flow, setFlow] = useState<FlowDefinition>(createDefaultFlow);
   const [plan, setPlan] = useState<FlowPlan | null>(null);
+  const [assumptions, setAssumptions] = useState<AssumptionRow[]>([]);
+  const [showAssumptions, setShowAssumptions] = useState(false);
+  const [savingAssumptions, setSavingAssumptions] = useState(false);
   const [viewMode, setViewMode] = usePersistedState<'selected' | 'all'>('ragnarok:flow:viewMode', 'selected');
   const [activeGroupId, setActiveGroupId] = useState<string | null>('grp-base');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -116,10 +122,24 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
       const res = await fetchFlow();
       setFlow(res.flow);
       setPlan(res.plan);
+      if (Array.isArray(res.assumptions)) setAssumptions(res.assumptions);
     } catch {
       // Offline / unit-test fallback keeps starter flow.
     }
   }, []);
+
+  const handleSaveAssumptions = useCallback(async (rows: AssumptionRow[]) => {
+    setSavingAssumptions(true);
+    try {
+      const saved = await saveAssumptionsSheet(rows);
+      setAssumptions(saved);
+      const nextPlan = await planFlowRemote(flow);
+      setPlan(nextPlan);
+      setNotice(`Saved ${saved.length} assumption(s) to RAGNAROK_Assumptions — plan refreshed (${nextPlan.staleCount} stale).`);
+    } finally {
+      setSavingAssumptions(false);
+    }
+  }, [flow]);
 
   useEffect(() => {
     void loadFromServer();
@@ -556,6 +576,15 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
         <button type="button" className="tb-btn tb-btn--muted" disabled={busy} onClick={() => { void handlePreviewPlan(); }}>
           Preview Plan
         </button>
+        <button
+          type="button"
+          data-flow-toggle-assumptions
+          className={`tb-btn${showAssumptions ? ' flow-mode-btn--active' : ' tb-btn--muted'}`}
+          title="Edit universal project assumptions (RAGNAROK_Assumptions)"
+          onClick={() => setShowAssumptions((v) => !v)}
+        >
+          Assumptions ({assumptions.length})
+        </button>
         <div className="view-toolbar-sep" />
         <div className="flow-mode-switch" role="group" aria-label="Right pane view mode">
           <button
@@ -843,6 +872,15 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                   </svg>
                 )}
 
+                {showAssumptions && (
+                  <FlowAssumptionsPanel
+                    assumptions={assumptions}
+                    saving={savingAssumptions}
+                    onSave={handleSaveAssumptions}
+                    onClose={() => setShowAssumptions(false)}
+                  />
+                )}
+
                 {incomingPortals.length > 0 && (
                   <div className="flow-portal-row flow-portal-row--in" aria-label="Incoming from previous groups">
                     {incomingPortals.map((pn) => {
@@ -967,7 +1005,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                               const isDragging = dragPos?.id === node.id;
                               const x = isDragging ? dragPos.x : placed.x;
                               const y = isDragging ? dragPos.y : placed.y;
-                              const deltas = summarizeNodeDelta(node);
+                              const deltas = summarizeNodeDelta(node, assumptions);
                               const cacheStatus = node.cache?.[activeIter]?.status
                                 ?? stepStatusMap.get(`${node.id}:${activeIter}`)
                                 ?? 'stale';
@@ -1245,6 +1283,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
               <FlowNodeInspector
                 flow={flow}
                 node={selectedNode}
+                assumptions={assumptions}
                 onClose={() => setSelectedNodeId(null)}
                 onRename={(name) => commitFlow(renameNode(flow, selectedNode.id, name))}
                 onChangeKind={(kind) => commitFlow(updateNodeKind(flow, selectedNode.id, kind))}

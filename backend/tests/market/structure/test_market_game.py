@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.exchange import ExchangeError, Row, Tables
 from backend.app.main import app
+from backend.app.project_settings import mago_gate
 from backend.app.session import model_store, session_store
 from backend.market.structure.stages.market_clock import pack, worker
 from backend.market.structure.stages.market_clock.parts import resolve
@@ -30,10 +31,19 @@ from backend.market.structure.stages.market_game.game import Valued, count, look
 from backend.market.structure.stages.market_game.settings import clean
 from backend.market.structure.stages.market_game.store import GameStore
 
-try:
-    pack.game_defaults()
-except ExchangeError as exc:
-    pytest.skip(str(exc), allow_module_level=True)
+_installed, _install_reason = mago_gate.mago_installed()
+if not _installed:
+    pytest.skip(str(_install_reason), allow_module_level=True)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _enable_mago() -> Any:
+    mp = pytest.MonkeyPatch()
+    mp.setenv("RAGNAROK_ENABLE_MAGO", "1")
+    try:
+        yield
+    finally:
+        mp.undo()
 
 SID = "market-game"
 RUN = {"fromYear": 2030, "toYear": 2030, "days": "all", "seed": 7, "actors": "mago"}
@@ -224,7 +234,7 @@ def test_what_cannot_be_played_is_said() -> None:
 def test_a_pack_that_is_missing_or_too_old_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
     find = pack.importlib.util.find_spec
     monkeypatch.setattr("backend.market.structure.stages.market_clock.pack.importlib.util.find_spec", lambda name: None if name == "mago_ragnarok.game" else find(name))
-    with pytest.raises(ExchangeError, match="power pack mago-ragnarok is older than the offers game needs; see the two pins"):
+    with pytest.raises(ExchangeError, match="power pack mago-ragnarok is older than the offers game needs"):
         pack.game_defaults()
     monkeypatch.setattr("backend.market.structure.stages.market_clock.pack.importlib.util.find_spec", lambda name: None)
     with pytest.raises(ExchangeError, match=r"offers game: Mago \(MAGOHalmi\) is not installed"):

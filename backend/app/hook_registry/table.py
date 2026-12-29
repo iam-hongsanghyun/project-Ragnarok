@@ -669,6 +669,7 @@ TABLE: dict[str, str] = {
     "project_settings.limits": "backend.app.project_settings.limits",
     "project_settings.load_bundle": "backend.app.project_settings.config_provider:load_bundle",
     "project_settings.load_system_defaults": "backend.app.project_settings.config:load_system_defaults",
+    "project_settings.mago_gate": "backend.app.project_settings.mago_gate",
     "project_settings.reset_cache": "backend.app.project_settings.config_provider:reset_cache",
     "project_settings.run_settings": "backend.app.project_settings.run_settings",
     "pypsa_io._store_network_file": "backend.file.files.pypsa_io.network_files:_store_network_file",

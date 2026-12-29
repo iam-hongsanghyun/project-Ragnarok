@@ -7,7 +7,7 @@ on:
   • ``schema``                — the PyPSA component schema
   • ``standard_types``        — built-in line / transformer catalogues
   • ``network_import_policy`` — workbook-side runtime / metadata rules
-  • ``capabilities``          — what the live solver backends declare
+  • ``capabilities``          — solver backends and optional Mago capability state
 
 Frontend-only configs (``app_config.json``) stay on
 the frontend; backend-only configs (rate-limit knobs, cache TTLs, log
@@ -80,8 +80,8 @@ class ConfigBundle:
     * ``standard_types`` — PyPSA line + transformer catalogues (built
       live).
     * ``network_import_policy`` — curated rule table, read from disk.
-    * ``capabilities`` — solver-backend capability list (from the
-      backend registry — also dynamic).
+    * ``capabilities`` — dict with ``backends`` (live solver-backend
+      capability list) and ``mago`` (optional Mago extension status).
     * ``simulation_defaults`` — server-side simulation knobs (default
       snapshot count, default snapshot weight). Backend authoritative:
       the browser applies them over its shipped run-window defaults at
@@ -93,7 +93,7 @@ class ConfigBundle:
     standard_types: dict[str, Any]
     network_import_policy: dict[str, Any]
     experimental: dict[str, Any]
-    capabilities: list[dict[str, Any]]
+    capabilities: dict[str, Any]
     simulation_defaults: dict[str, Any]
     build_id: str
     backend_version: str
@@ -135,12 +135,14 @@ def _build_id(
     backend_version: str,
     simulation_defaults: dict[str, Any] | None = None,
     experimental: dict[str, Any] | None = None,
+    mago: dict[str, Any] | None = None,
 ) -> str:
     """Deterministic short id over the bundle's content.
 
     The frontend keys its cache by this value, so any change in the
     schema / types / policy / experimental registry / simulation defaults /
-    backend version flips the id and triggers a fresh fetch on next page load.
+    Mago capability state / backend version flips the id and triggers a
+    fresh fetch on next page load.
     """
     payload = json.dumps(
         {
@@ -150,6 +152,7 @@ def _build_id(
             "experimental": experimental or {},
             "backend_version": backend_version,
             "simulation_defaults": simulation_defaults or {},
+            "mago": mago or {},
         },
         sort_keys=True,
         default=str,
@@ -195,6 +198,7 @@ def build_bundle(progress: ProgressCallback | None = None) -> ConfigBundle:
     # Local imports to avoid circular deps at module-import time.
     available_backends = use("engines.registry_available_backends")
     from .config import load_system_defaults
+    from .mago_gate import mago_capability
     build_pypsa_schema = use("engine.build_pypsa_schema")
     build_standard_types = use("engine.build_standard_types")
 
@@ -211,7 +215,11 @@ def build_bundle(progress: ProgressCallback | None = None) -> ConfigBundle:
     network_import_policy = json.loads(_network_import_policy_path().read_text(encoding="utf-8"))
     experimental = load_experimental_config()
     tick("capabilities")
-    capabilities = available_backends()
+    mago = mago_capability()
+    capabilities: dict[str, Any] = {
+        "backends": available_backends(),
+        "mago": mago,
+    }
     tick("finalize")
     sim_cfg = load_system_defaults().get("simulation", {})
     simulation_defaults = {
@@ -228,7 +236,7 @@ def build_bundle(progress: ProgressCallback | None = None) -> ConfigBundle:
         simulation_defaults=simulation_defaults,
         build_id=_build_id(
             schema, standard_types, network_import_policy, backend_version,
-            simulation_defaults, experimental,
+            simulation_defaults, experimental, mago,
         ),
         backend_version=backend_version,
     )
