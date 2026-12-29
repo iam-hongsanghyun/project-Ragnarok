@@ -49,7 +49,14 @@ import pandas as pd
 
 from backend.app.hook_registry.table import use
 
-from ..tables import CF_TOLERANCE, find_column, is_blank, is_safe, to_wide
+from ..tables import (
+    CF_TOLERANCE,
+    find_column,
+    is_blank,
+    is_safe,
+    read_table,  # noqa: F401 - the upload route reads the file as datasets.read_table
+    to_wide,
+)
 from ..tables import TableError as DatasetError
 
 limits = use("project_settings.limits")
