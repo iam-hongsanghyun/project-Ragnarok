@@ -129,7 +129,7 @@ def test_duplicates_averaged_and_bad_timestamps_trimmed() -> None:
     assert rep["duplicates"]["count"] == 1 and rep["timestamps"]["unparseable"] == 1
     assert_allclose(grid["S1"].iloc[10], (wide["S1"].iloc[10] + 0.99) / 2, atol=1e-12)
     junk = pd.DataFrame({"timestamp": ["x"] * 50, "S1": [0.1] * 50})
-    with pytest.raises(ds.DatasetError, match="could not be parsed"):
+    with pytest.raises(ds.DatasetError, match="None of the 50 timestamps could be parsed"):
         ds.build_dataset(junk, layout="wide", sites_df=SITES.iloc[:1])
 
 
@@ -168,7 +168,10 @@ def test_unit_sanity_cf_range_and_mw_normalisation() -> None:
 def test_site_table_errors() -> None:
     wide = ds.read_table(_csv(_frame(24)), "w.csv")
     bad = SITES.copy()
-    bad.loc[0, "technology"] = "coal"
+    bad.loc[0, "technology"] = "offshore wind"  # a technology of the user's own
+    _, sites, _ = ds.build_dataset(wide, layout="wide", sites_df=bad)
+    assert sites[0]["technology"] == "offshore wind"
+    bad.loc[0, "technology"] = None
     with pytest.raises(ds.DatasetError, match="technology"):
         ds.build_dataset(wide, layout="wide", sites_df=bad)
     with pytest.raises(ds.DatasetError, match="missing"):

@@ -66,7 +66,7 @@ export function RfnboPanel({ model }: Props) {
 
   const set = (patch: Partial<RfnboConfig>) => { setCfg({ ...cfg, ...patch }); setSaved(''); };
   const year = firstSnapshotYear(model);
-  const monthlyTooLate = cfg.temporal === 'monthly' && year !== null && year >= 2030;
+  const monthlyTooLate = cfg.temporal === 'monthly' && year !== null && year >= Number(cfg.hourlyFrom.slice(0, 4));
   const save = async () => {
     try {
       await saveRfnboConfig(cfg);
@@ -90,11 +90,11 @@ export function RfnboPanel({ model }: Props) {
               <select id="rf-temporal" value={cfg.temporal} onChange={(e) => set({ temporal: e.target.value as RfnboConfig['temporal'] })}>
                 <option value="hourly">Hourly (every snapshot)</option>
                 <option value="monthly">Monthly (calendar month)</option>
-                <option value="auto">Auto (monthly before 2030, hourly from)</option>
+                <option value="auto">Auto (monthly before {cfg.hourlyFrom}, hourly from it)</option>
               </select></div>
             <p className="p2x-src">Art. 6: monthly is accepted until 31 Dec 2029; hourly from 1 Jan 2030 (a Member State may apply it from 1 Jul 2027). Monthly sums over the snapshots of each month with the snapshot weightings.</p>
-            {monthlyTooLate && <div className="p2x-warn">The model starts in {year}: monthly matching is no longer accepted from 1 Jan 2030, so a monthly result would not demonstrate compliance.</div>}
-            {cfg.temporal === 'auto' && <div className="p2x-row"><label htmlFor="rf-from">Hourly from</label><input id="rf-from" type="text" value={cfg.hourlyFrom} onChange={(e) => set({ hourlyFrom: e.target.value })} /></div>}
+            {monthlyTooLate && <div className="p2x-warn">The model starts in {year}: monthly matching is no longer accepted from {cfg.hourlyFrom}, so a monthly result would not demonstrate compliance.</div>}
+            {cfg.temporal !== 'hourly' && <div className="p2x-row"><label htmlFor="rf-from">Hourly from</label><input id="rf-from" type="text" value={cfg.hourlyFrom} onChange={(e) => set({ hourlyFrom: e.target.value })} /></div>}
             <h4>Additionality (Art. 5(a), 3(b))</h4>
             <div className="p2x-row">
               <label style={{ minWidth: 0 }}><input type="checkbox" checked={cfg.enforceAdditionality} onChange={(e) => set({ enforceAdditionality: e.target.checked })} /> Drop designated generators that fail (candidate filter)</label></div>
@@ -110,7 +110,7 @@ export function RfnboPanel({ model }: Props) {
             <h4>Art. 6(3) price rule</h4>
             <div className="p2x-row">
               <label style={{ minWidth: 0 }}><input type="checkbox" checked={cfg.priceRule.enabled} onChange={(e) => set({ priceRule: { ...cfg.priceRule, enabled: e.target.checked } })} /> Report hours at or below</label>
-              <NumberDraftInput aria-label="Price threshold" value={cfg.priceRule.thresholdEurPerMwh} whenEmpty={defaults?.priceRule.thresholdEurPerMwh} onCommit={(thresholdEurPerMwh) => set({ priceRule: { ...cfg.priceRule, thresholdEurPerMwh } })} /> EUR/MWh (informational)</div>
+              <NumberDraftInput aria-label="Price threshold" value={cfg.priceRule.thresholdEurPerMwh} whenEmpty={defaults?.priceRule.thresholdEurPerMwh} onCommit={(thresholdEurPerMwh) => set({ priceRule: { ...cfg.priceRule, thresholdEurPerMwh } })} /> per MWh in the project's currency (20 EUR in the rule; informational)</div>
             <div className="p2x-row">
               <button type="button" className="p2x-btn p2x-btn--primary" onClick={save}>Save settings</button>
               {saved && <span className="p2x-src" role="status">{saved}</span>}</div>

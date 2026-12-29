@@ -25,6 +25,7 @@ class Config:
         lookahead_hours: how far real time looks past its interval (h); ``None`` = to the end of the day-ahead window.
         known_hours: hours after the interval whose actual values real time knows.
         load_error, wind_error, solar_error: standard deviation of the forecast error (share of the actual value).
+        carrier_error: standard deviation by carrier of a generator, for any carrier; it takes the place of the wind or solar one.
         persistence: correlation of an error with that of the hour before, 0 to 1.
         correlation: correlation between assets of one kind, 0 to 1.
         seed: of the random numbers.
@@ -50,6 +51,7 @@ class Config:
     storage_band: float = 0.25
     surprise_outages: bool = False
     pricing: bool = True
+    carrier_error: tuple[tuple[str, float], ...] = ()
 
 
 def parse(raw: Any) -> Config:
@@ -81,6 +83,16 @@ def parse(raw: Any) -> Config:
         raise ValueError(f"{OPTION_KEY}.storageBandPct must be between 0 and 100 %, got {raw['storageBandPct']!r}.")
     if v["seed"] != int(v["seed"]):
         raise ValueError(f"{OPTION_KEY}.seed must be a whole number, got {raw['seed']!r}.")
+    by_carrier = raw.get("carrierErrorPct") or {}
+    if not isinstance(by_carrier, dict):
+        raise ValueError(f"{OPTION_KEY}.carrierErrorPct must be a table of carrier and per cent, got {by_carrier!r}.")
+    own: list[tuple[str, float]] = []
+    for carrier, pct in by_carrier.items():
+        if pct is None or pct == "":
+            continue
+        if isinstance(pct, bool) or not isinstance(pct, (int, float)) or not math.isfinite(pct) or pct < 0:
+            raise ValueError(f"{OPTION_KEY}.carrierErrorPct of {carrier} must be a number of at least 0, got {pct!r}.")
+        own.append((str(carrier), float(pct) / 100))
     mode = str(raw.get("outages", DEFAULTS["outages"]))
     if mode not in OUTAGES:
         raise ValueError(f"{OPTION_KEY}.outages must be one of {', '.join(OUTAGES)}, got {mode!r}.")
@@ -89,5 +101,5 @@ def parse(raw: Any) -> Config:
         load_error=v["loadErrorPct"] / 100, wind_error=v["windErrorPct"] / 100, solar_error=v["solarErrorPct"] / 100,
         persistence=v["errorPersistence"], correlation=v["errorCorrelation"], seed=int(v["seed"]), slow_hours=v["slowMinUpHours"],
         reserve_held=v["reserveHeldPct"] / 100, storage_band=v["storageBandPct"] / 100, surprise_outages=mode == "surprise",
-        pricing=bool(raw.get("pricing", True)),
+        pricing=bool(raw.get("pricing", True)), carrier_error=tuple(sorted(own)),
     )

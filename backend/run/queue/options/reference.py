@@ -103,8 +103,9 @@ _SCALARS: list[RunOption] = [
     RunOption("options.flexDemandFixed", "boolean", "Flexible demand stands still: the resources of RAGNAROK_FlexDemand and the demand response settings use no flexibility. Loads are served as they come, work of serve is done as soon as its limits allow, and each demand draws at its own bus or its first site. The difference of total cost to the same run without it is the value of the flexibility to the system (POST /api/procurement/flexibility, compareRun).", False, reader="backend/component/demand/flexible/hooks.py"),
     RunOption("options.loadSheddingCost", "number", "Value of lost load for the shedding generators.", 2000, "currency/MWh", reader="backend/run/engine/network/load_shedding.py"),
     RunOption("options.ownerColumn", "string", "Name of the generators/storage column holding the owner/company tag, used by company, merchant, bid-strategy, PPA and asset-swap analyses.", "owner", reader=_RESULTS + ", backend/results/analysis/company/company.py"),
-    RunOption("options.carbonPriceSchedule[]", "object[]", "Year -> carbon price curve; overrides scenario.carbonPrice per snapshot (each snapshot takes its year's row; see backend/run/engine/emission_charges/price.py for the year-resolution rule). Fields: year, price.", [], reader="backend/run/engine/emission_charges/price.py"),
+    RunOption("options.carbonPriceSchedule[]", "object[]", "Year -> carbon price curve; overrides scenario.carbonPrice per snapshot (each snapshot takes its year's row; see backend/run/engine/emission_charges/price.py for the year-resolution rule). Fields: year, price, month (optional). A row that cannot be read refuses the run.", [], reader="backend/run/engine/emission_charges/price.py"),
     RunOption("options.carbonPriceSchedule[].year", "integer", "Calendar year the price starts to apply.", None, "year", reader="run/engine/emission_charges/price.py"),
+    RunOption("options.carbonPriceSchedule[].month", "integer", "Month of that year the price starts in (1 to 12): a fiscal year, a price by quarter or by month. Optional; absent = 1.", None, "month", reader="run/engine/emission_charges/price.py"),
     RunOption("options.carbonPriceSchedule[].price", "number", "Carbon price in that year.", None, "currency/tCO2", reader="run/engine/emission_charges/price.py"),
     RunOption("options.modelOverrides[]", "object[]", "Per-run model cell patches applied to the run's model snapshot at submit time (never to the session). Each sets sheet[name].column = value on an EXISTING row; unknown sheet/name rows are skipped.", None, reader="backend/run/scenarios/overrides.py"),
     RunOption("options.modelOverrides[].sheet", "string", "Sheet name, e.g. generators.", None, reader="backend/run/scenarios/overrides.py"),
@@ -179,6 +180,9 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "periods[].period": (_I, "year", "Period label (e.g. 2030); must equal the snapshots 'period' values."),
         "periods[].objectiveWeight": (_N, "-", "Weight of this period's cost in the objective."),
         "periods[].yearsWeight": (_N, "years", "Number of years the period represents (annuity/OPEX weighting)."),
+        "socialDiscountRate": (_N, "fraction per year", "Sets the objective weight of every period: the value at the first period of one unit of money in each year the period stands for, "
+                               "sum over k of (1+r)^-(period - first + k), k = 0 .. yearsWeight - 1 (0.03 = 3 %; 0 = the years themselves; above -1). The typed objectiveWeight is then not used, and the run notes show the weights. "
+                               "Optional; absent or null = the typed weights."),
         "selectedPeriod": (_I, "year", "UI cursor (which period is shown); the builder fills it with the first period when unset."),
     },
     "rollingConfig": {
@@ -223,6 +227,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "loadErrorPct": (_N, "% of the actual load", "Standard deviation of the load forecast error. A load with a column in the sheet RAGNAROK_ForecastLoad (MW per snapshot) uses that forecast instead."),
         "windErrorPct": (_N, "% of the actual output", "The same for generators whose carrier name contains wind; the sheet RAGNAROK_ForecastAvailability (share of capacity per snapshot, one column per generator) replaces it."),
         "solarErrorPct": (_N, "% of the actual output", "The same for generators whose carrier name contains solar or pv."),
+        "carrierErrorPct": ("object", "% of the actual output", "Error of the generators of a carrier, as {carrier: %}: any carrier, whatever its name. It takes the place of windErrorPct or solarErrorPct for that carrier. Optional; absent = none."),
         "errorPersistence": (_N, "0-1", "Correlation of an error with that of the hour before."),
         "errorCorrelation": (_N, "0-1", "Correlation between the errors of assets of one kind (loads, wind, solar)."),
         "seed": (_I, None, "Seed of the random errors."),
@@ -355,6 +360,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "rampLimitUp": (_N, "fraction of p_nom per hour", "Max upward ramp, 0.5 = 50%/h; 0 = the output cannot rise, null = no limit."),
         "rampLimitDown": (_N, "fraction of p_nom per hour", "Max downward ramp; 0 = the output cannot fall, null = no limit."),
         "appliesTo": (_S, None, "thermal excludes variable renewables.", ["all", "thermal"]),
+        "carriers": ("string[]", None, "Generator carriers the rate applies to, in the place of appliesTo. Optional; absent or empty = appliesTo decides."),
     },
     "elccConfig": {
         "enabled": (_B, None, "Compute ELCC."),
@@ -423,7 +429,10 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "strategic.rivalOwner": (_S, None, "Optional second strategic owner (alternating best responses ~ Nash); '' = none."),
         "strategic.rounds": (_I, "rounds", "Best-response rounds with a rival."),
     },
-    "contingencyConfig": {"enabled": (_B, None, "Run the N-1 study.")},
+    "contingencyConfig": {
+        "enabled": (_B, None, "Run the N-1 study."),
+        "ratingFactor": (_N, "share of s_nom", "Rating after an outage: a branch is overloaded above ratingFactor x s_nom (1.2 = an emergency rating of 120 %). Optional; absent = 1."),
+    },
     "mgaConfig": {
         "enabled": (_B, None, "Run MGA after the optimum."),
         "slack": (_N, "fraction of optimal cost", "Alternatives stay within 1 + slack of the optimal cost. 0 is 0; a run without a slack is refused."),
@@ -509,6 +518,8 @@ _API_ONLY_PATH = {e.path for e in _API_ONLY}
 
 # What a missing nested default means; keys with no default in scenarios.ts (optional extras).
 _OPTIONAL_NO_DEFAULT = {
+    "options.pathwayConfig.socialDiscountRate", "options.rampConfig.carriers", "options.dayAheadConfig.carrierErrorPct",
+    "options.contingencyConfig.ratingFactor",
     "options.essConfig.capitalCostPerMWh", "options.essConfig.fixedOmPerMWYear", "options.essConfig.variableCostPerMWh",
     "options.essConfig.lifetimeYears", "options.essConfig.standingLoss",
     "options.marketSimConfig.strategic", "options.marketSimConfig.bids", "options.marketSimConfig.markups",

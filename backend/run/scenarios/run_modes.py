@@ -113,7 +113,7 @@ def coerce_rows(key: str, value: Any) -> list[dict[str, Any]]:
         if missing:
             raise _refuse(key, f"row {i + 1} needs {' and '.join(missing)}.")
     if key != "constraints":
-        return sorted(value, key=lambda row: row["year"])
+        return sorted(value, key=lambda row: (row["year"], row.get("month") or 1))
     metrics = reference.build_reference()["metrics"]
     rows = []
     for i, row in enumerate(value):

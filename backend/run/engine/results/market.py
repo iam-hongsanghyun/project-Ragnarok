@@ -32,14 +32,11 @@ carrier_color = use("engine.carrier_color")
 generator_color = use("engine.generator_color")
 weighted_sum = use("utils.weighted_sum")
 is_shedding = use("utils.is_shedding")
-
-# System generators (reliability backstops, not merchant assets) — excluded from
-# the supply stack and the profit analytics by name prefix.
-SYSTEM_GEN_PREFIXES = ("load_shedding_", "system_bess")  # + shedding by carrier / PyPSA suffix (utils.shedding.is_shedding)
+load_system_defaults = use("project_settings.load_system_defaults")
 
 # Calendar hours per year: turns a modelled-hours total into a per-year figure where one is shown.
 # A unit-conversion constant (not a tunable parameter), so it lives in code rather than .env.
-HOURS_PER_YEAR = 8760.0
+HOURS_PER_YEAR = float(load_system_defaults().get("simulation", {}).get("hours_in_year", 8760.0))
 
 _COMPONENT_OF = {lst: comp for comp, lst in COMPONENT_LISTS.items()}
 
@@ -177,7 +174,7 @@ def build_merit_order(network: pypsa.Network) -> list[dict[str, Any]]:
     # is ranked by its time mean; the static column is only the workbook's value.
     mc_mean = network.get_switchable_as_dense("Generator", "marginal_cost").mean(axis=0)
     for name in network.generators.index:
-        if is_shedding(name) or any(name.startswith(pfx) for pfx in SYSTEM_GEN_PREFIXES):
+        if is_shedding(name):  # a reliability backstop, not a merchant asset
             continue
         gen = network.generators.loc[name]
         p_nom = float(capacity.get(name, 0.0))
@@ -650,8 +647,7 @@ def build_generator_economics(
     reports a meaningful "did the margin cover the fixed cost?" figure; every
     absolute money column is on the modeled-horizon basis (``fixedCostAnnual`` is
     additionally exposed per year). Storage revenue is the net
-    arbitrage value (Σ w·π·p, negative while charging). System generators
-    (``load_shedding_*``, ``system_bess*``) are excluded as reliability backstops.
+    arbitrage value (Σ w·π·p, negative while charging). Load shedding is excluded.
 
     Returns:
         Dict with ``currency``, ``modeledHours``, ``horizonYears``,
@@ -722,7 +718,7 @@ def build_generator_economics(
         mc_dense = emission_charges.effective_marginal_cost(network)
         p_nom_opt_s = installed_capacity_series(network.generators)
         for name in network.generators.index:
-            if is_shedding(name) or any(str(name).startswith(pfx) for pfx in SYSTEM_GEN_PREFIXES):
+            if is_shedding(name):
                 continue
             if name not in gen_p.columns:
                 continue

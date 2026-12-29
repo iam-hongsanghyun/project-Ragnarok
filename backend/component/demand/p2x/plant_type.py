@@ -34,6 +34,8 @@ def _build_p2x(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str, 
         "storage": {"type": str(spec.get("storage") or "tank")},
         "offtake": {product: {"mode": "flat", "mw": mw}} if mw > 0 else {},
     }
+    if spec.get("currencyPerEur") not in (None, ""):
+        chain["currencyPerEur"] = spec["currencyPerEur"]
     if spec.get("h2Bus"):
         chain["h2Bus"] = str(spec["h2Bus"])
     if product != "H2" and spec.get("productBus"):
@@ -77,6 +79,8 @@ P2X = PlantType(
         field("product", "Product", "select", "H2", options=list(chains.ALL_PRODUCTS)),
         field("storage", "H2 storage", "select", "tank", options=["none", "tank", "cavern"]),
         field("offtakeMw", "Product offtake", "number", 30.0, unit="MW (LHV)", help="Constant demand for the product."),
+        field("currencyPerEur", "Project currency for 1 EUR", "number", None, unit="currency/EUR", advanced=True, minimum=0, blank="costs written unconverted",
+           help="The technology costs are in EUR. They are multiplied by this; numbers of your own in the chain spec are not."),
         field("chain", "Chain spec overrides", "json", {}, advanced=True, help="Any key of the P2X chain spec (GET /api/p2x/chain/defaults)."),
     ],
     build=_build_p2x,

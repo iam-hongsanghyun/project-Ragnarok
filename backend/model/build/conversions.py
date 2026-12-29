@@ -7,6 +7,7 @@ rows, sized and priced per MW of what goes into them. Rows that stand in a model
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from backend.app.hook_registry.table import use
@@ -16,8 +17,9 @@ catalog = use("composites.catalog")
 fields = use("composites.fields")
 next_plant_id = use("composites.next_plant_id")
 cell_text = use("forge.cell_text")
+is_electricity = use("results_engine.is_electricity")
+flags_of = use("results_engine.flags_of")
 
-_POWER_CARRIERS = {"", "ac", "dc", "electricity", "elec", "power"}
 _BUS_PREFIX = {"hydrogen": "H2", "heat": "heat", "gas": "gas"}
 
 
@@ -81,9 +83,10 @@ def _unique_name(base: str, taken: set[str]) -> str:
 
 
 def default_anchor_bus(model: Model) -> str | None:
-    """First electricity-carrier bus, else the first bus."""
+    """First electricity-carrier bus (the column ``electricity`` of the carriers sheet, else the name), else the first bus."""
     buses = model.get("buses") or []
-    elec = next((b for b in buses if _norm(b.get("carrier")) in _POWER_CARRIERS), None)
+    flags = flags_of(model.get("carriers"))
+    elec = next((b for b in buses if is_electricity(cell_text(b.get("carrier")), flags)), None)
     chosen = elec if elec is not None else (buses[0] if buses else None)
     name = cell_text(chosen.get("name")) if chosen else ""
     return name or None
@@ -93,8 +96,27 @@ def get_template(template_id: str) -> dict[str, Any] | None:
     return next((t for t in CONVERSION_TEMPLATES if t["id"] == template_id), None)
 
 
+#: Numbers of a template a request may state itself, in the unit of the template.
+NUMBERS = ("efficiency", "efficiency2", "capitalCost", "lifetime", "fuelCost", "co2", "marginalCost", "fomPct")
+
+
+def with_values(template: dict[str, Any], values: dict[str, Any] | None) -> dict[str, Any]:
+    """``template`` with the numbers of ``values`` in the place of its own. Raises ``ValueError`` for a name or value it does not take."""
+    stated = {k: v for k, v in (values or {}).items() if v is not None and v != ""}
+    if unknown := sorted(set(stated) - set(NUMBERS)):
+        raise ValueError(f"values takes {', '.join(NUMBERS)}; not {', '.join(unknown)}.")
+    for key, value in stated.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f"values.{key} {value!r} is not a number.")
+    if "efficiency2" in stated and not template.get("output2"):
+        raise ValueError(f"{template['id']} has one output, so it has no efficiency2.")
+    if not (stated.get("efficiency", template["efficiency"]) or 0) > 0 and template["capacityBasis"] == "electricity":
+        raise ValueError("values.efficiency must be above 0: the size and the cost are per MW of electricity and are divided by it.")
+    return {**template, **stated}
+
+
 def _composite_plant(template: dict[str, Any], *, anchor_bus: str, p_nom: float, extendable: bool, name: str | None, model: Model,
-                     discount_rate: float | None) -> dict[str, Any]:
+                     discount_rate: float | None, gas_bus: str | None = None) -> dict[str, Any]:
     """The template's plant from the composite builder: the template states efficiency, cost, life, fuel price and CO2 factor, the builder does the rest."""
     kind = template["plantType"]
     spec = {
@@ -103,12 +125,14 @@ def _composite_plant(template: dict[str, Any], *, anchor_bus: str, p_nom: float,
         "params": {f"{kind}.capex": template["capitalCost"] / 1000.0, f"{kind}.fom": template.get("fomPct") or 0.0, f"{kind}.vom": template.get("marginalCost") or 0.0,
                    f"{kind}.lifetime": template["lifetime"], "fuels.gas_co2": template["co2"]},    # capex is per kW of electricity in the technology data
     }
+    if gas_bus:
+        spec["gasBus"] = gas_bus
     return catalog.build_plant(kind, spec, model)
 
 
 def build_conversion_fragment(
     template: dict[str, Any], *, anchor_bus: str, p_nom: float, extendable: bool,
-    name: str | None, model: Model, discount_rate: float | None = None, warnings: list[str] | None = None,
+    name: str | None, model: Model, discount_rate: float | None = None, warnings: list[str] | None = None, carrier_buses: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Fragment (``{"sheets": ...}``) adding one conversion technology to ``model``.
 
@@ -119,7 +143,8 @@ def build_conversion_fragment(
     conversion is asked for without a ``discount_rate`` (PyPSA refuses an overnight_cost without one).
 
     ``p_nom`` and the template's cost are per MW of the template's ``capacityBasis``. A template with a ``plantType`` becomes a composite plant with its
-    register rows; what the builder has to say about it is added to ``warnings``.
+    register rows; what the builder has to say about it is added to ``warnings``. ``carrier_buses``: ``{carrier: bus}``, the bus to use for a carrier of the
+    template (gas, hydrogen, heat); without one it is the first bus of that carrier, or a new one.
 
     Algorithm:
         For a basis of electricity, with $P$ the electric size (MW), $K$ the cost (currency per MW of electricity) and $\\eta$ the electric efficiency,
@@ -136,8 +161,17 @@ def build_conversion_fragment(
     anchor = next((b for b in buses if cell_text(b.get("name")) == anchor_bus), None)
     if anchor is None:
         raise ValueError(f'Anchor bus "{anchor_bus}" not found.')
+    known = {cell_text(b.get("name")) for b in buses}
+    carrier_buses = {c: b for c, b in (carrier_buses or {}).items() if b}
+    ends = {ep["carrier"] for ep in (template["input"], template["output"], template.get("output2")) if ep and ep["role"] == "carrier"}
+    for carrier, bus in carrier_buses.items():
+        if carrier not in ends:
+            raise ValueError(f"{template['id']} has no {carrier} side; its carriers are {', '.join(sorted(ends)) or 'none'}.")
+        if bus not in known:
+            raise ValueError(f"The bus {bus!r} for {carrier} is not in the model.")
     if template.get("plantType"):
-        built = _composite_plant(template, anchor_bus=anchor_bus, p_nom=p_nom, extendable=extendable, name=name, model=model, discount_rate=discount_rate)
+        built = _composite_plant(template, anchor_bus=anchor_bus, p_nom=p_nom, extendable=extendable, name=name, model=model, discount_rate=discount_rate,
+                                 gas_bus=carrier_buses.get("gas"))
         if warnings is not None:
             warnings.extend(built["warnings"])
         return built["fragment"]
@@ -149,6 +183,8 @@ def build_conversion_fragment(
         if ep["role"] == "power":
             return anchor_bus
         carrier = ep["carrier"]
+        if carrier in carrier_buses:
+            return carrier_buses[carrier]
         existing = next((b for b in buses if _norm(b.get("carrier")) == _norm(carrier)), None)
         if existing is not None:
             return cell_text(existing.get("name"))

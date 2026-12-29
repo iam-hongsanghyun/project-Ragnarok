@@ -32,6 +32,8 @@ class EvDemand(BaseModel):
     homeChargingShare: float = 0.7
     homeShares: dict[str, float] | None = None
     workShares: dict[str, float] | None = None
+    homeProfile: list[float] | None = None  # 24 weights by hour of day; blank = overnight (22-06)
+    workProfile: list[float] | None = None  # 24 weights by hour of day; blank = office hours (09-17)
     snapshotWeight: float = 1.0
     sheet: str = "loads-p_set"
     mode: Literal["replace", "add"] = "replace"  # of the charging load that is applied already; add: on top of it
@@ -46,7 +48,7 @@ def ev_demand_snapshots(payload: EvDemand) -> dict:
             raise ValueError(f"No {payload.sheet!r} series in the model.")
         return on_log.add_load(
             book, payload.sheet, fleet_size=payload.fleetSize, kwh_per_vehicle_day=payload.kwhPerVehicleDay, home_charging_share=payload.homeChargingShare,
-            home_shares=payload.homeShares, work_shares=payload.workShares, mode=payload.mode,
+            home_shares=payload.homeShares, work_shares=payload.workShares, mode=payload.mode, home_profile=payload.homeProfile, work_profile=payload.workProfile,
             step_hours=row_hours({"snapshots": book.rows("snapshots") or []}, payload.snapshotWeight), electric=lambda rows: electric_columns(book.model(), rows),
         )
 

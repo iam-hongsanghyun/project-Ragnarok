@@ -367,8 +367,9 @@ def apply_rfnbo_constraints(n: Any, plan: dict[str, Any] | None, snapshots: Any,
         return
     link_p = n.model["Link-p"]
     gen_p = n.model["Generator-p"]
-    ldim = next(d for d in link_p.dims if d != "snapshot")
-    gdim = next(d for d in gen_p.dims if d != "snapshot")
+    # A stochastic run has the variables of every scenario: the matching holds in each of them.
+    ldim = next(d for d in link_p.dims if d not in ("snapshot", "scenario"))
+    gdim = next(d for d in gen_p.dims if d not in ("snapshot", "scenario"))
     w = n.snapshot_weightings["generators"].reindex(window).fillna(1.0).to_numpy(dtype=float)
     keys = period_keys(window, cfg["temporal"], cfg["hourlyFrom"])
     pos = {k: [] for k in dict.fromkeys(keys)}
@@ -399,7 +400,7 @@ def apply_rfnbo_constraints(n: Any, plan: dict[str, Any] | None, snapshots: Any,
     known = np.flatnonzero(share_of(n, window).known) if monthly else np.zeros(0, dtype=int)
     known_keys = period_keys(n.snapshots[known], cfg["temporal"], cfg["hourlyFrom"]) if len(known) else []
     for k, positions in monthly.items():
-        lhs = _energy(link_p, ldim, ely, positions).sum() - _energy(gen_p, gdim, des, positions).sum()
+        lhs = _energy(link_p, ldim, ely, positions).sum([ldim, "snapshot"]) - _energy(gen_p, gdim, des, positions).sum([gdim, "snapshot"])
         rows = n.snapshots[[i for i, key in zip(known, known_keys) if key == k]]
         over = sum(sign * float((frame.reindex(index=rows, columns=names).fillna(0.0).sum(axis=1) * n.snapshot_weightings["generators"].reindex(rows)).sum())
                    for sign, frame, names in ((1.0, n.links_t.p0, ely), (-1.0, n.generators_t.p, des))) if len(rows) else 0.0

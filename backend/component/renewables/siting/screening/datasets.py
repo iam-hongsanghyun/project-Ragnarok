@@ -49,7 +49,14 @@ import pandas as pd
 
 from backend.app.hook_registry.table import use
 
-from ..tables import CF_TOLERANCE, find_column, is_blank, is_safe, to_wide
+from ..tables import (
+    CF_TOLERANCE,
+    find_column,
+    is_blank,
+    is_safe,
+    read_table,  # noqa: F401 - the upload route reads the file as datasets.read_table
+    to_wide,
+)
 from ..tables import TableError as DatasetError
 
 limits = use("project_settings.limits")
@@ -57,7 +64,6 @@ data_root = use("project_settings.data_root")
 
 #: Gaps up to this many steps are interpolated under the ``interpolate`` policy.
 DEFAULT_MAX_INTERP_STEPS = int(os.environ.get("RAGNAROK_SITING_MAX_INTERP_STEPS", "48"))
-TECHNOLOGIES = ("solar", "wind", "other")
 UNITS = ("cf", "mw")
 KINDS = ("sites", "reference", "regions")
 GAP_POLICIES = ("interpolate", "drop")
@@ -154,9 +160,9 @@ def parse_site_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[st
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             problems.append(f"row {i} ({name}): lat/lon out of WGS84 range")
             continue
-        tech = str(rec[found["technology"]]).strip().lower()
-        if tech not in TECHNOLOGIES:
-            problems.append(f"row {i} ({name}): technology {tech!r} is not one of {list(TECHNOLOGIES)}")
+        tech = "" if is_blank(rec[found["technology"]]) else str(rec[found["technology"]]).strip().lower()
+        if not tech:
+            problems.append(f"row {i} ({name}): the technology is blank")
             continue
         unit = str(rec[found["unit"]]).strip().lower() if found["unit"] and not is_blank(rec[found["unit"]]) else default_unit
         if unit not in UNITS:
@@ -275,9 +281,6 @@ def parse_region_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[
                 problems.append(str(exc))
                 continue
         tech = "" if not found["technology"] or is_blank(rec[found["technology"]]) else str(rec[found["technology"]]).strip().lower()
-        if tech and tech not in TECHNOLOGIES:
-            problems.append(f"row {i} ({name}): technology {tech!r} is not one of {list(TECHNOLOGIES)}")
-            continue
         unit = str(rec[found["unit"]]).strip().lower() if found["unit"] and not is_blank(rec[found["unit"]]) else default_unit
         if unit not in UNITS:
             problems.append(f"row {i} ({name}): unit {unit!r} is not one of {list(UNITS)}")
@@ -408,7 +411,7 @@ def build_dataset(
     warnings: list[str] = []
     report["timezone"] = timezone_name
     if report["timestamps"]["unparseable"]:
-        warnings.append(f"{report['timestamps']['unparseable']} row(s) with unparseable timestamps were dropped.")
+        warnings.append(f"{report['timestamps']['unparseable']} row(s) with unparseable timestamps were dropped, of {report['timestamps']['rowsRead']} read.")
     if report["duplicates"]["count"]:
         warnings.append(f"{report['duplicates']['count']} duplicate timestamp(s) were averaged.")
     if report["nonNumericValues"]:

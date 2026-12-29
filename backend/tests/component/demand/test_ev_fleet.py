@@ -132,7 +132,7 @@ def test_longer_snapshots_average_the_hour_of_day_profiles() -> None:
     """Two 2-hourly snapshots (00:00, 02:00): the second covers hours 2 and 3, so the 4 MWh of hour 3 is a 2 MW drain
     over two hours and a plugged-in share of 1 then 0 averages to 0.5."""
     snaps = ["2030-01-01T00:00:00", "2030-01-01T02:00:00"]
-    assert ev_rows.covered_hours([{"snapshot": s} for s in snaps]) == [[0, 1], [2, 3]]
+    assert ev_rows.covered_hours([{"snapshot": s} for s in snaps]) == [[24, 25], [26, 27]]  # hours of the week from Monday; 1 January 2030 is a Tuesday
     availability = [1.0 if h != 3 else 0.0 for h in range(24)]
     out = ev.compute_rows(_model(snaps), {"fleets": [{**FLEET, "availability": availability}]})
     assert [r["ev_city"] for r in out["model"]["storage_units-inflow"]] == [-0.0, -2.0]
@@ -167,7 +167,7 @@ def test_a_users_own_ev_named_storage_unit_is_not_the_modules() -> None:
     ({"vehicles": 0}, "vehicles must be > 0"),
     ({"v2gShare": 1.5}, "v2gShare"),
     ({"availability": [1.0] * 23}, "24 values"),
-    ({"chargerKW": 0.1}, "more than the chargers can put back"),  # 0.1 kW x 24 h = 2.4 kWh < 4 kWh of driving
+    ({"driving": [1.0] * 100}, "168, one per hour of the week"),
     ({"chargeEfficiency": 0.0}, "chargeEfficiency must be > 0"),
 ])
 def test_an_invalid_fleet_is_refused_with_the_reason(patch: dict[str, Any], message: str) -> None:

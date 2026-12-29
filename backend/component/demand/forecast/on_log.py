@@ -38,7 +38,8 @@ def _effect(values: np.ndarray, amount: float, p: dict[str, Any]) -> np.ndarray:
         return values * amount
     if "stamps" not in p:  # a load with one number: it takes no part of what is added
         return np.round(values * p["factor"], 6)
-    return np.round(np.nan_to_num(values, nan=0.0) * p["factor"] + amount * drivers.added_mw(p["stamps"], p["heat_mwh"], p["ev_mwh"], p["step_hours"]), 6)
+    return np.round(np.nan_to_num(values, nan=0.0) * p["factor"] + amount * drivers.added_mw(
+        p["stamps"], p["heat_mwh"], p["ev_mwh"], p["step_hours"], **drivers.shapes(p)), 6)
 
 
 def _words(p: dict[str, Any]) -> str:
@@ -196,7 +197,8 @@ def _steady(book: Book, sheets: list[str], amount: float) -> dict[tuple[str, str
     return out
 
 
-def grow(book: Book, *, from_year: int, to_year: int, growth_pct: float, method: str, sheets: list[str], mode: str) -> dict[str, Any]:
+def grow(book: Book, *, from_year: int, to_year: int, growth_pct: float, method: str, sheets: list[str], mode: str,
+         arima_order: list[int] | None = None) -> dict[str, Any]:
     """The demand of another year by a rate or by the trend of its history. Raises ``ValueError`` where a trend cannot be fitted."""
     from_year = start(book, from_year, mode)
     present = {s: rows for s in sheets if (rows := book.rows(s)) and timeseries.is_series_sheet_name(s)}
@@ -205,7 +207,7 @@ def grow(book: Book, *, from_year: int, to_year: int, growth_pct: float, method:
     if method in growth.STAT_METHODS:
         if not present:
             raise ValueError(f"No demand series to fit ({', '.join(sorted(sheets))} not in the model).")
-        factor, note = growth.estimate_growth_factor(present, from_year, to_year, method)
+        factor, note = growth.estimate_growth_factor(present, from_year, to_year, method, arima_order)
         cropped, known = _keep_year(book, from_year)
         parameters = {**parameters, "growth_pct": None, **known}
     else:
@@ -221,6 +223,10 @@ def drive(book: Book, *, from_year: int, to_year: int, plan: dict[str, Any], she
     from_year = start(book, from_year, mode)
     present = {s: rows for s in sheets if (rows := book.rows(s)) and timeseries.is_series_sheet_name(s)}
     steady = _steady(book, sheets, 0.0)
+    drivers.shapes(plan)
+    if plan["heat_added_gwh"] or plan["ev_added_gwh"]:
+        for sheet in present:
+            drivers.check_stamps(book.stamps(sheet))
     if not present and (not steady or plan["heat_added_gwh"] or plan["ev_added_gwh"]):
         raise ValueError(f"No demand series to forecast ({', '.join(sorted(sheets))} not in the model).")
     amounts: dict[tuple[str, str], dict[str, float]] = {}

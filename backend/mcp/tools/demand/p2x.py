@@ -34,7 +34,8 @@ _SPEC_HELP = (
     "synthesis {NH3|MeOH|eFuel: {extendable, pNom (MW_H2 in), pNomMax}}, productStorage {NH3|MeOH|eFuel: {enabled, extendable, eNom}}, "
     "offtake {H2|NH3|MeOH|eFuel: {mode: none|flat|profile, tonnesPerYear | mw, profile}}, designatedGenerators [generator names for RFNBO matching], "
     "componentType process|link (default process: the synthesis, ASU and CO2-capture steps are PyPSA Process components; link = multi-port Links), "
-    "params {'<technology>.<parameter>': value} overriding the technology defaults (see list_p2x_technologies)."
+    "params {'<technology>.<parameter>': value} overriding the technology defaults (see list_p2x_technologies), currencyPerEur (project currency for 1 EUR: "
+    "multiplies the EUR costs of the technology data, not the params; blank = written unconverted, with a warning)."
 )
 
 

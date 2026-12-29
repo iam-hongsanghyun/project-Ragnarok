@@ -88,7 +88,7 @@ export function DemandResponseSection(props: DemandResponseSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-dr-hours">Buffer duration (hours)</label>
             <NumberDraftInput
-              id="rs-dr-hours" min={0.5} step={0.5} className="sg-num-input" value={cfg.maxShiftHours} whenEmpty={unset.maxShiftHours}
+              id="rs-dr-hours" min={0} step={0.25} className="sg-num-input" value={cfg.maxShiftHours} whenEmpty={unset.maxShiftHours}
               onCommit={(maxShiftHours) => set({ maxShiftHours })}
             />
             <p className="sg-setting-hint">

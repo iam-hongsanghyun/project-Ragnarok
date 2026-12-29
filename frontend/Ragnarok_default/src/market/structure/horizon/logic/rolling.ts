@@ -73,6 +73,8 @@ export function readRollingConfigFromModel(model: WorkbookModel): RollingHorizon
   // A blank cell is "automatic", not 0 (Number('') is 0).
   const penalty = configRow.terminalSocPenalty === '' ? null : primitiveNumber(configRow.terminalSocPenalty as Primitive, null);
   const lookahead = configRow.lookaheadDays === '' ? null : primitiveNumber(configRow.lookaheadDays as Primitive, null);
+  const startDay = configRow.monthStartDay === '' ? null : primitiveNumber(configRow.monthStartDay as Primitive, null);
+  const anchor = String(configRow.windowAnchor ?? '').trim();
   const next = normalizeRollingConfig({
     enabled: primitiveBoolean(configRow.enabled as Primitive, false),
     horizonSnapshots: clampPositiveInt(primitiveNumber(configRow.horizonSnapshots as Primitive, 168), 168),
@@ -84,6 +86,8 @@ export function readRollingConfigFromModel(model: WorkbookModel): RollingHorizon
     ...(penalty !== null && penalty >= 0 ? { terminalSocPenalty: penalty } : {}),
     ...(String(configRow.window ?? '').toLowerCase() === 'month' ? { window: 'month' as const } : {}),
     ...(lookahead !== null && lookahead >= 0 ? { lookaheadDays: lookahead } : {}),
+    ...(startDay !== null ? { monthStartDay: startDay } : {}),
+    ...(anchor ? { windowAnchor: anchor } : {}),
   });
   return next;
 }
@@ -104,11 +108,32 @@ export function writeRollingConfigToModel(
     ...(normalized.terminalSocPenalty !== undefined ? { terminalSocPenalty: normalized.terminalSocPenalty } : {}),
     ...(normalized.window === 'month' ? { window: 'month' } : {}),
     ...(normalized.lookaheadDays !== undefined ? { lookaheadDays: normalized.lookaheadDays } : {}),
+    ...(normalized.monthStartDay !== undefined ? { monthStartDay: normalized.monthStartDay } : {}),
+    ...(normalized.windowAnchor ? { windowAnchor: normalized.windowAnchor } : {}),
   }];
   return {
     ...model,
     [ROLLING_CONFIG_SHEET]: configRows,
   };
+}
+
+/** Fixed-length windows over `total` rows. `first` > 0: the first window settles that many rows (the run starts between two window starts). */
+export function computeWindows(total: number, horizon: number, overlap: number, first = 0): Array<{ start: number; end: number }> {
+  const step = Math.max(1, horizon - overlap);
+  const windows = first > 0 && total > 0 ? [{ start: 0, end: Math.min(total, first + overlap) }] : [];
+  for (let start = Math.max(0, first); start < total; start += step) windows.push({ start, end: Math.min(total, start + horizon) });
+  return windows;
+}
+
+/** Rows the first window settles so that a later one starts at the anchor or whole steps from it; 0 without dates (the backend's rule, run/engine/rolling.py). */
+export function firstWindowRows(anchor: string | undefined, firstSnapshot: unknown, step: number, stepHours: number): number {
+  // Both are wall-clock times without a zone, so both are read as UTC.
+  const at = (text: string) => Date.parse(`${text.trim().replace(' ', 'T').replace(/^(\d{4}-\d{2}-\d{2})$/, '$1T00:00').replace(/Z$/, '')}Z`);
+  if (!anchor) return 0;
+  const gap = (at(anchor) - at(String(firstSnapshot ?? ''))) / 3.6e6;
+  if (!Number.isFinite(gap)) return 0;
+  const cycle = step * stepHours;
+  return Math.ceil((((gap % cycle) + cycle) % cycle) / stepHours - 1e-9) % step;
 }
 
 export function sameRollingConfig(left: RollingHorizonConfig, right: RollingHorizonConfig): boolean {

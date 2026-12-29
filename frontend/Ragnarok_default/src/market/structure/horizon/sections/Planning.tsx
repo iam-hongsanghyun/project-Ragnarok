@@ -5,6 +5,7 @@ import React from 'react';
 import { PathwayConfig } from 'app/types';
 import { SearchableSelect } from 'app/components/SearchableSelect';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { discountedWeight } from 'market/structure/horizon/logic/pathway';
 
 export interface PlanningSectionProps {
   pathwayConfig: PathwayConfig;
@@ -12,6 +13,12 @@ export interface PlanningSectionProps {
 }
 
 export function PlanningSection({ pathwayConfig, onPathwayConfigChange }: PlanningSectionProps) {
+  const rate = pathwayConfig.socialDiscountRate;
+  const firstPeriod = Math.min(...pathwayConfig.periods.map((p) => p.period));
+  const setRate = (value: number | null) => {
+    const { socialDiscountRate: _previous, ...rest } = pathwayConfig;
+    onPathwayConfigChange(value === null ? rest : { ...rest, socialDiscountRate: value });
+  };
   return (
     <section className="constraints-workspace-section">
       <header className="constraints-workspace-section-header">
@@ -71,7 +78,9 @@ export function PlanningSection({ pathwayConfig, onPathwayConfigChange }: Planni
                   <NumberDraftInput
                     step="0.1"
                     className="sg-pathway-input"
-                    value={row.objectiveWeight}
+                    disabled={rate !== undefined}
+                    title={rate !== undefined ? 'From the social discount rate; the typed weight is kept for when the rate is cleared' : undefined}
+                    value={rate !== undefined ? Number(discountedWeight(rate, row.period - firstPeriod, row.yearsWeight ?? 1).toPrecision(6)) : row.objectiveWeight}
                     whenEmpty={1}
                     onCommit={(v) => onPathwayConfigChange({
                       ...pathwayConfig,
@@ -117,6 +126,16 @@ export function PlanningSection({ pathwayConfig, onPathwayConfigChange }: Planni
             >
               Add period
             </button>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-pathway-discount">Social discount rate (%/year)</label>
+            <NumberDraftInput
+              id="rs-pathway-discount" className="sg-number-input" step={0.1} scale={100} value={rate} placeholder="typed weights" onCommit={setRate}
+            />
+            <p className="sg-setting-hint">
+              Blank: each period counts in the cost with the weight typed for it. With a rate the weight is the value, at the first period, of one
+              unit of money in each year the period stands for; 0 % gives the number of years.
+            </p>
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-pathway-mapping">Snapshot mapping</label>

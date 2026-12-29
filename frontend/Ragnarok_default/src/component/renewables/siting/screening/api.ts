@@ -14,7 +14,8 @@ import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
 const BASE = `${API_BASE}/api/screening`;
 
-export type Technology = 'solar' | 'wind' | 'other';
+/** As written in the site table: solar, wind, offshore wind, hydro and so on. */
+export type Technology = string;
 export type Basis = 'hourly' | 'daily' | 'weekly' | 'monthly' | 'seasonal' | 'diurnal' | 'month_hour' | 'custom';
 export type CorrMethod = 'pearson' | 'spearman';
 export type GapPolicy = 'interpolate' | 'drop';

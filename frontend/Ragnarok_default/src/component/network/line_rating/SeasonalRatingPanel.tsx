@@ -4,14 +4,16 @@
  * The user enters a summer and a winter MVA rating per line; the backend writes
  * `lines-s_max_pu` = rating / s_nom per snapshot (summer months use the summer
  * rating, all other months the winter rating) and leaves `s_nom` unchanged. The
+ * Or it takes twelve ratings per line, one for each month. The
  * original limits are kept in the log of the network. Needs datetime snapshots.
  */
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React, { useMemo, useState } from 'react';
 import type { WorkbookModel } from 'app/types';
+import type { LineRating } from './api/seasonalRating';
 
 export interface SeasonalRatingOptions {
-  ratings: Record<string, { summer: number; winter: number }>;
+  ratings: Record<string, LineRating>;
   summerMonths: number[];
   compose: boolean;
   /** Of a rating these lines have already: take its place, or act on top of it. */
@@ -61,26 +63,45 @@ export function parseMonths(text: string): number[] {
   return Array.from(out).sort((a, b) => a - b);
 }
 
+/** Twelve MVA values above 0 as `{'1': MVA, ... '12': MVA}`, or null. */
+export function parseMonthlyRatings(text: string): Record<string, number> | null {
+  const values = text.split(/[\s,;]+/).filter(Boolean).map(Number);
+  if (values.length !== 12 || !values.every((v) => Number.isFinite(v) && v > 0)) return null;
+  return Object.fromEntries(values.map((v, i) => [String(i + 1), v]));
+}
+
 export function SeasonalRatingPanel({ model, onApplySeasonalRating, onStatus }: Props) {
   const lines = useMemo(() => model.lines ?? [], [model.lines]);
   const [rows, setRows] = usePersistedState<Record<string, { summer: string; winter: string }>>('ui:forge:seasonal-rating:rows', {});
   const [monthsText, setMonthsText] = usePersistedState('ui:forge:seasonal-rating:months-text', '4-9');
   const [compose, setCompose] = usePersistedState('ui:forge:seasonal-rating:compose', true);
   const [mode, setMode] = usePersistedState<SeasonalRatingOptions['mode']>('ui:forge:seasonal-rating:mode', 'replace');
+  const [byMonth, setByMonth] = usePersistedState('ui:forge:seasonal-rating:by-month', false);
+  const [monthRows, setMonthRows] = usePersistedState<Record<string, string>>('ui:forge:seasonal-rating:month-rows', {});
   const [busy, setBusy] = useState(false);
 
   const months = useMemo(() => parseMonths(monthsText), [monthsText]);
   const ratings = useMemo(() => {
-    const out: Record<string, { summer: number; winter: number }> = {};
+    const out: Record<string, LineRating> = {};
+    if (byMonth) {
+      for (const [name, text] of Object.entries(monthRows)) {
+        const values = parseMonthlyRatings(text);
+        if (values) out[name] = values;
+      }
+      return out;
+    }
     for (const [name, r] of Object.entries(rows)) {
       const s = num(r.summer);
       const w = num(r.winter);
       if (s > 0 && w > 0) out[name] = { summer: s, winter: w };
     }
     return out;
-  }, [rows]);
+  }, [rows, byMonth, monthRows]);
+  /** Lines with something entered that is not a whole rating: they are not sent. */
+  const skipped = lines.map((l) => String(l.name)).filter((name) => !ratings[name]
+    && (byMonth ? (monthRows[name] ?? '').trim() !== '' : [rows[name]?.summer, rows[name]?.winter].some((v) => (v ?? '') !== '')));
   const nRated = Object.keys(ratings).length;
-  const canApply = !!onApplySeasonalRating && nRated > 0 && months.length > 0 && !busy;
+  const canApply = !!onApplySeasonalRating && nRated > 0 && (byMonth || months.length > 0) && !busy;
 
   const setCell = (name: string, key: 'summer' | 'winter', value: string) =>
     setRows((prev) => ({ ...prev, [name]: { ...(prev[name] ?? { summer: '', winter: '' }), [key]: value } }));
@@ -119,6 +140,14 @@ export function SeasonalRatingPanel({ model, onApplySeasonalRating, onStatus }: 
       </header>
 
       <div className="sg-setting-row">
+        <label className="sg-setting-label">Ratings by</label>
+        <select className="forge-adjust-select" aria-label="Ratings by" value={byMonth ? 'month' : 'season'} onChange={(e) => setByMonth(e.target.value === 'month')}>
+          <option value="season">Summer and winter</option>
+          <option value="month">Month (twelve values)</option>
+        </select>
+      </div>
+
+      {!byMonth && <div className="sg-setting-row">
         <label className="sg-setting-label">Summer months</label>
         <input
           type="text" className="forge-number" value={monthsText} style={{ width: 160 }}
@@ -130,7 +159,7 @@ export function SeasonalRatingPanel({ model, onApplySeasonalRating, onStatus }: 
         <span className="sg-setting-hint" style={{ margin: 0 }}>
           {months.length ? months.map((m) => MONTHS[m - 1]).join(' ') : 'enter months 1-12, e.g. 4-9 or 10,11,12,1,2,3'}
         </span>
-      </div>
+      </div>}
 
       <div className="sg-setting-row">
         <label className="sg-setting-label">Existing s_max_pu</label>
@@ -156,6 +185,13 @@ export function SeasonalRatingPanel({ model, onApplySeasonalRating, onStatus }: 
           return (
             <div className="forge-adjust-row" key={name}>
               <span className="sg-setting-label" style={{ minWidth: 160 }}>{name}</span>
+              {byMonth ? (
+                <input
+                  type="text" className="forge-number" placeholder="12 values, January to December" aria-label={`${name} monthly ratings`}
+                  value={monthRows[name] ?? ''} style={{ width: 360 }}
+                  onChange={(e) => setMonthRows((prev) => ({ ...prev, [name]: e.target.value }))}
+                />
+              ) : <>
               <input
                 type="number" className="forge-number" min={0} step={10} placeholder="summer"
                 aria-label={`${name} summer rating`}
@@ -168,12 +204,18 @@ export function SeasonalRatingPanel({ model, onApplySeasonalRating, onStatus }: 
                 value={rows[name]?.winter ?? ''} style={{ width: 100 }}
                 onChange={(e) => setCell(name, 'winter', e.target.value)}
               />
+              </>}
               <span className="sg-setting-hint" style={{ margin: 0 }}>MVA (s_nom {sNom || '—'})</span>
             </div>
           );
         })}
       </div>
 
+      {skipped.length > 0 && (
+        <p className="sg-setting-hint" role="status">
+          Not applied, because {byMonth ? 'twelve values' : 'a summer and a winter rating'} above 0 are needed: {skipped.slice(0, 5).join(', ')}{skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.
+        </p>
+      )}
       <div className="forge-adjust-actions">
         <button type="button" className="primary-button" onClick={apply} disabled={!canApply}>
           {busy ? 'Applying…' : `Apply to ${nRated} line${nRated === 1 ? '' : 's'}`}

@@ -5,6 +5,7 @@
  * SCLOPF, which instead *constrains the dispatch* to stay N-1 feasible.
  * Mutually exclusive with the other solve / study modes.
  */
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import React from 'react';
 import {
   ContingencyConfig,
@@ -58,7 +59,7 @@ export function ContingencySection(props: ContingencySectionProps) {
         <div className="sg-btn-row">
           <button
             className={`tb-btn sg-solver-btn${!cfg.enabled ? '' : ' tb-btn--muted'}`}
-            onClick={() => props.onContingencyConfigChange({ enabled: false })}
+            onClick={() => props.onContingencyConfigChange({ ...cfg, enabled: false })}
           >
             Off (optimise)
           </button>
@@ -66,7 +67,7 @@ export function ContingencySection(props: ContingencySectionProps) {
             className={`tb-btn sg-solver-btn${cfg.enabled ? '' : ' tb-btn--muted'}`}
             disabled={blocked}
             title={blocked ? `Disable ${blockReason} to enable N-1 contingency` : undefined}
-            onClick={() => props.onContingencyConfigChange({ enabled: true })}
+            onClick={() => props.onContingencyConfigChange({ ...cfg, enabled: true })}
           >
             On
           </button>
@@ -91,6 +92,17 @@ export function ContingencySection(props: ContingencySectionProps) {
                 </span>
               )}
             </div>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-n1-rating">Rating after an outage (% of s_nom)</label>
+            <NumberDraftInput
+              id="rs-n1-rating" min={1} step={5} className="sg-num-input" scale={100} value={cfg.ratingFactor ?? null} placeholder="100"
+              onCommit={(ratingFactor) => {
+                const { ratingFactor: _old, ...rest } = cfg;
+                props.onContingencyConfigChange(ratingFactor === null ? rest : { ...rest, ratingFactor });
+              }}
+            />
+            <p className="sg-setting-hint">A branch counts as overloaded above this. Blank = 100 %. Use it for an emergency rating.</p>
           </div>
         </>
       )}

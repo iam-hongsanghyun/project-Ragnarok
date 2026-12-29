@@ -17,8 +17,6 @@ UnclearDateError = use("utils.UnclearDateError")
 
 #: Slack allowed around 0 and 1 before a capacity factor counts as out of range.
 CF_TOLERANCE = 1e-3
-#: Share of unparseable timestamps above which the upload is rejected rather than trimmed.
-MAX_BAD_TIMESTAMP_SHARE = 0.05
 
 _ID_GUARD = re.compile(r"^[A-Za-z0-9._\-]+$")
 _TS_ALIASES = ("timestamp", "time", "datetime", "date", "snapshot", "datetime_utc", "time_utc", "utc")
@@ -151,9 +149,9 @@ def to_wide(
         wide = wide.groupby(level=0).mean()
     else:
         raise TableError("layout must be 'long' or 'wide'.")
-    if n_in and n_bad / n_in > MAX_BAD_TIMESTAMP_SHARE:
+    if n_in and n_bad >= n_in:  # some that cannot be read are left out and counted in the report
         raise TableError(
-            f"{n_bad} of {n_in} timestamps ({100 * n_bad / n_in:.0f} %) could not be parsed; check the timestamp column and the layout.",
+            f"None of the {n_in} timestamps could be parsed; check the timestamp column and the layout.",
             {"timestamps": {"unparseable": n_bad, "rows": n_in}},
         )
     report["timestamps"] = {"interpretation": how, "unparseable": n_bad, "rowsRead": n_in}

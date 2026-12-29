@@ -28,6 +28,7 @@ from .price import (
     early_snapshots,
     parse_carbon_price_config,
     price_series,
+    schedule_problems,
     snapshot_years,
 )
 from .term import (
@@ -88,6 +89,7 @@ __all__ = [
     "pollutant_frames",
     "price_series",
     "primary_energy_emissions",
+    "schedule_problems",
     "set_plan",
     "snapshot_years",
     "thermal_basis_factor",

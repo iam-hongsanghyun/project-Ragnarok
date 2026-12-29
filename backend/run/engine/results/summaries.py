@@ -61,7 +61,7 @@ def _month_window_summaries(
     snapshots: pd.Index,
     windows: list[tuple[int, int, int]],
 ) -> list[dict[str, Any]]:
-    """The calendar-month windows (rolling ``window = "month"``) in the shape of :func:`_rolling_window_summaries`."""
+    """Windows given by their positions (calendar months, or windows with an anchor) in the shape of :func:`_rolling_window_summaries`."""
     out: list[dict[str, Any]] = []
     for index, (start, commit_end, solve_end) in enumerate(windows):
         solved = snapshots[start:solve_end]
@@ -74,7 +74,7 @@ def _month_window_summaries(
             "acceptedEnd": _snapshot_label(accepted[-1]),
             "solvedCount": len(solved),
             "acceptedCount": len(accepted),
-            "periods": [],
+            "periods": sorted({int(p) for p in solved.get_level_values("period").unique()}) if isinstance(snapshots, pd.MultiIndex) else [],
         })
     return out
 

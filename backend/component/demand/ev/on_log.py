@@ -27,7 +27,8 @@ LOAD, FLEETS = "ev_load", "ev_fleets"
 
 
 def _effect(values: np.ndarray, amount: float, p: dict[str, Any]) -> np.ndarray:
-    night, day, _energy = ev_movement.charging_mw(p["stamps"], p["fleet_size"], p["kwh_per_vehicle_day"], p["home_charging_share"], p["step_hours"])
+    night, day, _energy = ev_movement.charging_mw(p["stamps"], p["fleet_size"], p["kwh_per_vehicle_day"], p["home_charging_share"], p["step_hours"],
+                                                  *(tuple(p[k]) if p.get(k) else None for k in ("home_profile", "work_profile")))
     home, work = (amount if p[key] is None else p[key].get(p["name"], 0.0) for key in ("home_shares", "work_shares"))
     return np.round(np.nan_to_num(values, nan=0.0) + home * night + work * day, 6)
 
@@ -47,9 +48,13 @@ kinds.register(FLEETS, lambda v, _a, _p: v, lambda p: ", ".join(p["fleets"]), un
 
 
 def add_load(book: Book, sheet: str, *, fleet_size: float, kwh_per_vehicle_day: float, home_charging_share: float, home_shares: dict[str, float] | None,
-             work_shares: dict[str, float] | None, step_hours: float, electric: Any, mode: str) -> dict[str, Any]:
+             work_shares: dict[str, float] | None, step_hours: float, electric: Any, mode: str,
+             home_profile: list[float] | None = None, work_profile: list[float] | None = None) -> dict[str, Any]:
     """Add the charging load of a fleet to the demand series ``sheet``. ``electric``: ``rows -> columns`` that are electricity."""
     names = [n for n in book.names(sheet) if n != "period"]
+    profiles = {k: ev_movement.weights(v, 24, k) for k, v in (("home_profile", home_profile), ("work_profile", work_profile))}
+    if fleet_size > 0:
+        ev_movement.check_stamps(book.stamps(sheet))
     values = book.before(LOAD, sheet, "", names, mode)
     base = [{n: values[n][i] for n in names} for i in range(len(book.rows(sheet) or []))]
     home, work = ev_movement.charging_shares(base, names, home_shares, work_shares, electric(base))
@@ -58,9 +63,10 @@ def add_load(book: Book, sheet: str, *, fleet_size: float, kwh_per_vehicle_day: 
     parameters = {
         "fleet_size": fleet_size, "kwh_per_vehicle_day": kwh_per_vehicle_day, "home_charging_share": alpha, "step_hours": step_hours,
         "home_shares": {n: s for n, s in home.items() if s} if home_shares else None, "work_shares": {n: s for n, s in work.items() if s} if work_shares else None,
+        **{k: list(v) for k, v in profiles.items() if v},
     }
     entry, _changed = book.apply(FUNCTION, LOAD, sheet, "", default, parameters=parameters, target="loads", source=SOURCE, mode=mode, **store.now())
-    energy = ev_movement.charging_mw(book.stamps(sheet), fleet_size, kwh_per_vehicle_day, alpha, step_hours)[2]
+    energy = ev_movement.charging_mw(book.stamps(sheet), fleet_size, kwh_per_vehicle_day, alpha, step_hours, *profiles.values())[2]
     return {
         "rows": len(base), "addedMwh": round(energy, 3), "homeMwh": round(energy * alpha, 3), "workMwh": round(energy * (1.0 - alpha), 3),
         "windowDays": round(len(base) * max(step_hours, 1e-9) / ev_movement.HOURS_PER_DAY, 4), "columns": len(names), "ids": [] if entry is None else [entry],

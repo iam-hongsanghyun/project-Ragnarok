@@ -259,10 +259,24 @@ def test_string_booleans_are_read_as_booleans(token: Any, expected: bool) -> Non
 
 
 @pytest.mark.parametrize("rate", [5, 5.0, -0.1, 1.0])
-def test_discount_rate_must_be_a_fraction(rate: float) -> None:
-    with pytest.raises(HTTPException) as exc:
-        build_network(_dispatch_model(2), {"discountRate": rate}, {})
-    assert exc.value.status_code == 400 and "0 <= r < 1" in exc.value.detail
+def test_an_unusual_discount_rate_is_said_and_does_not_stop_the_run(rate: float) -> None:
+    _n, notes = build_network(_dispatch_model(2), {"discountRate": rate}, {})
+    assert any(f"{rate * 100:g} % a year" in n for n in notes)
+
+
+def test_what_the_build_could_not_read_is_in_the_notes() -> None:
+    m = _dispatch_model(2)
+    m["generators"][0].update(p_nom="lots", committable="perhaps", my_column="x")
+    m["generators-p_max_pu"] = [{"snapshot": r["snapshot"], "g": "half" if i else 1.0, "typo": 1.0} for i, r in enumerate(m["snapshots"])]
+    m["snapshots"][0]["objective"] = 2.0
+    m["network"] = [{"name": "n", "pypsa_version": "1.0"}]
+    n, notes = build_network(m, {}, {})
+    said = " | ".join(notes)
+    for part in ("generators.p_nom: 1 cell(s) are not a number (g: 'lots')", "generators.committable: 1 cell(s) are not true or false",
+                 "generators.my_column", "name no row of 'generators' and were not used: typo", "1 cell(s) are not a number (first: g, 'half')",
+                 "1 snapshot(s) in 'objective'; each counts as 1 h", "Network sheet fields a run does not use: pypsa_version"):
+        assert part in said, part
+    assert n.snapshot_weightings["objective"].tolist() == [2.0, 1.0]
 
 
 def test_missing_lifetime_is_pypsas_infinity_and_no_fallback_is_applied() -> None:

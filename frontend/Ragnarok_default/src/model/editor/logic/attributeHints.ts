@@ -93,6 +93,23 @@ export function getAttributeHint(sheet: string, attribute: string): AttributeHin
         + 'Never guessed from co2_emissions or the carrier name.',
     };
   }
+  if (sheet === 'carriers' && attribute === 'electricity') {
+    return {
+      note:
+        'Whether buses of this carrier belong to the electric system in the results: dispatch mix, demand and prices '
+        + '(true or false). Blank: by name (AC, DC, electricity, elec, power or no carrier).',
+    };
+  }
+  if (sheet === 'buses' && attribute === 'load_shedding') {
+    return {
+      note:
+        'Whether load may be shed at this bus when load shedding is on (true or false). '
+        + 'Blank: yes, but for a water bus (unit m3).',
+    };
+  }
+  if (sheet === 'buses' && attribute === 'load_shedding_cost') {
+    return { note: 'Value of lost load at this bus (currency/MWh). Blank: the cost in the run settings.' };
+  }
   if (sheet === 'carriers' && (attribute === 'max_growth' || attribute === 'max_relative_growth')) {
     return {
       group: 'Growth limit',

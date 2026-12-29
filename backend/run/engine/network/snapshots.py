@@ -97,6 +97,7 @@ WEIGHTING_COLUMNS = ("objective", "stores", "generators")
 def imported_weightings(
     model: dict[str, list[dict[str, Any]]],
     snapshots: pd.Index,
+    notes: list[str] | None = None,
 ) -> pd.DataFrame | None:
     """Per-snapshot weightings carried by the ``snapshots`` sheet, or ``None``.
 
@@ -106,7 +107,7 @@ def imported_weightings(
     truth. Rows are matched to ``snapshots`` by label (first occurrence wins);
     in a pathway by period and label, and by label alone where the sheet has no
     row of that period (the snapshots are repeated for each period);
-    blank/non-numeric cells and unmatched snapshots count as 1 h. Returns
+    blank/non-numeric cells and unmatched snapshots count as 1 h, which ``notes`` says. Returns
     ``None`` when the sheet carries no weighting column at all.
     """
     rows = model.get("snapshots") or []
@@ -126,6 +127,14 @@ def imported_weightings(
         labels.append(label)
         for c in present:
             values[c].append(number(r.get(c), float("nan")))
+
+    def filled(out: pd.DataFrame) -> pd.DataFrame:
+        blank = {c: int(n) for c, n in out.isna().sum().items() if n}
+        if blank and notes is not None:
+            notes.append("Warning: snapshots sheet: no readable weight for "
+                         + ", ".join(f"{n} snapshot(s) in '{c}'" for c, n in blank.items()) + "; each counts as 1 h.")
+        return out.fillna(1.0)
+
     try:
         keys: pd.Index = parse_snapshot_labels(labels)
     except UnclearDateError:
@@ -145,9 +154,9 @@ def imported_weightings(
         # repeat_all_snapshots: the sheet has one row for the snapshot of every period.
         repeated = ~snapshots.isin(frame.index)
         out.loc[repeated] = by_label.reindex(snapshots.get_level_values(1)[repeated]).to_numpy(dtype=float)
-        return out.fillna(1.0)
+        return filled(out)
     frame = frame[~frame.index.duplicated(keep="first")]
-    return frame.reindex(snapshots).astype(float).fillna(1.0)
+    return filled(frame.reindex(snapshots).astype(float))
 
 
 def _apply_pathway_config(
@@ -168,6 +177,11 @@ def _apply_pathway_config(
         + ", ".join(str(period) for period in periods)
         + "."
     )
+    if pathway.social_discount_rate is not None:
+        notes.append(
+            f"The objective weights of the periods come from the social discount rate of {pathway.social_discount_rate * 100:g} % a year, not from the typed ones: "
+            + ", ".join(f"{row.period}: {row.objective_weight:.6g}" for row in pathway.periods) + "."
+        )
 
 
 def _normalize_dynamic_snapshot_index_names(network: pypsa.Network) -> None:

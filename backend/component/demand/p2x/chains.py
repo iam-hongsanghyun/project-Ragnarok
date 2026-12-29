@@ -43,13 +43,18 @@ import math
 import re
 from typing import Any
 
+from backend.app.hook_registry.table import use
+
 from . import technologies as tech
 
 Row = dict[str, Any]
 Model = dict[str, list[Row]]
 
 REGISTRY_SHEET = "RAGNAROK_P2X"
-HOURS_PER_YEAR = 8760.0
+load_system_defaults = use("project_settings.load_system_defaults")
+is_electricity = use("results_engine.is_electricity")
+flags_of = use("results_engine.flags_of")
+HOURS_PER_YEAR = float(load_system_defaults().get("simulation", {}).get("hours_in_year", 8760.0))
 
 #: Per derivative product: technology key, bus / carrier names, the other input and storage tech.
 PRODUCTS: dict[str, dict[str, Any]] = {
@@ -62,7 +67,6 @@ PRODUCTS: dict[str, dict[str, Any]] = {
 }
 ALL_PRODUCTS = ("H2", *PRODUCTS)
 _NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
-_AC_CARRIERS = {"", "ac", "dc", "electricity", "elec", "power"}
 
 
 def _num(value: Any, default: float = 0.0) -> float:
@@ -128,9 +132,10 @@ def _names(model: Model) -> set[str]:
 
 
 def default_anchor_bus(model: Model) -> str | None:
-    """First electricity-carrier bus, else the first bus (same rule as the Build conversions)."""
+    """First electricity-carrier bus (the column ``electricity`` of the carriers sheet, else the name), else the first bus."""
     buses = model.get("buses") or []
-    elec = next((b for b in buses if str(b.get("carrier") or "").strip().lower() in _AC_CARRIERS), None)
+    flags = flags_of(model.get("carriers"))
+    elec = next((b for b in buses if is_electricity(b.get("carrier"), flags)), None)
     chosen = elec if elec is not None else (buses[0] if buses else None)
     return str(chosen.get("name")) if chosen and chosen.get("name") else None
 
@@ -139,7 +144,7 @@ def default_spec() -> dict[str, Any]:
     """The chain spec with every default (what the UI starts from)."""
     return {
         "chainId": "p2x", "anchorBus": None, "discountRate": tech.default_discount_rate(),
-        "products": ["H2"], "h2Bus": None, "componentType": "process",
+        "products": ["H2"], "h2Bus": None, "componentType": "process", "currencyPerEur": None,
         "electrolyser": {"tech": "aec", "extendable": True, "pNom": 100.0, "pNomMax": None,
                          "enforceMinLoad": False, "applyAvailability": True, "buildYear": 0},
         "storage": {"type": "tank", "compressor": False, "extendable": True, "eNom": 0.0, "eNomMax": None},
@@ -203,8 +208,17 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
     if anchor is None:
         raise ValueError(f"Anchor bus {anchor_name!r} not found in the model.")
     r_disc = float(spec["discountRate"])
+    if not (math.isfinite(r_disc) and r_disc > -1.0):
+        raise ValueError(f"discountRate must be a number above -1 (0.05 = 5 %; at -1 a later year has no value to divide by), got {r_disc!r}.")
     if not 0.0 <= r_disc < 1.0:
-        raise ValueError(f"discountRate must be a fraction in [0, 1) (0.05 = 5 %), got {r_disc!r}.")
+        warnings.append(f"The discount rate is {r_disc * 100:g} % a year. It is used as entered (0.05 is 5 %).")
+    if not spec.get("anchorBus") and not is_electricity(anchor.get("carrier"), flags_of(model.get("carriers"))):
+        warnings.append(f"No bus has a carrier of electricity, so the chain takes its power from the first bus, {anchor_name!r}. Choose the anchor bus, "
+                        "or set electricity = true on its carrier.")
+    rate = spec.get("currencyPerEur")
+    if rate not in (None, "") and not _num(rate) > 0:
+        raise ValueError(f"currencyPerEur must be a number above 0 (units of the project's currency for 1 EUR), got {rate!r}.")
+    per_eur = 1.0 if rate in (None, "") else _num(rate)
 
     el = spec["electrolyser"]
     ely_key = {"aec": "electrolyser_aec", "pem": "electrolyser_pem"}.get(str(el["tech"]).lower())
@@ -217,7 +231,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
     if co2_source not in ("dac", "point"):
         raise ValueError(f"co2.source must be 'dac' or 'point', got {co2_source!r}.")
 
-    P = tech.resolve_parameters(spec.get("params"))
+    P = tech.resolve_parameters(spec.get("params"), per_eur)
     K = tech.constants()
     h2_lhv = K["h2_lhv_kwh_per_kg"]
 

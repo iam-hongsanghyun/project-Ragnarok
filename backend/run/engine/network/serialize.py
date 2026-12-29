@@ -94,8 +94,9 @@ def _period_cell(period: Any) -> Any:
 
 #: Workbook annotation columns that are not PyPSA attributes but must survive a PyPSA-native export / import
 #: (``Network.export_to_netcdf`` / ``csv`` / ``excel`` keep any extra static column). ``plant`` is the id of the
-#: Build plant template a component belongs to (``backend/component/generation/plants``). Not an LP input.
-ANNOTATION_COLUMNS: tuple[str, ...] = ("plant",)
+#: Build plant template a component belongs to (``backend/component/generation/plants``). ``electricity`` (carriers) says whether a
+#: bus of this carrier belongs to the electric system. Not LP inputs.
+ANNOTATION_COLUMNS: tuple[str, ...] = ("plant", "electricity")
 
 
 def network_to_model(network: pypsa.Network) -> dict[str, list[dict[str, Any]]]:

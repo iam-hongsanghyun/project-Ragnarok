@@ -95,6 +95,7 @@ def _budget_of_the_run(network: pypsa.Network, snapshots: Any, slack: float) -> 
 _MGA_COMPONENTS: dict[str, tuple[str, str]] = {
     "Generator": ("generators", "p_nom"),
     "Link": ("links", "p_nom"),
+    "Process": ("processes", "p_nom"),
     "StorageUnit": ("storage_units", "p_nom"),
     "Store": ("stores", "e_nom"),
     "Line": ("lines", "s_nom"),

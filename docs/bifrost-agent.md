@@ -573,7 +573,7 @@ Recipes:
 | `cluster_network_hac` | W+confirm | Hierarchical agglomerative (HAC) spatial clustering to n_clusters buses on numeric bus columns (features, default ['x','y']), linkage ward\|… |
 | `derive_from_master` | W+confirm | Derive this session's working model from its stored multi-year MASTER by keeping only selected 'years' and applying attribute 'filters' ([{… |
 | `driver_forecast` | W+confirm | Driver-based demand forecast  |
-| `ev_reshape_demand` | W+confirm | Reshape per-region demand from an EV fleet's daily movement (home overnight, work daytime) |
+| `ev_reshape_demand` | W+confirm | Reshape per-region demand from an EV fleet's daily movement (home overnight, work daytime |
 | `forecast_demand` | W+confirm | Forecast demand growth to a future year (load projection) |
 | `merge_models` | W+confirm | Merge another model into the working model with n.merge: give other_run (a stored run name) OR other_session_id |
 | `sample_workbook` | W+confirm | Representative-day sampling for a fast test run, written into the workbook: the sampled snapshots, their weightings (objective/generators =… |

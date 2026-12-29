@@ -43,6 +43,7 @@ class Availability(BaseModel):
     utcOffset: float | None = Field(None, ge=-14, le=14, description="Hours the model's clock is ahead of UTC. Blank = the file has the model's clock.")
     missing: Literal["", "leave_out", "flat"] = Field("", description="Places without an availability: leave them out, or take the flat value of their carrier.")
     flat: dict[str, float] = Field({}, description="Carrier -> flat availability (0-1) for missing = flat.")
+    fill: Literal["", "between", "none"] = Field("", description="Snapshots that a series has no value for: blank = the same date of another year, else the mean of the hour of day; between = a line between the values before and after; none = nothing, so the place counts as without hourly availability.")
 
 
 class Weather(BaseModel):
@@ -217,7 +218,7 @@ def _availability(out: Result, series: Series, plan: Plan, model: Model) -> set[
             continue
         columns = list(dict.fromkeys(of.values()))
         if labels:
-            got = av.align(frame[columns], plan.availability.utcOffset or 0.0, labels)
+            got = av.align(frame[columns], plan.availability.utcOffset or 0.0, labels, plan.availability.fill)
             values = got.values
             if got.unmatched:
                 blank = ~np.isfinite(values)

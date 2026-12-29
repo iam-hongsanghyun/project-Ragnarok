@@ -6,7 +6,7 @@ Algorithm:
     ASCII: new = old * rating / s_nom, or rating / s_nom.
 
     Symbols: u limit of line l at snapshot t as a share of S, ``lines-s_max_pu`` and where that is blank the ``s_max_pu`` of the line [1]; R rating of the
-    season s(t), summer when the month of t is a summer month and winter otherwise [MVA]; S ``s_nom`` of the line when the rating is applied [MVA].
+    season s(t), or of the month of t where twelve ratings are given, summer when the month of t is a summer month and winter otherwise [MVA]; S ``s_nom`` of the line when the rating is applied [MVA].
 """
 from __future__ import annotations
 
@@ -30,12 +30,14 @@ SUMMER = (4, 5, 6, 7, 8, 9)  # the default of PyPSA: the northern half of the ea
 
 def _effect(values: np.ndarray, static: float, p: dict[str, Any]) -> np.ndarray:
     """``static``: the ``s_max_pu`` of the line, which counts where the series is blank."""
-    summer, winter = p["shares"][p["name"]]
-    share = np.where(np.isin(parse_snapshot_labels(list(p["stamps"])).month, p["summer_months"]), summer, winter)
+    shares, month = p["shares"][p["name"]], np.asarray(parse_snapshot_labels(list(p["stamps"])).month)
+    share = np.asarray(shares)[month - 1] if len(shares) == 12 else np.where(np.isin(month, p["summer_months"]), *shares)
     return np.where(np.isnan(values), static, values) * share if p["compose"] else share
 
 
 def _words(p: dict[str, Any]) -> str:
+    if all(len(s) == 12 for s in p["shares"].values()):
+        return f"{'x' if p['compose'] else '='} rating of the month / s_nom"
     return f"{'x' if p['compose'] else '='} seasonal rating / s_nom, summer in months {', '.join(map(str, p['summer_months']))}"
 
 
@@ -43,7 +45,7 @@ kinds.register(RATING, _effect, _words)
 
 
 def _shares(book: Book, ratings: dict[str, dict[str, float]]) -> tuple[dict[str, list[float]], dict[str, float]]:
-    """``{line: [summer, winter] / s_nom}`` and the static ``s_max_pu`` of each line, or a ``ValueError`` for what PyPSA refuses."""
+    """``{line: [summer, winter] / s_nom}``, or the twelve months of a line that has them, and the static ``s_max_pu`` of each line, or a ``ValueError`` for what PyPSA refuses."""
     if not book.rows("lines"):
         raise ValueError("The model has no lines.")
     if not ratings:
@@ -53,20 +55,21 @@ def _shares(book: Book, ratings: dict[str, dict[str, float]]) -> tuple[dict[str,
         raise ValueError(f"The model has no line {', '.join(map(repr, unknown))}.")
     shares, static = {}, {}
     for name, rating in ratings.items():
-        if "summer" not in rating or "winter" not in rating:
-            raise ValueError(f"ratings[{name!r}] must have 'summer' and 'winter' MVA values.")
-        if not (rating["summer"] > 0 and rating["winter"] > 0):
+        keys = ("summer", "winter") if "summer" in rating or "winter" in rating else tuple(str(m) for m in range(1, 13))
+        if set(rating) != set(keys):
+            raise ValueError(f"ratings[{name!r}] must have 'summer' and 'winter' MVA values, or one for each month, '1' to '12'.")
+        if not all(rating[k] > 0 for k in keys):
             raise ValueError(f"The ratings of {name!r} must be above zero.")
         s_nom, s_max_pu = number(rows[name].get("s_nom")), number(rows[name].get("s_max_pu"))
         if not s_nom > 0:
             raise ValueError(f"The line {name!r} needs an s_nom above zero: the limit is rating / s_nom.")
-        shares[name] = [rating["summer"] / s_nom, rating["winter"] / s_nom]
+        shares[name] = [rating[k] / s_nom for k in keys]
         static[name] = 1.0 if math.isnan(s_max_pu) else s_max_pu  # 1 is the default of PyPSA
     return shares, static
 
 
 def rate(book: Book, ratings: dict[str, dict[str, float]], summer_months: list[int] | None, compose: bool, mode: str) -> dict[str, Any]:
-    """Write ``lines-s_max_pu`` from ratings ``{line: {"summer": MVA, "winter": MVA}}``; ``s_nom`` stays."""
+    """Write ``lines-s_max_pu`` from ratings ``{line: {"summer": MVA, "winter": MVA}}`` or ``{line: {"1": MVA, ... "12": MVA}}``; ``s_nom`` stays."""
     if not book.rows("snapshots"):
         raise ValueError("The model has no snapshots; seasonal ratings need datetime snapshots.")
     shares, static = _shares(book, ratings)

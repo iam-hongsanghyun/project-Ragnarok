@@ -44,7 +44,10 @@ export function SnapshotBuilder({ existingCount, onGenerate, onSetWeightingsFrom
   const [syncWeight, setSyncWeight] = usePersistedState('ui:snapshot-builder:sync-weight', true);
   const [busy, setBusy] = useState(false);
 
-  const resolution = RESOLUTIONS.find((r) => r.id === resolutionId) ?? RESOLUTIONS[2];
+  const [customMinutes, setCustomMinutes] = usePersistedState('ui:snapshot-builder:custom-minutes', '5');
+  const resolution = resolutionId === 'custom'
+    ? { id: 'custom', label: 'Other', hours: Number(customMinutes) / 60 }
+    : RESOLUTIONS.find((r) => r.id === resolutionId) ?? RESOLUTIONS[2];
   const horizon = HORIZONS.find((h) => h.id === horizonId) ?? HORIZONS[0];
 
   const count = horizon.hours === null
@@ -95,8 +98,16 @@ export function SnapshotBuilder({ existingCount, onGenerate, onSetWeightingsFrom
           <span>Resolution</span>
           <select data-tour="snap-resolution" value={resolutionId} onChange={(e) => setResolutionId(e.target.value)}>
             {RESOLUTIONS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+            <option value="custom">Other (minutes)</option>
           </select>
         </label>
+
+        {resolutionId === 'custom' && (
+          <label className="snapshot-builder__field snapshot-builder__field--narrow">
+            <span>Minutes</span>
+            <input type="number" min={1} value={customMinutes} onChange={(e) => setCustomMinutes(e.target.value)} />
+          </label>
+        )}
 
         <label className="snapshot-builder__field">
           <span>Horizon</span>

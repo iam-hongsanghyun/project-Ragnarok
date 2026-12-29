@@ -98,6 +98,8 @@ export interface PathwayConfig {
   snapshotMappingMode: SnapshotMappingMode;
   periods: PathwayPeriodConfig[];
   selectedPeriod: number | null;
+  /** Rate per year (0.03 = 3 %) that sets the objective weight of every period. Absent = the typed weights. */
+  socialDiscountRate?: number;
 }
 
 export interface RollingWindowSummary {
@@ -131,6 +133,10 @@ export interface RollingHorizonConfig {
   window?: 'hours' | 'month';
   /** Calendar-month windows: days of the next month each window also solves (re-solved by the next window). */
   lookaheadDays?: number;
+  /** Calendar-month windows: day of the month a window starts on (1-28). Absent = 1. */
+  monthStartDay?: number;
+  /** Fixed-length windows: a date at which a window starts; the others are whole steps away. Absent = the first snapshot. */
+  windowAnchor?: string;
 }
 
 /** Sampled snapshot blocks ("test run"): solve a reduced snapshot set,
@@ -173,6 +179,8 @@ export interface StochasticConfig {
 
 export interface CarbonPriceScheduleEntry {
   year: number;
+  /** Month the price starts in (1-12); absent = January. */
+  month?: number;
   price: number;
 }
 
@@ -458,6 +466,8 @@ export interface RampConfig {
   rampLimitDown: number | null;
   /** 'thermal' excludes variable renewables from the ramp limit. */
   appliesTo: 'all' | 'thermal';
+  /** Generator carriers the limit applies to, in the place of `appliesTo`. Absent or empty = `appliesTo` decides. */
+  carriers?: string[];
 }
 
 /** Power-flow study mode — solve network physics (pf/lpf) instead of an LP. */
@@ -849,6 +859,8 @@ export interface CommitmentResult {
 /** N-1 contingency study mode — branch loading under each single outage. */
 export interface ContingencyConfig {
   enabled: boolean;
+  /** Rating after an outage as a share of `s_nom`; absent = 1. */
+  ratingFactor?: number;
 }
 
 /** MGA (modelling-to-generate-alternatives) — map the near-optimal capacity

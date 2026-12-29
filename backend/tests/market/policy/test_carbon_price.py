@@ -7,9 +7,11 @@ import numpy as np
 import pandas as pd
 import pypsa
 import pytest
+from fastapi import HTTPException
 
 from backend.run.engine import emission_charges as cp
 from backend.run.engine.emission_charges import parse_carbon_price_config
+from backend.run.engine.emission_charges.price import from_meta
 from backend.run.engine.results import run_pypsa
 
 
@@ -192,3 +194,25 @@ def test_schedule_cost_split_backs_out_scheduled_price() -> None:
     costs = {row["label"]: row["value"] for row in result["costBreakdown"]}
     assert costs["Carbon cost"] > 0
     assert costs["Carbon cost"] / costs["Fuel cost"] == pytest.approx(1.5, rel=1e-3)
+
+
+# ── A price that starts within a year, and rows that cannot be read ──────────
+
+
+def test_a_price_may_start_in_any_month() -> None:
+    """A fiscal year from April and one quarter price: 10 from 2030-04, 20 from 2031-04, 25 from 2031-07; the first one before its start."""
+    cfg = parse_carbon_price_config(99.0, [{"year": 2031, "month": 7, "price": 25}, {"year": 2030, "month": 4, "price": 10}, {"year": 2031, "month": 4, "price": 20}])
+    snaps = pd.DatetimeIndex(["2030-01-15", "2030-04-01", "2031-03-31 23:00", "2031-04-01", "2031-06-30", "2031-07-01", "2035-01-01"])
+    np.testing.assert_allclose(cp.price_series(cfg, snaps), [10, 10, 10, 20, 20, 25, 25], rtol=0, atol=0)
+    assert cp.early_snapshots(cfg, snaps) == 1
+    assert from_meta(cfg.to_meta()) == cfg
+
+
+def test_schedule_rows_that_cannot_be_read_refuse_the_run() -> None:
+    rows = [{"year": "20x5", "price": 10}, {"year": 2030, "price": "ten"}, {"year": 2031, "month": 13, "price": 5}, {"year": 2032, "price": 0}, {"year": 2032, "price": -5}, {}]
+    problems = cp.schedule_problems(rows)
+    assert [p.split(":")[0] for p in problems] == ["row 1", "row 2", "row 3", "rows 4 and 5 both start in 2032."]
+    with pytest.raises(HTTPException) as exc:
+        run_pypsa(_two_year_pathway(), {}, {**_pathway_options(), "carbonPriceSchedule": rows})
+    assert exc.value.status_code == 400 and "20x5" in exc.value.detail
+    assert cp.schedule_problems([{"year": 2030, "price": 0}, {"year": 2031, "month": 4, "price": -5}]) == []

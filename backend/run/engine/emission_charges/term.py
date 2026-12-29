@@ -391,6 +391,21 @@ def write_marginal_cost_adder(network: pypsa.Network, config: CarbonPriceConfig 
 
 # ── what the user is told ─────────────────────────────────────────────────────────
 
+def _unpriced_note(network: pypsa.Network) -> list[str]:
+    """Links and processes whose carrier has ``co2_emissions``: the price is not on them, which is not to be seen from the result."""
+    factors = pd.to_numeric(pd.Series(carrier_emission_factors(network), dtype=object), errors="coerce").fillna(0.0)
+    found: list[str] = []
+    for frame in (network.links, network.processes):
+        rows = first_scenario(frame)
+        if not rows.empty and "carrier" in rows.columns:
+            found += [str(n) for n, c in rows["carrier"].items() if float(factors.get(str(c), 0.0)) != 0.0]
+    if not found:
+        return []
+    named = f"{', '.join(found[:5])}{' and others' if len(found) > 5 else ''}"
+    return [f"The carbon price is charged on generators only. {named}: a link or process whose carrier has co2_emissions, which pays nothing itself. "
+            "Its fuel is priced when a generator of an emitting carrier supplies it; for fuel from a store or another source nothing is paid."]
+
+
 def build_notes(network: pypsa.Network, config: CarbonPriceConfig, currency: str) -> list[str]:
     """Notes of a build: what price the module will send, and to how many generators."""
     if not config.is_active:
@@ -398,18 +413,19 @@ def build_notes(network: pypsa.Network, config: CarbonPriceConfig, currency: str
     notes: list[str] = []
     ef = emission_factors(network)
     n_emitting, n_removing = int((ef > 0).sum()), int((ef < 0).sum())
+    notes += _unpriced_note(network)
     if n_emitting + n_removing == 0:
-        return ["Carbon price set but no generator's carrier has co2_emissions other than 0: nothing is priced."]
+        return ["Carbon price set but no generator's carrier has co2_emissions other than 0: nothing is priced.", *notes]
     if n_removing:
         notes.append(f"{n_removing} generator(s) have a carrier with co2_emissions below 0: they earn the carbon price for what they remove.")
     n_early = early_snapshots(config, network.snapshots)
     if n_early:
         notes.append(
             f"{n_early} snapshot(s) precede the first carbon-price schedule year "
-            f"({config.schedule[0].year}) and are priced at that entry ({config.schedule[0].price:g})."
+            f"({config.schedule[0].label}) and are priced at that entry ({config.schedule[0].price:g}). For no price before it, add an earlier row with price 0."
         )
     if config.is_scheduled and len({e.price for e in config.schedule}) > 1:
-        summary = ", ".join(f"{e.year}→{e.price:.0f}" for e in config.schedule)
+        summary = ", ".join(f"{e.label}→{e.price:g}" for e in config.schedule)
         notes.append(
             f"Carbon price schedule [{summary}] {currency}/t is added to the objective for {n_emitting} "
             "emitting generator(s): price × co2_emissions ÷ efficiency × output (marginal_cost is unchanged)."

@@ -31,13 +31,13 @@ import pypsa
 from backend.app.hook_registry.table import use
 
 from .flex import (
-    CALENDAR,
     REDUCE,
     SERVE,
     SHIFT,
     SITE,
     FlexResource,
     HourValues,
+    calendar_of,
     check_places,
     instant,
     level_values,
@@ -212,15 +212,23 @@ class _Axis:
 
 
 def _calendar(t: pd.Timestamp, per: str) -> pd.Timestamp:
-    """The first instant of the calendar period that holds ``t``. A week starts on Monday."""
+    """The first instant of the calendar period that holds ``t``. A week starts on Monday and a year in January unless ``per`` says otherwise
+    (:func:`.flex.calendar_of`)."""
     day = t.normalize()
-    if per == "week":
-        return day - pd.Timedelta(days=day.weekday())
-    return day.replace(day=1) if per == "month" else day.replace(day=1, month=1) if per == "year" else day
+    name, month, first = calendar_of(per) or ("day", 1, 1)
+    if name == "week":
+        return day - pd.Timedelta(days=(day.weekday() - first) % 7)
+    if name == "month":
+        return day.replace(day=first) - pd.DateOffset(months=int(day.day < first))
+    if name == "year":
+        return day.replace(year=day.year - int((day.month, day.day) < (month, first)), month=month, day=first)
+    return day
 
 
 def _calendar_hours(t: pd.Timestamp, per: str) -> float:
-    return {"day": 24.0, "week": 168.0, "month": 24.0 * t.days_in_month, "year": 24.0 * (366 if t.is_leap_year else 365)}[per]
+    start = _calendar(t, per)
+    name = per.partition("@")[0]
+    return ((start + pd.DateOffset(**{f"{name}s": 1})) - start) / pd.Timedelta(hours=1)
 
 
 def _limits(axis: _Axis, r: FlexResource) -> tuple[np.ndarray, np.ndarray]:
@@ -244,7 +252,7 @@ def _totals(axis: _Axis, r: FlexResource, group: np.ndarray, hours: list[float],
 
 
 def _in(r: FlexResource, labels: list[str], k: int) -> str:
-    return f" in the {r.per if r.per in CALENDAR else 'period'} from {labels[k]}" if r.per else ""
+    return f" in the {r.per if calendar_of(r.per) else 'period'} from {labels[k]}" if r.per else ""
 
 
 def _set_limits(network: pypsa.Network, component: str, name: str, p_nom: float, low: np.ndarray, high: np.ndarray,

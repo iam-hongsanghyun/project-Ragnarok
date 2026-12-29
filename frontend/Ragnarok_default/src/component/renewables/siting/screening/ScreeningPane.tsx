@@ -96,8 +96,9 @@ const BASES: Array<{ value: Basis; label: string }> = [
   { value: 'custom', label: 'Custom offset alias' },
 ];
 
-type Scope = 'all' | 'selected' | 'solar' | 'wind' | 'other';
-type TechFilter = 'all' | Technology;
+/** `tech:<name>`: the sites of one technology. A scope saved before is the bare name. */
+type Scope = string;
+type TechFilter = Technology;
 type RefChoice = 'none' | 'load' | 'price' | `dataset:${string}`;
 
 export function ScreeningPane({ buses, runName, onPotential }: Props) {
@@ -200,9 +201,10 @@ export function ScreeningPane({ buses, runName, onPotential }: Props) {
     const all = units.map((s) => s.name);
     if (scope === 'all' || (regionLevel && scope !== 'selected')) return all;
     if (scope === 'selected') return selected;
-    return units.filter((s) => s.technology === scope).map((s) => s.name);
+    return units.filter((s) => s.technology === scope.replace(/^tech:/, '')).map((s) => s.name);
   }, [units, scope, selected, regionLevel]);
 
+  const technologies = useMemo(() => [...new Set(sites.map((s) => s.technology))].sort(), [sites]);
   const baseParams = useMemo<Omit<ScreenParams, 'sites'> | null>(() => {
     if (!dataId || parsed.error || parsedWeights.error) return null;
     return {
@@ -379,9 +381,7 @@ export function ScreeningPane({ buses, runName, onPotential }: Props) {
                       <span className="scr-label">Technology</span>
                       <select className="sg-setting-select" aria-label="Aggregate technology" value={techFilter} onChange={(e) => setTechFilter(e.target.value as TechFilter)}>
                         <option value="all">All</option>
-                        <option value="solar">Solar only</option>
-                        <option value="wind">Wind only</option>
-                        <option value="other">Other only</option>
+                        {technologies.map((t) => <option key={t} value={t}>{t} only</option>)}
                       </select>
                     </div>
                   </div>
@@ -396,14 +396,12 @@ export function ScreeningPane({ buses, runName, onPotential }: Props) {
           <div className="scr-card-head"><h3>3 · Analysis</h3></div>
           <div className="scr-field">
             <span className="scr-label">{regionLevel ? 'Regions in scope' : 'Sites in scope'}</span>
-            <select className="sg-setting-select" aria-label="Scope" value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
+            <select className="sg-setting-select" aria-label="Scope" value={['all', 'selected'].includes(scope) || scope.startsWith('tech:') ? scope : `tech:${scope}`} onChange={(e) => setScope(e.target.value as Scope)}>
               <option value="all">{regionLevel ? 'All regions' : 'All sites'}</option>
               <option value="selected">{regionLevel ? 'Selected regions' : 'Selected sites'}</option>
               {!regionLevel && (
                 <>
-                  <option value="solar">Solar only</option>
-                  <option value="wind">Wind only</option>
-                  <option value="other">Other only</option>
+                  {technologies.map((t) => <option key={t} value={`tech:${t}`}>{t} only</option>)}
                 </>
               )}
             </select>

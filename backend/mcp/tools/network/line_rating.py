@@ -13,7 +13,7 @@ from backend.mcp.server import _MUT, _needs_confirm, _preview, get_client, mcp
 
 _SEASONAL_DOC = (
     "Write per-snapshot line limits (lines-s_max_pu) from summer/winter MVA ratings, by the rule of PyPSA's "
-    "Lines.apply_seasonal_rating. ratings = {line: {summer: MVA, winter: MVA}}; s_nom is unchanged "
+    "Lines.apply_seasonal_rating. ratings = {line: {summer: MVA, winter: MVA}}, or one for each month, {line: {'1': MVA, ... '12': MVA}}; s_nom is unchanged "
     "(the limit is rating / s_nom). summer_months defaults to the northern hemisphere 4-9; pass "
     "[10,11,12,1,2,3] for the southern. compose=true multiplies into an existing s_max_pu (keeps N-1 "
     "margins); false overwrites. Needs datetime snapshots. Computed from the original "

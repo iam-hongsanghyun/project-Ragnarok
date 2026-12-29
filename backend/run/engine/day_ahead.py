@@ -192,6 +192,24 @@ def renewables(n: Any) -> dict[str, list[str]]:
     return out
 
 
+def error_groups(n: Any, cfg: Config) -> list[tuple[str, float, list[str]]]:
+    """``(kind, error, generators)`` of the error model: wind and solar by :func:`renewables`, and every carrier with an error of its own
+    (``cfg.carrier_error``). Generators of one kind share the common part of the error; a carrier that is neither wind nor solar is a kind by itself."""
+    own = dict(cfg.carrier_error)
+    carrier = n.generators["carrier"].astype(str)
+    out: list[tuple[str, float, list[str]]] = []
+    kinds = renewables(n)
+    for kind, error in (("wind", cfg.wind_error), ("solar", cfg.solar_error)):
+        by_error: dict[float, list[str]] = {}
+        for name in kinds[kind]:
+            by_error.setdefault(own.get(carrier[name], error), []).append(name)
+        out += [(kind, e, names) for e, names in by_error.items()]
+    known = {name for names in kinds.values() for name in names}
+    for c, error in own.items():
+        out.append((c, error, [str(g) for g in n.generators.index[carrier == c] if g not in known]))
+    return [(kind, error, names) for kind, error, names in out if names]
+
+
 def forecast_load(n: Any, model: dict[str, Any] | None, cfg: Config) -> pd.DataFrame:
     """The forecast load (MW): the sheet first, the error model for what it leaves out."""
     hours = n.snapshot_weightings["generators"].to_numpy(dtype=float)
@@ -207,12 +225,12 @@ def forecast_load(n: Any, model: dict[str, Any] | None, cfg: Config) -> pd.DataF
 def forecasts(n: Any, model: dict[str, Any] | None, cfg: Config) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The forecast load (MW) and availability (per unit): the sheets first, the error model for what they leave out."""
     hours, load = n.snapshot_weightings["generators"].to_numpy(dtype=float), forecast_load(n, model, cfg)
-    kinds = renewables(n)
+    groups = error_groups(n, cfg)
     pu = n.get_switchable_as_dense("Generator", "p_max_pu")
     given = _sheet(model, AVAILABILITY_SHEET, n.snapshots, n.generators.index, "generator")
-    share = pu[[*dict.fromkeys([*kinds["wind"], *kinds["solar"], *given.columns])]].copy()
-    for kind, error in (("wind", cfg.wind_error), ("solar", cfg.solar_error)):
-        drawn = [x for x in kinds[kind] if x not in given]
+    share = pu[[*dict.fromkeys([*(name for _, _, names in groups for name in names), *given.columns])]].copy()
+    for kind, error, names in groups:
+        drawn = [x for x in names if x not in given]
         if error > 0 and drawn:
             top = np.maximum(1.0, share[drawn].max())
             share[drawn] = np.clip(share[drawn] * (1.0 + error * errors(kind, drawn, hours, cfg)), 0.0, top.to_numpy())

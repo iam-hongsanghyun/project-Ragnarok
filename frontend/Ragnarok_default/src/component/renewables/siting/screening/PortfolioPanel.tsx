@@ -197,7 +197,7 @@ export function PortfolioPanel({ params, sites, level, selected, siteColors, the
             )}
             <div className="scr-field">
               <span className="scr-label">Max weight per {noun}</span>
-              <NumberDraftInput className="scr-input scr-input--short" min={0.05} max={1} step={0.05} aria-label="Max weight" {...maxWeightField} />
+              <NumberDraftInput className="scr-input scr-input--short" min={0} max={1} step={0.05} aria-label="Max weight" {...maxWeightField} />
             </div>
             <div className="scr-field">
               <span className="scr-label">Region caps (region:share){regionLevel ? ', total over its technologies' : ''}</span>

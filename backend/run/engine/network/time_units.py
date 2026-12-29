@@ -143,7 +143,8 @@ def ramp_config_rows(model: dict[str, Any], cfg: dict[str, Any] | None) -> list[
     """Rows the ``rampConfig`` run option stands for: a default rate (fraction of p_nom per HOUR) per generator.
 
     ``rampConfig = {enabled, rampLimitUp, rampLimitDown, appliesTo}`` is a convenience that fills the module's
-    rows for every supply generator (``appliesTo = "thermal"``: variable renewables excluded) that has no value of its
+    rows for every supply generator (``appliesTo = "thermal"``: variable renewables excluded; ``carriers``: only these, whatever
+    ``appliesTo`` says) that has no value of its
     own for that attribute: neither a row nor a number typed in the component column (a generator's own value wins). Load-shedding backstops are never given a ramp. Returns the rows to ADD (empty when the
     option is off); the caller writes them into the workbook or declares them in the run notes.
     """
@@ -151,6 +152,7 @@ def ramp_config_rows(model: dict[str, Any], cfg: dict[str, Any] | None) -> list[
         return []
     existing = {(r.component, r.name, r.attribute) for r in read_rows(model)}
     applies = str(cfg.get("appliesTo", "all") or "all")
+    named = {str(c) for c in cfg.get("carriers") or []}
     up = _num(cfg.get("rampLimitUp"))
     down = _num(cfg.get("rampLimitDown"))
     out: list[dict[str, Any]] = []
@@ -161,7 +163,7 @@ def ramp_config_rows(model: dict[str, Any], cfg: dict[str, Any] | None) -> list[
             continue
         name = str(g["name"]).strip()
         carrier = g.get("carrier")
-        if is_shedding(name, carrier) or (applies == "thermal" and is_variable_renewable(carrier)):
+        if is_shedding(name, carrier) or (str(carrier or "") not in named if named else applies == "thermal" and is_variable_renewable(carrier)):
             continue
         for attr, rate in (("ramp_limit_up", up), ("ramp_limit_down", down)):
             if rate is not None and ("generators", name, attr) not in existing and _num(g.get(attr)) is None:

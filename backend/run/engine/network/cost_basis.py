@@ -159,9 +159,10 @@ def resolve_discount_rate(
 
     Order: the caller's value (the run's scenario / the app Settings), the active scenario
     preset (``RAGNAROK_Scenarios``), then a ``discountRate`` key of ``RAGNAROK_Settings``.
-    ``(None, "")`` when the workbook states none.
+    ``(None, "")`` when the workbook states none. A rate at or below -100 % has no annuity and is passed over; every other
+    stated rate is used. A 0 in a preset is "not set" there (the presets wrote it for an empty field).
     """
-    if explicit is not None and 0.0 <= explicit < 1.0:
+    if explicit is not None and explicit > -1.0:
         return float(explicit), "the run / app setting"
     import json
 
@@ -178,14 +179,14 @@ def resolve_discount_rate(
             candidate = _number((payload or {}).get("discountRate")) if isinstance(payload, dict) else None
             if candidate is None:
                 candidate = _number(row.get("discountRate"))
-            if candidate is not None and 0.0 < candidate < 1.0:
+            if candidate is not None and candidate > -1.0 and candidate != 0.0:
                 return float(candidate), "the scenario preset"
     settings = model.get("RAGNAROK_Settings")
     if isinstance(settings, list):
         for row in settings:
             if isinstance(row, dict) and str(row.get("key", "")).strip() == "discountRate":
                 candidate = _number(row.get("value"))
-                if candidate is not None and 0.0 <= candidate < 1.0:
+                if candidate is not None and candidate > -1.0:
                     return float(candidate), "the project settings"
     return None, ""
 
@@ -267,6 +268,8 @@ def _migrate_costs(out: dict[str, Any], report: MigrationReport, discount_rate: 
     if rate is None:
         rate, source = _fallback_rate(), "the app default (the workbook states no discount rate)"
     report.discount_rate, report.discount_rate_source = rate, source
+    if not 0.0 <= rate < 1.0:
+        report.notes.append(f"The discount rate of {source} is {rate * 100:g} % a year (0.05 is 5 %); it was used as entered.")
     life_default = _fallback_lifetime()
     pathway = _is_pathway(out)
 

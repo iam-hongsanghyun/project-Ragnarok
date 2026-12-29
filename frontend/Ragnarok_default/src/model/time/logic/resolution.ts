@@ -11,7 +11,7 @@
 import type { GridRow } from 'app/types';
 
 /** Resolutions offered as one-click resamples (hours). */
-export const RESOLUTION_CHOICES_HOURS = [1, 2, 3, 4, 6, 12];
+export const RESOLUTION_CHOICES_HOURS = [1, 2, 3, 4, 6, 8, 12, 24];
 
 function median(values: number[]): number | null {
   if (values.length === 0) return null;

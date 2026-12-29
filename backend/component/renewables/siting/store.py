@@ -166,7 +166,7 @@ def save_own_series(session: str, potential_id: str, data: bytes, filename: str,
     if bad := [f"{c} ({a:g} to {b:g})" for c, a, b in zip(frame.columns, low, high) if a < -tables.CF_TOLERANCE or b > 1 + tables.CF_TOLERANCE]:
         raise PotentialError(f"An availability must be 0 to 1. Outside: {', '.join(bad[:6])}{' ...' if len(bad) > 6 else ''}." + (" Percent? Divide by 100." if np.nanmax(high) <= 100 else ""))
     keep_series(session, potential_id, OWN, frame.clip(0, 1))
-    notes = [f"{report['timestamps']['unparseable']} row(s) with a time that cannot be read were left out."] if report["timestamps"]["unparseable"] else []
+    notes = [f"{report['timestamps']['unparseable']} of {report['timestamps']['rowsRead']} row(s) have a time that cannot be read and were left out."] if report["timestamps"]["unparseable"] else []
     notes += [f"{report['duplicates']['count']} time(s) came more than once and were averaged."] if report["duplicates"]["count"] else []
     notes += [f"{report['nonNumericValues']} value(s) are no numbers and count as blank."] if report["nonNumericValues"] else []
     meta[OWN] = {"filename": filename, "series": frame.shape[1], "steps": len(frame), "start": str(frame.index[0]) if len(frame) else "", "end": str(frame.index[-1]) if len(frame) else "",

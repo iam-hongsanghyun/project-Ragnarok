@@ -21,6 +21,9 @@ chargers that can discharge [-]; a_h share of the fleet plugged in by hour of da
 hour of day [1/h, sums to 1]; a-bar_t, s-bar_t their means over the hours snapshot t covers (its gap to the next
 timestamp, 1 to 24 h); w_t snapshot weight [h]; P in MW, E in MWh, L_t in MW.
 
+Both profiles may have 168 values instead, by hour of the week from Monday 00:00: weekends and working days then differ. The driving of a
+week is 7 d: s_h = 7 x value / sum of the values.
+
 The fleet does not move between buses, and it is one aggregate battery: the plugged-in share limits power, but the
 whole battery's energy is always there.
 
@@ -50,6 +53,7 @@ SERIES_SHEETS = ("storage_units-p_max_pu", "storage_units-p_min_pu", "storage_un
 _INDEX_KEYS = ("snapshot", "name", "datetime", "timestep", "index")
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\- ]*$")
 HOURS_PER_DAY = 24
+HOURS_PER_WEEK = 168
 KW_PER_MW = 1000.0
 
 
@@ -85,8 +89,8 @@ def _number(spec: dict[str, Any], key: str, fleet: str, *, required: bool = Fals
 def _profile(spec: dict[str, Any], key: str, fleet: str, *, normalise: bool) -> list[float]:
     raw = spec.get(key)
     values = defaults()["profiles"][key]["values"] if raw in (None, "", []) else raw
-    if not isinstance(values, list) or len(values) != HOURS_PER_DAY:
-        raise ValueError(f"EV fleet {fleet!r}: {key} must list {HOURS_PER_DAY} values, one per hour of day.")
+    if not isinstance(values, list) or len(values) not in (HOURS_PER_DAY, HOURS_PER_WEEK):
+        raise ValueError(f"EV fleet {fleet!r}: {key} must list {HOURS_PER_DAY} values, one per hour of day, or {HOURS_PER_WEEK}, one per hour of the week from Monday 00:00.")
     try:
         out = [float(v) for v in values]
     except (TypeError, ValueError) as exc:
@@ -97,7 +101,7 @@ def _profile(spec: dict[str, Any], key: str, fleet: str, *, normalise: bool) -> 
         total = sum(out)
         if total <= 0:
             raise ValueError(f"EV fleet {fleet!r}: {key} must be positive in at least one hour.")
-        return [v / total for v in out]
+        return [v / total * (len(out) / HOURS_PER_DAY) for v in out]
     if any(v > 1 for v in out):
         raise ValueError(f"EV fleet {fleet!r}: {key} is a share of the fleet and must be <= 1 in every hour.")
     return out
@@ -109,11 +113,11 @@ def normalise_fleet(spec: dict[str, Any], buses: set[str]) -> dict[str, Any]:
     Args:
         spec: ``{name, bus, vehicles, batteryKWh, chargerKW, dailyKWh}`` (required) and optionally
             ``chargeEfficiency, dischargeEfficiency, v2gShare, initialSoc, degradationCost, cyclic, availability[24],
-            driving[24]``.
+            driving[24]`` (or 168 values each, by hour of the week).
         buses: bus names of the workbook (the fleet's ``bus`` must be one).
 
     Raises:
-        ValueError: a missing or out-of-range value, or a fleet that cannot recharge a day's driving.
+        ValueError: a missing or out-of-range value.
     """
     name = str(spec.get("name") or "").strip()
     if not _NAME_RE.match(name):
@@ -135,12 +139,17 @@ def normalise_fleet(spec: dict[str, Any], buses: set[str]) -> dict[str, Any]:
     out["availability"] = _profile(spec, "availability", name, normalise=False)
     out["driving"] = _profile(spec, "driving", name, normalise=True)
 
-    chargeable = out["chargerKW"] * out["chargeEfficiency"] * sum(out["availability"])  # kWh per vehicle per day
-    if chargeable < out["dailyKWh"]:
-        raise ValueError(
-            f"EV fleet {name!r}: a day's driving ({out['dailyKWh']:g} kWh per vehicle) is more than the chargers can put back "
-            f"({chargeable:.3g} kWh per vehicle = chargerKW x chargeEfficiency x plugged-in hours); the model would be infeasible.")
     return out
+
+
+def recharge_warning(fleet: dict[str, Any]) -> str | None:
+    """What to say of a normalised fleet that drives more in a mean day than its chargers can put back."""
+    days = len(fleet["availability"]) / HOURS_PER_DAY
+    chargeable = fleet["chargerKW"] * fleet["chargeEfficiency"] * sum(fleet["availability"]) / days  # kWh per vehicle per day
+    if chargeable >= fleet["dailyKWh"]:
+        return None
+    return (f"Warning: EV fleet {fleet['name']!r} drives {fleet['dailyKWh']:g} kWh per vehicle and day, more than the chargers can put back "
+            f"({chargeable:.3g} kWh = chargerKW x chargeEfficiency x plugged-in hours of a day). A run has a solution only while the starting charge lasts, and none with a cyclic charge.")
 
 
 # ── snapshots -> hours covered ───────────────────────────────────────────────────
@@ -160,7 +169,7 @@ def _parse(stamp: str) -> datetime:
 
 
 def covered_hours(snapshot_rows: list[dict[str, Any]]) -> list[list[int]]:
-    """Hours of day each snapshot covers: from its own hour over the gap to the next timestamp (1 to 24 h).
+    """Hours of the week (0 = Monday 00:00) each snapshot covers: from its own hour over the gap to the next timestamp (1 to 168 h).
 
     The last snapshot of the sheet (and of each investment period) takes the gap before it; a single snapshot
     covers one hour.
@@ -175,13 +184,15 @@ def covered_hours(snapshot_rows: list[dict[str, Any]]) -> list[list[int]]:
             gap = gaps[-1] if gaps and periods[i - 1] == periods[i] else 1.0
         gaps.append(gap)
     return [
-        [(stamp.hour + k) % HOURS_PER_DAY for k in range(max(1, min(HOURS_PER_DAY, round(gap) if gap > 0 else 1)))]
+        [(stamp.weekday() * HOURS_PER_DAY + stamp.hour + k) % HOURS_PER_WEEK for k in range(max(1, min(HOURS_PER_WEEK, round(gap) if gap > 0 else 1)))]
         for stamp, gap in zip(stamps, gaps)
     ]
 
 
 def _mean(values: list[float], hours: list[int]) -> float:
-    return sum(values[h] for h in hours) / len(hours)
+    """Mean over the covered hours of the week of a profile by hour of day (24 values) or of the week (168)."""
+    covered = hours[:len(values)]
+    return sum(values[h % len(values)] for h in covered) / len(covered)
 
 
 # ── what the workbook already carries ────────────────────────────────────────────
@@ -308,6 +319,8 @@ def compute_rows(model: Model, config: dict[str, Any] | None) -> dict[str, Any]:
         units: list[dict[str, Any]] = []
         for spec in specs:
             fleet = normalise_fleet(spec, buses)
+            if warning := recharge_warning(fleet):
+                notes.append(warning)
             built = fleet_rows(fleet, hours)
             if built["row"]["name"] in taken:
                 raise ValueError(f"EV fleet {fleet['name']!r}: storage_units already has a row named {built['row']['name']!r}.")

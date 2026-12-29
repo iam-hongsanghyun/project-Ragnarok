@@ -3,9 +3,10 @@
  */
 import React, { useState, useEffect } from 'react';
 import { PathwayConfig, RollingHorizonConfig, WorkbookModel } from 'app/types';
-import { hoursToSnapshots, normalizeRollingConfig, rollingHours } from 'market/structure/horizon/logic/rolling';
+import { computeWindows, firstWindowRows, hoursToSnapshots, normalizeRollingConfig, rollingHours } from 'market/structure/horizon/logic/rolling';
 import { medianWeightingHours } from 'model/time/logic/resolution';
 import { formatTimestamp } from 'app/utils/helpers';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 const MIN_CHUNKS = 1;
 
@@ -50,21 +51,17 @@ function horizonFromChunks(window: number, chunks: number, overlap: number): num
   return Math.min(window, step + cappedOverlap);
 }
 
-function computeWindows(
-  totalSnapshots: number,
-  horizon: number,
-  overlap: number,
-): Array<{ start: number; end: number }> {
-  const step = Math.max(1, horizon - overlap);
-  const result: Array<{ start: number; end: number }> = [];
-  for (let start = 0; start < totalSnapshots; start += step) {
-    result.push({ start, end: Math.min(totalSnapshots, start + horizon) });
-  }
-  return result;
+/** `config` with the counts a run uses: the stored hours at the step of the snapshots, or the stored counts of an older project. */
+function atStep(config: RollingHorizonConfig, stepHours: number): RollingHorizonConfig {
+  return {
+    ...config,
+    horizonSnapshots: config.horizonHours !== undefined ? hoursToSnapshots(config.horizonHours, stepHours) : config.horizonSnapshots,
+    overlapSnapshots: config.overlapHours !== undefined ? hoursToSnapshots(config.overlapHours, stepHours) : config.overlapSnapshots,
+  };
 }
 
 export function RollingSection({
-  rollingConfig,
+  rollingConfig: stored,
   onRollingConfigChange,
   pathwayConfig,
   maxSnapshots,
@@ -77,6 +74,7 @@ export function RollingSection({
   // Rows are the workbook's snapshots (no run-time stride); each stands for `stepHours` in the solve.
   const weight = 1;
   const stepHours = medianWeightingHours(model.snapshots) ?? 1;
+  const rollingConfig = atStep(stored, stepHours);
   const windowSnapshots = Math.max(1, Math.floor(rawWindow));
   const maxChunks = Math.max(MIN_CHUNKS, windowSnapshots);
 
@@ -95,7 +93,8 @@ export function RollingSection({
   const horizon = Math.max(1, rollingConfig.horizonSnapshots);
   const overlap = Math.max(0, Math.min(rollingConfig.overlapSnapshots, horizon - 1));
   const step = Math.max(1, horizon - overlap);
-  const windows = computeWindows(windowSnapshots, horizon, overlap);
+  const firstRow = (model.snapshots ?? [])[pathwayConfig.enabled ? 0 : snapshotStart];
+  const windows = computeWindows(windowSnapshots, horizon, overlap, firstWindowRows(rollingConfig.windowAnchor, firstRow?.snapshot ?? firstRow?.name, step, stepHours));
 
   const monthMode = rollingConfig.window === 'month';
   const [lookText, setLookText] = useState<string>(String(rollingConfig.lookaheadDays ?? ''));
@@ -229,7 +228,7 @@ export function RollingSection({
               </button>
             </div>
             <p className="sg-setting-hint">
-              Calendar month: one window per month, starting on the 1st, that also solves the look-ahead days of the next month
+              Calendar month: one window per month, starting on the day below, that also solves the look-ahead days of the next month
               and keeps its own month only; a month&apos;s period budgets apply in full inside its window.
             </p>
           </div>
@@ -248,6 +247,38 @@ export function RollingSection({
                 onBlur={(e) => commitLook(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
               />
+            </div>
+          )}
+          {monthMode && (
+            <div className="sg-setting-row">
+              <label className="sg-setting-label" htmlFor="rs-rolling-month-day">Month starts on day</label>
+              <NumberDraftInput
+                id="rs-rolling-month-day" className="sg-num-input" min={1} max={28} step={1} integer whenEmpty={1} value={rollingConfig.monthStartDay}
+                onCommit={(day) => {
+                  const { monthStartDay: _previous, ...rest } = rollingConfig;
+                  onRollingConfigChange(normalizeRollingConfig(day === null ? rest : { ...rest, monthStartDay: day }));
+                }}
+              />
+              <p className="sg-setting-hint">1 to 28, for a billing or gas month: a later day is not in every month.</p>
+            </div>
+          )}
+          {!monthMode && (
+            <div className="sg-setting-row">
+              <label className="sg-setting-label" htmlFor="rs-rolling-anchor">A window starts at</label>
+              <input
+                id="rs-rolling-anchor"
+                type="datetime-local"
+                className="sg-num-input"
+                value={(rollingConfig.windowAnchor ?? '').slice(0, 16)}
+                onChange={(e) => {
+                  const { windowAnchor: _previous, ...rest } = rollingConfig;
+                  onRollingConfigChange(normalizeRollingConfig(e.target.value ? { ...rest, windowAnchor: e.target.value } : rest));
+                }}
+              />
+              <p className="sg-setting-hint">
+                Blank: at the first snapshot. With a date the other windows start a whole number of steps (window less overlap) from it, so with
+                a step of 168 h each starts on that weekday; the first window is shorter where the run starts in between.
+              </p>
             </div>
           )}
           {!monthMode && (<>

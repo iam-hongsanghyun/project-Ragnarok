@@ -19,6 +19,7 @@ Settings rather than on the workbook:
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -101,8 +102,18 @@ def _as_bool(value: Any, default: bool) -> bool:
     return default
 
 
+def _unreadable(cells: pd.Series, readable: Callable[[Any], bool]) -> list[tuple[str, Any]]:
+    """``(name, cell)`` of the cells that hold something, and not a value of the column's type."""
+    return [(str(name), v) for name, v in cells.items()
+            if v is not None and not (isinstance(v, float) and np.isnan(v)) and str(v).strip() != "" and not readable(v)]
+
+
+def _is_bool_cell(value: Any) -> bool:
+    return isinstance(value, (bool, int, float, np.bool_, np.integer, np.floating)) or str(value).strip().lower() in _TRUE_TOKENS | _FALSE_TOKENS
+
+
 def _coerce_numeric_columns(
-    df: pd.DataFrame, network: pypsa.Network, list_name: str
+    df: pd.DataFrame, network: pypsa.Network, list_name: str, notes: list[str] | None = None
 ) -> pd.DataFrame:
     """Coerce numeric / boolean columns; blanks/junk → the PyPSA default.
 
@@ -112,15 +123,25 @@ def _coerce_numeric_columns(
     coerce each float/int-typed column with ``to_numeric(errors='coerce')`` and
     fill the resulting NaNs with the attribute's PyPSA default — exactly what an
     *absent* column would have produced — so a blank cell can never crash a run.
+    A cell that holds text instead of a value is named in ``notes`` with the default that was used.
     """
     defaults = network.components[list_name].defaults
+
+    def tell(col: str, bad: list[tuple[str, Any]]) -> None:
+        if bad and notes is not None:
+            shown = ", ".join(f"{name}: {str(v)[:40]!r}" for name, v in bad[:3])
+            notes.append(f"Warning: {list_name}.{col}: {len(bad)} cell(s) are not {'true or false' if defaults.at[col, 'dtype'].kind == 'b' else 'a number'} "
+                         f"({shown}{', ...' if len(bad) > 3 else ''}); PyPSA's default {defaults.at[col, 'default']} was used for them.")
+
     for col in list(df.columns):
         if col in defaults.index and defaults.at[col, "dtype"].kind == "b":
+            tell(col, _unreadable(df[col], _is_bool_cell))
             df[col] = df[col].map(lambda v, d=bool(defaults.at[col, "default"]): _as_bool(v, d))
             continue
         if col not in defaults.index or defaults.at[col, "dtype"].kind not in ("f", "i"):
             continue
         coerced = pd.to_numeric(df[col], errors="coerce")
+        tell(col, _unreadable(df[col][coerced.isna()], lambda _v: False))
         df[col] = coerced.fillna(defaults.at[col, "default"])
     return df
 
@@ -174,7 +195,7 @@ def _load_model(
     # RB9: weightings authored on the snapshots sheet (PyPSA snapshots.csv
     # `objective`/`stores`/`generators`) are kept, not overwritten by a 1 h
     # stride further down.
-    authored_weights = imported_weightings(model, network.snapshots)
+    authored_weights = imported_weightings(model, network.snapshots, notes)
     if authored_weights is not None:
         for col in WEIGHTING_COLUMNS:
             if col in authored_weights.columns:
@@ -190,6 +211,7 @@ def _load_model(
     # `network` and `snapshots` are handled explicitly; every other schema-
     # defined sheet should flow through the generic component path.
     ordered = _ordered_component_sheets(network)
+    not_pypsa: list[str] = []
     for sheet_name, cls in ordered:
         rows = [r for r in (model.get(sheet_name) or []) if _has_name(r)]
         if not rows:
@@ -206,6 +228,7 @@ def _load_model(
                 col for col in df.columns
                 if col in allowed_static or col == "name" or col in extra_ports
             ]
+            not_pypsa += [f"{sheet_name}.{col}" for col in df.columns if col not in keep]
             df = df.loc[:, keep]
         df = _normalize_extra_port_columns(df, sheet_name)
         # Note: zero columns is fine — we still add the components using all
@@ -214,10 +237,12 @@ def _load_model(
             continue
         if "carrier" in df.columns and cls != "Carrier":
             _ensure_carriers(network, df["carrier"], notes)
-        df = _coerce_numeric_columns(df, network, sheet_name)
+        df = _coerce_numeric_columns(df, network, sheet_name, notes)
         kwargs = {col: df[col].tolist() for col in df.columns}
         network.add(cls, df.index.tolist(), **kwargs)
 
+    if not_pypsa:
+        notes.append(f"Columns that are not PyPSA inputs, so the solve does not use them (a Ragnarok function that reads one by its name still does): {', '.join(not_pypsa)}.")
     refuse_unknown_buses(network)  # PyPSA's own check, strict: no silent row drops
 
     # PyPSA >= 1.3 piecewise-linear curves (`<list>-<attr>-pw` sheets), attached
@@ -409,20 +434,13 @@ def build_network(
 
     # `discountRate` no longer converts anything: costs go to PyPSA as the workbook holds
     # them, and each overnight_cost row carries its own discount_rate. The scenario value
-    # is the project setting Forge writes INTO the workbook (Fill discount rate); it is
-    # still range-checked so a percentage typed as 5 cannot be written as 500 %.
+    # is the project setting Forge writes INTO the workbook (Fill discount rate). An unusual
+    # rate is used as it is there, and named here (5 is 500 %, not 5 %).
     raw_rate = scenario.get("discountRate")
     discount_rate = None if raw_rate is None or raw_rate == "" else number(raw_rate)
     if discount_rate is not None and not (0.0 <= discount_rate < 1.0):
-        from fastapi import HTTPException
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"discountRate must be a fraction with 0 <= r < 1 (e.g. 0.05 for 5 %), "
-                f"got {discount_rate:g}. A percentage typed as a whole number (5) would "
-                "be written as a 500 % discount rate."
-            ),
-        )
+        notes.append(f"Warning: the project discount rate is {discount_rate:g}, which is {discount_rate * 100:g} % a year (0.05 is 5 %). "
+                     "The run does not use it: each overnight_cost row carries its own discount_rate.")
     currency = run_currency.of_run(options)
 
     network, uncovered_by_sheet, authored_weights = _load_model(
@@ -598,6 +616,7 @@ def build_network(
         notes,
         enable_load_shedding=enable_load_shedding,
         load_shedding_cost=load_shedding_cost,
+        bus_rows=model.get("buses"),
         currency=currency,
     )
 
@@ -612,7 +631,7 @@ def build_network(
     )
 
     if rolling.enabled:
-        rolling = resolve_rolling(rolling, time_units.step_hours(network)[0], notes)
+        rolling = resolve_rolling(rolling, time_units.step_hours(network)[0], notes, start=network.snapshots[0] if len(network.snapshots) else None)
         # Rows each rolling window COMMITS (horizon - overlap): custom/DSL
         # budgets are apportioned by these hours so overlapping windows do not
         # each spend a full share (see ModelContext.window_fraction).

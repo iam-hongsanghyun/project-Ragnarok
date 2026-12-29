@@ -146,8 +146,9 @@ def _apply_ts_sheet(
     ``...T00:00:00Z`` stamps match the naive snapshot index. Snapshots the sheet
     has **no row for** stay NaN here and are returned, so the caller can refuse
     the run once the modelled window is known (a NaN ``p_max_pu``/``p_min_pu``
-    silently drops the bound in the LP). A blank cell inside a covered row is
-    filled from the component's static value and reported in ``notes``.
+    silently drops the bound in the LP). A blank or unreadable cell inside a covered row is
+    filled from the component's static value and reported in ``notes``, as is a column that
+    names no component.
 
     Returns:
         The snapshot labels with no row in this sheet (empty when fully covered).
@@ -158,17 +159,33 @@ def _apply_ts_sheet(
         (k for k in ("snapshot", "datetime", "name", "index", "timestep") if k in df.columns),
         None,
     )
+    sheet = f"{list_name}-{attr}"
+
+    def tell(text: str) -> None:
+        if notes is not None:
+            notes.append(f"Warning: time-series sheet '{sheet}': {text}")
+
     if label_col is None:
+        tell("no snapshot column, so it was not used.")
         return no_gap
     data = df.drop(columns=[label_col, *([c for c in ("period",) if c in df.columns])])
     if data.empty:
         return no_gap
     static_frame = network.components[list_name].static
     valid_cols = [c for c in data.columns if c in static_frame.index]
+    unknown = [str(c) for c in data.columns if c not in static_frame.index]
+    if unknown:
+        tell(f"{len(unknown)} column(s) name no row of '{list_name}' and were not used: {', '.join(unknown)}.")
     if not valid_cols:
         return no_gap
     # A sheet of whole numbers would stay int64, and an average (temporal clustering) does not fit in that.
-    data = data[valid_cols].apply(pd.to_numeric, errors="coerce").astype(float)
+    typed = data[valid_cols]
+    data = typed.apply(pd.to_numeric, errors="coerce").astype(float)
+    text_cells = data.isna() & typed.notna() & typed.astype(str).apply(lambda c: c.str.strip() != "")
+    if bool(text_cells.to_numpy().any()):
+        first = next(c for c in text_cells.columns if text_cells[c].any())
+        tell(f"{int(text_cells.to_numpy().sum())} cell(s) are not a number (first: {first}, "
+             f"{str(typed.loc[text_cells[first], first].iloc[0])[:40]!r}) and count as blank.")
     if isinstance(network.snapshots, pd.MultiIndex):
         if "period" in df.columns:
             periods = df["period"].apply(lambda v: int(number(v))).tolist()

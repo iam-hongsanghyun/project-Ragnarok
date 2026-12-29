@@ -151,6 +151,16 @@ export function voltageOf(row: GridRow): number | null {
 
 export const isElectricCarrier = (carrier: string): boolean => carrier === '' || ELECTRICITY.test(carrier);
 
+/** {@link isElectricCarrier}, unless the carriers sheet says it in its column `electricity`. */
+function electricOf(model: WorkbookModel): (carrier: string) => boolean {
+  const stated = new Map<string, boolean>();
+  for (const c of rowsOf(model, 'carriers')) {
+    const word = str(c.electricity).toLowerCase();
+    if (/^(true|1|yes|false|0|no)$/.test(word)) stated.set(str(c.name), /^(true|1|yes)$/.test(word));
+  }
+  return (carrier) => stated.get(carrier) ?? isElectricCarrier(carrier);
+}
+
 const fmt = (v: number): string => v.toLocaleString(undefined, { maximumFractionDigits: 3 });
 const fmtKv = (v: number | null): string => (v === null ? 'voltage not set' : `${fmt(v)} kV`);
 const truncate = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}~` : s);
@@ -246,14 +256,15 @@ export function buildSldLayout(model: WorkbookModel, options: SldOptions = DEFAU
 
   // ---- candidate buses ---------------------------------------------------------------------------------------------
   const allBuses = rowsOf(model, 'buses').filter((b) => str(b.name) !== '' && str(b[PLANT_COLUMN]) === '');
-  const voltageLevels = Array.from(new Set(allBuses.filter((b) => isElectricCarrier(str(b.carrier))).map(voltageOf).filter((v): v is number => v !== null))).sort((a, b) => b - a);
+  const isElectric = electricOf(model);
+  const voltageLevels = Array.from(new Set(allBuses.filter((b) => isElectric(str(b.carrier))).map(voltageOf).filter((v): v is number => v !== null))).sort((a, b) => b - a);
   const areas = Array.from(new Set(allBuses.map((b) => str(b.country)).filter(Boolean))).sort(compare);
 
   const nodes = new Map<string, BusNode>();
   for (const row of allBuses) {
     const name = str(row.name);
     const carrier = str(row.carrier);
-    const electric = isElectricCarrier(carrier);
+    const electric = isElectric(carrier);
     if (!electric && !options.showNonElectric) continue;
     const vNom = electric ? voltageOf(row) : null;
     if (electric && options.voltageFilter !== null && vNom !== options.voltageFilter) continue;
@@ -334,7 +345,7 @@ export function buildSldLayout(model: WorkbookModel, options: SldOptions = DEFAU
       outer: for (const r of members) {
         for (const col of ['bus', 'bus0', 'bus1', 'bus2', 'bus3']) {
           const candidate = str(r[col]);
-          if (candidate && nodes.has(candidate) && isElectricCarrier(nodes.get(candidate)?.carrier ?? '')) { bus = candidate; break outer; }
+          if (candidate && nodes.has(candidate) && isElectric(nodes.get(candidate)?.carrier ?? '')) { bus = candidate; break outer; }
         }
       }
     }
@@ -410,7 +421,7 @@ export function buildSldLayout(model: WorkbookModel, options: SldOptions = DEFAU
       const loads: SldItem[] = p.loads.map((t) => { const it = { ...t, x: lx + t.w / 2 }; lx += t.w; return it; });
       sldBuses.set(name, {
         name, x, y: 0, w: p.w, h: SLD.barHeight, band: row.band, row: ri, label, vNom: n.vNom, carrier: n.carrier,
-        tooltip: [`Bus ${name}`, n.carrier !== '' && !isElectricCarrier(n.carrier) ? `carrier: ${n.carrier}` : `v_nom: ${fmtKv(n.vNom)}`, ...(str(n.row.country) ? [`area: ${str(n.row.country)}`] : [])],
+        tooltip: [`Bus ${name}`, n.carrier !== '' && !isElectric(n.carrier) ? `carrier: ${n.carrier}` : `v_nom: ${fmtKv(n.vNom)}`, ...(str(n.row.country) ? [`area: ${str(n.row.country)}`] : [])],
         top, loads,
       });
       x += p.w + SLD.busGap;

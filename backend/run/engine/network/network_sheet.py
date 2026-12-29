@@ -51,6 +51,9 @@ def _apply_network_sheet(
             continue
         applied_fields.append(field)
 
+    unused = [str(k) for k, v in network_row.items() if v not in (None, "") and str(k) not in applied_fields]
+    if unused:
+        notes.append(f"Network sheet fields a run does not use: {', '.join(unused)}.")
     if applied_fields:
         notes.append(
             "Applied network sheet fields: " + ", ".join(applied_fields) + "."

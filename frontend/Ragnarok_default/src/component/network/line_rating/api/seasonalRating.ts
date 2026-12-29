@@ -3,6 +3,9 @@ import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { GridRow } from 'app/types';
 
+/** MVA by season, or by month ('1' to '12'). */
+export type LineRating = { summer: number; winter: number } | Record<string, number>;
+
 export interface SeasonalRatingResponse {
   model: Record<string, GridRow[]>;
   lines: string[];
@@ -12,7 +15,7 @@ export interface SeasonalRatingResponse {
 }
 
 export async function postSeasonalRating(
-  ratings: Record<string, { summer: number; winter: number }>,
+  ratings: Record<string, LineRating>,
   summerMonths: number[],
   compose: boolean,
   mode: 'replace' | 'add',

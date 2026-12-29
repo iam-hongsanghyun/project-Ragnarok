@@ -79,7 +79,8 @@ export function clamp(value: number, min: number, max: number) {
 
 export function getColumns(rows: GridRow[], sheet: SheetName): string[] {
   const ordered = new Set<string>(Object.keys(getDefaultRowForSheet(sheet)));
-  if (sheet === 'carriers') ordered.add('renewable');
+  if (sheet === 'carriers') ['renewable', 'electricity'].forEach((c) => ordered.add(c));
+  if (sheet === 'buses') ['load_shedding', 'load_shedding_cost'].forEach((c) => ordered.add(c));
   rows.forEach((row) => Object.keys(row).forEach((key) => ordered.add(key)));
   const cols = Array.from(ordered);
   // Pin 'name' as the first data column on every static sheet
