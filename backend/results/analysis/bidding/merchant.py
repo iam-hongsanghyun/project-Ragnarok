@@ -30,8 +30,8 @@ import numpy as np
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis import required
 
+required_inputs = use("required_inputs.package")
 emission_charges = use("emission_charges.package")
 electricity_buses = use("utils.electricity_buses")
 store_link_pairs = use("utils.store_link_pairs")
@@ -64,15 +64,6 @@ def owner_assets_from_model(
     return out
 
 
-_PRICE_PLACE = "Results > Bidding > Merchant (merchantConfig.{})"
-
-
-def check_price_input(cfg: dict[str, Any]) -> None:
-    """Refuse a study at a price of the user's own when neither the flat price nor a series is given."""
-    if str(cfg.get("priceSource") or "lmp") == "series" and not cfg.get("priceSeries"):
-        required(cfg.get("flatPrice"), "The price the assets sell at (per MWh)", _PRICE_PLACE.format("flatPrice or priceSeries"))
-
-
 def _market_mw(work: pypsa.Network) -> float:
     """More power than the owner's assets can ever trade together (MW), so the market node is no limit."""
     total = 1.0
@@ -100,9 +91,9 @@ def _price_by_bus(
     """
     n_snap = len(network.snapshots)
     if price_source == "series":
-        check_price_input({"priceSource": price_source, "flatPrice": flat_price, "priceSeries": price_series})
+        required_inputs.check("merchantConfig", {"priceSource": price_source, "flatPrice": flat_price, "priceSeries": price_series})
         if price_series and len(price_series) != n_snap:
-            raise ValueError(f"the price series has {len(price_series)} values and the run {n_snap} snapshots. Correct it in {_PRICE_PLACE.format('priceSeries')}.")
+            raise ValueError(f"the price series has {len(price_series)} values and the run {n_snap} snapshots. Correct it in {required_inputs.input_of('merchantConfig', 'priceSeries').where}.")
         series = [float(v) for v in price_series] if price_series else [float(flat_price)] * n_snap  # type: ignore[arg-type]
         return {bus: list(series) for bus in buses}
     # LMP: the shadow price of each bus's energy balance from stage 1.

@@ -35,10 +35,12 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis import listed, missing, required
 
 from .entities import FinancialProfile, PhysicalRunOutput, Portfolio
 
+listed = use("required_inputs.listed")
+missing = use("required_inputs.missing")
+required = use("required_inputs.required")
 capital_recovery_factor = use("discounting.capital_recovery_factor")
 internal_rate_of_return = use("discounting.internal_rate_of_return")
 present_value = use("discounting.present_value")

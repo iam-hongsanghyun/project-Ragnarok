@@ -39,6 +39,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
         "app/expansion": "the growth limit of a carrier in a run with investment periods counts what is new",
         "app/utils": "helpers for a network that several parts share",
         "app/project_settings": "run settings, not a module: the limits the user set on a run's results",
+        "app/setting_defaults": "run settings, not a module: the thresholds and the defaults of the settings",
     },
     "backend/run/engine/network/__init__.py": {
         "app/utils": "helpers for a network that several parts share",
@@ -46,7 +47,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
         "app/outages": "maintenance and partial outages of the run",
         "app/hook_registry": "runs the horizon_step and build_step hooks",
     },
-    "backend/run/engine/run_modes.py": {},
+    "backend/run/engine/run_modes.py": {"app/required_inputs": "the cost slack of an MGA run, stated once with the other required inputs"},
 }
 
 #: pinned sha256 of ``json.dumps(module_hooks.registered(), sort_keys=True)``: the registered-surface anchor.

@@ -79,7 +79,7 @@ export function EssCard({ data }: Props) {
         <div className="econ-kpi">
           <div className="econ-kpi-label">Discount rate</div>
           <div className="econ-kpi-value">{pct(data.discountRate)}</div>
-          <div className="econ-kpi-unit">{data.lifetimeYears}-yr life, {pct(data.roundTripEfficiency)} round-trip</div>
+          <div className="econ-kpi-unit">{data.lifetimeYears == null ? 'no end of life' : `${data.lifetimeYears}-yr life`}, {pct(data.roundTripEfficiency)} round-trip</div>
         </div>
       </div>
 
@@ -148,8 +148,7 @@ export function EssCard({ data }: Props) {
       <p className="econ-note">
         Each size is optimised as a price-taker battery against the run's marginal price (charge cheap,
         discharge dear). The solve covers a {windowLabel}: “window” columns are totals over it, “per year”
-        columns are scaled by 8760 ÷ window hours and are what NPV / IRR / payback use, discounted over a{' '}
-        {data.lifetimeYears}-year life next to the annualised capex. Price-taker screen — a large battery
+        columns are scaled by 8760 ÷ window hours and are what NPV / IRR / payback use, discounted {data.lifetimeYears == null ? 'without an end of life' : `over a ${data.lifetimeYears}-year life`} next to the annualised capex. Price-taker screen — a large battery
         would move the price, and capacity/ancillary revenue is not included.
       </p>
       {(data.notes ?? []).map((note) => (

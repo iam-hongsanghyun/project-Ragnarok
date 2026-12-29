@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from backend.app.composites import stored_run
 from backend.app.composites.routes import get_plant_results
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.project_settings import run_settings
+from backend.app.setting_defaults import run_settings
 from backend.paths import REPO_ROOT
 
 #: Runs in a process of its own, where the scan finds the folder ``app`` only and no part was imported before.

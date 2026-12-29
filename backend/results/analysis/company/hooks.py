@@ -7,11 +7,12 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
-from backend.results.analysis import is_given
 
 from .cashflow import finance_terms
 from .company import _owner_map
 
+required_inputs = use("required_inputs.package")
+is_given = use("required_inputs.is_given")
 limits = use("project_settings.limits")
 refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
 number = use("utils.number")
@@ -37,14 +38,10 @@ def _stated_number(cfg: dict[str, Any], key: str) -> float | None:
 
 def _guard_inputs(ctx: mh.RunContext) -> None:
     """A study that is switched on and lacks a value only the user can give is refused before the solve."""
-    from .asset_swap import check_swap_inputs
-    from .ess import check_ess_inputs
-
     try:
-        if (cfg := ctx.options.get("essConfig") or {}).get("enabled"):
-            check_ess_inputs(cfg)
-        if (cfg := ctx.options.get("assetSwapConfig") or {}).get("enabled"):
-            check_swap_inputs(cfg, ctx.model or {})
+        for block in ("essConfig", "assetSwapConfig"):
+            if (cfg := ctx.options.get(block) or {}).get("enabled"):
+                required_inputs.check(block, cfg, ctx.model)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -102,10 +99,10 @@ def _ess(ctx: mh.RunContext) -> dict[str, Any]:
     cfg = ctx.options.get("essConfig") or {}
     if not bool(cfg.get("enabled", False)):
         return {"essBusinessCase": None}
-    from .ess import DEFAULT_STEPS, build_ess_business_case, check_ess_inputs, ess_cost_kwargs
+    from .ess import DEFAULT_STEPS, build_ess_business_case, ess_cost_kwargs
 
     try:
-        check_ess_inputs(cfg)
+        required_inputs.check("essConfig", cfg)
     except ValueError as exc:  # stated also where the run did not go through the guard
         ctx.notes.append(f"ESS business case: no result. {exc}")
         return {"essBusinessCase": None}

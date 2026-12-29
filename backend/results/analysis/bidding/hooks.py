@@ -10,8 +10,9 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
-from backend.results.analysis import is_given, required
 
+required_inputs = use("required_inputs.package")
+is_given = use("required_inputs.is_given")
 refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
 limits = use("project_settings.limits")
 number = use("utils.number")
@@ -21,16 +22,10 @@ MODULE = "market-studies"
 
 def _guard_inputs(ctx: mh.RunContext) -> None:
     """A study that is switched on and lacks a value only the user can give is refused before the solve."""
-    from .merchant import check_price_input
-
     try:
-        if (cfg := ctx.options.get("merchantConfig") or {}).get("enabled"):
-            check_price_input(cfg)
-        if (cfg := ctx.options.get("bidStrategyConfig") or {}).get("enabled"):
-            if str(cfg.get("mode") or "fixed") == "optimal":
-                required(cfg.get("maxMarkup"), "The highest markup to try", "Results > Bidding > Bid strategy (bidStrategyConfig.maxMarkup)")
-            else:
-                required(cfg.get("markup"), "The markup", "Results > Bidding > Bid strategy (bidStrategyConfig.markup)")
+        for block in ("merchantConfig", "bidStrategyConfig"):
+            if (cfg := ctx.options.get(block) or {}).get("enabled"):
+                required_inputs.check(block, cfg)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

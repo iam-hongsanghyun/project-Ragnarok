@@ -148,9 +148,6 @@ def validate_products(reserve_cfg: dict[str, Any]) -> None:
             raise ValueError(f"{where}: unknown field(s) {', '.join(unknown)}. The fields are {', '.join(FIELDS)}.")
         if p.get("direction") not in DIRECTIONS:
             raise ValueError(f"{where}: direction must be up or down, got {p.get('direction')!r}.")
-        kind = p.get("requirementType") or "fixed"
-        if kind in ("fraction", "both") and p.get("fraction") in (None, ""):
-            raise ValueError(f"{where}: requirementType {kind} needs fraction.")
     for product in of(reserve_cfg)[1:]:
         try:
             base.validate_reserve_config(product.cfg)

@@ -148,6 +148,7 @@ from backend.app.hook_registry.table import use
 
 from . import regions
 
+required_inputs = use("required_inputs.package")
 group_members = use("selectors.group_members")
 model_frames = use("selectors.model_frames")
 parse_group = use("selectors.parse_group")
@@ -265,13 +266,6 @@ def _number(cfg: dict[str, Any], key: str, default: float) -> float:
     return default if value is None or value == "" else float(value)
 
 
-def _stated(cfg: dict[str, Any], key: str, why: str) -> float:
-    """The number as entered. ``ValueError`` with the field where none is."""
-    if cfg.get(key) in (None, ""):
-        raise ValueError(f"reserveConfig.{key} is not stated, and {why}. Enter it under Market > Reserves > Operating reserve.")
-    return _number(cfg, key, 0.0)
-
-
 def _carrier_errors(cfg: dict[str, Any]) -> dict[str, float]:
     """``carrierErrors``: the stated forecast error (share of the available output) by carrier."""
     return {str(k): float(v) for k, v in (cfg.get("carrierErrors") or {}).items() if v not in (None, "")}
@@ -310,8 +304,7 @@ def validate_reserve_config(reserve_cfg: dict[str, Any]) -> None:
     if not bool(cfg.get("enabled")):
         return
     rtype = str(cfg.get("requirementType") or "")
-    if not rtype:
-        raise ValueError(f"reserveConfig.requirementType is not stated: {', '.join(REQUIREMENT_TYPES)}. Choose it under Market > Reserves > Operating reserve.")
+    required_inputs.check("reserveConfig", cfg)
     if rtype not in REQUIREMENT_TYPES:
         raise ValueError(f"reserveConfig.requirementType must be one of {', '.join(REQUIREMENT_TYPES)}, got {rtype!r}.")
     try:
@@ -349,10 +342,6 @@ def validate_reserve_config(reserve_cfg: dict[str, Any]) -> None:
     if bool(cfg.get("spinning")) and (m is None or not 0.0 < m < 1.0):
         raise ValueError("reserveConfig.spinning needs minStableLoad in (0, 1): the minimum stable load of a unit, "
                          f"as a share of its available output (column {MIN_LOAD_COLUMN} overrides it per generator).")
-    if rtype in ("fraction", "both") and not regions.stated(cfg):
-        _stated(cfg, "fraction", f"the requirement is a share of the load (requirementType {rtype})")
-    if cfg.get("includeStorageUnits") or cfg.get("includeFlexDemand"):
-        _stated(cfg, "reserveDurationHours", "storage units or flexible demand hold the reserve, which must last that long")
     if hours is not None and (not np.isfinite(hours) or hours <= 0):
         raise ValueError(f"reserveConfig.reserveDurationHours must be > 0, got {cfg.get('reserveDurationHours')!r}.")
     selector = str(cfg.get("providerSelector") or "").strip()
@@ -395,7 +384,7 @@ def requirement_series(
     requirement = pd.Series(0.0, index=snapshots)
     parts: list[str] = []
     if use_fraction:
-        fraction = _stated(cfg, "fraction", f"the requirement {'' if area is None else 'of a region '}is a share of the load (requirementType {rtype})")
+        fraction = required_inputs.value("reserveConfig", cfg, "fraction")
         load = n.get_switchable_as_dense("Load", "p_set").reindex(snapshots)
         load_t = (load if area is None else load[[x for x in load.columns if area.has("loads", x)]]).sum(axis=1).fillna(0.0)
         requirement = requirement + fraction * load_t
@@ -991,7 +980,7 @@ def apply_reserve_constraints(
         p_dis = n.model["StorageUnit-p_dispatch"]
         soc = n.model["StorageUnit-state_of_charge"]
         sudim = next(d for d in p_dis.dims if d != "snapshot")
-        hours = _stated(reserve_cfg, "reserveDurationHours", "storage units hold the reserve, which must last that long")
+        hours = required_inputs.value("reserveConfig", reserve_cfg, "reserveDurationHours")
         su_avail = _dense(
             n.get_switchable_as_dense("StorageUnit", "p_max_pu").reindex(index=snapshots, columns=storage)
             * _activity(n, "storage_units", snapshots, storage),

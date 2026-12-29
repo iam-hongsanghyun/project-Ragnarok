@@ -21,11 +21,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis import is_given, required
 
+required_inputs = use("required_inputs.package")
+is_given = use("required_inputs.is_given")
 number = use("utils.number")
 capital_recovery_factor = use("discounting.capital_recovery_factor")
 present_value = use("discounting.present_value")
+internal_rate_of_return = use("discounting.internal_rate_of_return")
+payback_years = use("discounting.payback_years")
 HOURS_PER_YEAR = use("results_engine.HOURS_PER_YEAR")
 
 LOSSES = ("carry", "refund", "lost")
@@ -86,9 +89,7 @@ def finance_terms(config: dict[str, Any] | None) -> FinanceTerms:
     life = number(cfg["defaultLifetimeYears"]) if is_given(cfg.get("defaultLifetimeYears")) else None
     if hours <= 0 or (life is not None and life <= 0):
         raise ValueError("financeConfig.hoursPerYear and defaultLifetimeYears must be above 0: a yearly flow is divided by them.")
-    if number(cfg.get("gearing")) > 0:
-        for key, name in (("interestRate", "The interest rate of the loan"), ("tenorYears", "The tenor of the loan in years")):
-            required(cfg.get(key), name, f"Results > Company > Company finance (financeConfig.{key}); it is needed because the share of debt is above 0")
+    required_inputs.check("financeConfig", cfg)
     years = cfg.get("depreciationYears")
     return FinanceTerms(
         hours_per_year=hours, default_lifetime=life, tax_rate=number(cfg.get("taxRate")),
@@ -115,7 +116,7 @@ def yearly_flows(assets: Iterable[AssetFlow], terms: FinanceTerms, horizon: int)
     flows = [0.0] * (horizon + 1)
     taxable = [0.0] * (horizon + 1)
     for a in assets:
-        life = round(a.life)
+        life = horizon + 1 if math.isinf(a.life) else round(a.life)  # without end: its last year is never reached
         if a.start <= horizon:
             flows[a.start] -= a.capex
         dep_years = terms.depreciation_years or a.life
@@ -136,6 +137,35 @@ def yearly_flows(assets: Iterable[AssetFlow], terms: FinanceTerms, horizon: int)
                 carried = min(base, 0.0)
             flows[t] -= terms.tax_rate * (base if terms.tax_losses == "refund" else max(base, 0.0))
     return flows
+
+
+def endless_worth(capex: float, margin: float, rate: float, terms: FinanceTerms) -> tuple[float, float | None, float | None]:
+    r"""``(net present value, rate of return, payback in years)`` of an asset without an end of life.
+
+    Algorithm:
+        $$ NPV = \frac{M}{r} - C, \qquad IRR = \frac{M}{C}, \qquad n = \frac{C}{M} $$
+        ASCII: NPV = M/r - C; IRR = M/C; payback = C/M
+
+        Symbols: C overnight investment [currency]; M yearly margin [currency/yr]; r discount rate [1/yr], above 0; g its growth [1/yr],
+        below r; n payback [yr].
+
+    With tax or growth the flows are added up year by year, until what is left is below 1e-12 of the worth: ((1+g)/(1+r))^N < 1e-12. The rate of
+    return is then found from the same years, so only where it is not below r; else it is ``None``.
+
+    Raises:
+        ValueError: the worth has no finite value: the rate is not above 0, or the margin grows at least as fast as the rate.
+    """
+    if rate <= 0 or terms.margin_growth >= rate:
+        raise ValueError("without a lifetime it earns for ever, which has a finite worth only at a discount rate above 0 and above the growth of the margin")
+    if not (terms.tax_rate or terms.margin_growth):
+        return margin / rate - capex, margin / capex if capex > 0 and margin > 0 else None, max(capex, 0.0) / margin if margin > 0 else None
+    years = max(1, math.ceil(math.log(1e-12) / (math.log1p(max(terms.margin_growth, -0.99)) - math.log1p(rate))))
+    if terms.depreciation_years:
+        years += math.ceil(terms.depreciation_years)
+    flows = yearly_flows([AssetFlow(capex, margin, math.inf)], terms, years)
+    worth = present_value(rate, flows)
+    irr = internal_rate_of_return(flows, lowest=rate, highest=10.0, highest_tried=1e9, tolerance=1e-6) if worth >= 0 else None
+    return worth, irr, payback_years(flows)
 
 
 def debt_service(principal: float, rate: float, tenor: float, terms: FinanceTerms, available: list[float]) -> list[tuple[float, float]]:

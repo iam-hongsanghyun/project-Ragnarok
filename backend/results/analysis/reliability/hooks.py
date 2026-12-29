@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
+required_inputs = use("required_inputs.package")
 _guard_partial_outages = use("outages_app.guard")
 limits = use("project_settings.limits")
 
@@ -70,22 +71,10 @@ def _optional_mc(config_key: str, payload_key: str, builder_name: str, module_na
 
 def _guard_study_inputs(ctx: mh.RunContext) -> None:
     """A study that is switched on and lacks a value only the user can give is refused before the solve."""
-    from .convergence import maintenance_weeks_of
-    from .correlated_sampling import check_drivers
-    from .scope import check_outage_inputs
-
-    def on(block: str) -> dict[str, Any] | None:
-        cfg = ctx.options.get(block) or {}
-        return cfg if cfg.get("enabled") else None
-
     try:
-        for block in ("outageMcConfig", "elccConfig", "convergenceConfig"):
-            if cfg := on(block):
-                check_outage_inputs(ctx.model, cfg, block)
-        if (cfg := on("convergenceConfig")) and cfg.get("maintenanceEnabled"):
-            maintenance_weeks_of(cfg)
-        if cfg := on("correlatedSamplingConfig"):
-            check_drivers(cfg)
+        for block in ("outageMcConfig", "convergenceConfig", "correlatedSamplingConfig"):
+            if (cfg := ctx.options.get(block) or {}).get("enabled"):
+                required_inputs.check(block, cfg)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

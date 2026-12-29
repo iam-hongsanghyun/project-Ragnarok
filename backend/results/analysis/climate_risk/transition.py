@@ -22,10 +22,11 @@ from itertools import pairwise
 from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis import listed, missing
 
 from .entities import Portfolio
 
+listed = use("required_inputs.listed")
+missing = use("required_inputs.missing")
 present_value = use("discounting.present_value")
 
 

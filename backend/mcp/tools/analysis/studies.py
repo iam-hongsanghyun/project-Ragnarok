@@ -51,7 +51,7 @@ STUDIES: tuple[dict[str, Any], ...] = (
     {"id": "asset-swap", "title": "Asset swap between owners", "optionKey": "assetSwapConfig", "resultKeys": ("assetSwap",), "hook": "asset-swap",
      "enable": "options.assetSwapConfig={enabled: true, ...}; needs owner-tagged assets."},
     {"id": "ess", "title": "Energy-storage business case", "optionKey": "essConfig", "resultKeys": ("essBusinessCase",), "hook": "ess",
-     "enable": "options.essConfig={enabled: true, maxHours, maxSizeMW, lifetimeYears, capitalCostPerMW, capitalCostPerMWh, ...}; the first three and a capital cost are required."},
+     "enable": "options.essConfig={enabled: true, maxHours, minSizeMW, maxSizeMW, capitalCostPerMW, capitalCostPerMWh, lifetimeYears, ...}; the first three and a capital cost are required, a blank lifetime has no end."},
     {"id": "company-breakdown", "title": "Per-owner capacity, energy, revenue and emissions", "optionKey": "ownerColumn", "resultKeys": ("companies",), "hook": "company-breakdown",
      "enable": "Assets tagged with an owner (options.ownerColumn names the column, default 'owner')."},
     {"id": "company-finance", "title": "Company project finance (NPV, IRR, payback, DSCR)", "optionKey": "financeConfig", "resultKeys": ("companyFinance",), "hook": "company-finance",

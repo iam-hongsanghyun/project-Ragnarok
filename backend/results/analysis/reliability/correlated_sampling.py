@@ -120,11 +120,11 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis import is_given, missing
 from backend.results.analysis.reliability.adequacy import compute_adequacy, maintenance_available_pmax
 from backend.results.analysis.reliability.outage_mc import _DEFAULT_HISTOGRAM_BINS, _distribution, _eue_histogram
 from backend.results.analysis.reliability.scope import positive, scope_of
 
+required_inputs = use("required_inputs.package")
 is_shedding = use("utils.is_shedding")
 number = use("utils.number")
 
@@ -134,14 +134,6 @@ _EPS = 1e-9
 
 _DEFAULT_N_MEMBERS = 200
 _DEFAULT_SEED = 42
-#: What the study draws with; a blank one is 0, no response of that driver.
-_DRIVERS = ("loadSensitivity", "renewableSensitivity", "inflowSensitivity", "loadStd", "renewableStd", "inflowStd")
-
-
-def check_drivers(cfg: dict[str, Any]) -> None:
-    """Refuse a study with nothing to draw: at least one sensitivity or spread has to be given."""
-    if not any(is_given(cfg.get(k)) for k in _DRIVERS):
-        raise missing("Any sensitivity or spread of demand, renewables or inflow", f"Results > Reliability > Correlated sampling (correlatedSamplingConfig: {', '.join(_DRIVERS)})")
 
 
 def sample_driver_multipliers(
@@ -182,7 +174,7 @@ def sample_driver_multipliers(
         }
     rng = np.random.default_rng(seed)
 
-    load_sensitivity, renewable_sensitivity, inflow_sensitivity, load_std, renewable_std, inflow_std = (number(cfg.get(k)) for k in _DRIVERS)
+    load_sensitivity, renewable_sensitivity, inflow_sensitivity, load_std, renewable_std, inflow_std = (number(cfg.get(k)) for k in ("loadSensitivity", "renewableSensitivity", "inflowSensitivity", "loadStd", "renewableStd", "inflowStd"))
 
     z = rng.standard_normal(n_members)
     eps_load = rng.standard_normal(n_members)
@@ -253,7 +245,7 @@ def build_correlated_sampling(
     if T == 0 or len(network.loads) == 0:
         return None
 
-    check_drivers(cfg)
+    required_inputs.check("correlatedSamplingConfig", cfg)
     n_members = positive(cfg.get("nMembers"), _DEFAULT_N_MEMBERS, "nMembers")
     scope = scope_of(network, options, model)
     inflow_carriers = {str(c) for c in cfg.get("inflowCarriers") or []}

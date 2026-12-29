@@ -32,8 +32,8 @@ import numpy as np
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis import required
 
+required_inputs = use("required_inputs.package")
 number = use("utils.number")
 run_market_simulation = use("rules.run_market_simulation")
 
@@ -41,7 +41,6 @@ run_market_simulation = use("rules.run_market_simulation")
 _DEF_STEPS = 12
 _DEF_ROUNDS = 4
 
-_PLACE = "the strategic bidding of the market simulation (marketSimConfig.strategic.{})"
 
 
 def highest_level(config: dict[str, Any]) -> float:
@@ -50,9 +49,8 @@ def highest_level(config: dict[str, Any]) -> float:
     Raises:
         ValueError: it is not given; the message says where to enter it.
     """
-    if str(config.get("strategy")) == "withhold":
-        return required(config.get("maxWithholdPct"), "The largest share of the capacity to withhold", _PLACE.format("maxWithholdPct"))
-    return required(config.get("maxAdder"), "The highest adder on the bids (per MWh)", _PLACE.format("maxAdder"))
+    return required_inputs.value("marketSimConfig.strategic", config, "maxWithholdPct" if str(config.get("strategy")) == "withhold" else "maxAdder")
+
 
 # The B2 simulation-config keys carried into the strategic baseline — the full
 # market design (demand curve, storage thresholds, bid/withhold overrides) must

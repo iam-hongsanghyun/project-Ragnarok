@@ -74,7 +74,6 @@ import pypsa
 
 from backend.app.hook_registry.table import use
 from backend.app.outages.outage_rates import PartialOutages
-from backend.results.analysis import required
 from backend.results.analysis.reliability.adequacy import (
     StorageFleet,
     extract_storage_fleet,
@@ -88,6 +87,7 @@ from backend.results.analysis.reliability.outage_mc import (
 )
 from backend.results.analysis.reliability.scope import drawn_units, positive, scope_of, study_outages
 
+required_inputs = use("required_inputs.package")
 maintenance_schedule = use("outages_app.maintenance_schedule")
 decided = use("outages_app.decided")
 place_maintenance = use("outages_app.place_maintenance")
@@ -121,7 +121,7 @@ _DEFAULT_SEED = 42
 
 def maintenance_weeks_of(cfg: dict[str, Any]) -> float:
     """Weeks of planned maintenance of each unit, which the user states when the maintenance is switched on."""
-    return required(cfg.get("maintenanceWeeks"), "The weeks of planned maintenance per unit", "Results > Reliability > Convergence (convergenceConfig.maintenanceWeeks)", "are")
+    return required_inputs.value("convergenceConfig", cfg, "maintenanceWeeks")
 
 
 def _running_se(values: np.ndarray) -> tuple[float, float]:

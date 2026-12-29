@@ -34,6 +34,10 @@ import highspy
 import numpy as np
 import scipy.sparse as sp
 
+from backend.app.hook_registry.table import use
+
+input_of = use("required_inputs.input_of")
+
 _log = logging.getLogger("pypsa.solver")
 _INF = highspy.kHighsInf
 _TOL = 1e-6  # relative tolerance for "at its limit"
@@ -715,8 +719,7 @@ def _why_not(a: Auction, status: str) -> str:
         p, _ = _build(replace(a, voll=1.0))
         cost, lo, hi, whole, row_lo, row_hi = p.arrays()
         if _solve(cost, lo, hi, p.matrix(), row_lo, row_hi, whole, 1.0)[0] == "optimal":
-            return ("Value of lost load is not stated, and demand cannot be met in some hours, so those hours have no price. Enter it under Market > Rules > Market "
-                    "simulation (marketSimConfig.voll)")
+            return str(input_of("marketSimConfig", "voll").error(why="demand cannot be met in some hours, so those hours have no price"))
     text = ("The auction cannot be cleared: units that must run (minimum output, minimum up time, ramps) produce more than the demand and "
             f"the connections can take, or they need more than they offer ({status}).")
     if hard := [k.name for k in a.reserves if k.penalty is None and k.required.max(initial=0.0) > 0]:

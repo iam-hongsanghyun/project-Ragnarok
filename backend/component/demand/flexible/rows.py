@@ -58,13 +58,16 @@ def shift_kwargs(config: dict[str, Any]) -> dict[str, Any]:
 def elastic_kwargs(config: dict[str, Any]) -> dict[str, Any]:
     """``options.demandResponseConfig`` -> :func:`.shift.apply_price_elastic` keyword arguments. A config without ``elasticTiers`` has that of the
     project setting: how finely the curve is cut is a number of the calculation, not of the demand."""
+    if _given(config, "elasticTiers") is None:  # an emptied field takes the default of the Settings
+        _, filled = use("project_settings.run_settings").reader().fill_unset({}, {"demandResponseConfig": {"elasticTiers": None}})
+        config = {**config, **filled["demandResponseConfig"]}
     tiers = _given(config, "elasticTiers")
     return {
         "enabled": bool(config.get("elasticEnabled")),
         "loads": config.get("loads") or None,
         "fraction": _given(config, "elasticFraction"),
         "wtp_max": _given(config, "wtpMax"),
-        "tiers": use("scenarios.run_modes").default("demandResponseConfig")["elasticTiers"] if tiers is None else int(tiers),
+        "tiers": None if tiers is None else int(tiers),
     }
 
 

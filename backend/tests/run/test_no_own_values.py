@@ -11,9 +11,9 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.app.project_settings import thresholds
 from backend.app.session.fragment_merge import merge_fragment
 from backend.app.session.timeseries import retarget_rows
+from backend.app.setting_defaults import thresholds
 from backend.app.units.fuel import to_thermal
 from backend.app.upstream.conversion import at_hub, solar_cf, wind_cf
 from backend.model.build import conversions

@@ -82,6 +82,8 @@ pypsa_gui/
 │   │   ├── security.py              opt-in Bearer auth, loopback-default CORS, remote plugin-install guard
 │   │   ├── session/                 working model: stores, series windows, sheet statistics, RunPayload (payloads.py)
 │   │   ├── project_settings/        saved settings, limits, config files, data folder
+│   │   ├── setting_defaults/        defaults of the project settings: thresholds, run settings
+│   │   ├── required_inputs/         required inputs of the run options, each stated once, and the one error message
 │   │   ├── hook_registry/           cross-unit import table (`table.py`) and run hooks (`module_hooks.py`)
 │   │   ├── exchange/ composites/ retirement/ outages/ expansion/ finance/ discounting/   calculations several parts use
 │   │   ├── utils/                   coerce.py, workbook.py, series.py: small readers of a network and of sheets

@@ -12,19 +12,17 @@ from backend.app.hook_registry.table import use
 from .auction_engine import AuctionError
 
 number = use("utils.number")
+input_of = use("required_inputs.input_of")
 
 _EPS = 1e-9
 #: The words a setting knows. A blank one is the first.
 CHOICES = {"engine": ("stack", "auction"), "pricing": ("uniform", "payAsBid"), "clearingModel": ("singleSided", "twoSided")}
-#: Where a number of the market simulation is entered: key -> label on the screen.
-FIELDS = {"voll": "Value of lost load", "chargeQuantile": "Storage rule, charge quantile", "dischargeQuantile": "Storage rule, discharge quantile",
-          "demandElasticFraction": "Elastic demand, share of the load", "demandWtp": "Elastic demand, willingness to pay"}
 OFFERS = {"bids": "fixed bid", "markups": "markup", "withheldMw": "withheld capacity"}
 
 
-def missing(key: str, why: str) -> AuctionError:
+def missing(key: str, why: str = "") -> AuctionError:
     """The error for a number that the calculation needs and nobody stated."""
-    return AuctionError(f"{FIELDS[key]} is not stated, and {why}. Enter it under Market > Rules > Market simulation (marketSimConfig.{key})")
+    return AuctionError(str(input_of("marketSimConfig", key).error(why=why)))
 
 
 def stated(config: dict[str, Any], key: str) -> float | None:
@@ -32,7 +30,7 @@ def stated(config: dict[str, Any], key: str) -> float | None:
     return None if config.get(key) in (None, "") else number(config[key])
 
 
-def required(config: dict[str, Any], key: str, why: str) -> float:
+def required(config: dict[str, Any], key: str, why: str = "") -> float:
     """The number as entered. Raises :class:`AuctionError` with the field where none is."""
     if (value := stated(config, key)) is None:
         raise missing(key, why)
@@ -68,10 +66,10 @@ def demand_steps(config: dict[str, Any]) -> list[tuple[float, float]]:
     A two-sided market needs at least one step, and each step both of its numbers (:class:`AuctionError`)."""
     if str(config.get("clearingModel") or "singleSided") != "twoSided":
         return []
-    bids, why = config.get("demandBids") or [], "the market is two-sided"
+    bids = config.get("demandBids") or []
     steps = []
     if not bids or any(stated(config, key) is not None for key in ("demandElasticFraction", "demandWtp")):
-        steps = [(required(config, "demandElasticFraction", why), required(config, "demandWtp", why))]
+        steps = [(required(config, "demandElasticFraction"), required(config, "demandWtp"))]
     steps += [(number(s.get("fraction"), 0.0), number(s.get("wtp"), 0.0)) for s in bids]
     return [s for s in steps if s[0] > _EPS]
 

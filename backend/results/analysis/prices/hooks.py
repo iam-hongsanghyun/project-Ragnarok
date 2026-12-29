@@ -11,7 +11,6 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
-from backend.results.analysis import missing
 
 number = use("utils.number")
 
@@ -45,16 +44,16 @@ def _lmp_decomposition(ctx: mh.RunContext) -> dict[str, Any]:
 
 def _guard_reference_bus(ctx: mh.RunContext) -> None:
     """A decomposition against one bus needs that bus, and a bus of the model."""
-    from .lmp_decomposition import REFERENCE_BUS_PLACE
+    from .lmp_decomposition import REFERENCE_BUS
 
     cfg = ctx.options.get("lmpDecompositionConfig") or {}
     if not bool(cfg.get("enabled")) or str(cfg.get("referenceMode") or "").lower() != "bus":
         return
     bus = str(cfg.get("referenceBus") or "")
     if not bus:
-        raise HTTPException(status_code=400, detail=str(missing("The reference bus", REFERENCE_BUS_PLACE)))
+        raise HTTPException(status_code=400, detail=str(REFERENCE_BUS.error()))
     if bus not in {str(r.get("name")) for r in ctx.model.get("buses") or []}:
-        raise HTTPException(status_code=400, detail=f"The reference bus {bus!r} is not a bus of the model. Choose another in {REFERENCE_BUS_PLACE}.")
+        raise HTTPException(status_code=400, detail=f"The reference bus {bus!r} is not a bus of the model. Choose another in {REFERENCE_BUS.where}.")
 
 
 mh.register("guard", "reference-bus", _guard_reference_bus, module=MODULE, order=35)

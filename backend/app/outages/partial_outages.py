@@ -16,6 +16,7 @@ from backend.app.outages import parts
 from backend.app.outages.outage_rates import (
     PARTIAL_COLUMNS,
     PARTIAL_RATE_COLUMN,
+    RATE_COLUMN,
     NotStatedError,
     partial_outages,
     stated,
@@ -27,9 +28,10 @@ weather_driven = use("utils.weather_driven")
 is_on = use("utils.is_on")
 is_shedding = use("utils.is_shedding")
 number = use("utils.number")
+input_of = use("required_inputs.input_of")
 
 #: Run options that sample outages with a rate of their own for units that state none.
-_STUDIES = ("outageMcConfig", "elccConfig", "convergenceConfig")
+_STUDIES = tuple(use("required_inputs.OUTAGE_STUDIES"))
 
 
 def _blank(value: Any) -> bool:
@@ -128,8 +130,8 @@ def refuse_blank(model: dict[str, Any], options: dict[str, Any]) -> None:
         try:
             rate, hours = (None if _blank(cfg.get(f)) else float(cfg[f]) for f in ("forcedOutageRate", "mttrHours"))
             unit_outage_rates(None, model, names, default_rate=rate, default_repair_hours=hours)
-        except NotStatedError:
-            raise
+        except NotStatedError as exc:
+            raise input_of(key, "forcedOutageRate" if exc.column == RATE_COLUMN else "mttrHours").error(of=", ".join(exc.names)) from None
         except (TypeError, ValueError):
             continue  # a value that cannot be used stays with the study
 
