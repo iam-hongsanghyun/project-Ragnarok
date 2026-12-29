@@ -192,7 +192,7 @@ def test_storage_holds_downward_reserve_by_charging_or_by_discharging_less(sized
     res = _run(_model(100, 1, idle, storage_units=[unit]), _down(10, includeStorageUnits=True, reserveDurationHours=4, shortfallPrice=100), first=small)
     assert _by_unit(res, "storage_units-r2") == pytest.approx({"s": 3.125}, abs=1e-6)
     # It must serve 20 MW now (320 MW of load): 50 MWh are left, and 1 h down is limited by power: 20 less and 50 of charging.
-    res = _run(_model(320, 1, idle, storage_units=[unit]), _down(90, includeStorageUnits=True, shortfallPrice=100), first=small)
+    res = _run(_model(320, 1, idle, storage_units=[unit]), _down(90, includeStorageUnits=True, reserveDurationHours=1, shortfallPrice=100), first=small)
     assert _by_unit(res, "storage_units-r2") == pytest.approx({"s": 70}, abs=1e-6)
 
 
@@ -201,7 +201,7 @@ def test_upward_products_share_power_and_energy_of_storage() -> None:
     unit = {"name": "s", "bus": "b0", "carrier": "battery", "p_nom": 50.0, "max_hours": 2.0, "efficiency_dispatch": 0.5, "state_of_charge_initial": 30.0, "marginal_cost": 5000.0}
     idle = {g: {"reserve_max_pu": 0.0, "p_min_pu": 0.0} for g in "abc"}
     model = _model(299.999, 1, idle, storage_units=[unit])  # no power left to charge
-    res = _run(model, _up(20, includeStorageUnits=True, reserveDurationHours=2, shortfallPrice=100), first={"requirementMw": 5, "includeStorageUnits": True})
+    res = _run(model, _up(20, includeStorageUnits=True, reserveDurationHours=2, shortfallPrice=100), first={"requirementMw": 5, "includeStorageUnits": True, "reserveDurationHours": 1})
     assert _by_unit(res, "storage_units-r") == pytest.approx({"s": 5}) and _by_unit(res, "storage_units-r2") == pytest.approx({"s": 5}, abs=1e-3)
 
 

@@ -35,7 +35,7 @@ export function StochasticSection({
     const n = config.scenarios.length + 1;
     setScenarios([
       ...config.scenarios,
-      { id, name: `scenario_${n}`, weight: 0.5, overrides: [] },
+      { id, name: `scenario_${n}`, weight: null, overrides: [] },
     ]);
   };
   const updateScenario = (id: string, patch: Partial<StochasticScenarioConfig>) =>

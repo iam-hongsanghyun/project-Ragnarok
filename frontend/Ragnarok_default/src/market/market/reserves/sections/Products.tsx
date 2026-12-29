@@ -125,7 +125,7 @@ function ProductFields({ product, at, buses, onChange, onRemove }: { product: Re
       <Tick label="Storage units hold it too" checked={Boolean(product.includeStorageUnits)} onChange={(includeStorageUnits) => onChange({ includeStorageUnits })} />
       <FlexDemandHolds label={of('Flexible demand resources')} value={product} onChange={onChange} />
       {(product.includeStorageUnits || product.includeFlexDemand) && (
-        <OptionalNumber label={of('Duration (h)')} value={product.reserveDurationHours} placeholder="1" hint="How long storage and flexible demand must be able to give it."
+        <OptionalNumber label={of('Duration (h)')} value={product.reserveDurationHours} placeholder="needed" hint="How long storage and flexible demand must be able to give it."
           onChange={(reserveDurationHours) => onChange({ reserveDurationHours })} />
       )}
       <OptionalNumber label={of('Shortfall price (per MW and hour)')} value={product.shortfallPrice} placeholder="must hold"

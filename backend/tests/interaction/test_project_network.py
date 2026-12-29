@@ -178,11 +178,11 @@ def everything_set(app: App) -> str:
         "rolling": True, "rollingWindowHours": 6, "rollingOverlapHours": 2, "reserveConfig": {"enabled": True, "requirementType": "fixed", "requirementMw": 17},
         "retirementConfig": {"enabled": False, "units": "selected", "rules": [{"component": "generators", "column": "carrier", "values": ["oil"]}]}})
     app.tool(s, "set_run_settings", values={"rolling": False})
-    app.tool(s, "set_fuel_price", carrier="gas", price=7)
+    app.tool(s, "set_fuel_price", unit="MWh_th", carrier="gas", price=7)
     app.tool(s, "set_outages", part="generation", rows=[
         {"component": "generators", "name": "coal", "forced_outage_rate": 0.06, "mean_time_to_repair": 50}, {"component": "generators", "name": "gas", "forced_outage_rate": 0.0}])
     app.tool(s, "set_component", component="Generator", name="oil", attributes={"retirement_fixed_cost": 1234.5})
-    app.tool(s, "set_capacity_limit", mw=57.5, applies_to="gas", from_year=2030)
+    app.tool(s, "set_capacity_limit", kind="total", mw=57.5, applies_to="gas", from_year=2030)
     app.tool(s, "set_chain_settings", values={"band": 0.213})
     app.tool(s, "save_scenario", scenario_id="high", fields={"label": "High", "carbonPrice": 41.5})
     app.tool(s, "set_time_units", rows=[{"component": "generators", "name": "coal", "attribute": "ramp_limit_up", "value": 0.005, "unit": "per_minute"}])

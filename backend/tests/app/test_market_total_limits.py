@@ -314,7 +314,7 @@ def test_the_routes_and_the_tools(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(tools, "_needs_confirm", lambda cheap: True)
     assert asyncio.run(tools.get_capacity_limits(2030))["rows"][0]["left"] == 60
     assert "No year is given" in asyncio.run(tools.get_capacity_limits())["notes"][0]
-    assert applied == [] and "plan" in asyncio.run(tools.set_capacity_limit(50, bus="N")) and applied == []
-    assert asyncio.run(tools.set_capacity_limit(50, bus="N", confirm=True))["status"] == "applied"
+    assert applied == [] and "plan" in asyncio.run(tools.set_capacity_limit(50, kind="total", bus="N")) and applied == []
+    assert asyncio.run(tools.set_capacity_limit(50, kind="total", bus="N", confirm=True))["status"] == "applied"
     assert applied == [(LIMITS, [{"op": "set", "row": 0, "column": "mw", "value": 50}])]
-    assert http.post("/api/market/capacity-limits/plan", json={"choice": {"mw": 1, "bus": "X"}}).status_code == 422
+    assert http.post("/api/market/capacity-limits/plan", json={"choice": {"kind": "total", "mw": 1, "bus": "X"}}).status_code == 422

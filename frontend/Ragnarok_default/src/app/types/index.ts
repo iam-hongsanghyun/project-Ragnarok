@@ -288,7 +288,7 @@ export interface ReserveConfig {
   includeFlexDemand?: boolean;
   /** Only these shift, reduce or serve resources, separated by commas; blank: all. */
   flexDemandNames?: string;
-  /** Hours storage and flexible demand must be able to sustain their reserve (default 1). */
+  /** Hours storage and flexible demand must be able to sustain their reserve; needed when they hold it. */
   reserveDurationHours?: number | null;
   /** Currency per MW and hour of reserve held, added to the objective (usually 0). */
   reserveCost: number | null;
@@ -510,7 +510,7 @@ export interface StrategicBiddingConfig {
   steps: number | null;
   /** Optional second strategic owner — alternating best responses (≈ Nash). */
   rivalOwner: string;
-  rounds: number;
+  rounds: number | null;
 }
 
 /** Market-simulation study mode (B2) — rule-based merit-order clearing on a

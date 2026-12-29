@@ -69,22 +69,22 @@ def test_constant_for_a_carrier_that_only_units_use_adds_a_carriers_row(client: 
     model = _model(sheets=False)
     model["carriers"] = [c for c in model["carriers"] if c["name"] != "coal"]
     model_store.save_model(SID, model)
-    assert _post(client, "price/set", carrier="coal", price=20.0).status_code == 200
+    assert _post(client, "price/set", unit="MWh_th", carrier="coal", price=20.0).status_code == 200
     assert {"name": "coal", fc.FLAT_COLUMN: 20.0} in model_store.load_full_model(SID, static_only=True)["carriers"]
 
 
 def test_bad_inputs_are_sentences_that_name_the_valid_choices(client: TestClient) -> None:
-    r = _post(client, "price/set", carrier="power", price=10.0)
+    r = _post(client, "price/set", unit="MWh_th", carrier="power", price=10.0)
     assert r.status_code == 400 and "unknown carrier 'power'; valid:" in r.json()["detail"] and "'gas'" in r.json()["detail"]
     r = _post(client, "price/set", carrier="gas", price=10.0, unit="tonne")
     assert r.status_code == 400 and "valid: MWh_th or MMBtu" in r.json()["detail"]
     r = _post(client, "price/set", carrier="gas")
     assert r.status_code == 400 and "exactly one of price" in r.json()["detail"]
-    r = _post(client, "price/set", carrier="gas", price=1.0, series=[{"snapshot": STAMPS[0], "price": 1.0}])
+    r = _post(client, "price/set", unit="MWh_th", carrier="gas", price=1.0, series=[{"snapshot": STAMPS[0], "price": 1.0}])
     assert r.status_code == 400
-    r = _post(client, "price/set", carrier="gas", series=[{"snapshot": "2031-05-05T00:00:00", "price": 1.0}])
+    r = _post(client, "price/set", unit="MWh_th", carrier="gas", series=[{"snapshot": "2031-05-05T00:00:00", "price": 1.0}])
     assert r.status_code == 400 and "not on the model's axis" in r.json()["detail"] and "4 snapshots" in r.json()["detail"]
-    r = _post(client, "price/set", carrier="gas", series=[{"snapshot": STAMPS[0], "price": 1.0}, {"snapshot": STAMPS[0], "price": 2.0}])
+    r = _post(client, "price/set", unit="MWh_th", carrier="gas", series=[{"snapshot": STAMPS[0], "price": 1.0}, {"snapshot": STAMPS[0], "price": 2.0}])
     assert r.status_code == 400 and "twice" in r.json()["detail"]
     r = _post(client, "price/remove", carrier="gas")
     assert r.status_code == 400 and "no fuel price to remove" in r.json()["detail"]
@@ -95,10 +95,10 @@ def test_bad_inputs_are_sentences_that_name_the_valid_choices(client: TestClient
 
 def test_series_writes_the_wide_sheet_and_the_preview_follows_it(client: TestClient) -> None:
     gas = [50.0, 30.0, 50.0, 30.0]
-    r = _post(client, "price/set", carrier="coal", series=[{"snapshot": s, "price": p} for s, p in zip(STAMPS, [20.0, 20.0, 40.0, 40.0])])
+    r = _post(client, "price/set", unit="MWh_th", carrier="coal", series=[{"snapshot": s, "price": p} for s, p in zip(STAMPS, [20.0, 20.0, 40.0, 40.0])])
     assert r.status_code == 200, r.text
     assert r.json()["snapshots"] == 4 and r.json()["min"] == 20.0 and r.json()["mode"] == "replace"
-    assert _post(client, "price/set", carrier="gas", series=[{"snapshot": s, "price": p} for s, p in zip(STAMPS, gas)]).status_code == 200
+    assert _post(client, "price/set", unit="MWh_th", carrier="gas", series=[{"snapshot": s, "price": p} for s, p in zip(STAMPS, gas)]).status_code == 200
     rows = _sheet(fc.SHEET_PRICES)
     assert [r["snapshot"] for r in rows] == STAMPS and rows[2] == {"snapshot": STAMPS[2], "coal": 40.0, "gas": 50.0}
     assert model_store.get_meta(SID)["sheets"] and any(s["name"] == fc.SHEET_PRICES and s["kind"] == "series" for s in model_store.get_meta(SID)["sheets"])
@@ -117,32 +117,32 @@ def test_series_in_native_unit_is_converted_per_value(client: TestClient) -> Non
 
 def test_replace_blanks_the_other_snapshots_and_merge_keeps_them(client: TestClient) -> None:
     full = [{"snapshot": s, "price": 10.0 + i} for i, s in enumerate(STAMPS)]
-    _post(client, "price/set", carrier="gas", series=full)
-    _post(client, "price/set", carrier="gas", merge=True, series=[{"snapshot": STAMPS[1], "price": 99.0}])
+    _post(client, "price/set", unit="MWh_th", carrier="gas", series=full)
+    _post(client, "price/set", unit="MWh_th", carrier="gas", merge=True, series=[{"snapshot": STAMPS[1], "price": 99.0}])
     assert [r["gas"] for r in _sheet(fc.SHEET_PRICES)] == [10.0, 99.0, 12.0, 13.0]
-    r = _post(client, "price/set", carrier="gas", series=[{"snapshot": STAMPS[2], "price": 7.0}])   # replace: the rest is "no price"
+    r = _post(client, "price/set", unit="MWh_th", carrier="gas", series=[{"snapshot": STAMPS[2], "price": 7.0}])   # replace: the rest is "no price"
     assert r.json()["sheetRows"] == 1
     assert _sheet(fc.SHEET_PRICES) == [{"snapshot": STAMPS[2], "gas": 7.0}]
 
 
 def test_a_second_carrier_keeps_the_first_and_label_spelling_follows_the_snapshots_sheet(client: TestClient) -> None:
-    _post(client, "price/set", carrier="gas", series=[{"snapshot": "2030-01-01 00:00", "price": 30.0}])
-    _post(client, "price/set", carrier="coal", series=[{"snapshot": "2030-01-01T00:00:00", "price": 20.0}])
+    _post(client, "price/set", unit="MWh_th", carrier="gas", series=[{"snapshot": "2030-01-01 00:00", "price": 30.0}])
+    _post(client, "price/set", unit="MWh_th", carrier="coal", series=[{"snapshot": "2030-01-01T00:00:00", "price": 20.0}])
     assert _sheet(fc.SHEET_PRICES) == [{"snapshot": STAMPS[0], "gas": 30.0, "coal": 20.0}]
 
 
 def test_constant_and_series_do_not_silently_shadow_each_other(client: TestClient) -> None:
-    _post(client, "price/set", carrier="gas", series=[{"snapshot": STAMPS[0], "price": 30.0}])
-    r = _post(client, "price/set", carrier="gas", price=25.0)
+    _post(client, "price/set", unit="MWh_th", carrier="gas", series=[{"snapshot": STAMPS[0], "price": 30.0}])
+    r = _post(client, "price/set", unit="MWh_th", carrier="gas", price=25.0)
     assert r.status_code == 400 and "supersedes the constant" in r.json()["detail"]
     removed = _post(client, "price/remove", carrier="gas").json()
     assert removed["removed"] == {"series": True, "flat": False} and _sheet(fc.SHEET_PRICES) == []
-    assert _post(client, "price/set", carrier="gas", price=25.0).status_code == 200
+    assert _post(client, "price/set", unit="MWh_th", carrier="gas", price=25.0).status_code == 200
 
 
 def test_remove_drops_the_column_and_the_flat_price(client: TestClient) -> None:
-    _post(client, "price/set", carrier="coal", price=20.0)
-    _post(client, "price/set", carrier="gas", series=[{"snapshot": STAMPS[0], "price": 30.0}])
+    _post(client, "price/set", unit="MWh_th", carrier="coal", price=20.0)
+    _post(client, "price/set", unit="MWh_th", carrier="gas", series=[{"snapshot": STAMPS[0], "price": 30.0}])
     assert _post(client, "price/remove", carrier="coal").json()["removed"] == {"series": False, "flat": True}
     assert all(fc.FLAT_COLUMN not in c for c in model_store.load_full_model(SID, static_only=True)["carriers"])
     assert _post(client, "price/remove", carrier="gas").json()["removed"]["series"] is True
@@ -150,8 +150,8 @@ def test_remove_drops_the_column_and_the_flat_price(client: TestClient) -> None:
 
 
 def test_inputs_read_back_what_was_written(client: TestClient) -> None:
-    _post(client, "price/set", carrier="coal", price=20.0)
-    _post(client, "price/set", carrier="gas", series=[{"snapshot": s, "price": p} for s, p in zip(STAMPS, [10.0, 20.0, 30.0, 40.0])])
+    _post(client, "price/set", unit="MWh_th", carrier="coal", price=20.0)
+    _post(client, "price/set", unit="MWh_th", carrier="gas", series=[{"snapshot": s, "price": p} for s, p in zip(STAMPS, [10.0, 20.0, 30.0, 40.0])])
     _post(client, "vom/set", component="Link", carrier="CCGT", vom=2.0)
     _post(client, "scenario-price/set", scenario="high", carrier="gas", multiplier=1.5)
     body = client.get("/api/fuel-costs/inputs", params={"session_id": SID}).json()
@@ -192,7 +192,7 @@ def test_vom_refusals(client: TestClient) -> None:
 # ── scenario prices ─────────────────────────────────────────────────────────────────
 
 def test_scenario_price_rows_set_replace_and_remove(client: TestClient) -> None:
-    _post(client, "price/set", carrier="gas", series=[{"snapshot": s, "price": 10.0} for s in STAMPS])
+    _post(client, "price/set", unit="MWh_th", carrier="gas", series=[{"snapshot": s, "price": 10.0} for s in STAMPS])
     assert _post(client, "scenario-price/set", scenario="high", carrier="gas", multiplier=2.0).status_code == 200
     assert _post(client, "scenario-price/set", scenario="high", carrier="gas", multiplier=3.0).status_code == 200  # same key: replaced
     r = _post(client, "scenario-price/set", scenario="high", carrier="gas", snapshot="2030-01-01 02:00", price=1.0, unit="MMBtu")
@@ -225,9 +225,9 @@ def test_edit_without_a_model_is_a_400() -> None:
 
 
 def test_a_stochastic_preview_uses_an_authored_scenario_row(client: TestClient) -> None:
-    _post(client, "price/set", carrier="gas", series=[{"snapshot": s, "price": 30.0} for s in STAMPS])
+    _post(client, "price/set", unit="MWh_th", carrier="gas", series=[{"snapshot": s, "price": 30.0} for s in STAMPS])
     _post(client, "vom/set", component="Generator", name="coal", vom=0.0)
-    _post(client, "price/set", carrier="coal", price=20.0)
+    _post(client, "price/set", unit="MWh_th", carrier="coal", price=20.0)
     _post(client, "scenario-price/set", scenario="high", carrier="coal", multiplier=2.0)
     cfg = {"enabled": True, "scenarios": [{"name": "base", "weight": 0.5}, {"name": "high", "weight": 0.5}]}
     body = client.post("/api/fuel-costs/preview", json={"sessionId": SID, "stochasticConfig": cfg}).json()
@@ -239,7 +239,7 @@ def test_stochastic_preview_of_a_model_without_links_after_an_authored_scenario_
     model = _model(sheets=False)
     model["links"] = []
     model_store.save_model(SID, model)
-    _post(client, "price/set", carrier="coal", price=20.0)
+    _post(client, "price/set", unit="MWh_th", carrier="coal", price=20.0)
     _post(client, "scenario-price/set", scenario="high", carrier="coal", multiplier=2.0)
     cfg = {"enabled": True, "scenarios": [{"name": "low", "weight": 0.5}, {"name": "high", "weight": 0.5}]}
     r = client.post("/api/fuel-costs/preview", json={"sessionId": SID, "stochasticConfig": cfg})

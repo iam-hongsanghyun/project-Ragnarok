@@ -6,10 +6,6 @@ import { ReserveConfig, StochasticConfig, WorkbookModel } from 'app/types';
 import { FlexDemandHolds, MoreRequirement, OptionalNumber, ReserveProducts, type MoreReserve } from './Products';
 import { ReserveRegions } from './Regions';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultReserveConfig } from 'run/scenarios/logic/scenarios';
-
-/** What a field that is left empty stands for. */
-const unset = defaultReserveConfig();
 
 export interface ReserveSectionProps {
   reserveConfig: ReserveConfig;
@@ -125,7 +121,7 @@ export function ReserveSection(props: ReserveSectionProps) {
             <div className="sg-setting-row">
               <label className="sg-setting-label">Fraction of demand (%)</label>
               <NumberDraftInput
-                className="sg-number-input" min={0} step={1} scale={100} value={cfg.fraction} whenEmpty={unset.fraction}
+                className="sg-number-input" min={0} step={1} scale={100} value={cfg.fraction} aria-label="Fraction of demand" placeholder="needed"
                 onCommit={(fraction) => set({ fraction })}
               />
               <p className="sg-setting-hint">Share of demand held as spinning reserve.</p>
@@ -219,7 +215,7 @@ export function ReserveSection(props: ReserveSectionProps) {
               </button>
               <button
                 className={`tb-btn sg-solver-btn${storage ? '' : ' tb-btn--muted'}`}
-                onClick={() => set({ includeStorageUnits: true, reserveDurationHours: cfg.reserveDurationHours ?? 1 })}
+                onClick={() => set({ includeStorageUnits: true })}
               >
                 Hold reserve
               </button>
@@ -237,7 +233,7 @@ export function ReserveSection(props: ReserveSectionProps) {
             <div className="sg-setting-row">
               <label className="sg-setting-label">Reserve duration (h)</label>
               <NumberDraftInput
-                className="sg-number-input" min={0} step="any" value={cfg.reserveDurationHours} whenEmpty={1}
+                className="sg-number-input" min={0} step="any" value={cfg.reserveDurationHours} aria-label="Reserve duration" placeholder="needed"
                 onCommit={(reserveDurationHours) => set({ reserveDurationHours })}
               />
               <p className="sg-setting-hint">Hours a storage unit must be able to sustain the reserve it holds.</p>
@@ -260,10 +256,10 @@ export function ReserveSection(props: ReserveSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label">Reserve cost (per MW and hour)</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} step={1} value={cfg.reserveCost} whenEmpty={unset.reserveCost}
+              className="sg-number-input" min={0} step={1} value={cfg.reserveCost} placeholder="none"
               onCommit={(reserveCost) => set({ reserveCost })}
             />
-            <p className="sg-setting-hint">Advanced: added to the objective per MW of reserve held for one hour. Usually 0.</p>
+            <p className="sg-setting-hint">Added to the objective per MW of reserve held for one hour. Blank = none.</p>
           </div>
           <OptionalNumber label="Wind forecast error (%)" percent value={cfg.windError} hint="Share of the available wind output, added to the requirement. Blank = none."
             onChange={(windError) => set({ windError })} />

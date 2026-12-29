@@ -24,6 +24,7 @@ from backend.market.structure.stages.market_price_outlook import (
 )
 from backend.market.structure.stages.market_price_outlook.ahead import fleets
 from backend.market.structure.stages.market_price_outlook.figures import figures
+from backend.tests._market_dispatch_case import say, with_words
 
 DAYS = "RAGNAROK_SimOutlookDays"
 TIMES = ("2031-01-01 00:00", "2031-01-01 12:00", "2031-01-02 00:00", "2031-01-02 12:00")
@@ -59,7 +60,7 @@ def small(load: tuple[float, ...] = (80, 150, 80, 80), **more: list[Row]) -> Tab
                          {"asset": "gas", "component": "generators", "actor": "Old", "status": "running", "mw": 100}],
         "RAGNAROK_SimPolicies": [{"policy": "tax", "instrument": "carbon_price", "applies_to": "all", "value": 50, "unit": "currency/t"}],
     }
-    return out | copy.deepcopy(more)
+    return with_words(out | copy.deepcopy(more))
 
 
 def asset(name: str, **more: Any) -> Row:
@@ -143,7 +144,7 @@ BATTERY = {"storage_units": [{"name": "battery", "bus": "A", "carrier": "battery
 @pytest.mark.parametrize("offers", [False, True])
 def test_all_days_give_the_prices_of_a_real_run_at_cost(offers: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Under both offer rules, with a battery that carries energy from one day to the next."""
-    market = [*small()["RAGNAROK_SimMarket"], {"name": "buyer", "value": "Town"}] + ([{"name": "offer_rule", "value": "offer"}] if offers else [])
+    market = [*say(small(), offer_rule="offer" if offers else "cost")["RAGNAROK_SimMarket"], {"name": "buyer", "value": "Town"}]
     market += [{"name": "lookahead_hours", "value": 12}]
     tables = small((80, 90, 80, 115), RAGNAROK_SimMarket=market, **{DAYS: [{"weight": 1}]}, **BATTERY)
     tables["state_assets"].append({"asset": "battery", "component": "storage_units", "actor": "Old", "status": "running", "mw": 20})
@@ -243,7 +244,7 @@ def test_a_plant_in_the_outlook_is_not_counted_again() -> None:
 
 def test_offers_at_cost_keep_to_the_cap() -> None:
     tables = small()
-    tables["RAGNAROK_SimMarket"] += [{"name": "offer_rule", "value": "offer"}, {"name": "price_cap", "value": 50}]
+    say(tables, offer_rule="offer", price_cap=50)
     with pytest.raises(ExchangeError, match=r"price outlook of 2032 for decisions in 2031: gas offers its cost.*State offer_above_cap"):
         outlook(tables, step(2031))
     tables["RAGNAROK_SimMarket"].append({"name": "offer_above_cap", "value": "at_cost"})
@@ -255,7 +256,8 @@ def test_offers_at_cost_keep_to_the_cap() -> None:
 
 def test_pay_as_offered_is_said_in_a_note() -> None:
     tables = small()
-    tables["RAGNAROK_SimMarket"] += [{"name": "offer_rule", "value": "offer"}, {"name": "payment_rule", "value": "as_offered", "from_date": "2032-01-01"}]
+    say(tables, offer_rule="offer")
+    tables["RAGNAROK_SimMarket"].append({"name": "payment_rule", "value": "as_offered", "from_date": "2032-01-01"})
     said = " ".join(remarks(tables, look_ahead(tables, step(2031))))
     assert "as_offered in 2032" in said and "each plant would be paid only its variable cost" in said and "neither a capacity contract nor a shortage price" in said
 

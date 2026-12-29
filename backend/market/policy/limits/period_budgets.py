@@ -12,7 +12,7 @@ Sheet columns (one row per budget):
 
 =============  ===================================================================================
 ``name``       label used in the constraint name and the notes (optional)
-``measure``    ``energy`` (MWh of generator output, default), ``emissions`` (tCO2) or ``dispatch`` (MWh a storage
+``measure``    ``energy`` (MWh of generator output), ``emissions`` (tCO2) or ``dispatch`` (MWh a storage
                unit discharges, ``StorageUnit-p_dispatch``; pumping not counted)
 ``carrier``    generator carrier(s) — storage-unit carrier(s) for ``dispatch`` — comma separated; blank = every
                generator (``emissions`` only)
@@ -22,7 +22,7 @@ Sheet columns (one row per budget):
 ``period``     ``YYYY-MM`` (a month), ``YYYY`` (a year) or blank with ``start`` / ``end``
 ``start``      first instant of the period (inclusive); blank = start of the run
 ``end``        end of the period (exclusive); blank = end of the run
-``sense``      ``<=`` (default), ``>=`` or ``==``
+``sense``      ``<=``, ``>=`` or ``==``
 ``value``      the period TOTAL: MWh for ``energy`` and ``dispatch``, tCO2 for ``emissions``
 ``investment_period`` a run over investment periods only: the period(s) the row limits, comma separated; blank = every
                period with snapshots in its dates (:mod:`.investment_periods`)
@@ -188,10 +188,10 @@ def read_sheet(model: dict[str, Any] | None, generators: pd.DataFrame | None = N
         if not isinstance(r, dict) or all(_blank(v) for v in r.values()):
             continue
         where = f"{SHEET} row {i + 1}"
-        measure = str(r.get("measure") or "energy").strip().lower()
+        measure = "" if _blank(r.get("measure")) else str(r["measure"]).strip().lower()
         if measure not in ("energy", "emissions", "dispatch"):
             raise HTTPException(status_code=400, detail=f"{where}: measure must be energy, emissions or dispatch, got {r.get('measure')!r}.")
-        sense = _SENSES.get(str(r.get("sense") or "<=").strip().lower())
+        sense = None if _blank(r.get("sense")) else _SENSES.get(str(r["sense"]).strip().lower())
         if sense is None:
             raise HTTPException(status_code=400, detail=f"{where}: sense must be <=, >= or ==, got {r.get('sense')!r}.")
         try:

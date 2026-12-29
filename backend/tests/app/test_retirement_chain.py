@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from backend.market.structure.stages.chain import report, settings
 from backend.results.results.history import run_store
+from backend.tests._outage_data import with_outages
 from backend.tests.app.test_retirement_capacity_market import _run
 from backend.tests.market.structure.test_chain_adequacy import LOOP, _units
 from backend.tests.market.structure.test_chain_paths import _model
@@ -39,7 +40,7 @@ def _without_lt() -> dict[str, Any]:
 
 
 def test_mt_and_st_take_over_what_lt_decided(store: Path) -> None:  # noqa: F811
-    market = {"enabled": True, "requirement": "peak", "marginPct": 10, "credits": CREDITS}
+    market = {"enabled": True, "mode": "clearing", "requirement": "peak", "marginPct": 10, "credits": CREDITS}
     signal, outcome = _work(store, _old(), chainSettings=STEP4, retirementConfig=RETIRE, capacityMarketConfig=market)
     assert signal == "ok", outcome
     st = run_store.get_run(outcome["runName"])
@@ -61,7 +62,7 @@ def test_the_price_of_the_reliability_target(store: Path) -> None:  # noqa: F811
     """A peaking unit costs 500 per MW in the run and its last MW earns nothing with energy, so 1 MW firm costs 500 / 0.9."""
     model = _units()
     model["generators"].append({"name": "stands", "bus": "b", "carrier": "gas", "p_nom": 40.0, "marginal_cost": 60.0, "outage_unit_mw": 20.0})
-    signal, outcome = _work(store, model, chainSettings=LOOP, capacityMarketConfig={"enabled": True, "requirement": "target"})
+    signal, outcome = _work(store, with_outages(model, 0.1, 10), chainSettings=LOOP, capacityMarketConfig={"enabled": True, "mode": "clearing", "requirement": "target"})
     assert signal == "ok", outcome
     result = run_store.get_run(outcome["runName"])["result"]
     cleared, loop = result["capacityMarket"], report.compare(outcome["runName"], START)["adequacy"]
@@ -70,7 +71,7 @@ def test_the_price_of_the_reliability_target(store: Path) -> None:  # noqa: F811
     assert rows["stands"]["creditedMw"] == pytest.approx(36) and not rows["stands"]["sized"]
     assert cleared["requirementMw"] == pytest.approx(loop["passes"][loop["used"] - 1]["requiredMw"] + 36) == pytest.approx(cleared["creditedMw"])
     # The same requirement over ALL units, stated in MW in a single run, clears at the same price and with the same capacity.
-    single = _run(model, {"requirement": "mw", "requirementMw": cleared["requirementMw"], "credits": [{"carrier": c, "credit": 0.9} for c in ("coal", "gas")]}, None,
+    single = _run(model, {"mode": "clearing", "requirement": "mw", "requirementMw": cleared["requirementMw"], "credits": [{"carrier": c, "credit": 0.9} for c in ("coal", "gas")]}, None,
                   enableLoadShedding=False)["capacityMarket"]
     assert single["price"] == pytest.approx(cleared["price"], rel=1e-6)
     assert {r["name"]: r["capacityMw"] for r in single["rows"]} == pytest.approx({k: r["capacityMw"] for k, r in rows.items()}, abs=1e-3)
@@ -80,7 +81,7 @@ def test_the_target_brings_back_what_a_first_pass_retires(store: Path) -> None: 
     model = _old()
     model["generators"][1] |= {"p_nom": 300.0, "outage_unit_mw": 20.0}
     model["generators"][0]["outage_unit_mw"] = 20.0
-    signal, outcome = _work(store, model, chainSettings=LOOP, retirementConfig=RETIRE, capacityMarketConfig={"enabled": True, "requirement": "target"})
+    signal, outcome = _work(store, with_outages(model, 0.1, 10), chainSettings=LOOP, retirementConfig=RETIRE, capacityMarketConfig={"enabled": True, "mode": "clearing", "requirement": "target"})
     assert signal == "ok", outcome
     result = run_store.get_run(outcome["runName"])["result"]
     loop = report.compare(outcome["runName"], START)["adequacy"]
@@ -103,7 +104,7 @@ def test_a_payment_reaches_st_without_lt(store: Path) -> None:  # noqa: F811
 ])
 def test_a_chain_has_one_requirement(store: Path, market: dict[str, Any], extra: dict[str, Any], words: str) -> None:  # noqa: F811
     with pytest.raises(HTTPException) as err:
-        _work(store, _old(), chainSettings={**STEP4, **extra}, retirementConfig=RETIRE, capacityMarketConfig={"enabled": True, **market})
+        _work(store, _old(), chainSettings={**STEP4, **extra}, retirementConfig=RETIRE, capacityMarketConfig={"enabled": True, "mode": "clearing", **market})
     assert err.value.status_code == 400 and words in err.value.detail
 
 

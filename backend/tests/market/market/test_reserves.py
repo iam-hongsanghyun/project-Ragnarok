@@ -408,7 +408,7 @@ def _with_storage(soc_mwh: float) -> dict[str, list[dict[str, Any]]]:
 def test_storage_unit_holds_reserve_from_standstill() -> None:
     """Spinning, m = 0.5, R = 30 MW, a 50 MW store holding 100 MWh: cheap at 90 holds 10 MW, the store the other
     20 MW without discharging, so the peaker stays off (it ran at 10 MW without the store)."""
-    result = run_pypsa(_with_storage(100.0), SCENARIO, _fixed(spinning=True, minStableLoad=0.5, includeStorageUnits=True))
+    result = run_pypsa(_with_storage(100.0), SCENARIO, _fixed(spinning=True, minStableLoad=0.5, includeStorageUnits=True, reserveDurationHours=1))
     assert all(abs(p) < 1e-5 for p in _dispatch(result, "peaker"))
     assert all(abs(p - 90.0) < 1e-5 for p in _dispatch(result, "cheap"))
     held = _reserve(result)
@@ -419,7 +419,7 @@ def test_storage_unit_holds_reserve_from_standstill() -> None:
 def test_storage_reserve_is_bounded_by_stored_energy() -> None:
     """The store holds 12 MWh, cannot charge, and the reserve must last 1 h: r_phs <= 12 MW. cheap = 90 - x holds
     10 + x, the peaker x: (10 + x) + x + 12 >= 30 gives x = 4."""
-    result = run_pypsa(_with_storage(12.0), SCENARIO, _fixed(spinning=True, minStableLoad=0.5, includeStorageUnits=True))
+    result = run_pypsa(_with_storage(12.0), SCENARIO, _fixed(spinning=True, minStableLoad=0.5, includeStorageUnits=True, reserveDurationHours=1))
     assert _reserve(result)["phs1"] <= 12.0 + 1e-5
     assert all(abs(p - 4.0) < 1e-4 for p in _dispatch(result, "peaker"))
 
@@ -582,7 +582,7 @@ def test_storage_can_hold_the_reserve_alone() -> None:
     for g in model["generators"]:
         g["carrier"] = "wind"
     model["carriers"].append({"name": "wind"})
-    result = run_pypsa(model, SCENARIO, _fixed(requirementMw=70, providers="thermal", includeStorageUnits=True, shortfallPrice=40))
+    result = run_pypsa(model, SCENARIO, _fixed(requirementMw=70, providers="thermal", includeStorageUnits=True, reserveDurationHours=1, shortfallPrice=40))
     assert _short(result) == pytest.approx([20.0] * 2, abs=1e-6)
 
 
@@ -667,7 +667,7 @@ def test_the_asset_chart_offers_the_reserve_held() -> None:
     from backend.results.results.analytics.assets import details, metric_options
 
     model = _with_storage(100.0)
-    result = run_pypsa(model, SCENARIO, _fixed(requirementMw=150, includeStorageUnits=True))
+    result = run_pypsa(model, SCENARIO, _fixed(requirementMw=150, includeStorageUnits=True, reserveDurationHours=1))
     seen = details.derive_asset_details(model, result["outputs"], "$")
     for focus, name in (("generator", "peaker"), ("storageUnit", "phs1")):
         for keys in ([name], []):

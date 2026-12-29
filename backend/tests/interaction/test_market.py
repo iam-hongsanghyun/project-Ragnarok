@@ -484,7 +484,7 @@ def test_offer_above_the_cap(part: check.Part, rules: dict[str, Any], oil: float
 ], ids=["22 MW", "the headroom"])
 def test_day_with_a_reserve_rule(part: check.Part, need: float, providers: str, moved: float, price: float) -> None:
     """The rule ``reserve.*`` of the market gives on one day what ``reserveConfig`` gives in a run."""
-    rules = {"price_rule": "zonal", "reserve.requirementType": "fixed", "reserve.requirementMw": need} | ({"reserve.providerSelector": providers} if providers else {})
+    rules = {"price_rule": "zonal", "offer_rule": "cost", "reserve.requirementType": "fixed", "reserve.requirementMw": need} | ({"reserve.providerSelector": providers} if providers else {})
     answer = part.api("POST", "/api/market/dispatch", {"sessionId": "base", **day(rules)})
     same(by(answer["assets"], "asset", "mwh"), {"coal": 780, "gas": 200 - moved * 2, "oil": 20 + moved * 2})
     near(answer["costs"]["actual"]["total"], base.TOTAL + moved * 2 * 30)
@@ -494,7 +494,7 @@ def test_day_with_a_reserve_rule(part: check.Part, need: float, providers: str, 
 
 
 def test_reserve_of_nothing_is_refused(part: check.Part) -> None:
-    rules = {"price_rule": "zonal", "reserve.requirementType": "fixed", "reserve.requirementMw": 0}
+    rules = {"price_rule": "zonal", "offer_rule": "cost", "reserve.requirementType": "fixed", "reserve.requirementMw": 0}
     with pytest.raises(RuntimeError, match=r"422.*needs requirementMw > 0"):
         part.api("POST", "/api/market/dispatch", {"sessionId": "base", **day(rules)})
 
@@ -521,7 +521,7 @@ MIXES = [(WAYS[lt], WAYS[pasa], WAYS[(lt + pasa) % 3], "simulate" if lt == pasa 
 ACTORS = {"North": "generation company", "South": "generation company", "Users": "company with demand", "Pool": "market operator"}
 STAGED = {
     "RAGNAROK_SimActors": [{"actor": actor, "type": kind} for actor, kind in ACTORS.items()],
-    "RAGNAROK_SimMarket": [{"name": k, "value": v} for k, v in {"price_rule": "uniform", "constrained_on": "none", "constrained_off": "none", "buyer": "Pool", "shortage_value": 3000}.items()],
+    "RAGNAROK_SimMarket": [{"name": k, "value": v} for k, v in {"price_rule": "uniform", "offer_rule": "cost", "price_setting": "units", "optimised_price": "load_mean", "constrained_on": "none", "constrained_off": "none", "buyer": "Pool", "shortage_value": 3000}.items()],
     "RAGNAROK_SimBaseline": [{"name": k, "value": v} for k, v in {"time": "all", "demand": "uses", "retirement": "none", "project_cost": "policy", "discount_rate": 0.05, "last_year": 2030}.items()],
 }
 

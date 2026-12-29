@@ -184,7 +184,7 @@ def test_storage_holds_the_reserve_in_every_stage_of_a_pathway(store: Path) -> N
     model = _built()
     full = {"bus": "b", "carrier": "water", "p_nom": 40.0, "max_hours": 10.0, "p_min_pu": 0.0, "state_of_charge_initial": 400.0, "marginal_cost": 500.0}
     model["storage_units"] = [{"name": "S", **full}, {"name": "gone", **full, "active": False}]
-    runs = _runs(store, model, reserveConfig={**RESERVE, "includeStorageUnits": True}, pathwayConfig=TWO)
+    runs = _runs(store, model, reserveConfig={**RESERVE, "includeStorageUnits": True, "reserveDurationHours": 1}, pathwayConfig=TWO)
     assert len(runs) == 5
     for run in runs.values():
         _table(run["result"])
@@ -285,7 +285,7 @@ def test_lt_counts_the_reserve_of_storage_it_sizes(store: Path) -> None:  # noqa
     model = _sized(2_000.0)
     model["storage_units"] = [{"name": "S", "bus": "b", "carrier": "water", "p_nom": 0.0, "p_nom_extendable": True, "capital_cost": 100.0, "max_hours": 10.0,
                                "marginal_cost": 500.0, "state_of_charge_initial": 100.0}]
-    runs = _runs(store, model, reserveConfig={**RESERVE, "includeStorageUnits": True})
+    runs = _runs(store, model, reserveConfig={**RESERVE, "includeStorageUnits": True, "reserveDurationHours": 1})
     assert _capacity(runs["lt", None]["result"]) == pytest.approx({"base": 200.0, "peak": 0.0, "S": 20.0}, abs=1e-2)
     for run in runs.values():
         _table(run["result"])

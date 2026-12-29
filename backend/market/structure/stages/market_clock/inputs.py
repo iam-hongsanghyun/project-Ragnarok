@@ -12,7 +12,7 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.exchange import Tables
+from backend.app.exchange import Row, Tables
 from backend.app.hook_registry.table import use as from_table
 
 from ..market_baseline.inputs import settings_of
@@ -92,7 +92,7 @@ limit_faults = from_table("build_limits.faults")
 
 SCHEDULE = "RAGNAROK_MaintenanceSchedule"
 #: Market rules that may be left out and are looked at with those that may not.
-_OPTIONAL = ("payment_rule", "offer_rule")
+_OPTIONAL = ("payment_rule", "offer_rule", "price_setting")
 #: Rules of what the grid holds back after a market, which an optimised ST does not have.
 _CONSTRAINED = ("constrained_on", "constrained_off")
 
@@ -149,6 +149,17 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     if stages and stages != STAGES:
         _in_place(sheets, settings, there, found)
     return {"ok": not found.problems, "stages": list(stages), "optimised": list(optimised(settings)), "problems": found.problems, "notes": found.notes, "tables": counts, "steps": steps, "connected": there}
+
+
+def _must(sheets: Tables, name: str, step: Row, settings: dict[str, Any]) -> bool:
+    """Whether a run needs this market rule: always, or because of the other rules of the step."""
+    if name in needed():
+        return True
+    if "ST" not in simulated(settings):
+        return False
+    if name == "payment_rule":
+        return market_value(sheets, "offer_rule", step, needed=False) == "offer"
+    return name == "offer_rule" or market_value(sheets, "price_rule", step, needed=False) == "uniform"
 
 
 def _with_companies(sheets: Tables, settings: dict[str, Any]) -> tuple[str, ...]:
@@ -354,7 +365,7 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
         for e in entries:
             if e.stage in ("LT", OPEN):
                 step = step_row(e, "check", settings)
-                found.attempt(lambda name=name, step=step: market_value(sheets, name, step, choices(name), needed=name in needed()))  # type: ignore[misc]
+                found.attempt(lambda name=name, step=step: market_value(sheets, name, step, choices(name), needed=_must(sheets, name, step, settings)))  # type: ignore[misc]
                 if "ST" in simulated(settings):
                     found.attempt(lambda e=e: day_rules.read(sheets.get("RAGNAROK_SimMarket", []), pd.Timestamp(f"{e.start[:10]}"), priced=False))  # type: ignore[misc]
                 found.attempt(lambda e=e: in_force(sheets, e.year, settings.get("policy")))  # type: ignore[misc]
@@ -362,7 +373,9 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
                 found.attempt(lambda e=e: _tariffs(sheets, e.year))  # type: ignore[misc]
     for r in sheets.get("RAGNAROK_SimMarket", []):
         if r.get("name") in ("offers_published", "offers_published_after_days") and "ST" in simulated(settings):
-            rows = [{"name": "offers_published", "value": "yes"}] if r["name"] == "offers_published_after_days" else []
+            other = "offers_published" if r["name"] == "offers_published_after_days" else "offers_published_after_days"
+            there = other == "offers_published" or any(x.get("name") == other for x in sheets["RAGNAROK_SimMarket"])  # the wait has a check of its own
+            rows = [{"name": other, "value": "yes" if other == "offers_published" else 1}] if there else []
             found.attempt(lambda r=r, rows=rows: published_after({"RAGNAROK_SimMarket": [*rows, r]}, "9999-12-31"))  # type: ignore[misc]
     _grid_and_tariffs(sheets, settings, entries, found)
     pool = next((r.get("value") for r in sheets.get("RAGNAROK_SimMarket", []) if r.get("name") == "buyer"), None)

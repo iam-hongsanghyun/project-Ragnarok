@@ -75,7 +75,9 @@ def parse(raw: Any) -> Config:
         return Config()
 
     def choice(key: str, allowed: tuple[str, ...]) -> str:
-        value = raw.get(key) or allowed[0]
+        value = raw.get(key)
+        if not value:
+            raise ValueError(f"{OPTION_KEY}.{key} is not stated: one of {', '.join(allowed)}. Enter it under Market > Capacity market.")
         if value not in allowed:
             raise ValueError(f"{OPTION_KEY}.{key} must be one of {', '.join(allowed)}, got {value!r}.")
         return str(value)
@@ -90,7 +92,8 @@ def parse(raw: Any) -> Config:
             raise ValueError(f"{OPTION_KEY}.{key} must be {'above' if above else 'at least'} 0, got {raw[key]!r}.")
         return value
 
-    mode, requirement = choice("mode", MODES), choice("requirement", REQUIREMENTS)
+    mode = choice("mode", MODES)
+    requirement = Config().requirement if mode == FIXED else choice("requirement", REQUIREMENTS)
     credits: dict[str, float] = {}
     for i, row in enumerate(raw.get("credits") or []):
         at = f"{OPTION_KEY}.credits[{i}]"

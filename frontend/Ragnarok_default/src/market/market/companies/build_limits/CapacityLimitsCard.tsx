@@ -85,7 +85,7 @@ function Rows({ found, onEdit }: { found: CapacityLimits; onEdit: OnEdit }) {
                     {r.kind !== 'total' && (
                       <select aria-label={`Limit ${r.row}: queue`} value={text(r.queue)} onChange={(e) => void onEdit(LIMITS, setCell(r.row - 1, 'queue', e.target.value || null))}
                         title="What happens behind a plant that does not fit in what is left of the year">
-                        <option value="">in order (nothing stated)</option>
+                        <option value="">not stated</option>
                         <option value="in_order">in order</option>
                         <option value="next_that_fits">the next that fits may go</option>
                       </select>

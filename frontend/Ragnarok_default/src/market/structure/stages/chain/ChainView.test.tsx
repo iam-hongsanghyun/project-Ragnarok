@@ -358,7 +358,7 @@ describe('composing a chain', () => {
 describe('forced outages', () => {
   const setting = (key: string, startingValue: number, label: string): api.ChainSetting => ({ ...band, key, label, value: startingValue, startingValue, effect: '', min: 1, below: null, group: 'outages', whole: true });
   const outages = [{ ...method, key: 'outages', label: 'Forced outages in Run chain', startingValue: 'off', choices: ['off', 'average', 'samples'], group: 'outages' as const },
-    setting('outageSamples', 10, 'Number of outage samples'), setting('defaultOutageRate', 1, 'Default rate')];
+    setting('outageSamples', 10, 'Number of outage samples')];
   const choose = (root: HTMLElement, value: string) => setValue(root.querySelector<HTMLSelectElement>('[aria-label="Forced outages"]'), value);
 
   it('is a switch that shows its settings, keeps them in the project and runs with them', async () => {
@@ -367,7 +367,7 @@ describe('forced outages', () => {
     const root = await show();
     expect(field(root, 'Number of outage samples')).toBeNull();
     await choose(root, 'average');
-    expect([field(root, 'Number of outage samples'), !!field(root, 'Default rate')]).toEqual([null, true]);
+    expect(field(root, 'Number of outage samples')).toBeNull();
     await choose(root, 'samples');
     await setValue(field(root, 'Number of outage samples'), '2.5');
     expect(root.textContent).toContain('Enter a whole number.');
@@ -406,19 +406,17 @@ describe('from one investment period to the next', () => {
 describe('a reliability target', () => {
   const number = (key: string, startingValue: number, label: string, group: 'loop' | 'outages' = 'loop'): api.ChainSetting => ({ ...band, key, label, value: startingValue, startingValue, effect: '', min: 0, below: null, group });
   const specs = [{ ...method, key: 'outages', label: 'Forced outages in Run chain', startingValue: 'off', choices: ['off', 'average', 'samples'], group: 'outages' as const },
-    number('defaultOutageRate', 0.05, 'Default rate', 'outages'),
     { ...method, key: 'adequacyLoop', label: 'Build to a target', startingValue: 'off', choices: ['off', 'on'], group: 'loop' as const }, number('loleTarget', 3, 'Target')];
 
-  it('is a switch that shows its settings and the outage rates once, and runs with them', async () => {
+  it('is a switch that shows its settings and runs with them', async () => {
     mocked.getChainPaths.mockResolvedValue(info({ settings: [method, band, step, ...specs] }));
     mocked.runChain.mockResolvedValue({ id: 'c1', position: 1 });
     const root = await show();
     const box = () => field(root, 'Build to a reliability target');
     expect([box()?.checked, field(root, 'Target')]).toEqual([false, null]);
     await click(box());
-    expect([!!field(root, 'Target'), !!field(root, 'Default rate')]).toEqual([true, true]);
+    expect(field(root, 'Target')).not.toBeNull();
     await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Forced outages"]'), 'average');
-    expect(root.querySelectorAll('[aria-label="Default rate"]').length).toBe(1);
     await enter(field(root, 'Target'), '8');
     await click(button(root, 'Run chain'));
     expect(mocked.runChain).toHaveBeenLastCalledWith(body, api.STANDARD_CHAIN, { outages: 'average', adequacyLoop: 'on', loleTarget: 8 });

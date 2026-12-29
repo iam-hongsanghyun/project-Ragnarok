@@ -9,12 +9,34 @@ import pypsa
 
 from backend.app.hook_registry.table import use
 
+from .auction_engine import AuctionError
+
 number = use("utils.number")
 
 _EPS = 1e-9
 #: The words a setting knows. A blank one is the first.
 CHOICES = {"engine": ("stack", "auction"), "pricing": ("uniform", "payAsBid"), "clearingModel": ("singleSided", "twoSided")}
+#: Where a number of the market simulation is entered: key -> label on the screen.
+FIELDS = {"voll": "Value of lost load", "chargeQuantile": "Storage rule, charge quantile", "dischargeQuantile": "Storage rule, discharge quantile",
+          "demandElasticFraction": "Elastic demand, share of the load", "demandWtp": "Elastic demand, willingness to pay"}
 OFFERS = {"bids": "fixed bid", "markups": "markup", "withheldMw": "withheld capacity"}
+
+
+def missing(key: str, why: str) -> AuctionError:
+    """The error for a number that the calculation needs and nobody stated."""
+    return AuctionError(f"{FIELDS[key]} is not stated, and {why}. Enter it under Market > Rules > Market simulation (marketSimConfig.{key})")
+
+
+def stated(config: dict[str, Any], key: str) -> float | None:
+    """The number as entered; ``None`` where none is."""
+    return None if config.get(key) in (None, "") else number(config[key])
+
+
+def required(config: dict[str, Any], key: str, why: str) -> float:
+    """The number as entered. Raises :class:`AuctionError` with the field where none is."""
+    if (value := stated(config, key)) is None:
+        raise missing(key, why)
+    return value
 
 
 def problems(config: dict[str, Any]) -> list[str]:
@@ -40,22 +62,23 @@ def problems(config: dict[str, Any]) -> list[str]:
     return out
 
 
-def demand_steps(config: dict[str, Any], voll: float) -> list[tuple[float, float]]:
-    """``(share of the load, willingness to pay)`` of each elastic step, as entered; none for a single-sided market."""
+def demand_steps(config: dict[str, Any]) -> list[tuple[float, float]]:
+    """``(share of the load, willingness to pay)`` of each elastic step, as entered; none for a single-sided market.
+
+    A two-sided market needs at least one step, and each step both of its numbers (:class:`AuctionError`)."""
     if str(config.get("clearingModel") or "singleSided") != "twoSided":
         return []
-    steps = [(number(config.get("demandElasticFraction"), 0.0), number(config.get("demandWtp"), voll))]
-    steps += [(number(s.get("fraction"), 0.0), number(s.get("wtp"), 0.0)) for s in config.get("demandBids") or []]
+    bids, why = config.get("demandBids") or [], "the market is two-sided"
+    steps = []
+    if not bids or any(stated(config, key) is not None for key in ("demandElasticFraction", "demandWtp")):
+        steps = [(required(config, "demandElasticFraction", why), required(config, "demandWtp", why))]
+    steps += [(number(s.get("fraction"), 0.0), number(s.get("wtp"), 0.0)) for s in bids]
     return [s for s in steps if s[0] > _EPS]
 
 
 def notes(config: dict[str, Any], names: list[str], available: np.ndarray) -> list[str]:
     """What of the settings does nothing, or not what one would expect. ``available``: (T, G) MW before anything is withheld."""
-    from .simulation import DEFAULT_VOLL
-
     out = []
-    if config.get("voll") in (None, ""):
-        out.append(f"No value of lost load is stated: unserved energy is priced at {DEFAULT_VOLL:,.0f} per MWh.")
     stated = {key: {str(n) for n, v in (config.get(key) or {}).items() if v not in (None, "")} for key in OFFERS}
     for key, what in OFFERS.items():
         if unknown := sorted(stated[key] - set(names)):
@@ -65,7 +88,7 @@ def notes(config: dict[str, Any], names: list[str], available: np.ndarray) -> li
     most = dict(zip(names, available.max(axis=0, initial=0.0), strict=True))
     if over := [n for n in names if n in stated["withheldMw"] and float(config["withheldMw"][n]) > most[n] + 1e-6]:
         out.append(f"{', '.join(over)}: more is withheld than the unit can give, so it offers nothing.")
-    if (total := sum(f for f, _ in demand_steps(config, 0.0))) > 1.0 + _EPS:
+    if (total := sum(f for f, _ in demand_steps(config))) > 1.0 + _EPS:
         out.append(f"The elastic demand steps add up to {total:g} of the load: no demand is firm, and up to {total:g} times the load is bought at a low price.")
     return out
 

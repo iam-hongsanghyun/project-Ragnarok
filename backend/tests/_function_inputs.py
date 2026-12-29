@@ -71,7 +71,7 @@ def grid(part: Part, label: str = "grid") -> str:
 
 
 SHAPES = [{"snapshot": t, "day": mw, "flat": 1} for t, mw in zip(base.TIMES, base.LOAD, strict=True)]
-RULES = {"price_rule": "uniform", "offer_rule": "cost", "buyer": "Wires", "constrained_on": "cost", "constrained_off": "lost_margin"}
+RULES = {"price_rule": "uniform", "offer_rule": "cost", "price_setting": "units", "payment_rule": "market_price", "missing_offer": "full", "offer_covers": "all", "shortage_sets_price": "yes", "buyer": "Wires", "constrained_on": "cost", "constrained_off": "lost_margin"}
 
 
 def named_values(values: dict[str, Any]) -> list[dict[str, Any]]:
@@ -715,7 +715,7 @@ TOOLS: dict[str, dict[str, Any]] = {
     "sample_workbook": {"options": {"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 1, "blockCount": 2, "gapSnapshots": 1}}},
     "set_rfnbo_config": {"config": {"enabled": True, "temporal": "monthly"}}, "add_plant": {"type": "bess", "spec": BATTERY, "part": "storage"}, "edit_plant": {"spec": {"pNom": 25}},
     "place_composite": {"type": "bess", "spec": {"pNom": 20, "maxHours": 2}, "part": "storage"}, **{tool: {"part": "storage"} for tool in ("list_plant_types", "list_plants", "get_plant_results", "list_composite_templates")}, "save_composite_template": {"name": "two hours"}, "delete_composite_template": {"name": a_template},
-    "set_fuel_price": {"price": 20}, "set_vom": {"component": "Generator", "name": "gas", "vom": 3}, "set_fuel_price_scenario": {"scenario": "high", "price": 30}, "set_fuel_contracts": {"contracts": [CONTRACT]},
+    "set_fuel_price": {"price": 20, "unit": "MWh_th"}, "set_vom": {"component": "Generator", "name": "gas", "vom": 3}, "set_fuel_price_scenario": {"scenario": "high", "price": 30, "unit": "MWh_th"}, "set_fuel_contracts": {"contracts": [CONTRACT]},
     "set_annual_budget": {"component": "generators", "name": "gas", "attribute": "e_sum_max", "annual": 1000}, "set_pollutants": {"pollutants": [POLLUTANT], "factors": [FACTOR]},
     "set_time_units": {"rows": [UNIT]}, "set_flex_demand": SHIFT, "remove_flex_demand": {"name": after(lambda part, session: part.call_tool(session, "set_flex_demand", SHIFT | {"confirm": True}), "heat")},
     "set_control_switches": {"rules": [SWITCH]}, "preview_control_switches": {"rules": [SWITCH]}, "get_column_values": {"component": "generators", "column": "carrier"},
@@ -731,7 +731,7 @@ TOOLS: dict[str, dict[str, Any]] = {
     "switch_policy_instrument": {"instrument": "carbon_price", "active": False}, "move_policy_instrument": {"instrument": "carbon_price", "to_from_year": 2031},
     "change_policy_set": {"action": "copy", "new_name": "p2"}, "set_policy_rules": {"block": "carbon_price", "allocation": "priority"}, "order_policies": {"order": ["carbon_price"]}, "set_policy_pair": {"first": "carbon_price", "second": "ppa", "together": False},
     "set_policy_limit": {"block": "carbon_price", "mw": 100}, "set_company_rule": {"applies_to": "generator", "stage": "MT", "decision": "outage", "rule": "month_of_lowest_margin"},
-    "set_company_rule_values": {"applies_to": "generator", "decision": "outage", "values": {"months": 2}}, "set_capacity_limit": {"mw": 50}, "stop_backend": {"port": 9},
+    "set_company_rule_values": {"applies_to": "generator", "decision": "outage", "values": {"months": 2}}, "set_capacity_limit": {"mw": 50, "kind": "total"}, "stop_backend": {"port": 9},
     "pypsa_earth_configure": {"directory": lambda part, _s: str(part.folder)}, "fill_siting_availability": {"potential_id": lambda part, session: a_planned_potential(part, session, WEATHER)},
     "build_starter_pack": {"year": "2030"},
     "save_flow": {"flow": {

@@ -146,7 +146,7 @@ def read(row: Row, i: int, actors: Iterable[str] | None = None, table: str = TAB
     if "kind" in row and row["kind"] != "ppa":
         raise ExchangeError(f"{where}: {', '.join(given)} are terms of a ppa, not of a {row['kind']}")
     top, least = _share(table, i, row, "take_or_pay"), _share(table, i, row, "min_supply")
-    fixed = _word(where, row, "quantity_form", FORMS) == "fixed"
+    fixed = _word(where, row, "quantity_form", FORMS, "take_or_pay is a share of it" if top is not None else "") == "fixed"
     periodic = " and ".join(c for c in ("take_or_pay", "min_supply") if not is_blank(row.get(c)))
     if table == TABLE and (least is not None or fixed):  # who only offers has no quantity yet
         why = "min_supply is a share of it" if least is not None else "quantity_form is fixed"

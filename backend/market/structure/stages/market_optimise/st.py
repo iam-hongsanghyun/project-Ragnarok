@@ -191,7 +191,9 @@ def _one_price(price: pd.DataFrame, load: pd.DataFrame, market: day_rules.Market
 
         :math:`\lambda_{b,t}`: price of a bus (currency/MWh), :math:`L`: its load (MW), :math:`B`: electric buses. An hour without load has the plain mean under ``load_mean``.
     """
-    rule = market.optimised_price
+    if market.optimised_price is None and price.shape[1] == 1:
+        return price.iloc[:, 0].to_numpy()
+    rule = market.chosen("optimised_price", "an optimised ST has a price for each bus and price_rule is uniform")
     if rule == "highest":
         return price.max(axis=1).to_numpy()
     if rule == "bus":

@@ -20,6 +20,7 @@ from backend.app.outages import samples as outages
 from backend.market.structure.stages.chain import adequacy_loop, ranking, report, settings
 from backend.results.analysis.reliability.adequacy import StorageFleet, StorageReserve, storage_dispatch
 from backend.results.results.history import run_store
+from backend.tests._outage_data import with_outages
 from backend.tests.app.test_chain_maintenance import WEEK, _dates, _weeks
 from backend.tests.market.structure.test_chain_adequacy import LOOP, _units
 from backend.tests.market.structure.test_chain_invest import START
@@ -35,8 +36,8 @@ def _model(hours: int = HOURS, **sheets: Any) -> dict[str, Any]:
         "buses": [{"name": "b"}], "carriers": [{"name": "gas"}, {"name": "battery"}],
         "snapshots": [{"snapshot": t.isoformat()} for t in pd.date_range("2030-01-01", periods=hours, freq="h")],
         "loads": [{"name": "L", "bus": "b", "p_set": 100.0}],
-        "generators": [{"name": "a", **unit, "p_nom": 80.0, "forced_outage_rate": 0.1}, {"name": "c", **unit, "p_nom": 60.0, "forced_outage_rate": 0.2},
-                       {"name": "sure", **unit, "p_nom": 60.0, "forced_outage_rate": 0.0}], **sheets,
+        "generators": [{"name": "a", **unit, "p_nom": 80.0, "forced_outage_rate": 0.1, "mean_time_to_repair": 5}, {"name": "c", **unit, "p_nom": 60.0, "forced_outage_rate": 0.2, "mean_time_to_repair": 5},
+                       {"name": "sure", **unit, "p_nom": 60.0, "forced_outage_rate": 0.0, "mean_time_to_repair": 5}], **sheets,
     }
 
 
@@ -47,7 +48,7 @@ def _states() -> list[dict[tuple[str, str], np.ndarray]]:
 
 
 def _set(**values: Any) -> Any:
-    return settings.to_settings(settings.clean({"pasaReserve": "on", "loleSamples": 300, "defaultRepairHours": 5, **values}))
+    return settings.to_settings(settings.clean({"pasaReserve": "on", "loleSamples": 300, **values}))
 
 
 def _asks(kind: str, **values: Any) -> dict[str, Any]:
@@ -88,7 +89,7 @@ def test_lole_and_eue_over_every_state(options: dict[str, Any], need: float, ris
 def test_off_or_zero_changes_nothing(options: dict[str, Any], values: dict[str, Any]) -> None:
     battery = {"name": "s", "bus": "b", "carrier": "battery", "p_nom": 30.0, "max_hours": 4.0, "state_of_charge_initial": 60.0, "efficiency_store": 0.9}
     model = _model(500, storage_units=[battery])
-    before = adequacy_loop.System(model, {}, settings.to_settings(settings.clean({"loleSamples": 300, "defaultRepairHours": 5})))
+    before = adequacy_loop.System(model, {}, settings.to_settings(settings.clean({"loleSamples": 300})))
     now = adequacy_loop.System(model, options, _set(**values))
     assert before.lole()[0] > 0 and now.lole() == before.lole() and now.share.about()["counted"] is False
     assert np.array_equal(now.generation, before.generation) and np.array_equal(now.available, before.available)
@@ -103,7 +104,7 @@ def test_off_or_zero_changes_nothing(options: dict[str, Any], values: dict[str, 
 def test_lole_does_not_fall_when_the_reserve_is_counted(storage: bool) -> None:
     battery = {"name": "s", "bus": "b", "carrier": "battery", "p_nom": 30.0, "max_hours": 4.0, "state_of_charge_initial": 60.0}
     model = _model(500, storage_units=[battery])
-    lole = [adequacy_loop.System(model, _asks("fixed", requirementMw=mw or 1, includeStorageUnits=storage), _set(pasaReserve="on" if mw else "off")).lole()[0]
+    lole = [adequacy_loop.System(model, _asks("fixed", requirementMw=mw or 1, includeStorageUnits=storage, reserveDurationHours=1), _set(pasaReserve="on" if mw else "off")).lole()[0]
             for mw in (0, 10, 30, 80)]
     assert lole == sorted(lole) and lole[0] < lole[-1]
 
@@ -124,18 +125,18 @@ def test_a_rule_that_a_run_refuses_is_refused() -> None:
     # Generation covers the load exactly; storage of 30 MW and 120 MWh. It discharges 20 MW for the 20 MW that are kept free: 6 hours.
     (100, {}, [100] * 6 + [80] * 4),
     # It holds the 20 MW from standstill, so nothing is used.
-    (100, {"includeStorageUnits": True}, [100] * 10),
+    (100, {"includeStorageUnits": True, "reserveDurationHours": 1}, [100] * 10),
     # 4 hours at a discharge efficiency of 0.5: 120 * 0.5 / 4 = 15 MW can be held, and the energy is then spoken for.
     (100, {"includeStorageUnits": True, "reserveDurationHours": 4, "eta": 0.5}, [95] * 10),
     # 20 MW of load first (6 hours), the other 10 MW hold reserve while energy is left after that hour; generation holds the rest.
-    (80, {"includeStorageUnits": True}, [90] * 5 + [80] + [60] * 4),
+    (80, {"includeStorageUnits": True, "reserveDurationHours": 1}, [90] * 5 + [80] + [60] * 4),
 ])
 def test_storage_and_the_reserve(sure: float, config: dict[str, Any], power: list[float]) -> None:
     config = dict(config)
     battery = {"name": "s", "bus": "b", "carrier": "battery", "p_nom": 30.0, "max_hours": 4.0, "state_of_charge_initial": 120.0,
                "efficiency_dispatch": config.pop("eta", 1.0)}
     model = _model(storage_units=[battery])
-    model["generators"] = [{"name": "sure", "bus": "b", "carrier": "gas", "p_nom": float(sure), "forced_outage_rate": 0.0}]
+    model["generators"] = [{"name": "sure", "bus": "b", "carrier": "gas", "p_nom": float(sure), "forced_outage_rate": 0.0, "mean_time_to_repair": 5}]
     system = _system(_asks("fixed", requirementMw=20, **config), model, [{}])
     assert system.available[0] == pytest.approx(power, abs=1e-9)
 
@@ -187,7 +188,7 @@ def test_maintenance_goes_where_room_is_left_after_the_reserve(method: str) -> N
 
 
 def test_the_result_of_a_chain_says_whether_the_reserve_was_counted(store: Path) -> None:  # noqa: F811
-    model = _units()
+    model = with_outages(_units(), 0.1, 10)
     model["generators"][0] |= {"maintainable": True, "maintenance_duration": 24.0}
     first = {}
     for value in ("off", "on"):

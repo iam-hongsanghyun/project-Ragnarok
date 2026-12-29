@@ -61,8 +61,8 @@ def custom(metric: str, carrier: str, value: float) -> dict[str, Any]:
     return {"constraints": [{"enabled": True, "metric": metric, "carrier": carrier, "value": value, "label": metric}]}
 
 
-PERIOD = {"RAGNAROK_PeriodBudgets": [{"name": "coal-day", "measure": "energy", "carrier": "coal", "start": "2030-01-01", "end": "2030-01-02", "value": 700.0},
-                                     {"name": "co2", "measure": "emissions", "period": "2030-01", "value": 1900.0}]}
+PERIOD = {"RAGNAROK_PeriodBudgets": [{"name": "coal-day", "measure": "energy", "sense": "<=", "carrier": "coal", "start": "2030-01-01", "end": "2030-01-02", "value": 700.0},
+                                     {"name": "co2", "measure": "emissions", "sense": "<=", "period": "2030-01", "value": 1900.0}]}
 ANNUAL = {"RAGNAROK_AnnualBudgets": [{"component": "generators", "name": "gas", "attribute": "e_sum_max", "annual": 1200.0 / RUN},
                                      {"component": "global_constraints", "name": "cap", "attribute": "constant", "annual": 1900.0 / RUN}],
           "global_constraints": [{"name": "cap", "type": "primary_energy", "carrier_attribute": "co2_emissions", "sense": "<=", "constant": 0.0}]}

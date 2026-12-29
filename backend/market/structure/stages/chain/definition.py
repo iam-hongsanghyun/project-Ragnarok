@@ -140,6 +140,8 @@ def _given(values: dict[str, Any]) -> dict[str, Any]:
 def _setting(kind: str, key: str, raw: Any) -> Any:
     """One setting of a stage, checked; a ``ValueError`` says what is wrong."""
     known = [s.key for s in stage_specs(kind)]
+    if key in chain_settings.REMOVED:
+        raise ValueError(f"the setting {key} is gone: {chain_settings.REMOVED[key]}.")
     if key not in known:
         raise ValueError(f"unknown setting {key}. Known: {', '.join(known)}.")
     if key in BY_KEY:

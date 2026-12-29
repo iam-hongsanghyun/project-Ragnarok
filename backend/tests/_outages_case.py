@@ -13,10 +13,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from backend.tests._outage_data import with_outages
+
 HOURS = 168
 TIMES = pd.date_range("2030-01-01", periods=HOURS, freq="h")
 STAMPS = [t.isoformat() for t in TIMES]
-CHAIN = {"outages": "samples", "outageSamples": 3, "outageSeed": 5, "defaultOutageRate": 0.08, "defaultRepairHours": 10, "loleSamples": 40, "loleSeed": 3}
+CHAIN = {"outages": "samples", "outageSamples": 3, "outageSeed": 5, "loleSamples": 40, "loleSeed": 3}
 #: What the one sampler and the rate that acts once changed: the LOLE of PASA and the three outage studies. The rest is as it was before both.
 CHANGED = {("chain partial", "lole"), ("chain full", "lole"), ("study draws partial",), ("study draws full",)} | {
     (run, study) for run in ("run partial, no outage", "run partial, sample 1", "run full, no outage") for study in ("outageMc", "convergenceSampling", "elcc")
@@ -74,8 +76,8 @@ def figures() -> dict[str, Any]:
     out: dict[str, Any] = {}
     chosen = settings.to_settings(settings.clean(CHAIN))
     for label, partial in (("partial", True), ("full", False)):
-        m = model(partial)
-        found = units.units(m, chosen)
+        m = with_outages(model(partial), 0.08, 10)  # the rate and the hours the captured figures were made with
+        found = units.units(m)
         draws = [samples.shares_out(found, TIMES, seed=5, sample=k) for k in (1, 2, 3)]
         out[f"chain {label}"] = {
             "units": units.table(found), "average": samples.average_rows(found), "events": samples.draw(found, TIMES, seed=5, sample=1),
@@ -89,7 +91,8 @@ def figures() -> dict[str, Any]:
         third = {"partial": units.partial_of(samples.Unit("generators", "x", 0.1, 8.0, 1, 0.1, 0.6, 6.0))} if partial else {}
         n = 1 if partial else 3
         out[f"study draws {label}"] = _digest(sample_outage_masks(["a", "b", "c"][:n], rates[:n], repairs[:n], weights, n_members=20, seed=11, **third))
-        run_model = {**m, "generators": [{k: v for k, v in g.items() if not k.startswith("maint")} for g in m["generators"]]}
+        own = model(partial)  # the studies have a rate of their own for a unit that states none
+        run_model = {**own, "generators": [{k: v for k, v in g.items() if not k.startswith("maint")} for g in own["generators"]]}
         runs = {"no outage": {}, "sample 1": {"outageSample": 1}} if partial else {"no outage": {}}
         for name, more in runs.items():
             given = {**run_model, samples.SHEET: samples.draw(found, TIMES, seed=5, sample=1)}

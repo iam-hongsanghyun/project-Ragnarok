@@ -295,8 +295,7 @@
     "title": "Form of the quantity",
     "kind": "choice",
     "unit": "-",
-    "about": "What the take-or-pay share is taken of.",
-    "unstated": "as_produced",
+    "about": "What the take-or-pay share is taken of. Needed with a take-or-pay share.",
     "choices": [
      {
       "value": "as_produced",

@@ -67,7 +67,7 @@ def test_set_fuel_price_constant_in_native_unit_and_read_back(live: RagnarokClie
 
 def test_set_fuel_price_series_then_remove(live: RagnarokClient) -> None:
     series = [{"snapshot": s, "price": 30.0 + i} for i, s in enumerate(STAMPS)]
-    out = run(fuel_costs_tools.set_fuel_price("gas", series=series))
+    out = run(fuel_costs_tools.set_fuel_price("gas", unit="MWh_th", series=series))
     assert out["kind"] == "series" and out["snapshots"] == 4 and out["mean"] == pytest.approx(31.5)
     assert [r["gas"] for r in sheet(fc.SHEET_PRICES)] == [30.0, 31.0, 32.0, 33.0]
     gone = run(fuel_costs_tools.set_fuel_price("gas", remove=True))
@@ -87,7 +87,7 @@ def test_set_fuel_price_argument_and_server_errors_are_actionable(live: Ragnarok
 def test_manual_autonomy_previews_and_a_series_preview_is_not_the_whole_series(live: RagnarokClient, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "manual")
     series = [{"snapshot": f"2030-01-{d:02d}", "price": 1.0} for d in range(1, 29)] * 10
-    out = run(fuel_costs_tools.set_fuel_price("gas", series=series))
+    out = run(fuel_costs_tools.set_fuel_price("gas", unit="MWh_th", series=series))
     assert out["status"] == "preview" and out["wouldSend"]["series"]["points"] == 280
     assert len(out["wouldSend"]["series"]["first"]) == 3
     assert sheet(fc.SHEET_PRICES) == []                                   # nothing written

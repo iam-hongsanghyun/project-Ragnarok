@@ -166,7 +166,7 @@ def model(**more: Any) -> Tables:
     tables["RAGNAROK_SimSites"].append({"site": "town", "actor": "Retail", "bus": "N"})  # takes what the solar plants give besides
     tables["RAGNAROK_SimDemands"].append({"demand": "homes", "site": "town", "use": "base", "annual_mwh": 300 * 8760, "shape": "flat"})
     tables["lines"] = [{"name": "wire", "bus0": "N", "bus1": "S", "x": 0.1, "s_nom": 1000}]
-    tables["RAGNAROK_SimMarket"] += [{"name": "offer_rule", "value": "cost"}, {"name": "shortage_value", "value": 3000, "unit": "currency/MWh"}]
+    tables["RAGNAROK_SimMarket"] += [{"name": "offer_rule", "value": "cost"}, {"name": "price_setting", "value": "units"}, {"name": "shortage_value", "value": 3000, "unit": "currency/MWh"}]
     tables["RAGNAROK_SimOutlookValues"].insert(0, {"applies_to": "all", "year": 2029, "price": 50})
     tables["RAGNAROK_Sim_state_accounts"] = [{"actor": a["actor"], "account": k, "value": v, "rate": 0} for a in tables["RAGNAROK_SimActors"] for k, v in (("cash", 1e12), ("debt", 0))]
     return tables

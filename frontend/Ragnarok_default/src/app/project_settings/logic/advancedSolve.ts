@@ -16,8 +16,9 @@ export interface PiecewiseOption {
 
 /** CVaR weights in stochastic mode (`options.riskPreference`): alpha and omega are both fractions in (0,1) / [0,1]. */
 export interface RiskPreferenceOptions {
-  alpha: number;
-  omega: number;
+  /** Null = not stated; a run with the preference on asks for both. */
+  alpha: number | null;
+  omega: number | null;
 }
 
 /** Discrete link module size for iterative expansion; one row of `linkUnitSize` / `linkThreshold`. */

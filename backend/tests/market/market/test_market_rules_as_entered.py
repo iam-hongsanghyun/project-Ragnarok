@@ -32,7 +32,7 @@ def model(n: pypsa.Network, **sheet: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def auction(n: pypsa.Network, m: dict[str, Any] | None = None, **given: Any) -> dict[str, Any]:
-    return run_auction(n, {"engine": "auction", "voll": 3000, "auction": {"hours": 0, **given.pop("auction", {})}, **given}, m or model(n))
+    return run_auction(n, {"engine": "auction", "voll": 3000, "chargeQuantile": 0.25, "dischargeQuantile": 0.75, "auction": {"hours": 0, **given.pop("auction", {})}, **given}, m or model(n))
 
 
 TWO = {"cheap": (100.0, 20.0), "dear": (200.0, 100.0)}
@@ -49,7 +49,7 @@ def test_the_rule_reads_level_inflow_loss_and_both_efficiencies(engine: str) -> 
     n = network([50.0, 50.0, 150.0], TWO)
     n.add("StorageUnit", "s", bus="b", p_nom=10, max_hours=4, state_of_charge_initial=8, standing_loss=0.1, inflow=2.0, efficiency_store=0.5, efficiency_dispatch=0.8)
     rule = {"chargeQuantile": 0.5, "dischargeQuantile": 1.0}
-    row = (run_market_simulation(n, {"voll": 3000, **rule}) if engine == "stack" else auction(n, **rule))["storage"][0]
+    row = (run_market_simulation(n, {"voll": 3000, "chargeQuantile": 0.25, "dischargeQuantile": 0.75, **rule}) if engine == "stack" else auction(n, **rule))["storage"][0]
     np.testing.assert_allclose([row["energyChargedMWh"], row["energyDischargedMWh"]], [20.0, 10.0], rtol=1e-9)
 
 
@@ -57,7 +57,7 @@ def test_what_the_unit_starts_with_is_sold_although_the_spread_pays_no_losses() 
     """One price of 20 in every hour: it does not charge, and the 5 MWh it starts with are sold."""
     n = network([50.0] * 3, TWO)
     n.add("StorageUnit", "s", bus="b", p_nom=10, max_hours=4, state_of_charge_initial=5)
-    row = run_market_simulation(n, {"voll": 3000})["storage"][0]
+    row = run_market_simulation(n, {"voll": 3000, "chargeQuantile": 0.25, "dischargeQuantile": 0.75})["storage"][0]
     assert (row["energyChargedMWh"], row["energyDischargedMWh"]) == (0.0, 5.0)
 
 
@@ -74,7 +74,7 @@ def test_spilled_inflow_missing_energy_and_zero_efficiency_are_said() -> None:
     n.add("StorageUnit", "hydro", bus="b", p_nom=1, max_hours=2, inflow=3.0, p_min_pu=0)
     n.add("StorageUnit", "cars", bus="b", p_nom=1, max_hours=2, inflow=-1.0, p_min_pu=0)
     n.add("StorageUnit", "zero", bus="b", p_nom=1, max_hours=2, efficiency_dispatch=0.0)
-    notes = " ".join(run_market_simulation(n, {"voll": 3000, "dischargeQuantile": 1.0})["notes"])
+    notes = " ".join(run_market_simulation(n, {"voll": 3000, "chargeQuantile": 0.25, "dischargeQuantile": 1.0})["notes"])
     assert "Storage hydro: 6.0 MWh of inflow" in notes  # 9 in, 1 sold, 2 left
     assert "takes 3.0 MWh that the unit did not hold" in notes and "Storage zero: an efficiency of 0" in notes
 
@@ -115,7 +115,7 @@ def test_what_does_nothing_is_said(engine: str) -> None:
     given = {"bids": {"cheep": 1, "dear": 5}, "markups": {"dear": 7}, "withheldMw": {"cheap": 150}}
     r = run_market_simulation(n, given) if engine == "stack" else auction(n, **given | {"voll": None})
     notes = " ".join(r["notes"])
-    for part in ("priced at 3,000 per MWh", "fixed bid of cheep is not used", "dear: a fixed bid and a markup are stated", "cheap: more is withheld", "inimum output"):
+    for part in ("fixed bid of cheep is not used", "dear: a fixed bid and a markup are stated", "cheap: more is withheld", "inimum output"):
         assert part in notes
     assert r["summary"]["avgPrice"] == 107.0
 
@@ -139,7 +139,7 @@ def test_only_the_buses_of_the_chosen_carriers_are_in_the_market() -> None:
     part, notes = settings.on_carriers(n, {"busCarriers": ["AC"]})
     assert list(part.loads.index) == ["L"] and not len(part.links) and len(n.links) == 1
     assert any("links electrolyser" in x for x in notes)
-    assert run_market_simulation(part, {"voll": 3000})["summary"]["totalLoadMWh"] == 50.0
+    assert run_market_simulation(part, {"voll": 3000, "chargeQuantile": 0.25, "dischargeQuantile": 0.75})["summary"]["totalLoadMWh"] == 50.0
 
 
 # ── rows of the auction ──────────────────────────────────────────────────────

@@ -47,7 +47,7 @@ def test_one_day_in_three_markets() -> None:
 
 
 def test_paid_as_offered_needs_offers() -> None:
-    with pytest.raises(ExchangeError, match=r"RAGNAROK_SimMarket, row 2 \(payment_rule\).*as_offered needs offer_rule = offer"):
+    with pytest.raises(ExchangeError, match=r"RAGNAROK_SimMarket, row 7 \(payment_rule\).*as_offered needs offer_rule = offer"):
         run(case({"A": [10.0]}, THREE, {"payment_rule": "as_offered"}), step_of(0, hours=1))
 
 

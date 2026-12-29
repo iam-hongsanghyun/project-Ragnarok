@@ -105,7 +105,9 @@ def test_a_yearly_limit_holds_its_queue_or_lets_the_next_that_fits_go() -> None:
         start_building(tables, assets, 2030)
         return {a["asset"]: a["status"] for a in assets}
 
-    assert began(None) == began("in_order") == {"a": "building", "b": "waiting", "c": "waiting"}
+    assert began("in_order") == {"a": "building", "b": "waiting", "c": "waiting"}
     assert began("next_that_fits") == {"a": "building", "b": "waiting", "c": "building"}
+    with pytest.raises(ExchangeError, match=r"row 1.*queue is blank, and c would fit in 2030 while b waits before it"):
+        began(None)
     with pytest.raises(ExchangeError, match="queue"):
         began("lottery")

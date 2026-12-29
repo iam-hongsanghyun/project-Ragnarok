@@ -117,8 +117,9 @@ def smp(f: Fleet, p: pd.DataFrame, on: pd.DataFrame, starts: pd.DataFrame, lost:
             row = frame.iloc[t]
             name = row.idxmax() if side == "max" else row.idxmin()
             value[t], who[t] = float(row[name]), str(name)
-    if market.shortage_sets_price and market.shortage_value is not None:
-        for t in np.flatnonzero(lost > _EPS):
+    short = np.flatnonzero(lost > _EPS)
+    if len(short) and market.shortage_value is not None and market.chosen("shortage_sets_price", "load is not met in an hour"):
+        for t in short:
             value[t], who[t] = market.shortage_value, "shortage"
     if np.isnan(value).any():
         raise ExchangeError(f"no unit can set the market price at {p.index[int(np.isnan(value).argmax())]}: none that may set it is available")

@@ -27,6 +27,7 @@ from backend.market.structure.stages.chain import adequacy_loop, settings
 from backend.paths import BACKEND_DIR, PART_FOLDERS
 from backend.tests import _import_graph as graph
 from backend.tests import _outages_case as case
+from backend.tests._outage_data import with_outages
 from backend.tests.market.structure.test_chain_run import store  # noqa: F401 - a fixture
 
 client = TestClient(app)
@@ -71,10 +72,11 @@ def test_an_electrolyser_and_load_shedding_have_no_part_and_a_fuel_link_is_gener
 
 def test_the_same_seed_gives_the_same_draw_in_the_chain_in_pasa_and_in_a_study() -> None:
     """Rows of one and of three units, with a partial state, and a link: member k of a draw is sample k of the chain."""
+    model = with_outages(case.model(), 0.08, 10)
     chosen = settings.to_settings(settings.clean({**case.CHAIN, "loleSeed": 5, "loleSamples": 4}))
-    found = {(u.component, u.name): u for u in units.units(case.model(), chosen) if u.fails}
+    found = {(u.component, u.name): u for u in units.units(model) if u.fails}
     chain = [samples.shares_out(list(found.values()), case.TIMES, seed=5, sample=k) for k in range(1, 5)]
-    pasa = adequacy_loop.System(case.model(), case.OPTIONS, chosen)
+    pasa = adequacy_loop.System(model, case.OPTIONS, chosen)
     assert {u.count for u in found.values()} == {1, 3} and any(u.partial_rate for u in found.values()) and any(u.component == "links" for u in found.values())
     for key, unit in found.items():
         np.testing.assert_allclose(1.0 - pasa._up(unit), [one[key] for one in chain], rtol=0, atol=1e-12)
@@ -104,8 +106,8 @@ def test_the_studies_ask_for_the_draw_of_the_chain(monkeypatch: pytest.MonkeyPat
     model["generators"] = [{k: v for k, v in g.items() if not k.startswith("maint")} for g in model["generators"]]
     model["snapshots"] = [{**r, "generators": 3.0, "objective": 3.0, "stores": 1.0} for r in model["snapshots"]]
     assert run_pypsa(model, {"discountRate": 0.0, "carbonPrice": 0.0}, options)["elcc"]
-    own = {"defaultOutageRate": case.STUDY["forcedOutageRate"], "defaultRepairHours": case.STUDY["mttrHours"]}
-    found = [u for u in units.units(model, settings.to_settings(settings.clean({**case.CHAIN, **own}))) if u.component == "generators" and u.fails]
+    with_outages(model, case.STUDY["forcedOutageRate"], case.STUDY["mttrHours"])
+    found = [u for u in units.units(model) if u.component == "generators" and u.fails]
     chain = [samples.shares_out(found, case.TIMES, seed=7, sample=k) for k in range(1, 5)]
     want = [[one["generators", name] for name in ("gas", "coal")] for one in chain]
     assert len(seen) == 4
@@ -236,4 +238,4 @@ def test_a_part_shows_the_settings_that_act_on_it_with_their_values(session: Non
     table = {s["key"]: s["value"] for s in settings.table({})}
     for part in parts.registered():
         assert seen[part.key] == {k: table[k] for k in part.settings}
-    assert "defaultOutageRate" in seen["generation"] and "defaultOutageRate" not in seen["renewables"]
+    assert "outageSeed" in seen["generation"] and "outageSeed" not in seen["renewables"]

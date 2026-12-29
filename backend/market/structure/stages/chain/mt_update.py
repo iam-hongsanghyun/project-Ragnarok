@@ -108,7 +108,7 @@ class _Updates:
         if sample is None or int(sample) == samples.AVERAGE:
             return
         self.units = [
-            u for u in outages.units(self.ctx.model or {}, self.settings) if u.fails and u.name in n.components[u.component].static.index
+            u for u in outages.units(self.ctx.model or {}) if u.fails and u.name in n.components[u.component].static.index
         ]
         self.events = samples.read(self.ctx.model or {}, int(sample))
         none = np.zeros(len(n.snapshots))

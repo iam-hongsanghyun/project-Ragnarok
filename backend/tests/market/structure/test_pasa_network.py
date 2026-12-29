@@ -147,8 +147,8 @@ def _model(**sheets: Any) -> dict[str, Any]:
         "buses": [{"name": "n", "zone": "north"}, {"name": "s", "zone": "south"}], "carriers": [{"name": "gas"}, {"name": "battery"}, {"name": "AC"}],
         "snapshots": [{"snapshot": t.isoformat()} for t in pd.date_range("2030-01-01", periods=HOURS, freq="h")],
         "loads": [{"name": "ln", "bus": "n", "p_set": 50.0}, {"name": "ls", "bus": "s", "p_set": 100.0}],
-        "generators": [{"name": "big", "bus": "n", "carrier": "gas", "p_nom": 150.0, "forced_outage_rate": 0.0},
-                       {"name": "local", "bus": "s", "carrier": "gas", "p_nom": 60.0, "forced_outage_rate": 0.1}],
+        "generators": [{"name": "big", "bus": "n", "carrier": "gas", "p_nom": 150.0, "forced_outage_rate": 0.0, "mean_time_to_repair": 5},
+                       {"name": "local", "bus": "s", "carrier": "gas", "p_nom": 60.0, "forced_outage_rate": 0.1, "mean_time_to_repair": 5}],
         "links": [{"name": "tie", "bus0": "n", "bus1": "s", "p_nom": 80.0, "efficiency": 1.0}], **sheets,
     }
 
@@ -158,7 +158,7 @@ STATES: list[dict[tuple[str, str], np.ndarray]] = [{}] * 9 + [{("generators", "l
 
 
 def _set(**values: Any) -> Any:
-    return settings.to_settings(settings.clean({"pasaNetwork": "column", "pasaRegionColumn": "zone", "loleSamples": 300, "defaultRepairHours": 5, **values}))
+    return settings.to_settings(settings.clean({"pasaNetwork": "column", "pasaRegionColumn": "zone", "loleSamples": 300, **values}))
 
 
 def _system(model: dict[str, Any] | None = None, drawn: Any = STATES, options: dict[str, Any] | None = None, **values: Any) -> adequacy_loop.System:
@@ -244,7 +244,7 @@ def test_the_reserve_is_held_where_it_does_least_harm() -> None:
 def test_a_wide_tie_gives_what_one_bus_gives(extra: dict[str, Any], more: list[dict[str, Any]]) -> None:
     battery = [{"name": f"b{b}", "bus": b, "carrier": "battery", "p_nom": 10.0, "max_hours": 2.0, "state_of_charge_initial": 10.0, "efficiency_store": 0.9} for b in "ns"]
     model = _model(storage_units=battery, snapshots=[{"snapshot": t.isoformat()} for t in pd.date_range("2030-01-01", periods=300, freq="h")])
-    model["generators"][0] |= {"p_nom": 120.0, "forced_outage_rate": 0.05}
+    model["generators"][0] |= {"p_nom": 120.0, "forced_outage_rate": 0.05, "mean_time_to_repair": 5}
     model["generators"].append({"name": "wind", "bus": "s", "carrier": "wind", "p_nom": 20.0, "p_max_pu": 0.4})
     model["links"][0] |= {"p_nom": 1e6, "p_min_pu": -1.0}
     options = {"reserveConfig": {"enabled": True, "requirementType": "fixed", "requirementMw": 15, "includeStorageUnits": True, "products": more}}

@@ -13,7 +13,7 @@
  ],
  "names": [
   {"name": "offer_rule", "group": "dispatch", "kind": "choice", "unit": "-",
-   "about": "What the plants are dispatched by.", "unstated": "cost", "meaning": "What the plants are dispatched by.", "blank": "Blank = `cost`",
+   "about": "What the plants are dispatched by.", "when": "ST is simulated", "meaning": "What the plants are dispatched by.", "blank": "Needed when ST is simulated",
    "choices": [
     {"value": "cost", "about": "their evaluated cost", "meaning": "by evaluated cost"},
     {"value": "offer", "about": "the prices companies offer (decision offer)", "meaning": "by the prices of the `offer` decisions"}]},
@@ -33,7 +33,7 @@
   {"name": "carbon_offer_share", "group": "dispatch", "kind": "number", "unit": "0-1", "least": 0, "most": 1, "when": "carbon_in_offer is share",
    "about": "Share of the value of free allowances that is in the cost: 0 = only what is paid, 1 = the full price.", "meaning": "Share of the value of free allowances that counts in the cost: 0 = only what is paid, 1 = the full price. Needed when `carbon_in_offer` is `share`."},
   {"name": "missing_offer", "group": "dispatch", "kind": "choice", "unit": "-",
-   "about": "What a generator gives in an hour for which it states no quantity.", "unstated": "full", "meaning": "What a generator gives in an hour for which it states no quantity.", "blank": "Blank = `full`",
+   "about": "What a generator gives in an hour for which it states no quantity.", "when": "a generator states no quantity for some hour", "meaning": "What a generator gives in an hour for which it states no quantity.", "blank": "Needed when a generator states no quantity for some hour",
    "choices": [
     {"value": "full", "about": "all it can give", "meaning": "all it can give"},
     {"value": "none", "about": "nothing. With offer_rule offer this also holds for a generator without any offer", "meaning": "nothing. With offer_rule offer this also holds for a generator without any offer"}]},
@@ -43,12 +43,12 @@
     {"value": "refuse", "about": "the run stops and names it", "meaning": "the run stops and names it"},
     {"value": "at_cost", "about": "it offers its own variable cost", "meaning": "it offers its own variable cost"}]},
   {"name": "offer_covers", "group": "dispatch", "kind": "choice", "unit": "-",
-   "about": "What an offered price stands for where offer_rule is offer.", "unstated": "all", "meaning": "What an offered price stands for where offer_rule is offer.", "blank": "Blank = `all`",
+   "about": "What an offered price stands for where offer_rule is offer.", "when": "offer_rule is offer and a unit has start-up or no-load costs", "meaning": "What an offered price stands for where offer_rule is offer.", "blank": "Needed when offer_rule is offer and a unit has start-up or no-load costs",
    "choices": [
     {"value": "all", "about": "energy, starts and being on: no other cost counts in the dispatch", "meaning": "energy, starts and being on: no other cost counts in the dispatch"},
     {"value": "energy", "about": "energy only: starts and being on count at cost beside it", "meaning": "energy only: starts and being on count at cost beside it"}]},
   {"name": "fuel_price_rule", "group": "dispatch", "kind": "choice", "unit": "-",
-   "about": "The fuel price of a link plant with several supplies on its fuel bus.", "unstated": "dearest_used", "meaning": "The fuel price of a link plant with several supplies on its fuel bus.", "blank": "Blank = `dearest_used`",
+   "about": "The fuel price of a link plant with several supplies on its fuel bus.", "when": "such a plant burns fuel from several supplies in the same hour", "meaning": "The fuel price of a link plant with several supplies on its fuel bus.", "blank": "Needed when such a plant burns fuel from several supplies in the same hour",
    "choices": [
     {"value": "dearest_used", "about": "that of the dearest supply in use", "meaning": "that of the dearest supply in use"},
     {"value": "cheapest_used", "about": "that of the cheapest supply in use", "meaning": "that of the cheapest supply in use"},
@@ -85,13 +85,13 @@
    "about": "Carriers of the units that may set a uniform price, with commas between.", "unstated": "every generator and every sold reduction",
    "meaning": "Carriers that may set a `uniform` price. Commas between several.", "blank": "Blank = every generator and every sold reduction"},
   {"name": "price_setting", "group": "price", "kind": "choice", "unit": "-",
-   "about": "How a uniform price is found.", "unstated": "units", "meaning": "How a uniform price is found.", "blank": "Blank = `units`",
+   "about": "How a uniform price is found.", "when": "price_rule is uniform and ST is simulated", "meaning": "How a uniform price is found.", "blank": "Needed when price_rule is uniform and ST is simulated",
    "choices": [
     {"value": "units", "about": "the dearest unit that runs and could have given less", "meaning": "the dearest unit that runs and could have given less"},
     {"value": "dearest", "about": "the dearest unit that runs, also one held up by its minimum load or a ramp", "meaning": "the dearest unit that runs, also one held up by its minimum load or a ramp"},
     {"value": "balance", "about": "what one MWh more of load would cost: storage and shortage set it too, and price_setters has no part in it", "meaning": "what one MWh more of load would cost: storage and shortage set it too, and price_setters has no part in it"}]},
   {"name": "optimised_price", "group": "price", "kind": "choice", "unit": "-",
-   "about": "The one price of a uniform market in an optimised ST, which finds a price for each bus.", "unstated": "load_mean", "meaning": "The one price of a uniform market in an optimised ST, which finds a price for each bus.", "blank": "Blank = load_mean",
+   "about": "The one price of a uniform market in an optimised ST, which finds a price for each bus.", "when": "price_rule is uniform, ST is optimised and the market has several buses", "meaning": "The one price of a uniform market in an optimised ST, which finds a price for each bus.", "blank": "Needed when price_rule is uniform, ST is optimised and the market has several buses",
    "choices": [
     {"value": "load_mean", "about": "the mean of the buses, weighted by their load", "meaning": "the mean of the buses, weighted by their load"},
     {"value": "plain_mean", "about": "the plain mean of the buses", "meaning": "the plain mean of the buses"},
@@ -102,7 +102,7 @@
   {"name": "shortage_value", "group": "price", "kind": "number", "unit": "currency/MWh", "least": 0,
    "about": "Value of load that is not served.", "unstated": "all load must be served, or the run stops", "meaning": "Value of load that is not served.", "blank": "Blank = no shortage is allowed, and the run stops if there is one"},
   {"name": "shortage_sets_price", "group": "price", "kind": "yesno", "unit": "-",
-   "about": "Whether an hour with a shortage has that value as its price.", "unstated": "yes", "meaning": "Whether a snapshot with a shortage has that value as its price.", "blank": "Blank = `yes`"},
+   "about": "Whether an hour with a shortage has that value as its price.", "when": "shortage_value is stated and load is not met in some hour", "meaning": "Whether a snapshot with a shortage has that value as its price.", "blank": "Needed when shortage_value is stated and load is not met in some hour"},
 
   {"name": "constrained_on", "group": "payments", "kind": "choice", "unit": "-", "need": "yes",
    "about": "What is paid for output above the market plan, given because of the grid.", "meaning": "What is paid for output above the market plan, given because of the grid.",
@@ -118,7 +118,7 @@
   {"name": "buyer", "group": "payments", "kind": "text", "unit": "-", "need": "yes", "from": "actors",
    "about": "The actor that buys the power and sells it on.", "meaning": "Actor that buys the power and sells it on."},
   {"name": "payment_rule", "group": "payments", "kind": "choice", "unit": "-",
-   "about": "What accepted power is paid. The dispatch is the same under both.", "unstated": "market_price", "meaning": "What accepted power is paid. The dispatch is the same under both.", "blank": "Blank = `market_price`",
+   "about": "What accepted power is paid. The dispatch is the same under both.", "when": "offer_rule is offer", "meaning": "What accepted power is paid. The dispatch is the same under both.", "blank": "Needed when offer_rule is offer",
    "choices": [
     {"value": "market_price", "about": "the market price, for all", "meaning": "the market price, for all"},
     {"value": "as_offered", "about": "to each the price it offered; users share the sum by their use. Only with offer_rule = offer", "meaning": "to each the price it offered (`dispatch.offer_price`); users share the sum by their use. Only with `offer_rule` = `offer`"}]},
@@ -126,7 +126,7 @@
   {"name": "offers_published", "group": "offers", "kind": "yesno", "unit": "-",
    "about": "Whether everyone sees past offers. The value in force on the day of the step counts.", "unstated": "no", "meaning": "Whether everyone sees the past offers of generators. The value in force on the day of the step counts.", "blank": "Blank = `no`"},
   {"name": "offers_published_after_days", "group": "offers", "kind": "whole", "unit": "day", "least": 1,
-   "about": "Days from an offer to its publication.", "unstated": "1, the next day", "meaning": "Days from an offer to its publication.", "blank": "Blank = 1 (the next day)"},
+   "about": "Days from an offer to its publication.", "when": "offers_published is yes", "meaning": "Days from an offer to its publication.", "blank": "Needed when offers_published is yes"},
 
   {"name": "ppa_price_rule", "group": "contracts", "kind": "choice", "unit": "-",
    "about": "The price of a new PPA between the seller's lowest and the buyer's highest price.", "unstated": "no PPA is matched, and the request says so", "meaning": "Where the price of a new PPA lies between the lowest price of the seller and the highest of the buyer.", "blank": "Without it no PPA is matched, and the run says so",
@@ -157,6 +157,9 @@
    "about": "Share of the available wind output added to the requirement.", "unstated": "0", "meaning": "Share of the available wind output that is added.", "blank": "Blank = 0"},
   {"name": "reserve.solarError", "group": "reserve", "kind": "number", "unit": "0-1", "least": 0,
    "about": "Share of the available solar output added to the requirement.", "unstated": "0", "meaning": "Share of the available solar output that is added.", "blank": "Blank = 0"},
+  {"name": "reserve.largestUnitCount", "group": "reserve", "kind": "number", "unit": "-", "least": 0,
+   "about": "How many times the largest unit counts, for several units lost at once.", "unstated": "1", "meaning": "How many times the largest unit counts, with `largestUnit` or `both`.", "blank": "Blank = 1"},
+  {"name": "reserve.carrierErrors", "group": "reserve", "kind": "rows", "unit": "-", "about": "A list of rows, which a cell cannot hold.", "meaning": "A list of rows, which a cell cannot hold."},
   {"name": "reserve.direction", "group": "reserve", "kind": "choice", "unit": "-", "product": "only", "when": "for every named product",
    "about": "Direction of a named product; the first reserve is upward.", "meaning": "Direction of a named product. The first reserve is upward. Needed for every product.",
    "choices": [
@@ -180,7 +183,7 @@
   {"name": "reserve.includeStorageUnits", "group": "reserve", "kind": "yesno", "unit": "-",
    "about": "Whether storage may hold it.", "unstated": "no", "meaning": "Whether storage may hold it too.", "blank": "Blank = `no`"},
   {"name": "reserve.reserveDurationHours", "group": "reserve", "kind": "number", "unit": "h", "above": 0,
-   "about": "Hours storage and flexible demand must be able to keep giving it.", "unstated": "1", "meaning": "Hours for which storage and flexible demand must be able to keep giving it.", "blank": "Blank = 1"},
+   "about": "Hours storage and flexible demand must be able to keep giving it.", "when": "storage or flexible demand may hold it", "meaning": "Hours for which storage and flexible demand must be able to keep giving it.", "blank": "Needed when storage or flexible demand may hold it"},
   {"name": "reserve.includeFlexDemand", "group": "reserve", "kind": "yesno", "unit": "-",
    "about": "Whether flexible demand may hold it.", "unstated": "no", "meaning": "Whether flexible demand may hold it too.", "blank": "Blank = `no`"},
   {"name": "reserve.flexDemandNames", "group": "reserve", "kind": "text", "unit": "-",

@@ -44,7 +44,7 @@ def test_the_target_may_be_on_unserved_energy() -> None:
     assert (system.lole()[0], system.eue()[0]) == pytest.approx((876, 17520))
     assert system.shortfall(8760) == pytest.approx(10, abs=1e-2)
     with pytest.raises(HTTPException, match="eueTarget"):
-        adequacy_loop._measured(_set(reliabilityMeasure="eue"))
+        adequacy_loop.measured(_set(reliabilityMeasure="eue"))
 
 
 def test_a_stated_credit_takes_the_place_of_the_test() -> None:
@@ -63,7 +63,7 @@ def test_the_power_factor_of_a_line_in_pasa() -> None:
     line = [{"name": "tie", "bus0": "n", "bus1": "s", "s_nom": 100.0, "x": 0.1}]
     assert _system(_regions(links=[], lines=line), pasaPowerFactor=0.8).lole()[0] == pytest.approx(876)
     assert _system(_regions(links=[], lines=line)).lole()[0] == 0
-    units = failing_lines(_regions(links=[], lines=[line[0] | {"forced_outage_rate": 0.02, "mean_time_to_repair": 24}]), _set())
+    units = failing_lines(_regions(links=[], lines=[line[0] | {"forced_outage_rate": 0.02, "mean_time_to_repair": 24}]))
     assert [(u.component, u.name) for u in units] == [("lines", "tie")]
 
 

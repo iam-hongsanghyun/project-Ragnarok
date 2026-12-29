@@ -32,7 +32,7 @@ export function MarketSimulationCard({ data }: Props) {
         <div className="econ-kpi">
           <div className="econ-kpi-label">Peak price</div>
           <div className="econ-kpi-value">{c}{s.peakPrice.toFixed(0)}</div>
-          <div className="econ-kpi-unit">/MWh · VOLL {c}{num(data.voll)}</div>
+          <div className="econ-kpi-unit">/MWh{data.voll != null && ` · VOLL ${c}${num(data.voll)}`}</div>
         </div>
         <div className="econ-kpi">
           <div className="econ-kpi-label">Cost to load</div>

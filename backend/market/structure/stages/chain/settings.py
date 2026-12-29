@@ -191,10 +191,6 @@ SPECS: tuple[Spec, ...] = (
          "samples do not depend on it.", choices=("mean", "median", "highest", "lowest"), group="outages"),
     Spec("outageSeed", "outage_seed", "", "Random seed of the outages",
          "The same seed gives the same outages, sample by sample. Another seed gives other samples.", group="outages", whole=True),
-    Spec("defaultOutageRate", "default_outage_rate", "share of time", "Outage rate of a generator that states none",
-         "Used where the column forced_outage_rate is blank. 0: such a unit is never out in full.", high=1.0, group="outages"),
-    Spec("defaultRepairHours", "default_repair_hours", "h", "Mean length of an outage of a unit that states none",
-         "Used where the column mean_time_to_repair is blank, also for a partial outage without a length of its own.", low=0.25, group="outages"),
     Spec("largeUnitWarnPct", "large_unit_warn_pct", "% of peak load", "Warn when one unit is larger than",
          "A row that stands for several units must not fail as one. The column outage_unit_mw gives the size of one unit (MW).", group="outages"),
     Spec("adequacyLoop", "adequacy_loop", "", "Build to a reliability target",
@@ -207,7 +203,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("eueTarget", "eue_target", "MWh per year", "Reliability target (EUE)",
          "Used by eue: energy per year that is not served, on average over the outage samples. There is no starting value; state it.", group="loop"),
     Spec("loleTarget", "lole_target", "h per year", "Reliability target (LOLE)",
-         "Used by lole. Hours per year in which load may exceed the available power, on average over the outage samples. Lower = more capacity. In a pathway it holds in every investment period.", high=8760.0, group="loop"),
+         "Used by lole. There is no starting value; state it. Hours per year in which load may exceed the available power, on average over the outage samples. Lower = more capacity. In a pathway it holds in every investment period.", high=8760.0, group="loop"),
     Spec("loleSamples", "lole_samples", "samples", "Outage samples of PASA",
          "Samples on which LOLE is measured, and how many PASA ranks for ST (outagePick). No dispatch is solved for them. More samples narrow the standard error.", low=1.0, group="loop", whole=True),
     Spec("loleSeed", "lole_seed", "", "Random seed of these samples",
@@ -239,6 +235,8 @@ SPECS: tuple[Spec, ...] = (
          choices=("off", "on"), group="periods"),
 )
 BY_KEY = {s.key: s for s in SPECS}
+#: Settings there were, and what takes their place. A project or a stored run may still hold one: it has no effect, and it cannot be set.
+REMOVED = dict.fromkeys(("defaultOutageRate", "defaultRepairHours"), "a unit without outage data has no outage. State forced_outage_rate and mean_time_to_repair of the unit")
 
 
 def clean(values: Any) -> dict[str, Any]:
@@ -247,6 +245,8 @@ def clean(values: Any) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Chain settings must be an object {setting: value}.")
     out: dict[str, Any] = {}
     for key, raw in values.items():
+        if key in REMOVED:
+            continue
         spec = BY_KEY.get(key)
         if spec is None:
             raise HTTPException(status_code=400, detail=f"Unknown chain setting {key!r}. Known: {', '.join(BY_KEY)}.")

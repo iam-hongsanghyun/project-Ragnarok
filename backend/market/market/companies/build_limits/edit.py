@@ -8,7 +8,7 @@ from backend.app.exchange import Tables
 from backend.app.hook_registry.table import use
 from backend.market.market.companies.project_finance.inputs import LIMITS
 
-from .total_limits import TOTAL, faults
+from .total_limits import faults
 
 ExchangeError = use("exchange.ExchangeError")
 is_blank = use("exchange.is_blank")
@@ -33,14 +33,16 @@ def _year(name: str, value: Any) -> int | None:
 def state(sheets: Tables, choice: dict[str, Any]) -> dict[str, Any]:
     """State a limit, change its MW, last year or source, or remove it (``mw`` ``None``).
 
-    ``kind`` (blank: total), ``applies_to`` (blank: all), ``bus``, ``region`` and ``from_year`` name the row. ``to_year``, ``source`` and ``queue`` stay where they are not given, and a
+    ``kind`` (always stated), ``applies_to`` (blank: all), ``bus``, ``region`` and ``from_year`` name the row. ``to_year``, ``source`` and ``queue`` stay where they are not given, and a
     blank text clears them. A row that no run would take is refused.
     """
     only(choice, "kind", "applies_to", "bus", "region", "from_year", "to_year", "mw", "source", "queue")
     if "mw" not in choice:
         raise ExchangeError(f"{LIMITS}: mw: state the MW, or null to remove the row")
+    if not name_of(choice.get("kind")):
+        raise ExchangeError(f"{LIMITS}: kind is not stated: total (the most MW that may stand), building (MW of a carrier that may begin in a year) or connection (the same, at a bus)")
     plan = SheetPlan(LIMITS, sheets.get(LIMITS) or [])
-    kind, whom, bus = name_of(choice.get("kind")) or TOTAL, name_of(choice.get("applies_to")) or "all", name_of(choice.get("bus"))
+    kind, whom, bus = name_of(choice.get("kind")), name_of(choice.get("applies_to")) or "all", name_of(choice.get("bus"))
     region, since = ", ".join(names_in(choice.get("region"))), _year("from_year", choice.get("from_year"))
 
     def same(r: dict[str, Any]) -> bool:

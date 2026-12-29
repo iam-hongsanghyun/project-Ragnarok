@@ -57,7 +57,7 @@ class Outages:
 
     def fails(self, session: str, **settings: Any) -> dict[str, tuple[float, int]]:
         """``{unit: (rate, units)}`` that the chain would draw outages for. No problem is solved."""
-        said = self.part.api("POST", "/api/chain/preview", {"sessionId": session, "options": {"chainSettings": {"outages": "samples", "defaultRepairHours": 3, **settings}}})
+        said = self.part.api("POST", "/api/chain/preview", {"sessionId": session, "options": {"chainSettings": {"outages": "samples", **settings}}})
         assert not said["problem"], said["problem"]
         return {u["name"]: (u["rate"], u["units"]) for u in (said.get("outages") or {}).get("units", [])}
 
@@ -157,28 +157,29 @@ def app(part: check.Part) -> Iterator[Outages]:
 
 # ── settings of the units -> who can fail ────────────────────────────────────
 
-def test_blank_takes_the_default_rate_and_zero_never_fails(app: Outages) -> None:
-    """Blank -> the default of the chain; a stated 0 -> never; a stated rate -> that rate, not that rate and the default."""
+def test_only_a_unit_with_outage_data_fails(app: Outages) -> None:
+    """Blank or 0 -> never; a stated rate -> that rate; a rate without a repair time -> an error with the unit and the column."""
     s = app.copy("rate")
-    assert app.fails(s, defaultOutageRate=0.2) == {name: (0.2, 1) for name in base.SIZE}
-    assert app.fails(s, defaultOutageRate=0) == {}
-    others = {"gas": (0.2, 1), "oil": (0.2, 1)}
-    app.coal(s, forced_outage_rate=0)
-    assert app.fails(s, defaultOutageRate=0.2) == others
+    assert app.fails(s) == {}
+    app.coal(s, forced_outage_rate=0, mean_time_to_repair=3)
+    assert app.fails(s) == {}
     for _twice in range(2):
-        app.coal(s, forced_outage_rate=0.3)
-        assert app.fails(s, defaultOutageRate=0.2) == {"coal": (0.3, 1), **others}
+        app.coal(s, forced_outage_rate=0.3, mean_time_to_repair=3)
+        assert app.fails(s) == {"coal": (0.3, 1)}
     with pytest.raises(RuntimeError, match="400"):  # exactly 1: never there is not an outage rate
-        app.coal(s, forced_outage_rate=1)
-    assert app.fails(s, defaultOutageRate=0) == {"coal": (0.3, 1)}
-    app.coal(s, forced_outage_rate=0.3, outage_unit_mw=25)
-    assert app.fails(s, defaultOutageRate=0) == {"coal": (0.3, 4)}  # 100 MW / 25 MW
-    app.coal(s, forced_outage_rate=None, outage_unit_mw=None)
-    assert app.fails(s, defaultOutageRate=0.2) == {name: (0.2, 1) for name in base.SIZE}
+        app.coal(s, forced_outage_rate=1, mean_time_to_repair=3)
+    assert app.fails(s) == {"coal": (0.3, 1)}
+    app.coal(s, forced_outage_rate=0.3, mean_time_to_repair=3, outage_unit_mw=25)
+    assert app.fails(s) == {"coal": (0.3, 4)}  # 100 MW / 25 MW
+    app.coal(s, forced_outage_rate=0.3, mean_time_to_repair=None, outage_unit_mw=None)
+    with pytest.raises((RuntimeError, AssertionError), match=r"coal.*mean_time_to_repair is blank"):
+        app.fails(s)
+    app.coal(s, forced_outage_rate=None)
+    assert app.fails(s) == {}
 
 
-def test_a_generation_setting_does_not_act_on_storage(app: Outages) -> None:
-    """The default rate and the part ``generation`` stay with generation; the link of a store fails only by a rate of its own."""
+def test_the_part_generation_does_not_act_on_storage(app: Outages) -> None:
+    """The part ``generation`` stays with generation; the link of a store fails only by a rate of its own."""
     s = app.copy("storage")
     app.sheets(
         s, carriers=[{"name": "battery"}], buses=[{"name": "tank", "carrier": "battery"}],
@@ -186,14 +187,15 @@ def test_a_generation_setting_does_not_act_on_storage(app: Outages) -> None:
         stores=[{"name": "cells", "bus": "tank", "carrier": "battery", "e_nom": 80}],
         links=[{"name": "empty", "bus0": "tank", "bus1": "grid", "carrier": "battery", "p_nom": 35, "efficiency": 0.8}],
     )
-    generation = {name: (0.2, 1) for name in base.SIZE}
-    assert app.fails(s, defaultOutageRate=0.2) == generation
+    app.coal(s, forced_outage_rate=0.2, mean_time_to_repair=3)
+    generation = {"coal": (0.2, 1)}
+    assert app.fails(s) == generation
     for component, name in (("storage_units", "bat"), ("links", "empty")):
         with pytest.raises(RuntimeError, match="400"):
             app.set(s, component=component, name=name, forced_outage_rate=0.3)
-    assert app.fails(s, defaultOutageRate=0.2) == generation
-    app.set(s, "storage", component="links", name="empty", forced_outage_rate=0.15)
-    assert app.fails(s, defaultOutageRate=0.2) == generation | {"empty": (0.15, 1)}
+    assert app.fails(s) == generation
+    app.set(s, "storage", component="links", name="empty", forced_outage_rate=0.15, mean_time_to_repair=3)
+    assert app.fails(s) == generation | {"empty": (0.15, 1)}
 
 
 def test_settings_are_the_same_by_route_tool_and_project_file(app: Outages) -> None:
@@ -210,7 +212,7 @@ def test_settings_are_the_same_by_route_tool_and_project_file(app: Outages) -> N
     [coal] = [a for p in told["parts"] for a in p["assets"] if a["name"] == "coal"]
     assert {k: coal["values"][k] for k in values} == values
     assert [row["share_out"] for row in coal["schedule"]] == [0.4]
-    assert app.fails(opened, defaultOutageRate=0) == app.fails(s, defaultOutageRate=0) == {"coal": (0.3, 4)}
+    assert app.fails(opened) == app.fails(s) == {"coal": (0.3, 4)}
 
 
 # ── dates -> dispatch, studies, placement ────────────────────────────────────
@@ -361,7 +363,7 @@ def test_a_rolling_run_refuses_a_need_without_dates(app: Outages, solver_placed:
 
 # ── forced outages: the chain and the studies draw the same ──────────────────
 
-CHAIN = {"outageSamples": 4, "outageSeed": 7, "defaultOutageRate": 0, "defaultRepairHours": 3, "stepHours": 2, "ltStepHours": 2}
+CHAIN = {"outageSamples": 4, "outageSeed": 7, "stepHours": 2, "ltStepHours": 2}
 
 
 def left(rows: list[dict[str, Any]], sample: int) -> tuple[float, ...]:
@@ -414,7 +416,7 @@ def test_maintenance_and_rate_in_the_whole_chain(app: Outages, full_chain: tuple
     assert run.result["convergenceSampling"]["maintenance"]["schedule"] == []
     for sample in told["outages"]["samples"]:  # the ranking of PASA and the dispatch of ST are short by the same MWh
         assert sample["unservedMwh"] == pytest.approx(sample["shedMwh"] * YEAR)
-    assert app.fails(session, defaultOutageRate=0) == {"coal": (0.3, 1)}
+    assert app.fails(session) == {"coal": (0.3, 1)}
     [coal] = [a for p in app.part.tool(session, "get_outages")["parts"] for a in p["assets"] if a["name"] == "coal"]
     assert not coal["schedule"], "the chain does not change the project"
 

@@ -20,7 +20,7 @@ from . import auction_inputs as sheets
 from . import auction_reserves
 from . import settings as shared
 from .auction_engine import AuctionError
-from .simulation import DEFAULT_VOLL, _as_series, _time_mean, storage_rule
+from .simulation import _as_series, _time_mean, storage_rule
 
 emission_charges = use("emission_charges.package")
 LINK_PREFIX = use("flexible.LINK_PREFIX")
@@ -416,7 +416,7 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
     times = _times(network)
     T = len(times)
     notes: list[str] = []
-    voll = coerce_number(config.get("voll"), DEFAULT_VOLL)
+    voll = shared.stated(config, "voll")
     gens = network.generators
     names = [str(g) for g in gens.index]
     grid = _grid(network, model, settings, rows.limits)
@@ -444,7 +444,7 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
         dense = network.get_switchable_as_dense("Load", "p_set")
         for name in dense.columns:
             load[:, grid.of_bus[str(network.loads.at[name, "bus"])]] += dense[name].fillna(0.0).to_numpy(dtype=float)
-    steps = shared.demand_steps(config, voll)
+    steps = shared.demand_steps(config)
     elastic, share = np.clip(load, 0.0, None), sum(f for f, _ in steps)
     if share > 1.0:  # no demand is firm, and the steps are more demand than the load
         firm = np.clip(load, None, 0.0)

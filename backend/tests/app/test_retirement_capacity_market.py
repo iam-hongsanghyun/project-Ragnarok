@@ -41,7 +41,7 @@ def _run(model: dict[str, Any], market: dict[str, Any] | None = None, retire: di
     count = options.pop("snapshotCount", len(model["snapshots"]))
     made = submit._resolve_payload_model(RunPayload(sessionId="none", model=model, scenario={"discountRate": 0.05}, options={
         "snapshotStart": 0, "snapshotCount": count, "enableLoadShedding": True, "loadSheddingCost": 1000.0, **({"retirementConfig": retire} if retire else {}),
-        **({"capacityMarketConfig": {"enabled": True, "credits": CREDITS, **market}} if market else {}), **options}))
+        **({"capacityMarketConfig": {"enabled": True, "mode": "clearing", "credits": CREDITS, **market}} if market else {}), **options}))
     return run_pypsa(made.model, made.scenario or {}, made.options or {})
 
 
@@ -226,7 +226,7 @@ def test_off_is_exactly_the_run_of_before() -> None:
 
 def test_a_result_read_again_from_its_outputs_keeps_what_retired() -> None:
     options = {"snapshotStart": 0, "snapshotCount": 100, "enableLoadShedding": True, "loadSheddingCost": 1000.0, "retirementConfig": RETIRE,
-               "capacityMarketConfig": {"enabled": True, "requirement": "mw", "requirementMw": 165.0, "credits": CREDITS}}
+               "capacityMarketConfig": {"enabled": True, "mode": "clearing", "requirement": "mw", "requirementMw": 165.0, "credits": CREDITS}}
     model = {**_model(876_000.0), "RAGNAROK_Schema": [{"ragnarok_schema_version": 4}]}  # else it is read as an old file, with other cost columns
     fresh = run_pypsa(model, {"discountRate": 0.05}, options)
     again = derive_results_from_outputs(model, fresh["outputs"], {"discountRate": 0.05}, options)

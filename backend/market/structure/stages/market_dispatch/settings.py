@@ -1,14 +1,14 @@
 """The market rules of one day, read from ``RAGNAROK_SimMarket``.
 
-A name may have several rows with a ``from_date``: the last one that has begun counts. A rule that is not stated is off, or has the one meaning
-the table in ``docs/market-exchange.md`` gives for a blank; nothing here is a tuned number.
+A name may have several rows with a ``from_date``: the last one that has begun counts. A rule that is not stated is off. A choice between
+methods has no value of its own here: where the calculation needs one that is not stated, it stops and names it (:meth:`Market.chosen`).
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NoReturn
 
 import pandas as pd
 
@@ -30,7 +30,7 @@ read_time = use("utils.read_time")
 
 @dataclass(frozen=True)
 class Market:
-    """The rules that a day of dispatch needs.
+    """The rules that a day of dispatch needs. A choice that is not stated is ``None``; :meth:`chosen` asks for one.
 
     Attributes:
         price_rule: ``uniform`` (one price, set without the grid) or ``zonal`` (a price per bus, set with it).
@@ -58,28 +58,39 @@ class Market:
     """
 
     price_rule: str
-    offer_rule: str = "cost"
-    payment_rule: str = "market_price"
+    offer_rule: str | None = None
+    payment_rule: str | None = None
     price_cap: float | None = None
     price_floor: float | None = None
     offer_above_cap: str | None = None
     lookahead_hours: float = 0.0
     shortage_value: float | None = None
-    shortage_sets_price: bool = True
+    shortage_sets_price: bool | None = None
     commitment_in_price: str | None = None
     price_setters: tuple[str, ...] | None = None
     reserve: dict[str, Any] = field(default_factory=dict)
     reserve_in_market: bool = False
     mip_gap: float | None = None
     outage_sample: int | None = None
-    optimised_price: str = "load_mean"
+    optimised_price: str | None = None
     optimised_price_bus: str = ""
-    missing_offer: str = "full"
+    missing_offer: str | None = None
     missing_price: str = "refuse"
-    offer_covers: str = "all"
-    price_setting: str = "units"
+    offer_covers: str | None = None
+    price_setting: str | None = None
     market_schedule_limits: str = "none"
-    fuel_price_rule: str = "dearest_used"
+    fuel_price_rule: str | None = None
+
+    def chosen(self, name: str, why: str) -> Any:
+        """The value of a rule the calculation needs now; an ``ExchangeError`` that names it when it is not stated. ``why``: what needs it."""
+        value = getattr(self, name)
+        return not_stated(name, why) if value is None else value
+
+
+def not_stated(name: str, why: str) -> NoReturn:
+    """Stop: a rule of the market is needed and not stated."""
+    allowed = choices(name) or ("yes", "no")
+    raise ExchangeError(f"{SHEET}: {name} is not stated, and {why}. Enter it under Market > Rules (a row named {name}: {', '.join(allowed)})")
 
 
 def date_of(value: Any, where: str) -> pd.Timestamp:
@@ -191,7 +202,7 @@ def read(rows: list[Row], day: pd.Timestamp, priced: bool = True) -> Market:
         found["offer_rule"] = _word(*v, choices("offer_rule"))
     if v := get("payment_rule"):
         found["payment_rule"] = _word(*v, choices("payment_rule"))
-        if found["payment_rule"] == "as_offered" and found.get("offer_rule", "cost") != "offer":
+        if found["payment_rule"] == "as_offered" and found.get("offer_rule") != "offer":
             raise ExchangeError(f"{v[1]}: as_offered needs offer_rule = offer. Under offer_rule = cost nobody offers a price that could be paid")
     for name in ("price_cap", "price_floor"):
         if v := get(name):

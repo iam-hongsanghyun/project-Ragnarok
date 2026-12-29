@@ -42,6 +42,7 @@
     "buyer": "Factory",
     "price": 60,
     "price_unit": "currency/MWh",
+    "quantity_form": "as_produced",
     "take_or_pay": 0.8
    }
   ],
@@ -593,8 +594,7 @@
       "title": "Form of the quantity",
       "kind": "choice",
       "unit": "-",
-      "about": "What the take-or-pay share is taken of.",
-      "unstated": "as_produced",
+      "about": "What the take-or-pay share is taken of. Needed with a take-or-pay share.",
       "choices": [
        {
         "value": "as_produced",
@@ -727,7 +727,8 @@
        "buyer": "Factory",
        "price": 60,
        "price_unit": "currency/MWh",
-       "take_or_pay": 0.8
+       "take_or_pay": 0.8,
+       "quantity_form": "as_produced"
       },
       "wrong": [
        "settlement is blank (take_or_pay is settled over a period): hour, month, year"

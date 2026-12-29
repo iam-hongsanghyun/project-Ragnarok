@@ -71,7 +71,7 @@ def test_without_blocks_and_zones_the_result_is_that_of_the_stack(seed: int, pri
     n.generators_t.marginal_cost["g1"] = rng.permutation(np.arange(30.0) + 5.25)
     n.generators_t.p_max_pu["g0"] = np.where(np.isin(np.arange(30), [5, 7]), 1.0, np.round(rng.uniform(0, 1, 30), 2))
     n.add("StorageUnit", "s", bus="b", p_nom=40, max_hours=3, efficiency_store=0.9, efficiency_dispatch=0.9)
-    config = {"voll": 3000.0, "pricing": pricing, "markups": {"g2": 7.0}, "bids": {"g3": 70.0}, "withheldMw": {"g3": 20.0}, "auction": {"mipGap": 0.0}}
+    config = {"voll": 3000.0, "chargeQuantile": 0.25, "dischargeQuantile": 0.75, "pricing": pricing, "markups": {"g2": 7.0}, "bids": {"g3": 70.0}, "withheldMw": {"g3": 20.0}, "auction": {"mipGap": 0.0}}
     stack, auction = run_market_simulation(n, config), run_auction(n, config, model(n))
     np.testing.assert_allclose(prices(auction), prices(stack), rtol=1e-7, atol=1e-4)
     for key in ("avgPrice", "peakPrice", "totalLoadMWh", "unservedMWh", "unservedHours"):
@@ -480,7 +480,7 @@ def workbook(**sheet: Any) -> dict[str, Any]:
 
 
 def solve(m: dict[str, Any], auction: dict[str, Any], **options: Any) -> dict[str, Any]:
-    market = {"enabled": True, "engine": "auction", "pricing": "uniform", "voll": 3000, "auction": auction, **options.pop("market", {})}
+    market = {"enabled": True, "engine": "auction", "pricing": "uniform", "voll": 3000, "chargeQuantile": 0.25, "dischargeQuantile": 0.75, "auction": auction, **options.pop("market", {})}
     return run_pypsa(m, dict(SCENARIO), {"enableLoadShedding": False, "marketSimConfig": market, **options})
 
 

@@ -9,7 +9,7 @@ import pytest
 from backend.app.exchange import ExchangeError, run_part
 from backend.market.structure.stages.market_dispatch import run, solve_day
 from backend.paths import REPO_ROOT
-from backend.tests._market_dispatch_case import by, case, smp, step_of
+from backend.tests._market_dispatch_case import by, case, smp, step_of, with_words
 
 EXAMPLE = json.loads((REPO_ROOT / "docs/market-exchange/two_regions.json").read_text(encoding="utf-8"))
 
@@ -17,7 +17,7 @@ EXAMPLE = json.loads((REPO_ROOT / "docs/market-exchange/two_regions.json").read_
 def example(rule: str) -> dict:
     sheets = {k: [dict(r) for r in v] for k, v in EXAMPLE["sheets"].items()}
     next(r for r in sheets["RAGNAROK_SimMarket"] if r["name"] == "price_rule")["value"] = rule
-    return {**sheets, "state_assets": EXAMPLE["state"]["state_assets"]}
+    return with_words({**sheets, "state_assets": EXAMPLE["state"]["state_assets"]})
 
 
 @pytest.mark.parametrize("rule", ["uniform", "zonal"])
@@ -173,7 +173,7 @@ def test_a_shortage_that_only_the_grid_causes() -> None:
     out = run(tables, step_of(0, hours=4))
     assert [(r["name"], r["market"], r["actual"]) for r in out["shortage"]] == [("B", 0, pytest.approx(30))] * 4
     assert smp(out) == [40] * 4
-    zonal = {**tables, "RAGNAROK_SimMarket": [{"name": "price_rule", "value": "zonal"}, {"name": "shortage_value", "value": 5000}]}
+    zonal = with_words({**tables, "RAGNAROK_SimMarket": [{"name": "price_rule", "value": "zonal"}, {"name": "shortage_value", "value": 5000}]})
     price = by(run(zonal, step_of(0, hours=4))["prices"], "value", "place")
     assert price == {"A": pytest.approx([40] * 4), "B": pytest.approx([5000] * 4)}
 

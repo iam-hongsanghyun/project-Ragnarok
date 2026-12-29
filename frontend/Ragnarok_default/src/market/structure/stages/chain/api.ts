@@ -147,7 +147,7 @@ export interface ChainPreview {
   /** The units that can fail; empty when outages are off. */
   outages?: { mode: OutageMode; samples: number; pick?: OutagePick; seed: number; units: FailingUnit[] };
   /** Building to a reliability target. */
-  adequacy?: { adequacyLoop: 'off' | 'on'; loleTarget: number; loleSamples: number; maxRounds: number };
+  adequacy?: { adequacyLoop: 'off' | 'on'; loleTarget: number | null; loleSamples: number; maxRounds: number };
   /** Investment periods of the pathway; empty for a run of one year. */
   periods?: { period: number; weight: number; years: number }[];
 }
@@ -162,7 +162,8 @@ export interface FailingUnit {
   component: string;
   name: string;
   rate: number;
-  repairHours: number;
+  /** Null for a unit that is only ever partly out. */
+  repairHours: number | null;
   units: number;
   /** Only for a unit that can be partly out: share of time, share of the capacity left, mean length (h). */
   partialRate?: number;

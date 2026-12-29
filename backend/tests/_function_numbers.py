@@ -122,7 +122,7 @@ NUMBERS: tuple[Number, ...] = (
     Number("app/session", "capacity of a unit", "set_component", {"component": "Generator", "name": "gas", "attributes": {"p_nom": 211.5}}, 211.5, sheet("generators"), built=(211.5,)),
     Number("app/composites", "power of a battery plant", "add_plant", {"type": "bess", "spec": {"plantId": "b", "bus": "grid", "pNom": 23.7, "maxHours": 2}}, 23.7,
            {"list_plants": {}, "GET /api/build/plants": {}, **sheet("storage_units")}, built=(23.7,)),
-    Number("app/expansion", "limit of new capacity", "set_capacity_limit", {"mw": 57.3}, 57.3, {"get_capacity_limits": {}, "POST /api/market/capacity-limits": {}}, session=inputs.market),
+    Number("app/expansion", "limit of new capacity", "set_capacity_limit", {"mw": 57.3, "kind": "total"}, 57.3, {"get_capacity_limits": {}, "POST /api/market/capacity-limits": {}}, session=inputs.market),
     Number("app/discounting", "cost of a unit spread over its years", "set_component", {"component": "Generator", "name": "gas", "attributes": {"overnight_cost": 123457.0, "discount_rate": 0.0731}},
            123457.0, sheet("generators"), before=an_extendable_unit),
     Number("model/editor", "point of a cost curve", "set_piecewise_curve", {"component": "Generator", "name": "gas", "attribute": "marginal_cost", "breakpoints": [[0, 41.3], [1, 63.7]]}, 63.7,
@@ -458,7 +458,7 @@ SETTING_VALUES: dict[str, Any] = {
     "piecewiseOptions": [{"component": "Generator", "attribute": "marginal_cost", "method": "lp"}],
     "pathwayConfig": {"enabled": True, "planningMode": "pathway", "snapshotMappingMode": "repeat_all_snapshots", "periods": [{"period": 2030, "objectiveWeight": 1, "yearsWeight": 7}]},
     "stochasticConfig": {"enabled": True, "scenarios": [{"name": "a", "weight": 0.37}, {"name": "b", "weight": 0.63}]},
-    "retirementConfig": {"enabled": True, "units": "all"}, "capacityMarketConfig": {"enabled": True, "requirement": "mw", "requirementMw": 37.5, "credits": [{"carrier": "coal", "credit": 0.917}, {"carrier": "gas", "credit": 0.813}]},
+    "retirementConfig": {"enabled": True, "units": "all"}, "capacityMarketConfig": {"enabled": True, "mode": "clearing", "requirement": "mw", "requirementMw": 37.5, "credits": [{"carrier": "coal", "credit": 0.917}, {"carrier": "gas", "credit": 0.813}]},
     "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.7}, "samplingConfig": {"enabled": True, "blockSize": 1, "blockCount": 2, "gapSnapshots": 1},
     "constraints": [{"enabled": True, "metric": "carrier_max_gen", "carrier": "gas", "value": 1375.5, "label": "check"}], "carbonPriceSchedule": [{"year": 2030, "price": 37.7}],
 }

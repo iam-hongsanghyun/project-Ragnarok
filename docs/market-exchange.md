@@ -122,16 +122,16 @@ The source is [market_names.json](../backend/app/exchange/market_names.json); th
 
 | Group | Name | Unit | Needed | Value |
 |---|---|---|---|---|
-| Dispatch | `offer_rule` | - |  | What the plants are dispatched by. `cost`: by evaluated cost. `offer`: by the prices of the `offer` decisions. Blank = `cost`. |
+| Dispatch | `offer_rule` | - |  | What the plants are dispatched by. `cost`: by evaluated cost. `offer`: by the prices of the `offer` decisions. Needed when ST is simulated. |
 | Dispatch | `lookahead_hours` | h |  | Hours solved beyond the day. Only the day itself is kept as a result. Blank = 0. |
 | Dispatch | `mip_gap` | 0-1 |  | Largest relative gap of an on/off problem. Blank = the default of HiGHS. |
 | Dispatch | `outage_sample` | - |  | Number of the forced outage sample (`RAGNAROK_OutageSamples`). Blank = no forced outage. |
 | Dispatch | `carbon_in_offer` | - |  | Whether the value of free allowances counts in the dispatch cost. Free allowances per MWh lower the cost whatever is chosen here, a yearly amount never does. Needed where `carbon_paid_share` is below 1 and no such free allowances are stated. `full`: yes, every tonne counts at the full price. `paid`: no, only what is paid counts. `share`: the share `carbon_offer_share` of it. |
 | Dispatch | `carbon_offer_share` | 0-1 |  | Share of the value of free allowances that counts in the cost: 0 = only what is paid, 1 = the full price. Needed when `carbon_in_offer` is `share`. |
-| Dispatch | `missing_offer` | - |  | What a generator gives in an hour for which it states no quantity. `full`: all it can give. `none`: nothing. With offer_rule offer this also holds for a generator without any offer. Blank = `full`. |
+| Dispatch | `missing_offer` | - |  | What a generator gives in an hour for which it states no quantity. `full`: all it can give. `none`: nothing. With offer_rule offer this also holds for a generator without any offer. Needed when a generator states no quantity for some hour. |
 | Dispatch | `missing_price` | - |  | A generator without an offered price where offer_rule is offer. `refuse`: the run stops and names it. `at_cost`: it offers its own variable cost. Blank = `refuse`. |
-| Dispatch | `offer_covers` | - |  | What an offered price stands for where offer_rule is offer. `all`: energy, starts and being on: no other cost counts in the dispatch. `energy`: energy only: starts and being on count at cost beside it. Blank = `all`. |
-| Dispatch | `fuel_price_rule` | - |  | The fuel price of a link plant with several supplies on its fuel bus. `dearest_used`: that of the dearest supply in use. `cheapest_used`: that of the cheapest supply in use. `mean_used`: the mean of those in use, by what each gives. Blank = `dearest_used`. |
+| Dispatch | `offer_covers` | - |  | What an offered price stands for where offer_rule is offer. `all`: energy, starts and being on: no other cost counts in the dispatch. `energy`: energy only: starts and being on count at cost beside it. Needed when offer_rule is offer and a unit has start-up or no-load costs. |
+| Dispatch | `fuel_price_rule` | - |  | The fuel price of a link plant with several supplies on its fuel bus. `dearest_used`: that of the dearest supply in use. `cheapest_used`: that of the cheapest supply in use. `mean_used`: the mean of those in use, by what each gives. Needed when such a plant burns fuel from several supplies in the same hour. |
 | Dispatch | `market_schedule_limits` | - |  | What the schedule without the grid (price_rule uniform) keeps of the grid. `none`: nothing: every bus reaches every other one without limits and losses. `links`: the limits and losses of links between areas; lines and transformers have none. Blank = `none`. |
 | Price | `price_rule` | - | yes | How the price is set. `uniform`: one price for the whole market, set without the limits of the grid. `zonal`: a price for each bus. |
 | Price | `price_cap` | currency/MWh |  | Highest price of an offer or a sold reduction. A price beyond it is not changed: the run stops and names the row. Blank = none. |
@@ -139,17 +139,17 @@ The source is [market_names.json](../backend/app/exchange/market_names.json); th
 | Price | `offer_above_cap` | - |  | The offer of a plant whose own cost is above the cap. Needed when there is such an offer. `at_cost`: accepted up to its own cost. `refuse`: the run stops. |
 | Price | `commitment_in_price` | - |  | How start-up and no-load costs enter a `uniform` price. Needed when a plant has such costs. `none`: neither is in it. `no_load`: the no-load cost. `no_load_and_start`: the no-load and the start-up cost. |
 | Price | `price_setters` | - |  | Carriers that may set a `uniform` price. Commas between several. Blank = every generator and every sold reduction. |
-| Price | `price_setting` | - |  | How a uniform price is found. `units`: the dearest unit that runs and could have given less. `dearest`: the dearest unit that runs, also one held up by its minimum load or a ramp. `balance`: what one MWh more of load would cost: storage and shortage set it too, and price_setters has no part in it. Blank = `units`. |
-| Price | `optimised_price` | - |  | The one price of a uniform market in an optimised ST, which finds a price for each bus. `load_mean`: the mean of the buses, weighted by their load. `plain_mean`: the plain mean of the buses. `highest`: the highest price of a bus. `bus`: the price at optimised_price_bus. Blank = load_mean. |
+| Price | `price_setting` | - |  | How a uniform price is found. `units`: the dearest unit that runs and could have given less. `dearest`: the dearest unit that runs, also one held up by its minimum load or a ramp. `balance`: what one MWh more of load would cost: storage and shortage set it too, and price_setters has no part in it. Needed when price_rule is uniform and ST is simulated. |
+| Price | `optimised_price` | - |  | The one price of a uniform market in an optimised ST, which finds a price for each bus. `load_mean`: the mean of the buses, weighted by their load. `plain_mean`: the plain mean of the buses. `highest`: the highest price of a bus. `bus`: the price at optimised_price_bus. Needed when price_rule is uniform, ST is optimised and the market has several buses. |
 | Price | `optimised_price_bus` | - |  | Bus whose price is the one price of an optimised ST, where optimised_price is bus. Blank = none; it must be stated for bus. |
 | Price | `shortage_value` | currency/MWh |  | Value of load that is not served. Blank = no shortage is allowed, and the run stops if there is one. |
-| Price | `shortage_sets_price` | - |  | Whether a snapshot with a shortage has that value as its price. `yes`, `no`. Blank = `yes`. |
+| Price | `shortage_sets_price` | - |  | Whether a snapshot with a shortage has that value as its price. `yes`, `no`. Needed when shortage_value is stated and load is not met in some hour. |
 | Payments | `constrained_on` | - | yes | What is paid for output above the market plan, given because of the grid. `cost`: the cost of the plant. `price`: the market price. `none`: nothing. |
 | Payments | `constrained_off` | - | yes | What is paid for output in the market plan that was not let out because of the grid. `lost_margin`: the price less the cost. `none`: nothing. |
 | Payments | `buyer` | - | yes | Actor that buys the power and sells it on. |
-| Payments | `payment_rule` | - |  | What accepted power is paid. The dispatch is the same under both. `market_price`: the market price, for all. `as_offered`: to each the price it offered (`dispatch.offer_price`); users share the sum by their use. Only with `offer_rule` = `offer`. Blank = `market_price`. |
+| Payments | `payment_rule` | - |  | What accepted power is paid. The dispatch is the same under both. `market_price`: the market price, for all. `as_offered`: to each the price it offered (`dispatch.offer_price`); users share the sum by their use. Only with `offer_rule` = `offer`. Needed when offer_rule is offer. |
 | Published offers | `offers_published` | - |  | Whether everyone sees the past offers of generators. The value in force on the day of the step counts. `yes`, `no`. Blank = `no`. |
-| Published offers | `offers_published_after_days` | day |  | Days from an offer to its publication. Blank = 1 (the next day). |
+| Published offers | `offers_published_after_days` | day |  | Days from an offer to its publication. Needed when offers_published is yes. |
 | Signing PPAs | `ppa_price_rule` | - |  | Where the price of a new PPA lies between the lowest price of the seller and the highest of the buyer. `seller_lowest`: the lowest price of the seller. `buyer_highest`: the highest price of the buyer. `middle`: the middle of the two. `share`: `ppa_seller_share` of the difference goes to the seller. Without it no PPA is matched, and the run says so. |
 | Signing PPAs | `ppa_seller_share` | 0-1 |  | Share of the gain of a new PPA that the seller gets. Needed when `ppa_price_rule` is `share`. |
 | Certificates | `certificate_price_rule` | - |  | How the price of a certificate is set. Needed when `RAGNAROK_SimObligations` or `RAGNAROK_SimCertificates` has rows. `stated`: `certificate_price`. `found`: the price where the obligation meets the supply, with the penalty as the upper limit. Not used when both sheets are empty. |
@@ -160,6 +160,7 @@ The source is [market_names.json](../backend/app/exchange/market_names.json); th
 | Reserve | `reserve.requirementMw` | MW |  | MW added to the requirement. With `fixed` it is all of it. Blank = 0. |
 | Reserve | `reserve.windError` | 0-1 |  | Share of the available wind output that is added. Blank = 0. |
 | Reserve | `reserve.solarError` | 0-1 |  | Share of the available solar output that is added. Blank = 0. |
+| Reserve | `reserve.largestUnitCount` | - |  | How many times the largest unit counts, with `largestUnit` or `both`. Blank = 1. |
 | Reserve | `reserve.direction` | - |  | Direction of a named product. The first reserve is upward. Needed for every product. `up`: upward. `down`: downward. |
 | Reserve | `reserve.name` | - |  | Name of the first reserve in the results. Blank = `Reserve`. |
 | Reserve | `reserve.providers` | - |  | Generators that may hold reserve. `all`: every generator. `thermal`: generators other than variable renewables. Blank = `all`. |
@@ -168,7 +169,7 @@ The source is [market_names.json](../backend/app/exchange/market_names.json); th
 | Reserve | `reserve.minStableLoad` | 0-1 |  | Least output of a running generator, as a share of what it can give. For all products. Needed when `spinning` is `yes`. |
 | Reserve | `reserve.responseMinutes` | min |  | A generator holds at most what it can ramp up or down in this time. Blank = no limit. |
 | Reserve | `reserve.includeStorageUnits` | - |  | Whether storage may hold it too. `yes`, `no`. Blank = `no`. |
-| Reserve | `reserve.reserveDurationHours` | h |  | Hours for which storage and flexible demand must be able to keep giving it. Blank = 1. |
+| Reserve | `reserve.reserveDurationHours` | h |  | Hours for which storage and flexible demand must be able to keep giving it. Needed when storage or flexible demand may hold it. |
 | Reserve | `reserve.includeFlexDemand` | - |  | Whether flexible demand may hold it too. `yes`, `no`. Blank = `no`. |
 | Reserve | `reserve.flexDemandNames` | - |  | Names of the flexible demands that hold it. Commas between several. Blank = all. |
 | Reserve | `reserve.reserveCost` | currency/MW/h |  | Cost of holding 1 MW for 1 hour. Blank = 0. |
@@ -519,7 +520,7 @@ One row: One limit on capacity: how much can begin to be built in a year, or the
 | `from_year` | year |  | Begin. Blank = from the start |
 | `to_year` | year |  | Last year. Blank = to the end |
 | `source` | - |  | Source |
-| `queue` | - |  | Only for `building` and `connection`: who goes when the first that waits does not fit in what is left of the year. `in_order`: nobody behind it begins before it. `next_that_fits`: the next one that fits begins, and the first keeps its place. Blank = `in_order` |
+| `queue` | - |  | Only for `building` and `connection`: who goes when the first that waits does not fit in what is left of the year. `in_order`: nobody behind it begins before it. `next_that_fits`: the next one that fits begins, and the first keeps its place. Needed when one waits and another behind it would fit |
 
 #### `RAGNAROK_SimFinance`
 
@@ -630,7 +631,7 @@ One row: One contract. Key: `contract`
 | `settlement` | - |  | Settlement period: `hour`, `month`, `year`. Needed when there is a `take_or_pay` or a `min_supply` |
 | `untaken` | - |  | Income from selling in the market the energy that was paid for but not used: `seller`, `buyer`, `carry_over` (the seller keeps it, and the buyer can use as much more without paying in the next period). Needed when there is a `take_or_pay` |
 | `curtailment_counts` | - |  | Whether curtailed energy (kept back because of the grid) counts as supplied: `yes`, `no`. Needed when there is a `min_supply` |
-| `quantity_form` | - |  | `as_produced` (as much as is produced, with the quantity as the upper limit), `fixed` (the fixed quantity is the basis of take-or-pay). Blank = `as_produced` |
+| `quantity_form` | - |  | `as_produced` (as much as is produced, with the quantity as the upper limit), `fixed` (the fixed quantity is the basis of take-or-pay). Needed when there is a `take_or_pay` |
 | `min_mw` | MW |  | Smallest size that can be signed. Blank = none |
 | `grid_charge` | currency/MWh |  | Grid charge the buyer pays, only for energy that passed the grid. Blank = none |
 | `grid_charge_to` | - |  | Actor that gets the grid charge, or `outside`. Needed when there is a `grid_charge` |

@@ -18,6 +18,7 @@ from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.parts import Parts, resolve
 from backend.market.structure.stages.market_clock.runner import Simulation
 from backend.market.structure.stages.market_clock.store import RunStore
+from backend.tests._market_dispatch_case import say
 from backend.tests._market_example import actors, dispatch, sheets
 
 SID = "market-api"
@@ -178,8 +179,7 @@ def test_a_run_that_just_ended_can_be_deleted_and_continued_at_once(client: Test
 
 def test_the_check_names_a_wrong_payment_or_publishing_rule() -> None:
     tables = sheets()
-    tables["RAGNAROK_SimMarket"] += [{"name": "payment_rule", "value": "pay_as_bid"}, {"name": "offers_published", "value": "often"},
-                                     {"name": "offers_published_after_days", "value": 0}]
+    say(tables, payment_rule="pay_as_bid", offers_published="often", offers_published_after_days=0)
     problems = " ".join(check_inputs(tables, SETTINGS)["problems"])
     assert "payment_rule is 'pay_as_bid', not one of market_price, as_offered" in problems
     assert "offers_published is 'often', not yes or no" in problems

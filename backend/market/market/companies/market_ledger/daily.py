@@ -125,7 +125,8 @@ class _Day:
         self.kinds = types(tables)
         self.pool = str(market_value(tables, "buyer", step))
         self.zonal = market_value(tables, "price_rule", step, choices("price_rule")) == "zonal"
-        self.as_offered = market_value(tables, "payment_rule", step, choices("payment_rule"), needed=False) == "as_offered"
+        offers = market_value(tables, "offer_rule", step, choices("offer_rule"), needed=False) == "offer"  # at cost there is only the market price
+        self.as_offered = market_value(tables, "payment_rule", step, choices("payment_rule"), needed=offers) == "as_offered"
         self.ppa_cost = np.zeros(len(self.labels))
         self._mean_offer: Hours | None = None
         self.sites = {r["site"]: r for r in tables.get("RAGNAROK_SimSites", [])}

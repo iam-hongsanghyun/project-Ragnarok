@@ -335,7 +335,7 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
         return {**out, "problem": exc.detail}
     made = payload.options or {}
     used = chain_settings.with_starting_values(_settings(body.sessionId) | chain_settings.clean(made.get(chain_settings.OPTION_KEY) or {}))
-    failing = [] if used["outages"] == "off" else outages.table(outages.units(payload.model or model, chain_settings.to_settings(used)))
+    failing = [] if used["outages"] == "off" else outages.table(outages.units(payload.model or model))
     return {
         **out, "canRun": True, "definition": made[runner.OPTION_KEY]["definition"],
         "lt": {k: used[k] for k in ("ltStepHours", "ltCommitment")},
@@ -445,10 +445,10 @@ def chain_maintenance_set(body: MaintenanceBody) -> dict[str, Any]:
     return _maintenance({**model, **sheets}, body.part)
 
 
-def _partial_outages(model: dict[str, Any], rates: list[float], part: str | None = None) -> dict[str, Any]:
+def _partial_outages(model: dict[str, Any], part: str | None = None) -> dict[str, Any]:
     problem = None
     try:
-        partial_outages.check(model, rates)
+        partial_outages.check(model)
     except ValueError as exc:
         problem = str(exc)
     return {"rows": _of_part(model, part, partial_outages.described(model)), "problem": problem}
@@ -457,7 +457,7 @@ def _partial_outages(model: dict[str, Any], rates: list[float], part: str | None
 @router.get("/api/chain/partial-outages")
 def chain_partial_outages(session_id: str = "default", part: str | None = None) -> dict[str, Any]:
     """The units that can be partly out (of ``part``), and what a run would refuse."""
-    return _partial_outages(_model(session_id), [chain_settings.to_settings(_settings(session_id)).default_outage_rate], part)
+    return _partial_outages(_model(session_id), part)
 
 
 @router.post("/api/chain/partial-outages")
@@ -470,8 +470,7 @@ def chain_partial_outages_set(body: PartialOutagesBody) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"Partial outages: {exc}") from None
     if sheets and body.apply:
         model_store.merge_static_model(body.sessionId, sheets)
-    rates = [chain_settings.to_settings(_settings(body.sessionId)).default_outage_rate]
-    return {**_partial_outages({**model, **sheets}, rates, body.part), "applied": body.apply}
+    return {**_partial_outages({**model, **sheets}, body.part), "applied": body.apply}
 
 
 def _inflow(session_id: str, model: dict[str, Any]) -> dict[str, Any]:
@@ -543,6 +542,8 @@ def chain_pasa_regions(body: RegionsBody) -> dict[str, Any]:
 @router.post("/api/chain/settings")
 def chain_settings_set(body: SettingsBody) -> dict[str, Any]:
     cleared = {k for k, v in body.values.items() if v is None or v == ""}
+    if gone := [k for k in body.values if k in chain_settings.REMOVED and k not in cleared]:
+        raise HTTPException(status_code=400, detail=f"Chain setting {gone[0]} is gone: {chain_settings.REMOVED[gone[0]]}.")
     values = {k: v for k, v in _settings(body.sessionId).items() if k not in cleared} | chain_settings.clean(body.values)
     state = model_store.set_app_state(body.sessionId, {chain_settings.STATE_KEY: json.dumps(values)}, replace=False)
     if state is None:

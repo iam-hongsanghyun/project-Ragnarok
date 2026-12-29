@@ -50,7 +50,7 @@ def _series_digest(series: list[dict[str, Any]]) -> dict[str, Any]:
 @mcp.tool(annotations=_EDIT, description=(
     "Set (or remove) a carrier's fuel price (one value or a time series; gas / coal / oil / biomass price) for the fuel-costs module: at run time each unit's marginal_cost becomes fuel price / efficiency + VOM. "
     "Give exactly one of price (a constant, written to carriers.fuel_cost_thermal) or series = [{snapshot, price}] (one price per snapshot, written to a column of the temporal sheet RAGNAROK_FuelPrices; "
-    "snapshots must be on the model's axis, e.g. '2030-01-01 00:00'). unit: 'MWh_th' (default, currency per MWh of fuel heat) or the fuel's native unit converted with the fuel-price importer's factors "
+    "snapshots must be on the model's axis, e.g. '2030-01-01 00:00'). unit is needed with a price or series: 'MWh_th' (currency per MWh of fuel heat) or the fuel's native unit converted with the fuel-price importer's factors "
     "(gas 'MMBtu' x3.412142, coal / biomass 'tonne', oil 'bbl'; get_fuel_inputs lists them), or the unit the carriers sheet states: columns fuel_unit and fuel_unit_mwh (MWh of heat in one unit). series replaces the carrier's column (snapshots not given = no price); merge=true overwrites only the given snapshots. "
     "A series beats a constant, so a constant for a carrier that has a series is refused: remove=true first. remove=true deletes the carrier's price (column and constant). "
     "Needs a carrier that exists in the model; efficiency is required on priced units. carriers.is_electricity (true / false) says whether a bus carrier is electricity where its name does not. Check with get_fuel_costs."))
@@ -58,7 +58,7 @@ async def set_fuel_price(
     carrier: str,
     price: float | None = None,
     series: list[dict[str, Any]] | None = None,
-    unit: str = "MWh_th",
+    unit: str | None = None,
     merge: bool = False,
     remove: bool = False,
     confirm: bool = False,
@@ -70,6 +70,8 @@ async def set_fuel_price(
     else:
         if (price is None) == (series is None):
             return {"error": "give exactly one of price (a constant) or series (a list of {snapshot, price}), or remove=true."}
+        if not unit:
+            return {"error": "give unit: what the price is per (MWh_th = MWh of fuel heat, or the fuel's own unit; get_fuel_inputs lists them)."}
         body = {"carrier": carrier, "unit": unit, "merge": merge, **({"price": price} if price is not None else {"series": series})}
         path = "/api/fuel-costs/price/set"
         effect = f"Set the fuel price of carrier {carrier!r}" + (f" to {price:g} per {unit}." if price is not None else f" from a series of {len(series or [])} points.")
@@ -102,7 +104,7 @@ async def set_vom(
 
 @mcp.tool(annotations=_EDIT, description=(
     "Set (or remove) how a STOCHASTIC scenario changes a carrier's fuel price (high / low gas), one row of RAGNAROK_FuelPriceScenarios: scenario (the name used in options.stochasticConfig), carrier, "
-    "optional snapshot (blank = every snapshot), and price (replaces the price, in unit: MWh_th default or the fuel's native unit) and / or multiplier (scales it; 1.3 = +30 %; price applies first). "
+    "optional snapshot (blank = every snapshot), and price (replaces the price, in unit, needed with it: MWh_th or the fuel's native unit) and / or multiplier (scales it; 1.3 = +30 %; price applies first). "
     "One row per (scenario, carrier, snapshot): setting it again replaces it; remove=true deletes it. Runs read it when options.stochasticConfig is enabled; get_fuel_costs(stochastic_config=...) previews each scenario."))
 async def set_fuel_price_scenario(
     scenario: str,
@@ -110,7 +112,7 @@ async def set_fuel_price_scenario(
     price: float | None = None,
     multiplier: float | None = None,
     snapshot: str | None = None,
-    unit: str = "MWh_th",
+    unit: str | None = None,
     remove: bool = False,
     confirm: bool = False,
 ) -> Any:

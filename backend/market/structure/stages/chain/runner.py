@@ -104,8 +104,10 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         maintenance.rule_rows(model)  # a limit that cannot be read stops here, not in the queue
     if settings["adequacyLoop"] == "on" and not (pasa and sizes):
         raise HTTPException(status_code=400, detail="Chain: building to a reliability target (adequacyLoop) needs the LT and PASA stages. Switch both on, or the target off.")
+    if settings["adequacyLoop"] == "on":
+        adequacy_loop.measured(chain_settings.to_settings(settings))  # the target is stated, before anything is solved
     if settings["outages"] != "off" or settings["adequacyLoop"] == "on":
-        outages.units(model, chain_settings.to_settings(settings))  # nor a rate
+        outages.units(model)  # nor a rate
         ranking.check(chain_settings.to_settings(settings))
         if settings["adequacyLoop"] == "on" or (settings["outages"] == "samples" and settings["outagePick"] != ranking.FIRST):
             pasa_network.check(model, chain_settings.to_settings(settings))
@@ -167,9 +169,8 @@ def st_only(
     wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "network", "mt", "water", "sddp", "loop", "periods") and k not in ranks]
     if wrong:
         raise HTTPException(status_code=400, detail=f"{', '.join(wrong)} belong to LT, PASA or MT, which are not solved again. Run the chain instead.")
-    changed = [k for k in ("defaultOutageRate", "defaultRepairHours") if after["outages"] != "off" and after[k] != before[k]]
-    if changed or (after["outages"] == "off") != (before["outages"] == "off"):
-        raise HTTPException(status_code=400, detail=f"{', '.join(changed) or 'outages'}: the MT run of this chain was made with other outages "
+    if (after["outages"] == "off") != (before["outages"] == "off"):
+        raise HTTPException(status_code=400, detail=f"outages: the MT run of this chain was made with other outages "
                                                     f"({before['outages']}), and it is not solved again. Run the chain instead.")
     ranking.check(chain_settings.to_settings(after))
     definition = chain_definition.with_settings(old["definition"] if definition is None else definition, after)
@@ -252,7 +253,7 @@ def solve(
         rest = {k: v for k, v in options.items() if k != OPTION_KEY}
         data = {"model": model, "options": rest}
         if settings.outages != "off":
-            data = _with_outages(data, samples.average_rows(outages.units(model, settings)), samples.AVERAGE)
+            data = _with_outages(data, samples.average_rows(outages.units(model)), samples.AVERAGE)
         data = stages.prepare({"model": data["model"], "scenario": scenario, "options": {**data["options"], stages.OPTION_KEY: {"kind": kind, "firm": firm}}})
         data["options"][stages.OPTION_KEY]["chain"] = chain["id"]
         if chain.get("period"):
@@ -293,7 +294,7 @@ def solve(
             used = build(0, None)
         lt, chosen, placed, model = used.kept
         if loop:  # a row that fails as one block: building more of it does not make the system more reliable
-            chain["adequacy"]["large"] = outages.too_large(model, options, outages.units(model, settings), settings)
+            chain["adequacy"]["large"] = outages.too_large(model, options, outages.units(model), settings)
         if lt:
             chain["capacities"] = {"run": keep(*lt), **chosen}
             chain |= {k: lt[1][k] for k in _DECIDED if lt[1].get(k)}  # MT and ST take over what LT decided
@@ -438,7 +439,7 @@ def _to_target(
     solved, dates = used.kept
     large: dict[str, dict[str, Any]] = {}
     for p, one, year in years(solved[1][capacities.PAYLOAD_KEY]):
-        for u in outages.too_large(one, year, outages.units(one, settings), settings):
+        for u in outages.too_large(one, year, outages.units(one), settings):
             if u["percent"] > large.get(u["name"], {"percent": 0.0})["percent"]:
                 large[u["name"]] = {**u, "period": p}
     return {**seen, "large": list(large.values())}, solved, dates
@@ -489,7 +490,7 @@ def _st(
         data, result = _outage_samples(run, data, scenario, settings, sized, name)
     else:
         if settings.outages == "average":
-            found = outages.units(model, settings)
+            found = outages.units(model)
             data = _with_outages(data, samples.average_rows(found), samples.AVERAGE)
             data["options"][OPTION_KEY] = {**data["options"][OPTION_KEY], "outages": {"mode": "average", "units": outages.table(found)}}
         result = _stage(name, lambda: run(data["model"], scenario, data["options"]), sized=sized)
@@ -563,7 +564,7 @@ def _outage_samples(
     mean is known at the end, so the results wait on disk. The stored run holds the events of every sample and their figures. A sample
     without a solution does not stop the others; the report names it. When none has one, the chain fails.
     """
-    found, number, seed = outages.units(data["model"], settings), int(settings.outage_samples), int(settings.outage_seed)
+    found, number, seed = outages.units(data["model"]), int(settings.outage_samples), int(settings.outage_seed)
     times = run_times(data["model"], data["options"])
     choice = functools.partial(ranking.choose, data["model"], data["options"], settings)
     picked, ranked, reserve, network = choice() if settings.outage_pick == ranking.FIRST else _stage("PASA, ranking of the outage samples", choice)

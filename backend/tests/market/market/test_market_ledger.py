@@ -11,6 +11,7 @@ from backend.app.exchange import ExchangeError, run_part
 from backend.market.market.companies import market_ledger
 from backend.market.market.companies.market_ledger.book import net_payments
 from backend.market.market.companies.market_ledger.statement import groups, statements
+from backend.tests._market_dispatch_case import say
 from backend.tests._market_example import EXAMPLE, day_step, day_tables
 
 YEAR = {"step": 1, "stage": "LT", "start": "2030-01-01 00:00", "end": "2030-01-02 12:00", "run": "t", "seed": 1}
@@ -164,7 +165,7 @@ def test_a_statement_matches_the_balances_and_a_parent_leaves_out_its_own_paymen
 
 
 @pytest.mark.parametrize(("change", "step", "message"), [
-    (lambda t: t["RAGNAROK_SimMarket"].pop(1), day_step(1), "RAGNAROK_SimMarket: no row named constrained_on"),
+    (lambda t: t.update(RAGNAROK_SimMarket=[r for r in t["RAGNAROK_SimMarket"] if r["name"] != "constrained_on"]), day_step(1), "RAGNAROK_SimMarket: no row named constrained_on"),
     (lambda t: t["prices"].pop(), day_step(1), "prices: no smp price at 2030-01-01 12:00"),
     (lambda t: t["dispatch"][0].update(asset="x"), day_step(1), "dispatch: x is not in state_assets"),
     (lambda t: t["RAGNAROK_SimContracts"][0].update(price_unit="won"), day_step(1), "RAGNAROK_SimContracts, row 1: price_unit"),
@@ -181,8 +182,7 @@ OFFERS = {"coal": 45, "gas1": 90, "gas2": 100}  # running costs are 40, 80 and 1
 
 
 def _offered(rule: str, **more: Any) -> dict[str, Any]:
-    tables = day_tables(rule, 1, **more)
-    tables["RAGNAROK_SimMarket"].append({"name": "payment_rule", "value": "as_offered"})
+    tables = say(day_tables(rule, 1, **more), payment_rule="as_offered")
     tables["dispatch"] = [r | {"offer_price": OFFERS[r["asset"]]} for r in tables["dispatch"]]
     return tables
 

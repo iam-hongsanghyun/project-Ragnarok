@@ -313,11 +313,14 @@ def solve_day(tables: Tables, step: Row, *, compare_rules: bool = False, at_cost
     for name in (x for x in READS if x in definitions()):  # the clock brings ``demand``
         check(name, tables.get(name) or [])
     market = read(tables.get("RAGNAROK_SimMarket") or [], date_of(step.get("start"), "step: start").normalize())
+    market.chosen("offer_rule", "the plants of a day are dispatched by it")
     window: Window = of_step(tables, step, market.lookahead_hours)
     s = build(tables, step, market, window, at_cost=at_cost)
     built = time.perf_counter() - begun
     prepare(s)
     uniform = market.price_rule == "uniform"
+    if uniform:
+        market.chosen("price_setting", "price_rule is uniform")
     rules = must_run.read(tables.get("RAGNAROK_SimMustRun") or [], s)
     problem = Problem(s, market, rules, hub=uniform)
 

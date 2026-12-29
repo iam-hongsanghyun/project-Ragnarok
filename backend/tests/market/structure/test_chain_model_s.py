@@ -174,7 +174,7 @@ def best_of_samples() -> float:
     """Mean ``C*`` over the outage samples ST solves. Each full solve knows its outages in advance, which ST does not."""
     start = settings.to_settings({})
     model = model_s(FAILING)
-    units, times = outages.units(model, start), run_times(model, FAILING.options)
+    units, times = outages.units(model), run_times(model, FAILING.options)
     seen = []
     for k in range(1, K + 1):
         rows = samples.draw(units, times, seed=int(start.outage_seed), sample=k)

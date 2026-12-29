@@ -108,6 +108,7 @@ def start_building(tables: Tables, assets: list[Row], year: int, held: Collectio
 
     used = [used_in(x, assets, projects, year) for x in limits]  # what already began this year, when the step is asked twice
     closed: set[int] = set()
+    unsaid: dict[int, str] = {}  # full limits that do not say who goes next, with the first that waits
     begun = []
     waiting = waiting_in_order(assets, year)
     totals = total_limits.Totals(tables)
@@ -134,8 +135,11 @@ def start_building(tables: Tables, assets: list[Row], year: int, held: Collectio
                     raise limits[k].stop(f"mw is {most:g}, less than {a['asset']} with {mw:g} MW, which could never begin")
         if full or closed & set(mine):
             # nobody behind it in the same queue goes first, unless the limit lets the next that fits begin
-            closed |= {k for k in full if not limits[k].has("queue") or limits[k].text("queue") == total_limits.IN_ORDER}
+            closed |= {k for k in full if limits[k].has("queue") and limits[k].text("queue") == total_limits.IN_ORDER}
+            unsaid |= {k: str(a["asset"]) for k in full if not limits[k].has("queue") and k not in unsaid}
             continue
+        if (k := next((k for k in mine if k in unsaid), None)) is not None:
+            raise limits[k].stop(f"queue is blank, and {a['asset']} would fit in {year} while {unsaid[k]} waits before it: {total_limits.IN_ORDER} (it waits too) or {total_limits.NEXT_THAT_FITS}")
         for k in mine:
             used[k] += mw
         lead = project.whole("lead_years")

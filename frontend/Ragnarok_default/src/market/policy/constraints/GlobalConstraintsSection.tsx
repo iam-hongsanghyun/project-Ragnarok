@@ -58,14 +58,13 @@ export function GlobalConstraintsSection({
     const metric: ConstraintMetric = 'co2_cap';
     const def = METRIC_DEFS[metric];
     const carrier = def.needsCarrier ? (carriers[0] ?? '') : '';
-    const value = 0;
     const nc: CustomConstraint = {
       id: `cc_${Date.now()}`,
       enabled: true,
-      label: autoLabel(metric, carrier, value),
+      label: titleOf(metric, carrier, null),
       metric,
       carrier,
-      value,
+      value: null,
       unit: def.unit,
     };
     onChange([...constraints, nc]);

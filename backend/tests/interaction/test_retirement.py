@@ -188,7 +188,7 @@ class Lab:
             RAGNAROK_SimSites=[{"site": "flat", "actor": "Homes", "bus": "grid"}],
             RAGNAROK_SimDemands=[{"demand": "use", "site": "flat", "use": "homes", "annual_mwh": 876000, "shape": "even"}],
             RAGNAROK_SimShapes=[{"snapshot": t, "even": 1} for t in base.TIMES],
-            RAGNAROK_SimMarket=[{"name": k, "value": v} for k, v in (("price_rule", "uniform"), ("offer_rule", "cost"), ("buyer", "Pool"), ("constrained_on", "cost"), ("constrained_off", "none"))],
+            RAGNAROK_SimMarket=[{"name": k, "value": v} for k, v in (("price_rule", "uniform"), ("offer_rule", "cost"), ("price_setting", "units"), ("buyer", "Pool"), ("constrained_on", "cost"), ("constrained_off", "none"))],
         )
         return session
 

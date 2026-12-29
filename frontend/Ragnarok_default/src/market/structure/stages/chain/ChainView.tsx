@@ -267,9 +267,6 @@ const OPTIONAL_STAGES: { kind: string; name: string; text: string }[] = [
   { kind: 'adequacy', name: 'PASA places maintenance', text: 'PASA: place maintenance, for units that need it and have no dates' },
 ];
 
-/** Outage rate and repair time of a unit that states none. */
-const RATE_KEYS = ['defaultOutageRate', 'defaultRepairHours'];
-
 function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, stated, onSetting, band, method, jobs, busy, onCheck, onRun }: {
   definition: ChainDefinition;
   onDefinition: (definition: ChainDefinition) => void;
@@ -318,13 +315,13 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
   const networkSpecs = usedNetworkSpecs(loopSpecs, valueOf);
   // The number of samples PASA draws also sets how many are ranked for ST.
   const usedSpecs = [
-    ...outageSpecs.filter((s) => s.key !== 'outages' && (outages === 'samples' || RATE_KEYS.includes(s.key))),
+    ...outageSpecs.filter((s) => s.key !== 'outages' && outages === 'samples'),
     ...(ranks ? loopSpecs.filter((s) => ['loleSamples', 'pasaReserve'].includes(s.key) || (s.group === 'network' && networkSpecs.includes(s))) : []),
   ];
   const loop = valueOf('adequacyLoop') === 'on';
   const hasStages = (['invest', 'adequacy'] as const).every((kind) => definition.stages.some((s) => s.kind === kind));
   // PASA needs these settings of the outages too; those that forced outages already show are in the table above.
-  const usedLoopSpecs = [...loopSpecs.filter((s) => s.key !== 'adequacyLoop' && !usedSpecs.includes(s) && (s.group !== 'network' || networkSpecs.includes(s))), ...outageSpecs.filter((s) => [...RATE_KEYS, 'largeUnitWarnPct'].includes(s.key) && (outages === 'off' || !usedSpecs.includes(s)))];
+  const usedLoopSpecs = [...loopSpecs.filter((s) => s.key !== 'adequacyLoop' && !usedSpecs.includes(s) && (s.group !== 'network' || networkSpecs.includes(s))), ...outageSpecs.filter((s) => s.key === 'largeUnitWarnPct' && (outages === 'off' || !usedSpecs.includes(s)))];
   const status = !job ? 'Queued.' : job.progress ? `${progressLabel(job.progress)}.` : `The run is ${job.status}.`;
 
   return (
@@ -414,7 +411,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
           {preview.retirement && ' LT also chooses how much of the units that may retire is kept (Retirement, under Generation, Renewables and Storage).'}
           {!!preview.waiting?.length && ` PASA gives dates to ${preview.waiting.length} unit(s).`}
           {preview.outages && preview.outages.mode !== 'off' && ` ${preview.outages.units.length} unit(s) can fail${preview.outages.units.some((u) => u.partialRate) ? `, ${preview.outages.units.filter((u) => u.partialRate).length} of them also in part` : ''}.`}
-          {preview.adequacy?.adequacyLoop === 'on' && ` LT is solved at most ${preview.adequacy.maxRounds} more time(s) to reach a LOLE of ${preview.adequacy.loleTarget} h per year.`}
+          {preview.adequacy?.adequacyLoop === 'on' && ` LT is solved at most ${preview.adequacy.maxRounds} more time(s) to reach a LOLE of ${preview.adequacy.loleTarget ?? '(not stated: enter the target)'} h per year.`}
         </p>
       )}
     </section>

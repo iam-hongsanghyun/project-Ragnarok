@@ -27,7 +27,7 @@ up. Where more than one value agrees with the result, the energy prices are chos
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import highspy
@@ -152,7 +152,7 @@ class Auction:
     weights: np.ndarray  # (T,) hours a snapshot stands for
     energy_hours: np.ndarray  # (T,) hours between storage levels
     load: np.ndarray  # (T, Z) firm demand, MW
-    voll: float
+    voll: float | None  # currency/MWh of firm demand that is not served, None = not stated: all of it must be served
     unit_zone: np.ndarray  # (G,)
     available: np.ndarray  # (T, G) MW
     offer_unit: np.ndarray  # (K,) one entry per step and snapshot
@@ -186,7 +186,7 @@ class Cleared:
     discharge: np.ndarray
     level: np.ndarray  # MWh
     status: np.ndarray  # (T, len(commitments)) 0 / 1
-    welfare: float  # currency; firm load valued at VOLL
+    welfare: float  # currency; firm load valued at VOLL (at 0 where none is stated)
     gap: float  # largest relative gap of the yes/no problems
     solves: int = 1  # yes/no problems solved
     dropped: list[int] = field(default_factory=list)  # blocks rejected because they would lose
@@ -302,7 +302,7 @@ def _build(a: Auction) -> tuple[_Problem, _Columns]:
     p.add(balance[a.offer_hour, a.unit_zone[a.offer_unit]], offer)
     demand = p.cols(len(a.demand_mw), -w[a.demand_hour] * a.demand_price, 0.0, a.demand_mw)
     p.add(balance[a.demand_hour, a.demand_zone], demand, -1.0)
-    shed = p.cols(T * Z, np.repeat(w * a.voll, Z), 0.0, np.clip(a.load, 0.0, None).ravel()).reshape(T, Z)
+    shed = p.cols(T * Z, np.repeat(w * (a.voll or 0.0), Z), 0.0, 0.0 if a.voll is None else np.clip(a.load, 0.0, None).ravel()).reshape(T, Z)
     p.add(balance, shed)
     surplus = np.clip(-a.load, 0.0, None)  # fixed supply above the demand of a zone (storage on a rule, a negative load) may be left unused
     if surplus.any():
@@ -632,7 +632,8 @@ def _prices(a: Auction, cols: _Columns, x: np.ndarray, duals: np.ndarray, proble
     accepted = x[cols.offer] > _TOL
     np.maximum.at(ref, (a.offer_hour[accepted], a.unit_zone[a.offer_unit[accepted]]), a.offer_price[accepted])
     shed = x[cols.shed] > _TOL * np.maximum(1.0, a.load)
-    ref[shed] = a.voll
+    if a.voll is not None:
+        ref[shed] = a.voll
     only_blocks = np.full((T, Z), -np.inf)
     for i, b in enumerate(a.blocks):
         if x[cols.share[i]] > _TOL:
@@ -710,6 +711,12 @@ def _prices(a: Auction, cols: _Columns, x: np.ndarray, duals: np.ndarray, proble
 
 
 def _why_not(a: Auction, status: str) -> str:
+    if a.voll is None:
+        p, _ = _build(replace(a, voll=1.0))
+        cost, lo, hi, whole, row_lo, row_hi = p.arrays()
+        if _solve(cost, lo, hi, p.matrix(), row_lo, row_hi, whole, 1.0)[0] == "optimal":
+            return ("Value of lost load is not stated, and demand cannot be met in some hours, so those hours have no price. Enter it under Market > Rules > Market "
+                    "simulation (marketSimConfig.voll)")
     text = ("The auction cannot be cleared: units that must run (minimum output, minimum up time, ramps) produce more than the demand and "
             f"the connections can take, or they need more than they offer ({status}).")
     if hard := [k.name for k in a.reserves if k.penalty is None and k.required.max(initial=0.0) > 0]:
@@ -766,7 +773,7 @@ def clear(a: Auction, *, gap: float = 0.0, on_loss: str = "mark") -> Cleared:
             matrix = sp.vstack([matrix, row]).tocsc()
             row_lo, row_hi = np.append(row_lo, 1.0 - taken.sum()), np.append(row_hi, _INF)
     T = len(a.weights)
-    welfare = float((a.weights[:, None] * np.clip(a.load, 0.0, None)).sum()) * a.voll - float(cost @ fixed)
+    welfare = float((a.weights[:, None] * np.clip(a.load, 0.0, None)).sum()) * (a.voll or 0.0) - float(cost @ fixed)
     return Cleared(
         price=price, offer=fixed[cols.offer], demand=fixed[cols.demand], shed=fixed[cols.shed], block=share,
         flow=fixed[cols.flow] if a.edges else np.zeros((T, 0)),

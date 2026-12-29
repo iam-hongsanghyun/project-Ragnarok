@@ -130,7 +130,7 @@ class FuelPriceSet(BaseModel):
     carrier: str
     price: float | None = None          # a constant, in `unit`
     series: list[PricePoint] | None = None  # or one price per snapshot, in `unit`
-    unit: str = "MWh_th"                # MWh_th, carriers.fuel_unit of the carrier, or its native unit (gas MMBtu, coal / biomass tonne, oil bbl)
+    unit: str | None = None             # needed: MWh_th, carriers.fuel_unit of the carrier, or its native unit (gas MMBtu, coal / biomass tonne, oil bbl)
     merge: bool = False                 # series only: overwrite just the given snapshots instead of replacing the column
 
 
@@ -214,7 +214,7 @@ class ScenarioPriceSet(BaseModel):
     snapshot: str | None = None         # blank = every snapshot
     price: float | None = None          # replaces the price, in `unit`
     multiplier: float | None = None     # scales the price; price is applied first
-    unit: str = "MWh_th"
+    unit: str | None = None            # needed with a price
 
 
 class ScenarioPriceRemove(BaseModel):

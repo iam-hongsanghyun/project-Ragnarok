@@ -12,6 +12,7 @@ import pytest
 
 from backend.app.exchange import ExchangeError, Row, Tables, check
 from backend.market.structure.stages import market_pasa
+from backend.tests._market_dispatch_case import say
 from backend.tests._market_example import EXAMPLE, sheets
 
 NIGHT, DAY = "2030-01-01 00:00", "2030-01-01 12:00"
@@ -20,8 +21,7 @@ MT = {"step": 2, "stage": "MT", "start": NIGHT, "end": "2030-01-02 12:00", "run"
 
 def _tables(rules: dict[str, Any] | None = None, **more: list[Row]) -> Tables:
     out = sheets() | copy.deepcopy(EXAMPLE["state"]) | {"decisions": []} | more
-    out["RAGNAROK_SimMarket"] += [{"name": k, "value": v} for k, v in (rules or {}).items()]
-    return out
+    return say(out, **(rules or {}))
 
 
 def _out(**mw: float) -> list[Row]:

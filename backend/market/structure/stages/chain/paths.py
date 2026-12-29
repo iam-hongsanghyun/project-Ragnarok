@@ -105,8 +105,7 @@ class Settings:
 
     For forced outages: ``outages`` (``off``, ``average`` or ``samples``), ``outage_samples`` ST runs with outages drawn from
     ``outage_seed``, ``outage_pick``, which samples those are (``first``, or chosen by PASA's ranking: ``middle`` or ``groups``),
-    ``default_outage_rate`` (share of time) and ``default_repair_hours`` (h) of a unit that states none, and
-    ``large_unit_warn_pct``, the size of one unit that gets a warning (% of peak load).
+    and ``large_unit_warn_pct``, the size of one unit that gets a warning (% of peak load).
 
     For the LT and PASA loop: ``adequacy_loop`` (``off`` or ``on``), ``lole_target`` (h per year), ``lole_samples`` and ``lole_seed`` of the
     outages PASA draws, ``max_rounds``, how often LT may be solved again, and ``tolerance_mw`` (MW) and ``tolerance_pct`` (% of peak
@@ -163,13 +162,11 @@ class Settings:
     outage_rank_by: str = "unserved"
     outage_shown: str = "mean"
     outage_seed: float = 42.0
-    default_outage_rate: float = 0.05
-    default_repair_hours: float = 48.0
     large_unit_warn_pct: float = 10.0
     adequacy_loop: str = "off"
     reliability_measure: str = "lole"
     eue_target: float | None = None
-    lole_target: float = 3.0
+    lole_target: float | None = None
     lole_samples: float = 200.0
     lole_seed: float = 42.0
     max_rounds: float = 4.0
