@@ -13,7 +13,6 @@ Endpoints::
     GET  /api/physical-risk/session/{sid}           -> Portfolio
     PUT  /api/physical-risk/session/{sid}           -> Portfolio (full-model sync)
     GET  /api/physical-risk/libraries               -> Libraries (vendored methodology data)
-    POST /api/physical-risk/session/{sid}/load-library -> Portfolio (one library written into its inputs)
     POST /api/physical-risk/session/{sid}/run       -> Run (queued; body.kind selects the analysis;
                                                         executes async on a background thread)
     GET  /api/physical-risk/session/{sid}/run/{rid} -> Run (+ result when done; pure status read)
@@ -43,7 +42,6 @@ from .entities import (
 )
 from .finance import FinanceResult, compute_finance
 from .libraries import libraries_payload
-from .load_library import load_into
 from .seed import portfolio_from_model
 from .store import store
 from .transition import TransitionResult, compute_transition_risk
@@ -103,14 +101,6 @@ class RunRequest(BaseModel):
     discountRate: float | None = Field(default=None, gt=-1.0)
     mriotType: str | None = Field(default=None, description="Input-output table; None = the scenario's.")
     mriotYear: int | None = Field(default=None, description="Year of the table; None = the scenario's.")
-
-
-class LoadLibraryRequest(BaseModel):
-    """Body for ``POST /session/{sid}/load-library``: whose values are written into the portfolio's inputs."""
-
-    library: str = Field(description="vulnerability, hazard_curves, emission_factors, carbon_prices, financing, rating_grids, rating_spreads or generation.")
-    item: str | None = Field(default=None, description="The entry of the library, where it has several (e.g. the NGFS scenario).")
-    classes: list[str] | None = Field(default=None, description="For vulnerability: the classes that get the curves; None = those of the assets.")
 
 
 class TransitionRequest(BaseModel):
@@ -209,25 +199,9 @@ def save_session(sid: str, portfolio: Portfolio) -> Portfolio:
     return saved
 
 
-@router.post("/session/{sid}/load-library", response_model=Portfolio)
-def load_library(sid: str, body: LoadLibraryRequest) -> Portfolio:
-    """Write the values of one library into the inputs of the portfolio, where they can be seen and edited."""
-    portfolio = _portfolio(sid)
-    try:
-        filled = load_into(portfolio, body.library, body.item, body.classes)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return store.save_session(sid, filled) or filled
-
-
 @router.get("/libraries")
 def libraries() -> dict[str, Any]:
-    """The vendored methodology libraries, camelCased for the frontend.
-
-    Keys: ``perils, scenarios, sectors, vulnerabilityClasses, impactFunctions,
-    ngfsScenarios, financeChannels, dataSources`` (finance reference framework at
-    ``financeChannels.reference``).
-    """
+    """Names of the perils, climate scenarios and sectors, the points of the damage curves, and the public data sources. No values."""
     return libraries_payload()
 
 

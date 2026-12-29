@@ -22,7 +22,6 @@ import { PhysicalRiskSectionProps } from 'results/analysis/climate_risk/logic/ty
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { HazardOptionsCard } from '../HazardOptionsCard';
 import { KeyNumberRows } from '../KeyNumberRows';
-import { LoadLibrary } from '../LoadLibrary';
 
 const SAVE_DEBOUNCE_MS = 500;
 
@@ -100,7 +99,6 @@ export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskS
   const scenario = full.scenario;
   const perilOptions = (libraries?.perils ?? []).map((p) => ({ value: p.id, label: p.label }));
   const climateOptions = (libraries?.scenarios.climate ?? []).map((c) => ({ value: c.id, label: c.label }));
-  const transitionOptions = (libraries?.scenarios.transition ?? []).map((t) => ({ value: t.id, label: t.label }));
   const sectorOptions = (libraries?.sectors ?? []).map((s) => ({ value: s.id, label: s.label }));
   const anchorYearChoices = libraries?.scenarios.anchorYears ?? scenario.anchorYears;
 
@@ -170,14 +168,9 @@ export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskS
       <div className="chart-card" style={{ marginBottom: 16 }}>
         <h3>Transition — prices, factors and years</h3>
         <div className="sg-setting-row">
-          <label className="sg-setting-label">{full.currency} per USD</label>
-          <NumberDraftInput
-            className="sg-number-input"
-            aria-label={`${full.currency} per USD`}
-            value={scenario.usdRate}
-            onCommit={(v) => patchScenario({ usdRate: v !== null && v > 0 ? v : null })}
-          />
-          <p className="sg-setting-hint">Used when values of a library in USD are loaded. The NGFS prices are in USD of 2010: state the rate that belongs to that price year.</p>
+          <label className="sg-setting-label">Name of the price path</label>
+          <input aria-label="Name of the price path" value={scenario.transition ?? ''} onChange={(e) => patchScenario({ transition: e.target.value })} />
+          <p className="sg-setting-hint">Shown in the report; it changes no number.</p>
         </div>
         <div className="sg-setting-row">
           <label className="sg-setting-label">First and last year</label>
@@ -198,7 +191,6 @@ export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskS
           valueLabel={`${full.currency} per tCO2`}
           checkKey={(k) => (/^\d{1,4}$/.test(k) ? null : 'A year is a whole number.')}
         />
-        <LoadLibrary portfolio={full} library="carbon_prices" what="the prices of an NGFS scenario" items={transitionOptions} itemNeeded onLoaded={onPortfolioChange} />
         <p className="econ-section-label">Emission factor of each sector (for assets without reported emissions)</p>
         <KeyNumberRows
           values={scenario.sectorFactors}
@@ -207,7 +199,6 @@ export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskS
           valueLabel={`tCO2e per million ${full.currency}`}
           suggestions={sectorOptions.map((s) => s.value)}
         />
-        <LoadLibrary portfolio={full} library="emission_factors" what="the library factors" items={sectorOptions} onLoaded={onPortfolioChange} />
       </div>
 
       <HazardOptionsCard options={scenario.hazard} onChange={(hazard) => patchScenario({ hazard })} />

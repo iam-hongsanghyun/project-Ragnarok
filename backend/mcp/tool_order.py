@@ -159,7 +159,6 @@ TOOL_ORDER: tuple[str, ...] = (
     "physical_risk_transition",
     "physical_risk_finance",
     "physical_risk_report",
-    "physical_risk_load_library",
     "list_scenarios",
     "describe_scenario",
     "submit_scenario",

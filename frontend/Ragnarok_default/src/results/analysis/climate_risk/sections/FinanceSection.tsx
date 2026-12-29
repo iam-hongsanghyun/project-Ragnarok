@@ -4,7 +4,7 @@
  * Two panels, ported from the standalone climaterisk app's Finance tab (real
  * math on both — `backend/results/analysis/climate_risk/{transition,finance}.py`):
  *
- *  (a) Transition risk — "Run transition" against the portfolio's stored NGFS
+ *  (a) Transition risk — "Run transition" against the portfolio's stored
  *      scenario, rendering the NPV KPI, an annual-carbon-cost-by-year chart
  *      and a per-asset table. Synchronous (no queued/poll lifecycle).
  *  (b) Climate risk premium (finance) — needs a DONE physical run (the `run`
@@ -35,11 +35,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from 'app/components/Toast';
 import { KeyNumberRows } from '../KeyNumberRows';
-import { LoadLibrary } from '../LoadLibrary';
 import { TransitionCostChart } from '../TransitionCostChart';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { PhysicalRiskSectionProps } from 'results/analysis/climate_risk/logic/types';
-import { FullLibraries, FullPortfolio, getFullLibraries } from 'results/analysis/climate_risk/logic/configViews';
+import { FullPortfolio } from 'results/analysis/climate_risk/logic/configViews';
 import {
   FinanceResult,
   TransitionResult,
@@ -71,14 +70,6 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
   useEffect(() => {
     aliveRef.current = true;
     return () => { aliveRef.current = false; };
-  }, []);
-
-  const [libraries, setLibraries] = useState<FullLibraries | null>(null);
-  useEffect(() => {
-    void getFullLibraries()
-      .then((libs) => { if (aliveRef.current) setLibraries(libs); })
-      .catch((err) => { showToast(err instanceof Error ? err.message : 'Failed to load libraries', 'error'); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const sessionId = portfolio?.sessionId ?? null;
@@ -136,7 +127,6 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
   const lastTransitionCost = transition && transition.totalCostByYear.length > 0
     ? transition.totalCostByYear[transition.totalCostByYear.length - 1]
     : 0;
-  const loaded = (p: FullPortfolio) => { latestRef.current = p; setFullPortfolio(p); onPortfolioChange(p); };
 
   const doRunFinance = useCallback(async () => {
     if (!sessionId || !run || !physicalRunDone) return;
@@ -223,9 +213,6 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
   const ratingMethodOptions = useMemo(() => {
     return [...Object.entries(profile.ratingGrids ?? {}).map(([id, g]) => ({ value: id, label: g.label || id })), { value: 'custom', label: 'Own grid (below)' }];
   }, [profile.ratingGrids]);
-  const gridItems = Object.entries(libraries?.financeChannels.reference.ratingMethods ?? {}).map(([id, m]) => ({ value: id, label: m.label }));
-  const fuelItems = Object.keys(libraries?.financeChannels.generationDefaults?.capacityFactorByFuel ?? {})
-    .filter((id) => !id.startsWith('_')).map((id) => ({ value: id, label: id }));
   const selectedMethodIds = useMemo(() => profile.ratingMethods ?? [], [profile.ratingMethods]);
   const visibleMethods = useMemo(() => {
     if (!finance) return [];
@@ -377,16 +364,8 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
               />
             </div>
             <p className="sg-setting-hint">
-              The premium is computed for the grids of this profile: those loaded from the library and your own grid below.
+              The premium is computed for the grids of this profile: its rating grids and your own grid below.
             </p>
-            {fullPortfolio && (
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '8px 0' }}>
-                <LoadLibrary portfolio={fullPortfolio} library="financing" what="the library financing terms" onLoaded={loaded} />
-                <LoadLibrary portfolio={fullPortfolio} library="rating_grids" what="the library rating grids" items={gridItems} onLoaded={loaded} />
-                <LoadLibrary portfolio={fullPortfolio} library="rating_spreads" what="the library spreads" onLoaded={loaded} />
-                {isPower && <LoadLibrary portfolio={fullPortfolio} library="generation" what="capacity factor and O&M of a fuel" items={fuelItems} itemNeeded onLoaded={loaded} />}
-              </div>
-            )}
             {numField(`CAPEX (${currencySymbol})`, 'capex', '1000000')}
             {!isPower && numField(`Annual EBITDA (${currencySymbol})`, 'annualEbitda', '1000000')}
             {isPower && (

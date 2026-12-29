@@ -48,7 +48,7 @@ def _merge_profile(old: dict[str, Any] | None, new: dict[str, Any]) -> dict[str,
 
 @mcp.tool(
     annotations=_RO,
-    description="The physical-risk methodology libraries: perils, climate/NGFS scenarios, vulnerability classes, impact functions, hazard curves, carbon prices, sector factors and finance reference. No calculation reads a value from them: physical_risk_load_library writes the ones you choose into the portfolio.",
+    description="What the physical-risk inputs can name: perils (with the unit of the intensity where a peril takes one curve for every class), climate scenarios, sectors, the depths and intensities of the damage curves, and the public data sources with their addresses. It holds no values: enter those with physical_risk_set_scenario.",
 )
 async def physical_risk_libraries() -> Any:
     return await get_client().physical_risk_libraries()
@@ -81,8 +81,8 @@ async def physical_risk_seed(
         "portfolioNotes": portfolio.get("notes") if isinstance(portfolio, dict) else None,
         "notes": (
             "This physical-risk session is now the default for the other "
-            "physical_risk_* tools. Set the scenario and the damage curves with physical_risk_set_scenario "
-            "(or physical_risk_load_library), then physical_risk_run."
+            "physical_risk_* tools. Set the scenario and the damage curves with physical_risk_set_scenario, "
+            "then physical_risk_run."
         ),
     }
 
@@ -102,12 +102,12 @@ async def physical_risk_get_portfolio(session_id: str | None = None) -> Any:
     annotations=_PR_WRITE_ANN,
     description=(
         "Update the portfolio's scenario in place: set any of perils (peril ids), climate (RCP/SSP id), horizon_year, sector, "
-        "transition (NGFS scenario id, a name only: the prices are carbon_prices), anchor_years (climate years up to the horizon, passed to the CLIMADA worker), discount_rate (a share per year), "
+        "transition (name of the carbon-price path, a name only: the prices are carbon_prices), anchor_years (climate years up to the horizon, passed to the CLIMADA worker), discount_rate (a share per year), "
         "vulnerability_overrides {class id: {tcVHalf (m/s), wfMaxMdd (0-1), floodMdr [damage ratio per depth point], eqMdr [per MMI point]}} "
         "(fields not stated stay as they are, null clears a field or a class; a run needs the curves of its perils for every class of the assets and names what is missing), "
         "catalog_curves {peril: {intensity [..], damage [0-1 of the largest damage of the class]}} (hail, landslide, tc_rain, drought, crop_yield, low_flow, heatwave; null clears one), "
         "supplier_country (ISO3 country of the suppliers of every asset without its own supplierCountry), mriot_type and mriot_year (input-output table) for a supply-chain run, "
-        "usd_rate (project currency for one USD; physical_risk_load_library converts library values with it), carbon_prices {year: project currency per tCO2} "
+        "carbon_prices {year: project currency per tCO2} "
         "(needed by physical_risk_transition), sector_factors {sector id: tCO2e per million of the project currency}, transition_from_year / transition_to_year, "
         "hazard (options of the CLIMADA worker, merged, null clears one: returnPeriods [years], tcFutureMethod 'data' | 'knutson', tcRefYear 2040 | 2060 | 2080, "
         "rfScenario rcp26 | rcp60 | rcp85, rfYearRange as 2030_2050, windstormImpf schwierz | welker, windstormGcm, seaLevelRiseM, lineResolutionDeg, linePoints, wfSteepness (1/K) and wfMidpointK (wildfire curve), nSamples, calibrationMaxVHalf (m/s), "
@@ -115,7 +115,7 @@ async def physical_risk_get_portfolio(session_id: str | None = None) -> Any:
         "clears one): capex, annualEbitda, horizonYears, debtFraction, debtTenorYears, riskFreeRate, baselineSpreadBps, baselineEquityRate, "
         "taxRate, depreciationYears, ebitdaGrowth, repayment 'annuity' | 'equal', ratingGrids {id: {label, source, thresholds [{dscrMin, rating}]}}, ratingMethod, ratingMethods (ids of the grids to use), customRatingThresholds [{dscrMin, rating}] (method 'custom'), ratingSpreads {rating: bps} (needed for every rating the result can have), "
         " financialModel 'generic' | 'power_gen'; for power_gen also "
-        "capacityMw, powerPrice (per MWh), capacityFactor, plantFuel, fixedOpex, opexPerMwh and the stress channels dispatchPenalty, "
+        "capacityMw, powerPrice (per MWh), capacityFactor, fixedOpex, opexPerMwh and the stress channels dispatchPenalty, "
         "outageRate, capacityDerate, efficiencyLoss (0-1). Ids and curve points are in physical_risk_libraries. Reads the portfolio, patches "
         "only the provided fields, writes it back, and returns the updated scenario. Defaults to the seeded session."
     ),
@@ -132,7 +132,6 @@ async def physical_risk_set_scenario(
     vulnerability_overrides: dict[str, dict[str, Any] | None] | None = None,
     financial_profile: dict[str, Any] | None = None,
     confirm: bool = False,
-    usd_rate: float | None = None,
     carbon_prices: dict[str, float] | None = None,
     sector_factors: dict[str, float] | None = None,
     transition_from_year: int | None = None,
@@ -172,7 +171,7 @@ async def physical_risk_set_scenario(
             merged[name] = {k: v for k, v in fields.items() if v is not None}
         scenario["vulnerabilityOverrides"] = {k: v for k, v in merged.items() if v}
     for name, stated in (
-        ("usdRate", usd_rate), ("carbonPrices", carbon_prices), ("sectorFactors", sector_factors),
+        ("carbonPrices", carbon_prices), ("sectorFactors", sector_factors),
         ("transitionFromYear", transition_from_year), ("transitionToYear", transition_to_year), ("mriotYear", mriot_year),
     ):
         if stated is not None:
@@ -379,28 +378,6 @@ async def physical_risk_report(session_id: str | None = None) -> Any:
     return await get_client().physical_risk_report(sid)
 
 
-@mcp.tool(
-    annotations=_PR_WRITE_ANN,
-    description=(
-        "Write the values of one shipped library into the inputs of the physical-risk portfolio, over what is there; nothing is loaded unless you call this. library: "
-        "vulnerability (damage curves of the classes in 'classes', blank = those of the assets, from the library class 'item', blank = the one of the same name), "
-        "hazard_curves (wildfire curve and the curves of the catalog perils; item = one peril), emission_factors (item = one sector), carbon_prices (item = NGFS scenario id, required), "
-        "financing, rating_grids (item = one grid), rating_spreads, generation (item = fuel). Values in USD are converted with usd_rate of the scenario. Returns the scenario; "
-        "change any value afterwards with physical_risk_set_scenario. Ids and values are in physical_risk_libraries. Defaults to the seeded session."
-    ),
-)
-async def physical_risk_load_library(
-    library: str, item: str | None = None, classes: list[str] | None = None, session_id: str | None = None, confirm: bool = False,
-) -> Any:
-    sid = _pr_session(session_id)
-    if not sid:
-        return _PR_NO_SESSION
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview("Write library values into the inputs of the physical-risk portfolio.", {"sessionId": sid, "library": library, "item": item, "classes": classes})
-    updated = await get_client().physical_risk_load_library(sid, library, item=item, classes=classes)
-    return {"sessionId": sid, "scenario": updated.get("scenario") if isinstance(updated, dict) else updated}
-
-
 # Tool areas (see catalogue.py).
 declare_areas({
     "physical_risk_libraries": "physical_risk",
@@ -413,5 +390,4 @@ declare_areas({
     "physical_risk_transition": "physical_risk",
     "physical_risk_finance": "physical_risk",
     "physical_risk_report": "physical_risk",
-    "physical_risk_load_library": "physical_risk",
 })

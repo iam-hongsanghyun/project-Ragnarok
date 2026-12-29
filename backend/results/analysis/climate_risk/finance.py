@@ -3,7 +3,7 @@
 REAL math, ported from climaterisk ``finance/{core,channels,models,service}.py`` into one
 module (section-per-source below), adapted to this package's camelCase entities. Pure
 functions, no I/O, no CLIMADA. Every number (financing terms, DSCR-to-rating grids, rating-to-spread) is
-the user's, from the financial profile; the shipped finance library only fills that profile when the user loads it. Discounting, IRR, annuity and WACC are in ``backend/app/discounting``.
+the user's, from the financial profile. Discounting, IRR, annuity and WACC are in ``backend/app/discounting``.
 
 Algorithm (annual project, the standard project-finance skeleton):
     $$NPV = \\sum_{t=1}^{N} \\frac{E_t - T_t}{(1+wacc)^t} - CAPEX, \\quad E_t = EBITDA (1+g)^{t-1}, \\quad
@@ -391,14 +391,7 @@ def power_gen_pair(
 # ── service (climaterisk finance/service.py) ──────────────────────────────────
 
 
-_PLACE = "Results > Climate risk > Finance (financialProfile.{}), or load the library there"
-#: The fields a library fills (load_library.py); the others can only be entered.
-_IN_A_LIBRARY = {"horizonYears", "debtFraction", "debtTenorYears", "riskFreeRate", "baselineSpreadBps", "baselineEquityRate", "capacityFactor", "opexPerMwh"}
-
-
-def _place(attr: str) -> str:
-    place = _PLACE.format(attr)
-    return place if attr in _IN_A_LIBRARY else place.split(",")[0]
+_PLACE = "Results > Climate risk > Finance (financialProfile.{})"
 _CUSTOM = "custom"
 
 
@@ -419,7 +412,7 @@ def resolve_profile(primary: FinancialProfile | None, fallback: FinancialProfile
     """
 
     def need(attr: str, name: str) -> float:
-        return required(_pick(attr, primary, fallback), name, _place(attr))
+        return required(_pick(attr, primary, fallback), name, _PLACE.format(attr))
 
     debt = need("debtFraction", "The share of debt")
     return ResolvedProfile(
@@ -446,7 +439,7 @@ def resolve_generation(primary: FinancialProfile | None, fallback: FinancialProf
     """
 
     def need(attr: str, name: str) -> float:
-        return required(_pick(attr, primary, fallback), name, _place(attr))
+        return required(_pick(attr, primary, fallback), name, _PLACE.format(attr))
 
     return GenerationInputs(
         capacity_mw=need("capacityMw", "The capacity (MW)"),

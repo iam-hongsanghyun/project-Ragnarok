@@ -79,7 +79,6 @@ export interface LibraryEntry {
 
 export interface Libraries {
   perils: LibraryEntry[];
-  vulnerabilityClasses: LibraryEntry[];
   scenarios?: { climate: LibraryEntry[] };
 }
 

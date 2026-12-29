@@ -154,17 +154,17 @@ def test_set_scenario_reaches_every_field_and_finance_runs(in_process_client: Ra
         vulnerability_overrides={"gas": {"tcVHalf": 60.0}, "grid": {"wfMaxMdd": 0.4}},
         financial_profile={"capex": 1e9, "annualEbitda": 1.2e8, "debtFraction": 0.6},
     ))
-    load = physical_risk_tools.physical_risk_load_library
     with pytest.raises(RagnarokAPIError, match="The carbon price by year is not given"):
         asyncio.run(physical_risk_tools.physical_risk_transition())
-    with pytest.raises(RagnarokAPIError, match="name one of"):
-        asyncio.run(load("everything"))
-    for library, item in (("carbon_prices", "net_zero_2050"), ("emission_factors", None), ("financing", None), ("rating_grids", "moodys_sp"), ("rating_spreads", None)):
-        assert "error" not in asyncio.run(load(library, item, confirm=True)), library
+    asyncio.run(physical_risk_tools.physical_risk_set_scenario(
+        transition="mine", carbon_prices={"2030": 100.0, "2050": 200.0}, sector_factors={"utilities": 1.0},
+        financial_profile={"horizonYears": 25, "debtTenorYears": 18, "riskFreeRate": 0.03, "baselineSpreadBps": 150, "baselineEquityRate": 0.12,
+                           "customRatingThresholds": [{"dscrMin": 1.3, "rating": "A"}, {"dscrMin": 0.0, "rating": "B"}], "ratingSpreads": {"A": 100, "B": 400}},
+    ))
     scen = asyncio.run(physical_risk_tools.physical_risk_set_scenario(
         vulnerability_overrides={"grid": None}, financial_profile={"horizonYears": 25, "taxRate": None},
     ))["scenario"]
-    assert (scen["transition"], scen["anchorYears"], scen["discountRate"]) == ("net_zero_2050", [2030, 2050], 0.08)
+    assert (scen["transition"], scen["anchorYears"], scen["discountRate"]) == ("mine", [2030, 2050], 0.08)
     assert set(scen["vulnerabilityOverrides"]) == {"gas", "battery"} and scen["vulnerabilityOverrides"]["gas"]["tcVHalf"] == 60.0
     profile = scen["financialProfile"]
     assert (profile["capex"], profile["horizonYears"], profile["taxRate"]) == (1e9, 25, None)

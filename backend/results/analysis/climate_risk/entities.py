@@ -55,7 +55,7 @@ class RatingThreshold(BaseModel):
 
 
 class RatingGrid(BaseModel):
-    """One DSCR-to-rating grid of the user, or one loaded from the finance library."""
+    """One DSCR-to-rating grid of the user."""
 
     label: str = ""
     source: str = ""
@@ -102,7 +102,7 @@ class FinancialProfile(BaseModel):
         "the headline and per-asset ratings. None = every grid that is stated.",
     )
     ratingGrids: dict[str, RatingGrid] | None = Field(
-        default=None, description="DSCR-to-rating grids by id, entered or loaded from the finance library."
+        default=None, description="DSCR-to-rating grids of the user, by id."
     )
     customRatingThresholds: list[RatingThreshold] | None = Field(
         default=None, description="User-defined DSCR-to-rating grid, used when 'custom' selected."
@@ -117,9 +117,6 @@ class FinancialProfile(BaseModel):
     powerPrice: float | None = Field(default=None, description="Realised price per MWh.")
     capacityFactor: float | None = Field(
         default=None, ge=0.0, le=1.0, description="Baseline (no-stress) capacity factor."
-    )
-    plantFuel: str | None = Field(
-        default=None, description="Fuel/type (coal, lng, nuclear, ...): the row that is read when the generation library is loaded."
     )
     fixedOpex: float | None = Field(default=None, ge=0.0, description="Annual fixed O&M.")
     opexPerMwh: float | None = Field(default=None, description="Variable O&M per MWh.")
@@ -177,7 +174,7 @@ class Asset(BaseModel):
 
 
 class VulnerabilityOverride(BaseModel):
-    """The damage curves of one vulnerability class, entered or loaded from the library.
+    """The damage curves of one vulnerability class, as entered.
 
     A run needs the curves of its perils for each class of the assets; one that is not stated stops the run with its name.
     """
@@ -242,15 +239,11 @@ class ScenarioConfig(BaseModel):
     )
     climate: str = Field(default="", description="Climate scenario id (RCP/SSP).")
     transition: str = Field(
-        default="", description="NGFS transition scenario whose carbon prices were loaded last."
+        default="", description="Name of the carbon-price path, for the report; a name only."
     )
     horizonYear: int | None = Field(default=None, description="Future horizon the run targets.")
     anchorYears: list[int] = Field(default_factory=list)
     discountRate: float | None = Field(default=None, gt=-1.0, description="None = the discount rate of the project (Settings).")
-    usdRate: float | None = Field(
-        default=None, gt=0.0,
-        description="Units of the project's currency for one USD: converts what is loaded from a library in USD. Not needed in a USD project.",
-    )
     carbonPrices: dict[int, float] | None = Field(
         default=None, description="Carbon-price path: year -> project currency per tCO2, linear in between."
     )

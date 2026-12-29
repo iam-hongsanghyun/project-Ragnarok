@@ -37,7 +37,7 @@ test('a reopened session says why a saved run has no result, until it is run aga
   localStorage.setItem('ui:physical-risk-session-id', JSON.stringify('s1'));
   stubFetch((url) => {
     if (url.endsWith('/report')) return { json: { errors: { forecast: 'saved run held placeholder numbers. Run it again.' } } };
-    if (url.endsWith('/libraries')) return { json: { perils: [], vulnerabilityClasses: [] } };
+    if (url.endsWith('/libraries')) return { json: { perils: [] } };
     if (url.endsWith('/run')) return { json: { id: 'r', status: 'queued' } };
     return { json: PORTFOLIO };
   });
@@ -64,7 +64,7 @@ test('a failed peril shows its reason and no money', async () => {
 });
 
 test('results, map and finance show the reason of a failed run', async () => {
-  const libraries = { perils: [], vulnerabilityClasses: [], financeChannels: { reference: { ratingMethods: {} } } };
+  const libraries = { perils: [] };
   stubFetch((url) => ({ json: url.endsWith('/libraries') ? libraries : PORTFOLIO }));
   for (const section of [
     <ResultsSection currencySymbol="$" portfolio={PORTFOLIO} libraries={null} run={FAILED} submitting={false} onRun={() => {}} />,

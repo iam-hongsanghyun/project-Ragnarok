@@ -185,7 +185,7 @@ export function PhysicalRiskView({ subTab, onSubTabChange, currencySymbol }: Phy
         {savedError && <p className="sg-error-text">Last saved run: {savedError}</p>}
 
         {subTab === 'Assets' && (
-          <AssetsSection portfolio={portfolio} onPortfolioChange={setPortfolio} libraries={libraries} />
+          <AssetsSection portfolio={portfolio} onPortfolioChange={setPortfolio} />
         )}
         {subTab === 'Scenarios' && <ScenariosSection {...sectionProps} />}
         {subTab === 'Vulnerability' && <VulnerabilitySection {...sectionProps} />}

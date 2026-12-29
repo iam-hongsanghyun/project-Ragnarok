@@ -13,7 +13,7 @@ where ``E_i`` is annual Scope-1 emissions (tCO2e/yr), ``V_i`` the asset value (p
 ``f_sector`` the emission factor of its sector (``scenario.sectorFactors``, tCO2e per million of the project currency),
 ``p(t)`` the carbon price in year ``t`` (``scenario.carbonPrices``, project currency per tCO2, linearly interpolated
 between the stated years), ``r`` the discount rate (1/yr) and ``t_0`` the first year of the costs. Prices and factors are
-the user's; the NGFS paths and the factors of the library are used only once loaded into these inputs.
+the user's.
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ class AssetCarbon(BaseModel):
 class TransitionResult(BaseModel):
     """Portfolio transition-risk result for the carbon-price path of the portfolio."""
 
-    scenario: str = Field(description="NGFS scenario whose prices were loaded last; empty when none was.")
+    scenario: str = Field(description="Name the user gave the carbon-price path; empty without one.")
     discountRate: float
     baseYear: int
     years: list[int]
@@ -85,7 +85,7 @@ def compute_transition_risk(portfolio: Portfolio, discount_rate: float, only_yea
     r = discount_rate
     config = portfolio.scenario
     notes: list[str] = []
-    place = "Results > Climate risk > Scenarios ({}), or load the library there"
+    place = "Results > Climate risk > Scenarios ({})"
     if not config.carbonPrices:
         raise missing("The carbon price by year", place.format("carbonPrices"))
     own_factors = config.sectorFactors or {}

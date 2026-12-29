@@ -16,13 +16,8 @@ from backend.results.analysis.climate_risk.entities import (
     ScenarioConfig,
     VulnerabilityOverride,
 )
-from backend.results.analysis.climate_risk.libraries import load_libraries
-from backend.results.analysis.climate_risk.load_library import LIBRARIES, load_into
 from backend.results.analysis.climate_risk.seed import portfolio_from_model
 from backend.results.analysis.climate_risk.transition import compute_transition_risk
-
-FACTOR = next(s["emission_intensity_tco2e_per_musd"] for s in load_libraries()["sectors"]["sectors"] if s["id"] == "utilities")
-PRICES = {int(y): p for y, p in load_libraries()["carbon_prices"]["prices"]["net_zero_2050"].items()}
 
 
 def _portfolio(currency: str = "KRW", *, value: float = 1.3e9, emissions: float | None = None, **scenario) -> Portfolio:
@@ -30,37 +25,13 @@ def _portfolio(currency: str = "KRW", *, value: float = 1.3e9, emissions: float 
     return Portfolio(currency=currency, assets=[asset], scenario=ScenarioConfig(**scenario))
 
 
-def test_the_exchange_rate_reaches_the_proxy_and_the_price() -> None:
-    """1.3e9 KRW at 1300 KRW per USD is one million USD: the factor's tonnes, each at the USD price x 1300."""
-    pf = _portfolio()
-    with pytest.raises(ValueError, match=r"The KRW for one USD is not given. Enter it in .*usdRate"):
-        load_into(pf, "carbon_prices", "net_zero_2050")
-    pf.scenario.usdRate = 1300.0
-    out = compute_transition_risk(load_into(load_into(pf, "carbon_prices", "net_zero_2050"), "emission_factors"), 0.05)
-    assert_allclose(out.perAsset[0].emissionsTco2e, FACTOR, rtol=1e-12)
-    first = min(PRICES)
-    assert_allclose(out.totalCostByYear[0], FACTOR * PRICES[first] * 1300.0, rtol=1e-12)
-
-
-def test_no_library_value_is_used_unless_it_was_loaded() -> None:
+def test_no_price_and_no_factor_is_filled_in() -> None:
     pf = _portfolio("USD")
     with pytest.raises(ValueError, match="carbon price"):
         compute_transition_risk(pf, 0.05)
     pf.scenario.carbonPrices = {2030: 100.0}
     with pytest.raises(ValueError, match=r"emission.* are not given. Enter them in"):
         compute_transition_risk(pf, 0.05)
-
-
-def test_every_library_writes_values_that_can_be_seen() -> None:
-    items = {"carbon_prices": "net_zero_2050", "generation": "coal", "vulnerability": "thermal"}
-    for library in LIBRARIES:
-        pf = _portfolio("USD")
-        pf.assets[0].vulnerabilityClass = "gas"
-        before = pf.scenario.model_dump()
-        assert load_into(pf, library, items.get(library)).scenario.model_dump() != before, library
-        assert pf.scenario.model_dump() == before  # the caller saves, nothing is changed on the way
-    with pytest.raises(ValueError, match="name one of"):
-        load_into(_portfolio("USD"), "everything")
 
 
 def test_an_own_price_path_and_own_years() -> None:

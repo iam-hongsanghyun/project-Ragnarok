@@ -18,7 +18,7 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import { FullPortfolio } from 'results/analysis/climate_risk/logic/configViews';
 import { useToast } from 'app/components/Toast';
 import { DEFAULT_PHYSICAL_RISK_SESSION_ID, saveSession, seedFromModel } from 'results/analysis/climate_risk/api';
-import { Asset, Libraries, Portfolio } from 'results/analysis/climate_risk/logic/types';
+import { Asset, Portfolio } from 'results/analysis/climate_risk/logic/types';
 
 // NumberDraftInput commits on every keystroke, so a full-portfolio PUT per
 // character would flood the server and race out of order. Coalesce edits into a
@@ -38,10 +38,9 @@ const COMPONENTS = ['generators', 'storage_units', 'stores', 'links', 'lines', '
 interface Props {
   portfolio: Portfolio | null;
   onPortfolioChange: (portfolio: Portfolio | null) => void;
-  libraries: Libraries | null;
 }
 
-export function AssetsSection({ portfolio, onPortfolioChange, libraries }: Props) {
+export function AssetsSection({ portfolio, onPortfolioChange }: Props) {
   const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,10 +113,9 @@ export function AssetsSection({ portfolio, onPortfolioChange, libraries }: Props
   );
 
   const ownClasses = (portfolio as FullPortfolio | null)?.scenario?.vulnerabilityOverrides ?? {};
-  const libraryClasses = libraries?.vulnerabilityClasses ?? [];
-  const labelOf = (id: string) => ownClasses[id]?.label ?? libraryClasses.find((v) => v.id === id)?.label ?? id;
+  const labelOf = (id: string) => ownClasses[id]?.label ?? id;
   const vclassOptions = Array.from(new Set([
-    ...Object.keys(ownClasses), ...(portfolio?.assets ?? []).map((a) => a.vulnerabilityClass), ...libraryClasses.map((v) => v.id),
+    ...Object.keys(ownClasses), ...(portfolio?.assets ?? []).map((a) => a.vulnerabilityClass),
   ])).filter(Boolean).map((id) => ({ value: id, label: labelOf(id) }));
   const carriers = Array.from(new Set((portfolio?.assets ?? []).map((a) => a.carrier).filter(Boolean)));
 

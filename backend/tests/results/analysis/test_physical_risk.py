@@ -139,10 +139,6 @@ def test_libraries_lists_the_core_perils(_session_dir: Path) -> None:
     peril_ids = {p["id"] for p in body["perils"]}
     assert {"tropical_cyclone", "river_flood", "wildfire", "earthquake"} <= peril_ids
     assert all(p["label"] for p in body["perils"])  # every peril has a label
-    assert body["vulnerabilityClasses"]  # non-empty class list
-    # The Phase-0 energy classes are still offered (with borrowed curve data).
-    class_ids = {c["id"] for c in body["vulnerabilityClasses"]}
-    assert {"thermal", "renewable", "hydro", "grid", "default"} <= class_ids
 
 
 def test_submit_run_polls_to_done_with_output(_session_dir: Path) -> None:

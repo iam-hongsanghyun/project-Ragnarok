@@ -892,8 +892,6 @@ class RagnarokClient:
     ) -> Any:
         return await self._post(f"/api/physical-risk/session/{sid}/transition", _clean({"discountRate": discount_rate}) or {})
 
-    async def physical_risk_load_library(self, sid: str, library: str, item: str | None = None, classes: list[str] | None = None) -> Any:
-        return await self._post(f"/api/physical-risk/session/{sid}/load-library", _clean({"library": library, "item": item, "classes": classes}))
 
     async def physical_risk_finance(self, sid: str, run_id: str, transition_cost: float | None = None) -> Any:
         return await self._post(

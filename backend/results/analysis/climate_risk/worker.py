@@ -175,7 +175,7 @@ _CURVE_NAMES = {
 #: Perils whose data is of the past or has no climate scenario, and those without a year.
 _NO_CLIMATE = frozenset({"earthquake", "wildfire", "landslide", "drought", "low_flow"})
 _NO_YEAR = frozenset({"earthquake", "wildfire", "european_windstorm"})
-_VULNERABILITY = "Results > Climate risk > Vulnerability (vulnerabilityOverrides), or load the library there"
+_VULNERABILITY = "Results > Climate risk > Vulnerability (vulnerabilityOverrides)"
 _HAZARD = "Results > Climate risk > Scenarios > Hazard data and method (hazard.{})"
 
 
@@ -305,7 +305,7 @@ def _check_peril_inputs(portfolio: Portfolio, perils: list[str]) -> None:
     if "european_windstorm" in perils and not h.windstormImpf:
         raise missing("The windstorm damage function (schwierz or welker)", _HAZARD.format("windstormImpf"))
     if bare := [p for p in perils if p not in _CURVES_OF_PERIL and p not in portfolio.scenario.catalogCurves]:
-        raise missing(f"The damage curve of {listed(bare)}", "Results > Climate risk > Vulnerability (catalogCurves), or load the library there")
+        raise missing(f"The damage curve of {listed(bare)}", "Results > Climate risk > Vulnerability (catalogCurves)")
 
 
 def _uncertainty_ranges(portfolio: Portfolio) -> dict[str, float]:

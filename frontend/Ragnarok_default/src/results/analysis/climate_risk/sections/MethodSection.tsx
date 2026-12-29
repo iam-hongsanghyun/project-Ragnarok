@@ -31,9 +31,6 @@ const KIND_LABEL: Record<string, string> = {
   supplyChain: 'supply-chain',
 };
 
-// Represent flood MDR at a few depths, same selection climaterisk used.
-const SHOW_DEPTHS = [0.5, 1, 2, 3];
-
 // Module-scope cache so switching away from Method and back doesn't re-fetch
 // (and doesn't flash empty while it does) — keyed by session id.
 const reportCache = new Map<string, ReportBundle>();
@@ -100,9 +97,6 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
     );
   }
 
-  const classes = libraries.vulnerabilityClasses;
-  const depths = libraries.impactFunctions.floodDepthM;
-  const depthIdx = SHOW_DEPTHS.map((d) => depths.indexOf(d)).filter((i) => i >= 0);
   const money = (v: number) => `${currencySymbol}${Math.round(v).toLocaleString()}`;
 
   return (
@@ -136,38 +130,15 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
       </div>
 
       <div className="chart-card" style={{ marginBottom: 16 }}>
-        <h3>Impact functions of the library</h3>
+        <h3>Impact functions</h3>
         <p>
           Each asset has a vulnerability class, and the class carries the parameters each peril's damage function
-          needs. A run uses the values entered on the Vulnerability tab only; the values below enter there when you load
-          them.
+          needs. A run uses the values entered on the Vulnerability tab only.
         </p>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Class</th>
-                <th>TC v-half (m/s)</th>
-                <th>Wildfire max MDR</th>
-                {depthIdx.map((i) => <th key={i}>Flood MDR @ {depths[i]}m</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {classes.map((c) => (
-                <tr key={c.id}>
-                  <td>{c.label}</td>
-                  <td>{c.tcVHalf}</td>
-                  <td>{c.wfMaxMdd.toFixed(2)}</td>
-                  {depthIdx.map((i) => <td key={i}>{c.floodMdr[i]?.toFixed(2)}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
         <p className="sg-setting-hint">
           TC: Emanuel (2011) wind-damage curve; v-half is the wind speed (m/s) at 50% mean damage (lower = more
           vulnerable). Wildfire: step function on brightness temperature rising to the class max MDR. Flood:
-          depth-damage curve (mean damage ratio vs water depth), Huizinga (2017) style. Lower v-half and higher MDR
+          depth-damage curve (mean damage ratio vs water depth). Lower v-half and higher MDR
           mean a more vulnerable asset.
         </p>
       </div>
@@ -214,7 +185,7 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
           <code>emissions_i = reported Scope-1, else (value_i / 1e6) x sector_factor</code>;
           <code> carbon_cost_i(t) = emissions_i x carbon_price(t)</code>, summed across assets and
           discounted to NPV at the portfolio's discount rate. The carbon price is the path of the Scenarios
-          tab, linearly interpolated between its years; the NGFS Phase 5 shadow prices can be loaded there
+          tab, linearly interpolated between its years
           (backend/results/analysis/climate_risk/transition.py).
         </p>
       </div>
@@ -226,7 +197,7 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
           twice — baseline and climate-stressed (EBITDA reduced by physical AAI plus transition carbon cost, or for
           a <code>power_gen</code> profile, generation rebuilt through operational channels: dispatch penalty,
           forced-outage rate, capacity/water derate, heat efficiency loss). Debt-service coverage (DSCR) sets a
-          credit rating from a cited DSCR-to-rating grid; the climate risk premium (CRP, in bps) is the credit-spread
+          credit rating from the DSCR-to-rating grid of the profile; the climate risk premium (CRP, in bps) is the credit-spread
           difference between the two ratings (backend/results/analysis/climate_risk/finance.py). Only computed when the
           portfolio's scenario carries a financial profile with CAPEX set (Finance tab).
         </p>
@@ -252,16 +223,16 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
               <tr>
                 <td>TC vulnerability</td>
                 <td>Emanuel (2011); windstorm: Schwierz et al.</td>
-                <td>Calibrated impact functions; presets from Eberenz et al. (2021) regional calibration.</td>
+                <td>Form of the damage functions; the numbers are those of the Vulnerability tab.</td>
               </tr>
               <tr>
                 <td>Carbon price</td>
-                <td>NGFS Phase 5 ({libraries.ngfsScenarios.source || 'IIASA'})</td>
-                <td>{libraries.ngfsScenarios.model}, {libraries.ngfsScenarios.units}, frozen trajectory snapshot.</td>
+                <td>Scenarios tab</td>
+                <td>The path entered there, per tCO2.</td>
               </tr>
               <tr>
                 <td>Emission factors</td>
-                <td>Scenarios tab, or loaded there from the library</td>
+                <td>Scenarios tab</td>
                 <td>tCO2e per million of asset value; reported Scope-1 is used in place of it when an asset has it.</td>
               </tr>
             </tbody>

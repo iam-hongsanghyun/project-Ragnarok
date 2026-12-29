@@ -1,20 +1,8 @@
 /**
- * Physical Risk — Scenarios / Vulnerability / Method sub-tabs: extended library
- * types and API helpers not carried by the (Phase-0) `Libraries` type in
- * `results/analysis/climate_risk/logic/types`.
+ * Physical Risk: types and API helpers beyond the minimal ones of `logic/types.ts`.
  *
- * `GET /api/physical-risk/libraries` actually returns a much richer payload
- * than that type declares (see `backend/results/analysis/climate_risk/libraries/__init__.py
- * ::libraries_payload`) — perils, scenarios, sectors, vulnerabilityClasses,
- * impactFunctions, ngfsScenarios, financeChannels, dataSources. Rather than
- * touching the shared `types.ts` (out of scope / owned by another agent), this
- * module defines the fuller shape locally and fetches it directly. Field names
- * mirror the backend's camelCase payload byte-for-byte — do not rename.
- *
- * Also carries the `ScenarioConfig` / `VulnerabilityOverride` portfolio-scenario
- * shapes from `backend/results/analysis/climate_risk/entities.py` (the checked-in
- * `Portfolio` type only has `sessionId` + `assets`; the live Portfolio also
- * carries a `scenario` field) and the `/report` bundle shape.
+ * `GET /api/physical-risk/libraries` gives names (perils, climate scenarios, sectors), the points a damage curve is
+ * entered at and the public data sources (backend/results/analysis/climate_risk/libraries/__init__.py). It holds no values.
  */
 import { API_BASE } from 'app/constants';
 import { ReportKind } from './runStatus';
@@ -47,7 +35,6 @@ export interface FinancialProfile {
   capacityMw?: number | null;
   powerPrice?: number | null;
   capacityFactor?: number | null;
-  plantFuel?: string | null;
   fixedOpex?: number | null;
   opexPerMwh?: number | null;
   dispatchPenalty?: number | null;
@@ -102,8 +89,6 @@ export interface ScenarioConfig {
   sector: string;
   vulnerabilityOverrides: Record<string, VulnerabilityOverride>;
   financialProfile?: FinancialProfile | null;
-  /** Units of the project's currency for one USD of the carbon prices and sector factors. */
-  usdRate?: number | null;
   /** Carbon-price path: year -> project currency per tCO2. */
   carbonPrices?: Record<string, number> | null;
   /** Emission factors: sector id -> tCO2e per million of the project's currency. */
@@ -130,6 +115,8 @@ export interface PerilLibraryEntry {
   label: string;
   engineHazardType: string;
   futureSource?: string;
+  /** Unit of the intensity of a peril that takes one damage curve for every class. */
+  intensityUnit?: string;
   supportedMvp?: boolean;
   historicalOnly?: boolean;
   coverage?: string;
@@ -143,66 +130,22 @@ export interface PerilLibraryEntry {
 export interface ClimateScenarioEntry {
   id: string;
   label: string;
-  warmingC?: number;
-}
-
-export interface TransitionScenarioEntry {
-  id: string;
-  label: string;
-  ngfsFamily?: string;
-  peakWarmingC?: number;
 }
 
 export interface ScenariosLibrary {
   climate: ClimateScenarioEntry[];
-  transition: TransitionScenarioEntry[];
   anchorYears: number[];
 }
 
 export interface SectorEntry {
   id: string;
   label: string;
-  defaultVulnerabilityClass: string;
-  emissionIntensityTco2ePerMusd: number;
 }
 
-export interface VulnerabilityClassEntry {
-  id: string;
-  label: string;
-  group: 'building' | 'energy';
-  tcVHalf: number;
-  wfMaxMdd: number;
-  floodMdr: number[];
-  eqMdr: number[];
-}
-
-export interface ImpfPresetEntry {
-  id: string;
-  peril: 'tc' | 'flood' | 'eq';
-  label: string;
-  tcVHalf?: number;
-  floodMdr?: number[];
-  eqMdr?: number[];
-  source?: string;
-}
-
-export interface ImpactFunctionsLibrary {
+/** The depths and intensities a damage curve is entered at. */
+export interface CurvePoints {
   floodDepthM: number[];
   eqMmi: number[];
-  presets: ImpfPresetEntry[];
-}
-
-export interface NgfsScenarioEntry {
-  id: string;
-  label: string;
-  prices: Record<string, number>;
-}
-
-export interface NgfsScenariosLibrary {
-  units: string;
-  model: string;
-  source: string;
-  scenarios: NgfsScenarioEntry[];
 }
 
 export interface DataSourceEntry {
@@ -220,42 +163,13 @@ export interface DataSourcesLibrary {
   sources: DataSourceEntry[];
 }
 
-/** One DSCR-to-rating methodology, as vendored in `finance_reference.json::rating_methods`. */
-export interface RatingMethodEntry {
-  label: string;
-  short?: string;
-  code?: string;
-  source?: string;
-  note?: string;
-  thresholds: { dscrMin: number; rating: string }[];
-}
-
-/** The finance reference framework nested at `financeChannels.reference` (rating grids, spreads,
- * financing defaults) — id-keyed dicts (`ratingMethods`) keep their ids verbatim. Other
- * `financeChannels` fields (generation defaults, channel magnitudes) stay untyped here since
- * only the rating-methods catalog is consumed on this side. */
-export interface FinanceChannelsLibrary {
-  reference: {
-    defaultRatingMethod?: string;
-    ratingMethods?: Record<string, RatingMethodEntry>;
-    [key: string]: unknown;
-  };
-  generationDefaults?: { capacityFactorByFuel?: Record<string, unknown> };
-  [key: string]: unknown;
-}
-
 /** The full `GET /api/physical-risk/libraries` payload (superset of `Libraries`). */
 export interface FullLibraries {
   perils: PerilLibraryEntry[];
   scenarios: ScenariosLibrary;
   sectors: SectorEntry[];
-  vulnerabilityClasses: VulnerabilityClassEntry[];
-  impactFunctions: ImpactFunctionsLibrary;
-  ngfsScenarios: NgfsScenariosLibrary;
-  financeChannels: FinanceChannelsLibrary;
+  impactFunctions: CurvePoints;
   dataSources: DataSourcesLibrary;
-  /** Curves of the catalog perils, with the unit of the intensity. */
-  hazardCurves?: { catalog: Record<string, DamageCurve & { unit: string }> };
 }
 
 async function asJson<T>(resp: Response): Promise<T> {
@@ -272,7 +186,7 @@ async function asJson<T>(resp: Response): Promise<T> {
   return (await resp.json()) as T;
 }
 
-/** The full methodology libraries payload (perils, scenarios, sectors, impact functions, ...). */
+/** Names (perils, climate scenarios, sectors), curve points and public data sources. */
 export async function getFullLibraries(): Promise<FullLibraries> {
   const resp = await fetch(`${API_BASE}/api/physical-risk/libraries`);
   return asJson<FullLibraries>(resp);
@@ -287,20 +201,6 @@ export async function saveFullSession(
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify(portfolio),
-  });
-  return asJson<FullPortfolio>(resp);
-}
-
-/** Write one library's values into the portfolio's inputs. The portfolio is saved first, so an edit still waiting is not lost. */
-export async function loadLibrary(
-  portfolio: FullPortfolio,
-  body: { library: string; item?: string; classes?: string[] },
-): Promise<FullPortfolio> {
-  await saveFullSession(portfolio.sessionId, portfolio);
-  const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(portfolio.sessionId)}/load-library`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
-    body: JSON.stringify(body),
   });
   return asJson<FullPortfolio>(resp);
 }

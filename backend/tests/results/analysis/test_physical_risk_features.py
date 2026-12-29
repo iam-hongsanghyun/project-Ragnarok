@@ -85,10 +85,11 @@ def _seed() -> str:
     return sid
 
 
-def _load(sid: str, library: str, item: str | None = None) -> dict:
-    resp = client.post(f"/api/physical-risk/session/{sid}/load-library", json={"library": library, "item": item})
-    assert resp.status_code == 200, resp.text
-    return resp.json()
+def _enter(sid: str, **scenario: object) -> None:
+    """Write values into the scenario of the portfolio, as the screen does."""
+    pf = client.get(f"/api/physical-risk/session/{sid}").json()
+    pf["scenario"].update(scenario)
+    assert client.put(f"/api/physical-risk/session/{sid}", json=pf).status_code == 200
 
 
 def _run_to_done(sid: str, body: dict) -> dict:
@@ -112,60 +113,16 @@ def _run(sid: str, body: dict) -> dict:
 # ── libraries ──────────────────────────────────────────────────────────────────
 
 
-def test_libraries_serves_all_eight_keys_with_vendored_content(_session_dir: Path) -> None:
+def test_libraries_hold_names_curve_points_and_public_sources_but_no_values(_session_dir: Path) -> None:
     body = client.get("/api/physical-risk/libraries").json()
-    for key in (
-        "perils",
-        "scenarios",
-        "sectors",
-        "vulnerabilityClasses",
-        "impactFunctions",
-        "ngfsScenarios",
-        "financeChannels",
-        "dataSources",
-    ):
-        assert body.get(key), f"libraries key '{key}' missing or empty"
-
-    # perils: vendored list, labelled, worker-gated flag present.
+    assert set(body) == {"perils", "scenarios", "sectors", "impactFunctions", "dataSources"}
     tc = next(p for p in body["perils"] if p["id"] == "tropical_cyclone")
-    assert tc["label"] == "Tropical cyclone"
-    assert tc["workerGated"] is True
-    assert tc["engineHazardType"] == "TC"
-
-    # scenarios: RCP list + NGFS transition list + anchor years.
+    assert (tc["label"], tc["workerGated"], tc["engineHazardType"]) == ("Tropical cyclone", True, "TC")
+    # A peril of the hazard catalog says the unit its one curve is entered in.
+    assert {p["id"] for p in body["perils"] if p.get("intensityUnit")} == {"hail", "landslide", "tc_rain", "drought", "crop_yield", "low_flow", "heatwave"}
     assert {s["id"] for s in body["scenarios"]["climate"]} == {"rcp26", "rcp45", "rcp60", "rcp85", "ssp126", "ssp245", "ssp370", "ssp585"}
-    assert "net_zero_2050" in {s["id"] for s in body["scenarios"]["transition"]}
-    assert body["scenarios"]["anchorYears"] == [2030, 2040, 2050, 2060]
-
-    # sectors: emission intensities present (utilities drives the PyPSA-seeded proxy).
-    utilities = next(s for s in body["sectors"] if s["id"] == "utilities")
-    assert utilities["emissionIntensityTco2ePerMusd"] == pytest.approx(2500.0)
-
-    # vulnerability classes carry full curve data matching the breakpoints.
-    depths = body["impactFunctions"]["floodDepthM"]
-    mmi = body["impactFunctions"]["eqMmi"]
-    assert len(depths) == 8 and len(mmi) == 6
-    for vc in body["vulnerabilityClasses"]:
-        assert len(vc["floodMdr"]) == len(depths), vc["id"]
-        assert len(vc["eqMdr"]) == len(mmi), vc["id"]
-        assert vc["tcVHalf"] > 0
-    assert body["impactFunctions"]["presets"]  # impact-function studio presets
-
-    # NGFS carbon prices: all four vendored trajectories with year -> price maps.
-    ngfs_ids = {s["id"] for s in body["ngfsScenarios"]["scenarios"]}
-    assert ngfs_ids == {"net_zero_2050", "below_2c", "delayed_transition", "current_policies"}
-    nz = next(s for s in body["ngfsScenarios"]["scenarios"] if s["id"] == "net_zero_2050")
-    assert nz["prices"]["2030"] == pytest.approx(183.3)
-    assert nz["label"]
-
-    # finance channels + nested reference framework.
-    fc = body["financeChannels"]
-    assert fc["generationDefaults"]["capacityFactorByFuel"]["nuclear"] == pytest.approx(0.85)
-    ref = fc["reference"]
-    assert ref["ratingScale"][0] == "AAA"
-    assert ref["ratingDscrThresholds"][0]["dscrMin"] == pytest.approx(2.5)
-    assert "moodys_sp" in ref["ratingMethods"]
-    assert ref["financingDefaults"]["debtFraction"]["value"] == pytest.approx(0.70)
+    assert all(set(s) == {"id", "label"} for s in [*body["sectors"], *body["scenarios"]["climate"]])
+    assert set(body["impactFunctions"]) == {"floodDepthM", "eqMmi"}  # where a curve is entered, not the damage
 
     # data sources registry.
     assert body["dataSources"]["categories"]
@@ -179,7 +136,7 @@ def test_scenario_config_round_trips_and_starts_empty(_session_dir: Path) -> Non
     sid = _seed_bare()
     pf = client.get(f"/api/physical-risk/session/{sid}").json()
 
-    # Nothing is filled in: the user enters it or loads a library.
+    # Nothing is filled in: the user enters it.
     assert not any(pf["scenario"].values()), pf["scenario"]
     assert pf["assets"][0]["sector"] == ""
     assert pf["assets"][0]["annualEmissionsTco2e"] is None
@@ -238,7 +195,7 @@ def test_phase0_shaped_put_still_accepted(_session_dir: Path) -> None:
 # ── transition (REAL math) ─────────────────────────────────────────────────────
 
 
-def test_transition_hand_computed_against_loaded_prices(_session_dir: Path) -> None:
+def test_transition_hand_computed_against_entered_prices(_session_dir: Path) -> None:
     sid = _seed()
     pf = client.get(f"/api/physical-risk/session/{sid}").json()
     assets = {a["name"]: a for a in pf["assets"]}
@@ -249,18 +206,17 @@ def test_transition_hand_computed_against_loaded_prices(_session_dir: Path) -> N
     bare = client.post(url, json={})
     assert bare.status_code == 400 and "not given" in bare.json()["detail"]
 
-    assert _load(sid, "carbon_prices", "current_policies")["scenario"]["carbonPrices"]["2030"] == pytest.approx(10.3)
-    assert _load(sid, "emission_factors")["scenario"]["sectorFactors"]["utilities"] == pytest.approx(2500.0)
+    _enter(sid, transition="mine", carbonPrices={"2025": 10.0, "2030": 10.3, "2035": 10.16, "2050": 11.0}, sectorFactors={"utilities": 2500.0})
     res = client.post(url, json={})
     assert res.status_code == 200, res.text
     out = res.json()
-    assert out["scenario"] == "current_policies"
+    assert out["scenario"] == "mine"
     assert out["years"][0] == 2025 and out["years"][-1] == 2050
     per = {a["name"]: a for a in out["perAsset"]}
 
     gas = per["gasCC"]
     assert gas["emissionsSource"] == "reported"
-    # 2032 interpolates current_policies between 2030 (10.3) and 2035 (10.16):
+    # 2032 interpolates between 2030 (10.3) and 2035 (10.16):
     # 10.3 + (2/5) * (10.16 - 10.3) = 10.244 -> cost = 2.0 * 10.244 = 20.488
     assert gas["annualCostByYear"]["2032"] == pytest.approx(20.488)
     # Zero discount rate: NPV is the plain sum of the annual costs.
@@ -272,18 +228,10 @@ def test_transition_hand_computed_against_loaded_prices(_session_dir: Path) -> N
     assert battery["emissionsTco2e"] == pytest.approx(250_000.0)
     assert out["totalNpv"] == pytest.approx(sum(a["npv"] for a in out["perAsset"]))
 
-    # Another path loaded over it: 2030 at 183.3.
-    _load(sid, "carbon_prices", "net_zero_2050")
+    # Another path: 2030 at 183.3.
+    _enter(sid, carbonPrices={"2030": 183.3})
     nz = client.post(url, json={}).json()
     assert {a["name"]: a for a in nz["perAsset"]}["gasCC"]["annualCostByYear"]["2030"] == pytest.approx(2.0 * 183.3)
-
-
-def test_an_unknown_library_or_entry_is_refused_with_the_choices(_session_dir: Path) -> None:
-    sid = _seed()
-    url = f"/api/physical-risk/session/{sid}/load-library"
-    for body, word in (({"library": "all"}, "vulnerability"), ({"library": "carbon_prices", "item": "x"}, "net_zero_2050"), ({"library": "carbon_prices"}, "net_zero_2050")):
-        resp = client.post(url, json=body)
-        assert resp.status_code == 400 and word in resp.json()["detail"], body
 
 
 def test_the_discount_rate_of_the_project_is_used_when_the_analysis_states_none(_session_dir: Path) -> None:
@@ -512,8 +460,7 @@ def test_report_bundles_latest_results_per_kind(_session_dir: Path) -> None:
     _set_profile(sid, {"capex": 1_000_000.0, "annualEbitda": 200_000.0})
     _run_to_done(sid, {"perils": ["tropical_cyclone"]})
     _run_to_done(sid, {"kind": "forecast"})
-    _load(sid, "carbon_prices", "net_zero_2050")
-    _load(sid, "emission_factors")
+    _enter(sid, carbonPrices={"2030": 100.0}, sectorFactors={"utilities": 1.0})
 
     resp = client.get(f"/api/physical-risk/session/{sid}/report")
     assert resp.status_code == 200, resp.text
