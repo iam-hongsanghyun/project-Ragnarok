@@ -26,7 +26,7 @@ Algorithm (per company, summed over its assets and snapshots t with weights w):
       \\text{carbon} = \\frac{8760}{H} \\sum_t w_t\\, p_{a,t}\\, \\frac{e_c}{\\eta_{a,t}}\\, P_{CO_2,t},
       \\quad \\text{fuelVom} = \\frac{8760}{H}\\,\\text{opex}^{PyPSA}_{marginal\\_cost}$$
     ASCII: rev = (8760/H)·Σ w·π·p ; carbon = (8760/H)·Σ w·p·(co2/η_t)·co2price_t (the carbon-pricing
-    module's objective term at the solution) ; fuelVom = (8760/H)·n.statistics.opex(marginal_cost) ; interest = gearing·(capex_annual/CRF(i,tenor))·i.
+    module's objective term at the solution) ; fuelVom = (8760/H)·n.statistics.opex(marginal_cost) ; interest = gearing·((capex_annual − fom_annual)/CRF(i,tenor))·i.
 
     Symbols: π = nodal price [currency/MWh], p = dispatch [MW], e_a = electrical
     emission factor [tCO2/MWh] (co2/η), P_CO2 = carbon price [currency/tCO2],
@@ -37,7 +37,7 @@ Basis: the solve covers a window of H represented hours, not a year, so every
 flow line (revenue, carbon, fuel/VOM, energy, emissions) is annualised by
 × 8760/H to sit on the same **annual** basis as ``capexAnnual`` — the statement
 is a genuine annual P&L as titled. Interest is charged on the outstanding debt
-principal (gearing × overnight capex ≈ gearing × capexAnnual / CRF(i, tenor)),
+principal (gearing × overnight capex ≈ gearing × (capexAnnual − fom) / CRF(i, tenor)),
 not on the annuity itself; it needs ``tenorYears`` > 0 to reconstruct the
 principal and is otherwise omitted (0).
 """
@@ -50,14 +50,15 @@ import numpy as np
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis.company.finance import storage_assets
+from backend.results.analysis.company.cashflow import FinanceTerms
+from backend.results.analysis.company.finance import link_assets, named, storage_assets, unit_numbers
 
 emission_charges = use("emission_charges.package")
 capital_recovery_factor = use("discounting.capital_recovery_factor")
 primary_energy_emissions = use("emission_charges.accounting_primary_energy_emissions")
-HOURS_PER_YEAR = use("results_engine.HOURS_PER_YEAR")
 fixed_cost_of = use("results_engine.fixed_cost_of")
 fixed_cost_table = use("results_engine.fixed_cost_table")
+process_assets = use("results_engine.process_assets")
 generator_operating_cost = use("results_engine.generator_operating_cost")
 
 _log = logging.getLogger("pypsa.solver")
@@ -83,6 +84,7 @@ def build_company_statement(
     debt: dict[str, Any] | None = None,
     capacity: dict[str, float] | None = None,
     reserve: dict[str, float] | None = None,
+    terms: FinanceTerms | None = None,
 ) -> dict[str, Any] | None:
     """Per-company annual P&L from the solved network.
 
@@ -97,6 +99,7 @@ def build_company_statement(
             market, and there is no such line.
         reserve: what holding reserve pays each company (currency in the modelled window, made annual here like the energy revenue). Also part of the gross
             margin with a line of its own; ``None`` = no reserve price, and there is no such line.
+        terms: hours per year, price column and income column the user stated; ``None`` = none. The other income is a line of its own, ``otherIncome``.
 
     Returns:
         ``{ownerColumn, currency, carbonPrice, companies: [...], totals}`` or
@@ -114,7 +117,8 @@ def build_company_statement(
     H = float(weights.sum())
     if H <= 0:
         return None
-    annualize = HOURS_PER_YEAR / H
+    terms = terms or FinanceTerms()
+    annualize = terms.hours_per_year / H
     # Fuel / variable cost is PyPSA's `n.statistics.opex` (marginal_cost only); the carbon cost is the
     # carbon-pricing module's declared objective term evaluated at the solution, with the generator's
     # OWN (possibly time-varying) efficiency. Both on the modelled-window basis, as every line here.
@@ -125,7 +129,7 @@ def build_company_statement(
     fuel_by_gen = generator_operating_cost(network, weighted=False)
     carbon_by_gen = emission_charges.carbon_cost_by_generator(network, cfg, period_weighted=False)
     pollutant_by_gen = emission_charges.pollutant_cost_by_generator(network, period_weighted=False)  # other pollutants and their equipment
-    gen_fixed = fixed_cost_table(network, ["Generator"])
+    gen_fixed = fixed_cost_table(network, ["Generator", "Process", "Link"])
 
     gearing = float((debt or {}).get("gearing", 0.0) or 0.0)
     interest = float((debt or {}).get("interestRate", 0.0) or 0.0)
@@ -134,13 +138,23 @@ def build_company_statement(
     gen_owner = _owner_map(model, "generators", column)
     sto_owner = _owner_map(model, "storage_units", column)
     store_owner = _owner_map(model, "stores", column)
-    if not gen_owner and not sto_owner and not store_owner:
+    process_owner, link_owner = _owner_map(model, "processes", column), _owner_map(model, "links", column)
+    if not gen_owner and not sto_owner and not store_owner and not process_owner and not link_owner:
         return None
+    own_price = unit_numbers(model, "generators", terms.price_column)
+    no_price: list[str] = []
+    other: dict[str, float] | None = None
+    if terms.income_column:
+        other = {}
+        for sheet, owners in (("generators", gen_owner), ("storage_units", sto_owner), ("stores", store_owner), ("processes", process_owner), ("links", link_owner)):
+            for name, value in unit_numbers(model, sheet, terms.income_column).items():
+                if name in owners:
+                    other[owners[name]] = other.get(owners[name], 0.0) + value
 
     def _bucket() -> dict[str, float]:
         return {
             "revenue": 0.0, "energyMWh": 0.0, "carbonCost": 0.0, "pollutantCost": 0.0, "fuelVomCost": 0.0,
-            "capexAnnual": 0.0, "emissionsTonnes": 0.0,
+            "capexAnnual": 0.0, "fomAnnual": 0.0, "emissionsTonnes": 0.0,
         }
 
     acc: dict[str, dict[str, float]] = {}
@@ -150,13 +164,14 @@ def build_company_statement(
         if not company:
             continue
         bus = str(network.generators.at[g, "bus"])
-        if bus not in mp.columns:
+        if bus not in mp.columns and str(g) not in own_price:
+            no_price.append(str(g))
             continue
         if g not in network.generators_t.p.columns:
             continue
         b = acc.setdefault(company, _bucket())
         p = network.generators_t.p[g].to_numpy()
-        pi = mp[bus].to_numpy()
+        pi = np.full(len(p), own_price[str(g)]) if str(g) in own_price else mp[bus].to_numpy()
         energy = float((p * weights).sum())
         b["revenue"] += float((p * pi * weights).sum())
         b["energyMWh"] += energy
@@ -164,7 +179,9 @@ def build_company_statement(
         b["pollutantCost"] += float(pollutant_by_gen.get(str(g), 0.0))
         b["fuelVomCost"] += float(fuel_by_gen.get(str(g), 0.0))
         # n.statistics: (capex + fom) / n.nyears, installed and expanded capacity alike.
-        b["capexAnnual"] += fixed_cost_of(gen_fixed, "Generator", str(g))["annual"]
+        fc = fixed_cost_of(gen_fixed, "Generator", str(g))
+        b["capexAnnual"] += fc["annual"]
+        b["fomAnnual"] += fc["fom_annual"]
 
     # Storage: StorageUnit and Store + Link on the same rule finance.py uses —
     # capex only for extendable components, marginal_cost_storage and spill_cost
@@ -183,6 +200,19 @@ def build_company_statement(
         b["energyMWh"] += a.discharged_mwh
         b["fuelVomCost"] += a.op_cost
         b["capexAnnual"] += a.capex_annual
+        b["fomAnnual"] += a.fom_annual
+
+    # Processes and links on the rule finance.py uses: every port at the price of its bus. The links of a store are part of the store.
+    for kind, owners, rows in (("Process", process_owner, process_assets(network, _price, weights, names=list(process_owner))),
+                               ("Link", link_owner, link_assets(network, _price, weights, list(link_owner)))):
+        for a in rows:
+            b, fc = acc.setdefault(owners[a.name], _bucket()), fixed_cost_of(gen_fixed, kind, a.name)
+            b["revenue"] += a.revenue
+            b["energyMWh"] += a.energy_mwh
+            b["fuelVomCost"] += a.variable_cost
+            b["capexAnnual"] += fc["annual"]
+            b["fomAnnual"] += fc["fom_annual"]
+            no_price += [f"{a.name} at {bus}" for bus in getattr(a, "unpriced", ())]
 
     # Emissions line (RB10): PyPSA primary_energy accounting - generators p/eta*ef (signed) plus
     # non-cyclic storage depletion - allocated to the owners, so the company lines plus
@@ -200,7 +230,7 @@ def build_company_statement(
             else:
                 unassigned += float(tco2)
 
-    for company in {**(capacity or {}), **(reserve or {})}:
+    for company in {**(capacity or {}), **(reserve or {}), **(other or {})}:
         acc.setdefault(company, _bucket())
     if not acc:
         return None
@@ -214,15 +244,15 @@ def build_company_statement(
     companies: list[dict[str, Any]] = []
     for company, v in acc.items():
         variable_cost = v["carbonCost"] + v["pollutantCost"] + v["fuelVomCost"]
-        gross_margin = v["revenue"] + (capacity or {}).get(company, 0.0) + (reserve or {}).get(company, 0.0) - variable_cost
+        gross_margin = v["revenue"] + (capacity or {}).get(company, 0.0) + (reserve or {}).get(company, 0.0) + (other or {}).get(company, 0.0) - variable_cost
         ebit = gross_margin - v["capexAnnual"]
         # Interest is rate × outstanding principal, not rate × annuity. The
-        # debt principal is reconstructed from the annualised capex via the
+        # debt principal is reconstructed from the annualised capex (without fom_cost, which nobody lends) via the
         # inverse capital recovery factor over the loan tenor (year-1 proxy,
         # mirroring finance.py's DSCR); without a tenor the principal is
         # unknowable, so the line is omitted.
         if gearing > 0 and tenor > 0:
-            principal = gearing * v["capexAnnual"] / capital_recovery_factor(interest, tenor)
+            principal = gearing * (v["capexAnnual"] - v["fomAnnual"]) / capital_recovery_factor(interest, tenor)
             interest_annual = principal * interest
         else:
             interest_annual = 0.0
@@ -232,6 +262,7 @@ def build_company_statement(
             "revenue": round(v["revenue"], 2),
             **({} if capacity is None else {"capacityIncome": round(capacity.get(company, 0.0), 2)}),
             **({} if reserve is None else {"reserveIncome": round(reserve.get(company, 0.0), 2)}),
+            **({} if other is None else {"otherIncome": round(other.get(company, 0.0), 2)}),
             "energyMWh": round(v["energyMWh"], 2),
             "carbonCost": round(v["carbonCost"], 2),
             "pollutantCost": round(v["pollutantCost"], 2),
@@ -252,14 +283,21 @@ def build_company_statement(
 
     totals = {
         k: _tot(k) for k in
-        ("revenue", *(() if capacity is None else ("capacityIncome",)), *(() if reserve is None else ("reserveIncome",)), "carbonCost", "pollutantCost", "fuelVomCost", "variableCost", "grossMargin",
+        ("revenue", *(() if capacity is None else ("capacityIncome",)), *(() if reserve is None else ("reserveIncome",)), *(() if other is None else ("otherIncome",)), "carbonCost", "pollutantCost", "fuelVomCost", "variableCost", "grossMargin",
          "capexAnnual", "ebit", "interest", "netMargin", "emissionsTonnes", "energyMWh")
     }
     _log.info("company statement: %d companies (carbon=%.1f)", len(companies), co2_price)
+    # The price a tonne really paid: carbon cost over the tonnes of the same generators, which differs from the mean over time where the price moves.
+    priced_tonnes = sum(float(pe.generators.get(g, 0.0)) for g in carbon_by_gen if float(carbon_by_gen.get(g, 0.0)))
+    notes = [f"No price at the bus, so not counted: {named(no_price)}."] if no_price else []
+    if gearing > 0 and tenor > 0:
+        notes.append("Interest is that of the first year of the loan.")
     return {
         "ownerColumn": column,
         "currency": currency,
         "carbonPrice": co2_price,
+        "carbonPriceByEmissions": round(sum(float(v) for v in dict(carbon_by_gen).values()) / priced_tonnes, 4) if priced_tonnes else None,
+        "notes": notes,
         "companies": companies,
         "totals": totals,
         "unassignedEmissionsTonnes": round(unassigned * annualize, 2),

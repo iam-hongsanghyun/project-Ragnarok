@@ -19,16 +19,15 @@ MODULE = "market-studies"
 
 
 def _guard_merchant(ctx: mh.RunContext) -> None:
-    # Merchant mode needs the stage-1 optimum's LMPs, so it is incompatible with the modes that skip or
-    # reshape that solve. (Pathway is allowed; a series price source bypasses the LMP.)
+    # Merchant mode is a price taker on the prices of the run (or on a stated series), so any run with one price per hour and bus will do.
     refuse_with_core_modes(ctx, bool((ctx.options.get("merchantConfig") or {}).get("enabled", False)),
-                            "Merchant (price-taker) analysis")
+                            "Merchant (price-taker) analysis", works_with=("rolling horizon", "security-constrained", "sampled-block"))
 
 
 def _guard_bid(ctx: mh.RunContext) -> None:
-    # Bid-strategy re-clears the full market with modified offers, so like merchant it needs the plain path.
+    # Bid-strategy re-clears the full market with modified offers, so the first solve must be one it can repeat.
     refuse_with_core_modes(ctx, bool((ctx.options.get("bidStrategyConfig") or {}).get("enabled", False)),
-                            "Bid-strategy simulation")
+                            "Bid-strategy simulation", works_with=("sampled-block",))
 
 
 def _bid_with_carbon_curve(ctx: mh.RunContext) -> None:
@@ -83,6 +82,7 @@ def _bid_strategy(ctx: mh.RunContext) -> dict[str, Any]:
         markup_type=str(cfg.get("markupType", "percent") or "percent"),
         markup=float(cfg.get("markup", 0.0) or 0.0),
         currency=ctx.currency,
+        run_notes=ctx.notes,
         solver_options=ctx.solver_options or {},
         io_api=ctx.io_api,
     )}
@@ -103,8 +103,9 @@ def _optimal_bid(ctx: mh.RunContext) -> dict[str, Any]:
         owner_column=ctx.owner_column,
         markup_type=str(cfg.get("markupType", "percent") or "percent"),
         max_markup=number(cfg.get("maxMarkup"), 2.0),
-        steps=int(cfg.get("steps", 8) or 8),
+        steps=int(number(cfg.get("steps"), 8)),
         max_steps=limits.of_run(ctx.options, "limitBidSteps"),
+        min_markup=number(cfg.get("minMarkup")),
         currency=ctx.currency,
         solver_options=ctx.solver_options or {},
         io_api=ctx.io_api,

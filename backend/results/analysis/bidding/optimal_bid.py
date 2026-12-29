@@ -47,12 +47,14 @@ def build_optimal_bid(
     solver_options: dict[str, Any] | None = None,
     io_api: str = "direct",
     max_steps: int | None = None,
+    min_markup: float = 0.0,
 ) -> dict[str, Any] | None:
     """Sweep the owner's markup and return the profit-maximising bid + curve.
 
     Returns ``None`` when there is nothing to optimise (unsolved network, no
     prices, owner has no generators). ``max_steps`` is the user's limit on the sweep
-    (``None`` = none); when it cuts the sweep, ``notes`` says so.
+    (``None`` = none); when it cuts the sweep, ``notes`` says so. The sweep goes from ``min_markup`` (below 0 = an offer
+    below cost) to ``max_markup``; the offer at cost is always a point of it.
     """
     if not getattr(network, "is_solved", False):
         return None
@@ -65,12 +67,12 @@ def build_optimal_bid(
         return None
 
     mc_true = _true_marginal_cost(network, gens)
-    n_steps = max(1, int(steps or 8))
+    n_steps = max(1, int(steps))
     notes: list[str] = []
     if max_steps is not None and n_steps > max_steps:
         notes.append(f"Swept {max_steps} markups instead of the {n_steps} asked for: {limits.name_of('limitBidSteps')} is {max_steps}.")
         n_steps = max_steps
-    max_markup = max(0.0, float(max_markup))
+    levels = [min_markup + (max_markup - min_markup) * i / n_steps for i in range(0 if min_markup else 1, n_steps + 1)]
 
     # Markup 0 (bid at cost = price-taker) is the base network's own solution.
     base = _profit(network, gens, mc_true)
@@ -87,8 +89,8 @@ def build_optimal_bid(
     except Exception:  # noqa: BLE001
         pass
 
-    for i in range(1, n_steps + 1):
-        markup = max_markup * i / n_steps
+    failed: list[str] = []
+    for markup in (level for level in levels if level != 0):
         try:
             work = network.copy()
             emission_charges.write_marginal_cost_adder(work)  # scratch-copy form: the offers rewrite marginal_cost
@@ -101,9 +103,11 @@ def build_optimal_bid(
             )
         except Exception as exc:  # noqa: BLE001 — skip a failed point, keep the sweep
             _log.warning("optimal-bid step markup=%s failed: %s", markup, exc)
+            failed.append(f"{markup:g} ({exc})")
             continue
         status = str(result[0]) if isinstance(result, tuple) else str(result)
         if status not in ("ok", "optimal"):
+            failed.append(f"{markup:g} ({result[1] if isinstance(result, tuple) else status})")
             continue
         p = _profit(work, gens, mc_true)
         curve.append({
@@ -113,6 +117,9 @@ def build_optimal_bid(
             "systemAvgPrice": _system_avg_price(work),
         })
 
+    curve.sort(key=lambda c: c["markup"])
+    if failed:
+        notes.append(f"Not solved, so not in the curve: {', '.join(failed)}.")
     best = max(curve, key=lambda c: c["profit"])
     _log.info(
         "optimal-bid: owner=%r best markup=%s profit=%.1f (%d points)",

@@ -47,7 +47,7 @@ export function TransitionRiskCard({ data, runName, period = null, instanceId = 
   const cur = data.currency || '';
   const start: TransitionRiskQuery = {
     ...DEFAULT_PARAMS,
-    basePrice: Math.max(DEFAULT_PARAMS.basePrice, Math.round(data.carbonPrice) || DEFAULT_PARAMS.basePrice),
+    basePrice: data.carbonPrice || DEFAULT_PARAMS.basePrice, // the run's own price; the number of the card only where the run has none
   };
   const [params, setParams] = usePersistedState<Params>(`ui:card:transition-risk:${instanceId}:params`, start);
   const set = (patch: Partial<Params>) => setParams((p) => ({ ...p, ...patch }));
@@ -73,11 +73,11 @@ export function TransitionRiskCard({ data, runName, period = null, instanceId = 
       {/* Trajectory controls */}
       <div className="tr-controls">
         <label>Base price {cur}
-          <NumberDraftInput min={0} step={5} value={params.basePrice} whenEmpty={start.basePrice}
+          <NumberDraftInput step={5} value={params.basePrice} whenEmpty={start.basePrice}
             onCommit={(basePrice) => set({ basePrice })} />
         </label>
         <label>Escalation %/yr
-          <NumberDraftInput min={0} step={1} value={params.escalationPct} whenEmpty={start.escalationPct}
+          <NumberDraftInput step={1} value={params.escalationPct} whenEmpty={start.escalationPct}
             onCommit={(escalationPct) => set({ escalationPct })} />
         </label>
         <label>Horizon (yr)
@@ -85,7 +85,7 @@ export function TransitionRiskCard({ data, runName, period = null, instanceId = 
             onCommit={(years) => set({ years })} />
         </label>
         <label>Base year
-          <NumberDraftInput min={2000} max={2100} step={1} integer value={params.baseYear} whenEmpty={start.baseYear}
+          <NumberDraftInput step={1} integer value={params.baseYear} whenEmpty={start.baseYear}
             onCommit={(baseYear) => set({ baseYear })} />
         </label>
         <label>Demand %/yr

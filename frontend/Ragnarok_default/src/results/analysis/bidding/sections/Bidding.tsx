@@ -12,7 +12,6 @@ import {
   ContingencyConfig,
   PowerFlowConfig,
   RollingHorizonConfig,
-  SamplingConfig,
   SecurityConstrainedConfig,
   StochasticConfig,
 } from 'app/types';
@@ -29,7 +28,6 @@ export interface BiddingSectionProps {
   ownerColumn: string;
   rollingConfig: RollingHorizonConfig;
   stochasticConfig: StochasticConfig;
-  samplingConfig: SamplingConfig;
   sclopfConfig: SecurityConstrainedConfig;
   powerFlowConfig: PowerFlowConfig;
   contingencyConfig: ContingencyConfig;
@@ -42,7 +40,6 @@ export function BiddingSection(props: BiddingSectionProps) {
     props.rollingConfig.enabled ? 'rolling horizon' :
     props.stochasticConfig.enabled ? 'stochastic mode' :
     props.sclopfConfig.enabled ? 'security-constrained (SCLOPF)' :
-    props.samplingConfig.enabled ? 'sampled snapshot blocks' :
     props.powerFlowConfig.enabled ? 'power flow' :
     props.contingencyConfig.enabled ? 'N-1 contingency' : '';
   const blocked = blockReason !== '';
@@ -53,7 +50,7 @@ export function BiddingSection(props: BiddingSectionProps) {
       <header className="constraints-workspace-section-header">
         <h3>Bid strategy (market power)</h3>
         <p>
-          Simulate an owner bidding <em>above</em> marginal cost. The market is
+          Simulate an owner bidding above marginal cost, or below it with a markup under 0. The market is
           re-cleared with the owner's offers marked up, and its profit is
           compared to the price-taker baseline. If the owner is pivotal, the
           markup lifts the clearing price and profit rises (market power); if
@@ -135,7 +132,6 @@ export function BiddingSection(props: BiddingSectionProps) {
               </label>
               <NumberDraftInput
                 id="rs-bid-markup"
-                min={0}
                 step={cfg.markupType === 'percent' ? 5 : 1}
                 className="sg-num-input"
                 scale={cfg.markupType === 'percent' ? 100 : 1}
@@ -157,7 +153,6 @@ export function BiddingSection(props: BiddingSectionProps) {
                 </label>
                 <NumberDraftInput
                   id="rs-bid-maxmarkup"
-                  min={0}
                   step={cfg.markupType === 'percent' ? 10 : 5}
                   className="sg-num-input"
                   scale={cfg.markupType === 'percent' ? 100 : 1}
@@ -166,6 +161,16 @@ export function BiddingSection(props: BiddingSectionProps) {
                   onCommit={(maxMarkup) => set({ maxMarkup })}
                 />
                 <p className="sg-setting-hint">Upper bound of the markup sweep.</p>
+              </div>
+              <div className="sg-setting-row">
+                <label className="sg-setting-label" htmlFor="rs-bid-minmarkup">
+                  {cfg.markupType === 'percent' ? 'Min markup (%)' : 'Min markup (/MWh)'}
+                </label>
+                <NumberDraftInput
+                  id="rs-bid-minmarkup" step={cfg.markupType === 'percent' ? 10 : 5} className="sg-num-input" scale={cfg.markupType === 'percent' ? 100 : 1}
+                  placeholder="0" value={cfg.minMarkup} onCommit={(minMarkup) => set({ minMarkup })}
+                />
+                <p className="sg-setting-hint">Lower bound of the sweep; below 0 = offers below cost.</p>
               </div>
               <div className="sg-setting-row">
                 <label className="sg-setting-label" htmlFor="rs-bid-steps">Sweep steps</label>

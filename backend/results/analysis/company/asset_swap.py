@@ -30,20 +30,20 @@ from typing import Any
 import pypsa
 
 from backend.app.hook_registry.table import use
+from backend.results.analysis.company.cashflow import DEFAULT_LIFETIME, FinanceTerms
+from backend.results.analysis.company.finance import named
 
 capital_recovery_factor = use("discounting.capital_recovery_factor")
 emission_charges = use("emission_charges.package")
 
 primary_energy_emissions = use("emission_charges.accounting_primary_energy_emissions")
-HOURS_PER_YEAR = use("results_engine.HOURS_PER_YEAR")
+carbon_pricing = use("carbon_pricing.package")
 fixed_cost_of = use("results_engine.fixed_cost_of")
 fixed_cost_table = use("results_engine.fixed_cost_table")
 nyears_by_period = use("results_engine.nyears_by_period")
 overnight_capex_table = use("results_engine.overnight_capex_table")
 
 _log = logging.getLogger("pypsa.solver")
-
-_DEFAULT_LIFETIME = 25.0
 
 
 def _truthy(value: Any) -> bool:
@@ -74,6 +74,26 @@ def _emissions(net: pypsa.Network, factors: dict[str, float]) -> float:
     if net.generators.empty and net.storage_units.empty and net.stores.empty:
         return 0.0
     return primary_energy_emissions(net, factors).total
+
+
+def _margin(net: pypsa.Network, generators: list[str], storage: list[str]) -> float:
+    r"""Revenue at the nodal prices less marginal cost (carbon price in) of some units over the window.
+
+    Algorithm:
+        $$ m = \sum_t w_t \sum_a p_{a,t}\,(\pi_{b(a),t} - c_{a,t}) $$
+        ASCII: m = sum_t w * sum_a p * (price - cost); w weight [h], p output [MW], price and cost [currency/MWh]
+    """
+    prices, w = net.buses_t.marginal_price, net.snapshot_weightings["objective"]
+    cost, total = carbon_pricing.effective_marginal_cost(net), 0.0
+    for g in generators:
+        bus = str(net.generators.at[g, "bus"]) if g in net.generators.index else ""
+        if g in net.generators_t.p.columns and bus in prices.columns:
+            total += float((net.generators_t.p[g] * (prices[bus] - cost[g]) * w).sum())
+    for s in storage:
+        bus = str(net.storage_units.at[s, "bus"])
+        if s in net.storage_units_t.p.columns and bus in prices.columns:
+            total += float((net.storage_units_t.p[s] * prices[bus] * w).sum())
+    return total
 
 
 def _profile_ref(model: dict[str, list[dict[str, Any]]], carrier: str) -> str | None:
@@ -127,14 +147,31 @@ def build_asset_swap(
     emissions_factors: dict[str, float],
     solver_options: dict[str, Any] | None = None,
     io_api: str = "direct",
+    use_entered_costs: bool = False,
+    storage_carrier: str = "battery",
+    storage_efficiency: float = 1.0,
+    storage_cyclic: bool = True,
+    lifetime_years: float | None = None,
+    payback_basis: str = "operating",
+    terms: FinanceTerms | None = None,
+    run_notes: list[str] | None = None,
 ) -> dict[str, Any] | None:
     """Retire the generators matching ``remove_filters`` (carrier/company/…),
     add ``add_carrier`` in their place, re-solve, and return the delta.
 
     With ``size_replacement`` the replacement is extendable up to
     ``retired MW × replace_ratio`` and the LP chooses the build; otherwise it is
-    fixed at that capacity.
+    fixed at that capacity. ``use_entered_costs`` takes the stated costs also where the carrier is in the model;
+    ``payback_basis`` ``margin`` pays back from the change of margin of the units swapped, not from the operating cost of the system.
+    A swap that gives no result says why in ``run_notes``.
     """
+    life_default, notes = lifetime_years or DEFAULT_LIFETIME, []
+    hours_per_year = (terms or FinanceTerms()).hours_per_year
+
+    def nothing(why: str) -> None:
+        if run_notes is not None:
+            run_notes.append(f"Asset swap: no result, {why}.")
+
     if not getattr(base_network, "is_solved", False):
         return None
     add_carrier = (add_carrier or "").strip()
@@ -149,12 +186,16 @@ def build_asset_swap(
     gens = model.get("generators") or []
     removed = [r for r in gens if _matches(r)]
     if not removed:
-        return None
+        return nothing("no generator matches the filters")
     removed_names = {str(r.get("name", "")) for r in removed}
 
     # Inherit the target carrier's cost/profile from an existing unit if present.
     existing_add = next((r for r in gens if str(r.get("carrier", "")) == add_carrier), None)
-    marg_cost = float(existing_add.get("marginal_cost", add_marginal_cost)) if existing_add else add_marginal_cost
+    if use_entered_costs:
+        existing_add = None
+    marg_cost = float(existing_add.get("marginal_cost") or 0.0) if existing_add else add_marginal_cost
+    if existing_add:
+        notes.append(f"Costs of the replacement are those of {existing_add.get('name')}, the first {add_carrier} unit of the model.")
     profile_ref = _profile_ref(model, add_carrier)
 
     # CAPEX. The panel's cost inputs are PER YEAR (/MW/yr), a module input; the rows this module
@@ -206,7 +247,7 @@ def build_asset_swap(
                 "p_nom_min": 0.0,
                 "p_nom_max": new_p,
             })
-            row.setdefault("lifetime", _DEFAULT_LIFETIME)
+            row.setdefault("lifetime", life_default)
         else:
             added_capacity += new_p
         replacements.append(row)
@@ -219,11 +260,13 @@ def build_asset_swap(
 
     # Optional paired storage — a battery co-located with the new units, split
     # across the retired buses in proportion to the capacity retired there.
+    if storage_efficiency <= 0:
+        return nothing("an efficiency of the paired storage of 0 or below cannot be solved")
     storage_mw = max(0.0, float(add_storage_mw or 0.0))
     added_storage_mw = 0.0
     if storage_mw > 0 and removed_capacity > 0:
-        if not any(str(c.get("name", "")) == "battery" for c in carriers):
-            carriers.append({"name": "battery"})
+        if not any(str(c.get("name", "")) == storage_carrier for c in carriers):
+            carriers.append({"name": storage_carrier})
         after_storage = after.setdefault("storage_units", [])
         for i, (bus, cap) in enumerate(bus_capacity.items()):
             mw = storage_mw * (cap / removed_capacity)
@@ -233,17 +276,19 @@ def build_asset_swap(
             after_storage.append({
                 "name": f"__swap_ess_{i}",
                 "bus": bus,
-                "carrier": "battery",
+                "carrier": storage_carrier,
                 "p_nom": mw,
-                "max_hours": max(0.5, float(add_storage_hours or 4.0)),
+                "max_hours": float(add_storage_hours),
+                **({} if storage_efficiency == 1.0 else {"efficiency_store": storage_efficiency ** 0.5, "efficiency_dispatch": storage_efficiency ** 0.5}),
                 "marginal_cost": 0.0,
                 "capital_cost": float(add_storage_capex_per_mw or 0.0) * nyears,
-                "cyclic_state_of_charge": True,
+                "cyclic_state_of_charge": bool(storage_cyclic),
             })
 
     # Copy the target carrier's availability profile onto the replacements.
     replacement_firm = True
     if profile_ref:
+        notes.append(f"Hourly availability of the replacement is that of {profile_ref}.")
         replacement_firm = False
         pmax_rows = after.get("generators-p_max_pu") or []
         for prow in pmax_rows:
@@ -263,9 +308,9 @@ def build_asset_swap(
         )
     except Exception as exc:  # noqa: BLE001 — never sink the run over the what-if
         _log.warning("asset-swap re-solve failed (→%s): %s", add_carrier, exc)
-        return None
+        return nothing(f"the system after the swap could not be solved: {exc}")
     if not getattr(after_net, "is_solved", False):
-        return None
+        return nothing("the system after the swap has no solution (is there enough capacity left?)")
 
     # Sized mode: the built MW is a solve OUTPUT — read p_nom_opt back (a unit
     # the LP declined to build contributes 0, and PyPSA can return -0.0).
@@ -306,16 +351,21 @@ def build_asset_swap(
     else:
         # PyPSA cannot back out an overnight cost from a per-horizon capital_cost without a
         # discount_rate / lifetime: use the capital recovery factor at the run's rate over the default life.
+        if annualised_capex > 0:
+            notes.append(f"No overnight cost given: the investment is the yearly cost over {life_default:g} years at the project discount rate.")
         overnight_capex = (
-            annualised_capex / capital_recovery_factor(discount_rate, _DEFAULT_LIFETIME) if annualised_capex > 0 else 0.0
+            annualised_capex / capital_recovery_factor(discount_rate, life_default) if annualised_capex > 0 else 0.0
         )
     # ``statistics.opex()`` integrates over the modelled window of H represented
     # hours, so the saving is a window total; a payback in YEARS needs the
-    # annual saving: × 8760/H.
+    # annual saving: × 8760/H (or the hours per year the user states).
     #   paybackYears = overnight_capex / (opex_savings_window · 8760/H)
     opex_savings = before["operatingCost"] - after_m["operatingCost"]
     H = float(base_network.snapshot_weightings["objective"].sum())
-    annual_savings = opex_savings * (HOURS_PER_YEAR / H) if H > 0 else 0.0
+    if payback_basis == "margin":
+        opex_savings = _margin(after_net, added_names, added_ess) - _margin(base_network, sorted(removed_names), [])
+        notes.append("Payback from the change of margin at nodal prices of the units taken out and added.")
+    annual_savings = opex_savings * (hours_per_year / H) if H > 0 else 0.0
     payback = round(overnight_capex / annual_savings, 2) if annual_savings > 1e-9 and overnight_capex > 0 else None
 
     remove_summary = " · ".join(f"{f['field']} ∈ {{{', '.join(f['values'])}}}" for f in filters)
@@ -340,4 +390,5 @@ def build_asset_swap(
         "after": after_m,
         "delta": delta,
         "paybackYears": payback,
+        "notes": notes,
     }

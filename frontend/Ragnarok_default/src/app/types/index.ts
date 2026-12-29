@@ -1040,6 +1040,14 @@ export interface EssConfig {
   lifetimeYears?: number | null;
   /** Fraction of stored energy lost per hour (0-1). */
   standingLoss?: number | null;
+  /** Efficiency of charging and of discharging; absent = the square root of the round trip. */
+  chargeEfficiency?: number | null;
+  dischargeEfficiency?: number | null;
+  /** Added to the price of energy bought, taken off the price of energy sold (currency per MWh). */
+  buyAdder?: number | null;
+  sellDeduction?: number | null;
+  /** The store ends as full as it starts (absent = true). */
+  cyclic?: boolean | null;
 }
 
 /** One size point of the ESS sweep. */
@@ -1110,6 +1118,14 @@ export interface AssetSwapConfig {
   addStorageMW: number | null;
   addStorageHours: number | null;
   addStorageCapexPerMW: number | null;
+  /** The rest is optional: absent or null keeps what the study does without it. */
+  /** Use the costs entered here also when the carrier is already in the model. */
+  useEnteredCosts?: boolean | null;
+  storageCarrier?: string | null;
+  storageRoundTripEfficiency?: number | null;
+  storageCyclic?: boolean | null;
+  lifetimeYears?: number | null;
+  paybackBasis?: 'operating' | 'margin' | null;
 }
 
 /** One side (before / after / delta) of the asset-swap comparison. */
@@ -1142,6 +1158,8 @@ export interface AssetSwapResult {
   after: AssetSwapSide;
   delta: AssetSwapSide;
   paybackYears: number | null;
+  /** Where costs, profile and lifetime came from. */
+  notes?: string[];
 }
 
 /** Bid-strategy simulator (Tier 2) + optimal-bid finder (Tier 3a). */
@@ -1160,6 +1178,8 @@ export interface BidStrategyConfig {
   maxMarkup: number | null;
   /** Optimal-mode: number of sweep steps. */
   steps: number | null;
+  /** Optimal-mode: lower bound of the sweep (absent = 0); below 0 = offers below cost. */
+  minMarkup?: number | null;
 }
 
 /** One side (baseline / strategic) of the bid-strategy comparison. */
@@ -1289,6 +1309,27 @@ export interface FinanceConfig {
   interestRate: number | null;
   /** Debt tenor (years). */
   tenorYears: number | null;
+  /** The rest is optional: absent or null keeps what the studies do without it. */
+  /** Hours a window total is made yearly with (absent = 8760). */
+  hoursPerYear?: number | null;
+  /** Lifetime of assets that state none (absent = 25). */
+  defaultLifetimeYears?: number | null;
+  taxRate?: number | null;
+  /** Straight-line depreciation (absent = the lifetime). */
+  depreciationYears?: number | null;
+  taxLosses?: 'carry' | 'refund' | 'lost' | null;
+  /** Yearly change of the margin; below 0 = degradation. */
+  marginGrowth?: number | null;
+  salvageShare?: number | null;
+  /** Invest each asset in its build_year instead of all in year 0. */
+  byBuildYear?: boolean | null;
+  repayment?: 'annuity' | 'equal' | 'bullet' | 'sculpted' | null;
+  graceYears?: number | null;
+  balloonShare?: number | null;
+  /** Column of the generators sheet with a contract price per MWh. */
+  priceColumn?: string | null;
+  /** Column of the unit sheets with another yearly income. */
+  incomeColumn?: string | null;
 }
 
 /** One company's project-finance metrics (F2). */
@@ -1326,6 +1367,8 @@ export interface CompanyStatementEntry {
   capacityIncome?: number;
   /** Income for holding reserve; absent in a run without a reserve price. */
   reserveIncome?: number;
+  /** Yearly income stated in a column of the model (`financeConfig.incomeColumn`). */
+  otherIncome?: number;
   /** Other pollutants and abatement equipment; absent in runs stored before they existed. */
   pollutantCost?: number;
   fuelVomCost: number;
@@ -1358,6 +1401,9 @@ export interface CompanyStatementResult {
   ownerColumn: string;
   currency: string;
   carbonPrice: number;
+  /** Carbon cost over priced emissions: the price as the emissions met it. */
+  carbonPriceByEmissions?: number | null;
+  notes?: string[];
   companies: CompanyStatementEntry[];
   totals: Omit<CompanyStatementEntry, 'company'>;
   /** Annualised emissions (tCO2e/yr) not attributed to any owner: owners + this = system total. */

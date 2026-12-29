@@ -3,16 +3,14 @@
  *
  * Sweep battery sizes; the run prices each size's energy-arbitrage revenue
  * against the system marginal price and reports NPV / IRR / payback, picking the
- * NPV-maximising size. Mutually exclusive with the LP-reshaping modes.
+ * NPV-maximising size. It needs a run with one price per hour and bus, so it is
+ * not available with stochastic, power flow or N-1 contingency runs.
  */
 import React from 'react';
 import {
   ContingencyConfig,
   EssConfig,
   PowerFlowConfig,
-  RollingHorizonConfig,
-  SamplingConfig,
-  SecurityConstrainedConfig,
   StochasticConfig,
 } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
@@ -25,10 +23,7 @@ export interface EssSectionProps {
   essConfig: EssConfig;
   onEssConfigChange: (config: EssConfig) => void;
   modelBuses: string[];
-  rollingConfig: RollingHorizonConfig;
   stochasticConfig: StochasticConfig;
-  samplingConfig: SamplingConfig;
-  sclopfConfig: SecurityConstrainedConfig;
   powerFlowConfig: PowerFlowConfig;
   contingencyConfig: ContingencyConfig;
 }
@@ -37,10 +32,7 @@ export function EssSection(props: EssSectionProps) {
   const cfg = props.essConfig;
   const buses = props.modelBuses;
   const blockReason =
-    props.rollingConfig.enabled ? 'rolling horizon' :
     props.stochasticConfig.enabled ? 'stochastic mode' :
-    props.sclopfConfig.enabled ? 'security-constrained (SCLOPF)' :
-    props.samplingConfig.enabled ? 'sampled snapshot blocks' :
     props.powerFlowConfig.enabled ? 'power flow' :
     props.contingencyConfig.enabled ? 'N-1 contingency' : '';
   const blocked = blockReason !== '';
@@ -98,7 +90,7 @@ export function EssSection(props: EssSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-hours">Duration (hours)</label>
             <NumberDraftInput
-              id="rs-ess-hours" min={0.5} step={0.5} className="sg-num-input" value={cfg.maxHours} whenEmpty={unset.maxHours}
+              id="rs-ess-hours" min={0} step={0.25} className="sg-num-input" value={cfg.maxHours} whenEmpty={unset.maxHours}
               onCommit={(maxHours) => set({ maxHours })}
             />
             <p className="sg-setting-hint">Energy capacity = power × duration (e.g. 4 h = a 4-hour battery).</p>
@@ -107,7 +99,7 @@ export function EssSection(props: EssSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-capex">Capital cost (/MW/yr)</label>
             <NumberDraftInput
-              id="rs-ess-capex" min={0} step={1000} className="sg-num-input" value={cfg.capitalCostPerMW}
+              id="rs-ess-capex" step={1000} className="sg-num-input" value={cfg.capitalCostPerMW}
               whenEmpty={unset.capitalCostPerMW} onCommit={(capitalCostPerMW) => set({ capitalCostPerMW })}
             />
             <p className="sg-setting-hint">Annualised (per year), the same basis as every capital cost in the model; the overnight cost is derived from it over the lifetime below.</p>
@@ -116,7 +108,7 @@ export function EssSection(props: EssSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-capex-mwh">Energy cost (/MWh/yr)</label>
             <NumberDraftInput
-              id="rs-ess-capex-mwh" min={0} step={500} className="sg-num-input" value={cfg.capitalCostPerMWh} whenEmpty={0}
+              id="rs-ess-capex-mwh" step={500} className="sg-num-input" value={cfg.capitalCostPerMWh} whenEmpty={0}
               onCommit={(capitalCostPerMWh) => set({ capitalCostPerMWh })}
             />
             <p className="sg-setting-hint">Annualised capital cost of the energy capacity (power × duration), on top of the per-MW cost.</p>
@@ -125,7 +117,7 @@ export function EssSection(props: EssSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-fom">Fixed O&amp;M (/MW/yr)</label>
             <NumberDraftInput
-              id="rs-ess-fom" min={0} step={500} className="sg-num-input" value={cfg.fixedOmPerMWYear} whenEmpty={0}
+              id="rs-ess-fom" step={500} className="sg-num-input" value={cfg.fixedOmPerMWYear} whenEmpty={0}
               onCommit={(fixedOmPerMWYear) => set({ fixedOmPerMWYear })}
             />
           </div>
@@ -133,7 +125,7 @@ export function EssSection(props: EssSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-vom">Variable cost (/MWh discharged)</label>
             <NumberDraftInput
-              id="rs-ess-vom" min={0} step={0.5} className="sg-num-input" value={cfg.variableCostPerMWh} whenEmpty={0}
+              id="rs-ess-vom" step={0.5} className="sg-num-input" value={cfg.variableCostPerMWh} whenEmpty={0}
               onCommit={(variableCostPerMWh) => set({ variableCostPerMWh })}
             />
           </div>
@@ -150,15 +142,48 @@ export function EssSection(props: EssSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-eff">Round-trip efficiency (%)</label>
             <NumberDraftInput
-              id="rs-ess-eff" min={10} max={100} step={1} className="sg-num-input" scale={100} value={cfg.roundTripEfficiency}
+              id="rs-ess-eff" step={1} className="sg-num-input" scale={100} value={cfg.roundTripEfficiency}
               whenEmpty={unset.roundTripEfficiency} onCommit={(roundTripEfficiency) => set({ roundTripEfficiency })}
             />
+            <p className="sg-setting-hint">Used as entered; at 0 or below no case can be solved, and the run says so.</p>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-ess-eff-in">Charging efficiency (%)</label>
+            <NumberDraftInput
+              id="rs-ess-eff-in" step={1} className="sg-num-input" scale={100} placeholder="root of the round trip" value={cfg.chargeEfficiency} onCommit={(chargeEfficiency) => set({ chargeEfficiency })}
+            />
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-ess-eff-out">Discharging efficiency (%)</label>
+            <NumberDraftInput
+              id="rs-ess-eff-out" step={1} className="sg-num-input" scale={100} placeholder="root of the round trip" value={cfg.dischargeEfficiency} onCommit={(dischargeEfficiency) => set({ dischargeEfficiency })}
+            />
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-ess-buy">Added to the price when charging (/MWh)</label>
+            <NumberDraftInput
+              id="rs-ess-buy" step={1} className="sg-num-input" placeholder="0" value={cfg.buyAdder} onCommit={(buyAdder) => set({ buyAdder })}
+            />
+            <p className="sg-setting-hint">Grid fee or levy on energy bought.</p>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-ess-sell">Taken off the price when discharging (/MWh)</label>
+            <NumberDraftInput
+              id="rs-ess-sell" step={1} className="sg-num-input" placeholder="0" value={cfg.sellDeduction} onCommit={(sellDeduction) => set({ sellDeduction })}
+            />
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-ess-cyclic">State of charge</label>
+            <select id="rs-ess-cyclic" className="sg-num-input" value={cfg.cyclic === false ? 'free' : 'cyclic'} onChange={(e) => set({ cyclic: e.target.value === 'cyclic' })}>
+              <option value="cyclic">Ends as full as it starts</option>
+              <option value="free">Starts empty, ends free</option>
+            </select>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-loss">Standing loss (%/h)</label>
             <NumberDraftInput
-              id="rs-ess-loss" min={0} max={99} step={0.01} className="sg-num-input" scale={100} value={cfg.standingLoss} whenEmpty={0}
+              id="rs-ess-loss" max={100} step={0.01} className="sg-num-input" scale={100} value={cfg.standingLoss} whenEmpty={0}
               onCommit={(standingLoss) => set({ standingLoss })}
             />
             <p className="sg-setting-hint">Share of stored energy that leaks away each hour (0 for a battery, higher for thermal or tank storage).</p>

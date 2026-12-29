@@ -8,25 +8,33 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
+from .cashflow import finance_terms
 from .company import _owner_map
 
 limits = use("project_settings.limits")
+refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
 number = use("utils.number")
 
 MODULE = "company"
-_MODES = "rolling horizon, stochastic, security-constrained, sampled-block, power-flow, or contingency modes."
 
 
 def _guard_asset_swap(ctx: mh.RunContext) -> None:
-    # Asset-swap re-solves the whole system with a carrier swapped, so it needs the plain optimise path.
-    if bool((ctx.options.get("assetSwapConfig") or {}).get("enabled", False)) and ctx.incompatible_modes:
-        raise HTTPException(status_code=400, detail=f"Asset-swap what-if cannot be combined with {_MODES}")
+    # Asset-swap re-solves the whole system with a carrier swapped. Sampled blocks are part of the build, so both sides have them.
+    refuse_with_core_modes(ctx, bool((ctx.options.get("assetSwapConfig") or {}).get("enabled", False)), "Asset-swap what-if", works_with=("sampled-block",))
 
 
 def _guard_ess(ctx: mh.RunContext) -> None:
-    # The ESS business case prices arbitrage against the base LMP, so it needs the plain optimise path.
-    if bool((ctx.options.get("essConfig") or {}).get("enabled", False)) and ctx.incompatible_modes:
-        raise HTTPException(status_code=400, detail=f"ESS business case cannot be combined with {_MODES}")
+    # The ESS business case is a price taker on the prices of the run, so it needs a run with one price per hour and bus.
+    refuse_with_core_modes(ctx, bool((ctx.options.get("essConfig") or {}).get("enabled", False)), "ESS business case",
+                           works_with=("rolling horizon", "security-constrained", "sampled-block"))
+
+
+def _guard_finance(ctx: mh.RunContext) -> None:
+    # A word no method stands for is refused before the solve: another method is never used in its place.
+    try:
+        finance_terms(ctx.options.get("financeConfig"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _asset_swap(ctx: mh.RunContext) -> dict[str, Any]:
@@ -52,12 +60,20 @@ def _asset_swap(ctx: mh.RunContext) -> dict[str, Any]:
         replace_ratio=number(cfg.get("replaceRatio"), 1.0),
         size_replacement=bool(cfg.get("sizeReplacement", False)),
         add_storage_mw=float(cfg.get("addStorageMW", 0.0) or 0.0),
-        add_storage_hours=float(cfg.get("addStorageHours", 4.0) or 4.0),
+        add_storage_hours=number(cfg.get("addStorageHours"), 4.0),
         add_storage_capex_per_mw=float(cfg.get("addStorageCapexPerMW", 0.0) or 0.0),
         currency=ctx.currency,
         emissions_factors=ctx.emissions_factors,
         solver_options=ctx.solver_options or {},
         io_api=ctx.io_api,
+        use_entered_costs=bool(cfg.get("useEnteredCosts")),
+        storage_carrier=str(cfg.get("storageCarrier") or "battery"),
+        storage_efficiency=number(cfg.get("storageRoundTripEfficiency"), 1.0),
+        storage_cyclic=cfg.get("storageCyclic") is not False,
+        lifetime_years=number(cfg.get("lifetimeYears"), 0.0) or None,
+        payback_basis=str(cfg.get("paybackBasis") or "operating"),
+        terms=finance_terms(ctx.options.get("financeConfig")),
+        run_notes=ctx.notes,
     )}
 
 
@@ -71,17 +87,19 @@ def _ess(ctx: mh.RunContext) -> dict[str, Any]:
     return {"essBusinessCase": build_ess_business_case(
         ctx.network,
         bus=str(cfg.get("bus", "") or ""),
-        max_hours=float(cfg.get("maxHours", 4.0) or 4.0),
+        max_hours=number(cfg.get("maxHours"), 4.0),
         capital_cost_per_mw=float(cfg.get("capitalCostPerMW", 0.0) or 0.0),
         min_size_mw=float(cfg.get("minSizeMW", 0.0) or 0.0),
         max_size_mw=float(cfg.get("maxSizeMW", 0.0) or 0.0),
         steps=int(cfg.get("steps", 6) or 6),
-        round_trip_efficiency=float(cfg.get("roundTripEfficiency", 0.9) or 0.9),
+        round_trip_efficiency=number(cfg.get("roundTripEfficiency"), 0.9),
         discount_rate=float(ctx.scenario.get("discountRate", 0.0) or 0.0),
         currency=ctx.currency,
         solver_options=ctx.solver_options or {},
         io_api=ctx.io_api,
         max_steps=limits.of_run(ctx.options, "limitEssSteps"),
+        terms=finance_terms(ctx.options.get("financeConfig")),
+        run_notes=ctx.notes,
         **ess_cost_kwargs(cfg),
     )}
 
@@ -137,6 +155,7 @@ def _company_finance(ctx: mh.RunContext) -> dict[str, Any]:
         discount_rate=float(ctx.scenario.get("discountRate", 0.0) or 0.0),
         currency=ctx.currency,
         debt=ctx.options.get("financeConfig") or None,
+        terms=finance_terms(ctx.options.get("financeConfig")),
         max_years=limits.of_run(ctx.options, "limitFinanceYears"),
         capacity={(r["component"], r["name"]): r["incomePerYear"] for r in market["rows"]} if market and market["price"] is not None else None,
         avoidable={(r["component"], r["name"]) for r in retired["rows"]} if retired else None,
@@ -153,6 +172,7 @@ def _company_statement(ctx: mh.RunContext) -> dict[str, Any]:
         currency=ctx.currency,
         emissions_factors=ctx.emissions_factors,
         debt=ctx.options.get("financeConfig") or None,
+        terms=finance_terms(ctx.options.get("financeConfig")),
         capacity=_capacity(ctx, "incomePerYear"),
         reserve=_reserve(ctx),
     )}
@@ -160,6 +180,7 @@ def _company_statement(ctx: mh.RunContext) -> dict[str, Any]:
 
 mh.register("guard", "asset-swap", _guard_asset_swap, module=MODULE, order=30)
 mh.register("guard", "ess", _guard_ess, module=MODULE, order=40)
+mh.register("guard", "finance-terms", _guard_finance, module=MODULE, order=50)
 mh.register("study", "asset-swap", _asset_swap, module=MODULE, order=120, payload_keys=("assetSwap",))
 mh.register("study", "ess", _ess, module=MODULE, order=130, payload_keys=("essBusinessCase",))
 mh.register("study", "company-breakdown", _company_breakdown, module=MODULE, order=140, payload_keys=("companies",))

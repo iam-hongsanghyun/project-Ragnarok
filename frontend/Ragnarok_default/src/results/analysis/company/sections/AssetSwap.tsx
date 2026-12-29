@@ -12,7 +12,6 @@ import {
   ContingencyConfig,
   PowerFlowConfig,
   RollingHorizonConfig,
-  SamplingConfig,
   SecurityConstrainedConfig,
   StochasticConfig,
   WorkbookModel,
@@ -33,7 +32,6 @@ export interface AssetSwapSectionProps {
   model: WorkbookModel;
   rollingConfig: RollingHorizonConfig;
   stochasticConfig: StochasticConfig;
-  samplingConfig: SamplingConfig;
   sclopfConfig: SecurityConstrainedConfig;
   powerFlowConfig: PowerFlowConfig;
   contingencyConfig: ContingencyConfig;
@@ -66,7 +64,6 @@ export function AssetSwapSection(props: AssetSwapSectionProps) {
     props.rollingConfig.enabled ? 'rolling horizon' :
     props.stochasticConfig.enabled ? 'stochastic mode' :
     props.sclopfConfig.enabled ? 'security-constrained (SCLOPF)' :
-    props.samplingConfig.enabled ? 'sampled snapshot blocks' :
     props.powerFlowConfig.enabled ? 'power flow' :
     props.contingencyConfig.enabled ? 'N-1 contingency' : '';
   const blocked = blockReason !== '';
@@ -154,24 +151,34 @@ export function AssetSwapSection(props: AssetSwapSectionProps) {
             )}
             <p className="sg-setting-hint">
               {addExists
-                ? 'Replacement inherits this carrier’s cost and availability from an existing unit.'
+                ? `Replacement takes this carrier’s availability${cfg.useEnteredCosts ? '' : ' and cost'} from an existing unit.`
                 : 'New carrier — set its costs below (units will be firm without an availability profile).'}
             </p>
           </div>
 
-          {!addExists && cfg.addCarrier && (
+          {addExists && (
+            <div className="sg-setting-row">
+              <label className="sg-setting-label">Replacement costs</label>
+              <div className="sg-btn-row">
+                <button className={`tb-btn sg-solver-btn${!cfg.useEnteredCosts ? '' : ' tb-btn--muted'}`} onClick={() => set({ useEnteredCosts: false })}>From the existing unit</button>
+                <button className={`tb-btn sg-solver-btn${cfg.useEnteredCosts ? '' : ' tb-btn--muted'}`} onClick={() => set({ useEnteredCosts: true })}>Entered here</button>
+              </div>
+            </div>
+          )}
+
+          {(!addExists || cfg.useEnteredCosts) && cfg.addCarrier && (
             <>
               <div className="sg-setting-row">
                 <label className="sg-setting-label" htmlFor="rs-swap-capex">Replacement capital cost (/MW/yr)</label>
                 <NumberDraftInput
-                  id="rs-swap-capex" min={0} step={1000} className="sg-num-input" value={cfg.addCapitalCost}
+                  id="rs-swap-capex" step={1000} className="sg-num-input" value={cfg.addCapitalCost}
                   whenEmpty={unset.addCapitalCost} onCommit={(addCapitalCost) => set({ addCapitalCost })}
                 />
               </div>
               <div className="sg-setting-row">
                 <label className="sg-setting-label" htmlFor="rs-swap-mc">Replacement marginal cost (/MWh)</label>
                 <NumberDraftInput
-                  id="rs-swap-mc" min={0} step={1} className="sg-num-input" value={cfg.addMarginalCost}
+                  id="rs-swap-mc" step={1} className="sg-num-input" value={cfg.addMarginalCost}
                   whenEmpty={unset.addMarginalCost} onCommit={(addMarginalCost) => set({ addMarginalCost })}
                 />
               </div>
@@ -206,6 +213,21 @@ export function AssetSwapSection(props: AssetSwapSectionProps) {
             </p>
           </div>
 
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-swap-life">Replacement lifetime (years)</label>
+            <NumberDraftInput
+              id="rs-swap-life" step={1} className="sg-num-input" placeholder="25" value={cfg.lifetimeYears} onCommit={(lifetimeYears) => set({ lifetimeYears })}
+            />
+            <p className="sg-setting-hint">Where the model states none; also turns the yearly cost into the investment the payback uses.</p>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-swap-payback">Payback from</label>
+            <select id="rs-swap-payback" className="sg-num-input" value={cfg.paybackBasis ?? 'operating'} onChange={(e) => set({ paybackBasis: e.target.value as AssetSwapConfig['paybackBasis'] })}>
+              <option value="operating">Operating cost saved by the system</option>
+              <option value="margin">Change of margin of the units swapped</option>
+            </select>
+          </div>
+
           <div className="sg-setting-divider" />
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-swap-ess">Paired storage (MW)</label>
@@ -220,16 +242,34 @@ export function AssetSwapSection(props: AssetSwapSectionProps) {
               <div className="sg-setting-row">
                 <label className="sg-setting-label" htmlFor="rs-swap-ess-hours">Storage duration (hours)</label>
                 <NumberDraftInput
-                  id="rs-swap-ess-hours" min={0.5} step={0.5} className="sg-num-input" value={cfg.addStorageHours}
+                  id="rs-swap-ess-hours" min={0} step={0.25} className="sg-num-input" value={cfg.addStorageHours}
                   whenEmpty={unset.addStorageHours} onCommit={(addStorageHours) => set({ addStorageHours })}
                 />
               </div>
               <div className="sg-setting-row">
                 <label className="sg-setting-label" htmlFor="rs-swap-ess-capex">Storage capital cost (/MW/yr)</label>
                 <NumberDraftInput
-                  id="rs-swap-ess-capex" min={0} step={1000} className="sg-num-input" value={cfg.addStorageCapexPerMW}
+                  id="rs-swap-ess-capex" step={1000} className="sg-num-input" value={cfg.addStorageCapexPerMW}
                   whenEmpty={unset.addStorageCapexPerMW} onCommit={(addStorageCapexPerMW) => set({ addStorageCapexPerMW })}
                 />
+              </div>
+              <div className="sg-setting-row">
+                <label className="sg-setting-label" htmlFor="rs-swap-ess-carrier">Storage carrier</label>
+                <input id="rs-swap-ess-carrier" type="text" className="sg-num-input" placeholder="battery" value={cfg.storageCarrier ?? ''} onChange={(e) => set({ storageCarrier: e.target.value })} />
+              </div>
+              <div className="sg-setting-row">
+                <label className="sg-setting-label" htmlFor="rs-swap-ess-eff">Storage round-trip efficiency (%)</label>
+                <NumberDraftInput
+                  id="rs-swap-ess-eff" step={1} className="sg-num-input" scale={100} placeholder="100, no losses" value={cfg.storageRoundTripEfficiency}
+                  onCommit={(storageRoundTripEfficiency) => set({ storageRoundTripEfficiency })}
+                />
+              </div>
+              <div className="sg-setting-row">
+                <label className="sg-setting-label" htmlFor="rs-swap-ess-cyclic">State of charge</label>
+                <select id="rs-swap-ess-cyclic" className="sg-num-input" value={cfg.storageCyclic === false ? 'free' : 'cyclic'} onChange={(e) => set({ storageCyclic: e.target.value === 'cyclic' })}>
+                  <option value="cyclic">Ends as full as it starts</option>
+                  <option value="free">Starts empty, ends free</option>
+                </select>
               </div>
             </>
           )}

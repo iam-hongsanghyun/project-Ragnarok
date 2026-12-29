@@ -144,7 +144,7 @@ def build_strategic_bidding(
         return None
 
     strategy = "withhold" if str(config.get("strategy")) == "withhold" else "markup"
-    steps = max(2, int(config.get("steps") or _DEF_STEPS))
+    steps = max(2, int(number(config.get("steps"), _DEF_STEPS)))
     max_level = (number(config.get("maxWithholdPct"), _DEF_MAX_WITHHOLD) if strategy == "withhold"
                  else number(config.get("maxAdder"), _DEF_MAX_ADDER))
     levels = np.linspace(0.0, max_level, steps + 1)
@@ -171,7 +171,7 @@ def build_strategic_bidding(
     other_cfg: dict[str, Any] | None = None
 
     if rival_units:
-        rounds = max(1, int(config.get("rounds") or _DEF_ROUNDS))
+        rounds = max(1, int(number(config.get("rounds"), _DEF_ROUNDS)))
         owner_level = 0.0
         rival_level = 0.0
         history: list[dict[str, Any]] = []

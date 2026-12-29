@@ -106,21 +106,26 @@ def build_bid_strategy(
     currency: str,
     solver_options: dict[str, Any] | None = None,
     io_api: str = "direct",
+    run_notes: list[str] | None = None,
 ) -> dict[str, Any] | None:
     """Compare an owner's profit under a markup strategy vs the price-taker baseline.
 
     Returns ``None`` when there is nothing to simulate (unsolved network, no
-    prices, owner has no generators) or the strategic re-solve fails.
+    prices, owner has no generators) or the strategic re-solve fails; ``run_notes`` then says why.
     """
     if not getattr(network, "is_solved", False):
         return None
     mp = network.buses_t.marginal_price
     if mp is None or mp.empty:
         return None
+    def nothing(why: str) -> None:
+        if run_notes is not None:
+            run_notes.append(f"Bid strategy: no result, {why}.")
+
     column = (owner_column or "owner").strip() or "owner"
     gens = [g for g in _owner_generators(model, owner, column) if g in network.generators.index]
     if not gens:
-        return None
+        return nothing(f"no generator has {owner!r} in column {column}")
 
     w = network.snapshot_weightings["objective"]
     mc_true = _true_marginal_cost(network, gens)
@@ -151,11 +156,11 @@ def build_bid_strategy(
         )
     except Exception as exc:  # noqa: BLE001 — never sink the run over the extra solve
         _log.warning("bid-strategy re-solve failed for owner %r: %s", owner, exc)
-        return None
+        return nothing(f"the market with the markup could not be solved: {exc}")
     status = str(result[0]) if isinstance(result, tuple) else str(result)
     if status not in ("ok", "optimal"):
         _log.warning("bid-strategy re-solve non-optimal for owner %r: %s", owner, status)
-        return None
+        return nothing(f"the market with the markup has no solution ({result[1] if isinstance(result, tuple) else status})")
 
     strategic = _profit(work, gens, mc_true)  # profit at TRUE cost, new clearing
     wmp = work.buses_t.marginal_price

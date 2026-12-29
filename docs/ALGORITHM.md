@@ -3083,3 +3083,36 @@ the best places first, or off all in proportion).
 
 **Example.** An area of 100 MW lies half on each side of the line between buses A and B: 50 MW each. At A a point of 60 MW (availability 0.30) and the half area (0.20) are cut at 100 MW: plant 1 holds
 60 + 40 MW with (60 x 0.30 + 40 x 0.20) / 100 = 0.26, plant 2 holds 10 MW with 0.20.
+
+## Company studies: yearly flows, loan and battery margin
+
+`backend/results/analysis/company/` (`cashflow.py`, `finance.py`, `ess.py`, `asset_swap.py`). The terms are fields of `options.financeConfig`; what is not stated leaves the same margin every year, no tax, all built in
+year 0, nothing left at the end and a level repayment.
+
+$$ M_t = M\,(1+g)^{t-1}, \quad D_t = C/n_d \;(t \le n_d), \quad T_t = \tau\,B_t, \quad CF_0 = -C, \quad CF_t = M_t - T_t + s\,C\,[t = L] $$
+
+ASCII: `M[t] = M*(1+g)^(t-1); D[t] = C/nd for t <= nd; T[t] = tau*B[t]; CF[0] = -C; CF[t] = M[t] - T[t] + s*C at t = L`
+
+$M$: margin of the first year [currency/yr], $g$: its growth [1/yr], $C$: overnight investment [currency], $n_d$: depreciation term [yr], $\tau$: tax rate, $s$: salvage share, $L$: lifetime [yr]. The taxable amount $B_t$ is
+$M_t - D_t$ after the losses of before (`carry`), as it is (`refund`), or not below 0 (`lost`). Interest is not deducted: the flow is that of the project, before finance.
+
+**Window to year.** $M = m \cdot H_y / H_w$ with $m$ the margin of the window, $H_w$ its hours and $H_y$ the stated hours per year (8760 when not stated). ASCII: `M = m * Hy / Hw`
+
+**Loan.** Interest $J_t$ and repayment $R_t$ on the balance $\Lambda_t$, principal $P$, rate $i$, tenor $n$, balloon $P_b$. `annuity`: level payment; `equal`: $R_t = (P - P_b)/n$; `bullet`: all at $n$; `sculpted`: the
+cover ratio $d$ is the same in every year. In the grace years only interest is paid.
+
+$$ J_t = i\,\Lambda_{t-1}, \quad \Lambda_t = \Lambda_{t-1} - R_t, \qquad R_t = \frac{A_t}{d} - J_t, \quad d = \frac{\sum_t A_t (1+i)^{-t}}{P - P_b (1+i)^{-n}} $$
+
+ASCII: `J[t] = i*L[t-1]; L[t] = L[t-1] - R[t]; R[t] = A[t]/d - J[t]; d = sum(A[t]/(1+i)^t) / (P - Pb/(1+i)^n)`
+
+$A_t$: flow of the year. `dscr` is the lowest yearly $A_t/(J_t + R_t)$, `dscrAverage` their mean.
+
+**Battery.** With $\eta_c, \eta_d$ one way (both $\sqrt{\eta}$ when only a round trip is stated), buy adder $a$, sell deduction $b$ and variable cost $v$ [currency/MWh], the margin is
+
+$$ m = \sum_t w_t \left[ (\pi_t - b - v)\,q_t - (\pi_t + a)\,c_t \right], \quad e_t = e_{t-1} + \Delta_t\,(\eta_c c_t - q_t/\eta_d) $$
+
+ASCII: `m = sum w*((p - b - v)*q - (p + a)*c); e[t] = e[t-1] + dt*(eta_c*c - q/eta_d)`
+
+$q, c$: discharge and charge at the grid [MW], $w$: hours the snapshot stands for, $\Delta$: length of the step [h]. The battery is a price taker that knows the prices of the window.
+
+**Payback of a swap.** Investment over the operating cost saved, or (`paybackBasis` = `margin`) over the change of revenue at nodal prices less operating cost of the units taken out and put in.

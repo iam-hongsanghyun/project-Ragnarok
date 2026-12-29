@@ -15,9 +15,10 @@ import numpy as np
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis.company.finance import storage_assets
+from backend.results.analysis.company.finance import link_assets, storage_assets
 
 primary_energy_emissions = use("emission_charges.accounting_primary_energy_emissions")
+process_assets = use("results_engine.process_assets")
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -67,7 +68,8 @@ def build_company_breakdown(
     gen_owner = _owner_map(model, "generators", column)
     sto_owner = _owner_map(model, "storage_units", column)
     store_owner = _owner_map(model, "stores", column)
-    if not gen_owner and not sto_owner and not store_owner:
+    process_owner, link_owner = _owner_map(model, "processes", column), _owner_map(model, "links", column)
+    if not gen_owner and not sto_owner and not store_owner and not process_owner and not link_owner:
         return None
 
     weights = network.snapshot_weightings["objective"].to_numpy()
@@ -90,7 +92,7 @@ def build_company_breakdown(
         return acc.setdefault(name, {
             "capacityMW": 0.0, "energyMWh": 0.0, "revenue": 0.0,
             "emissionsTonnes": 0.0, "generatorCount": 0.0, "storageCount": 0.0,
-            "storageEnergyMWh": 0.0,
+            "storageEnergyMWh": 0.0, "converterCount": 0.0,
         })
 
     untagged = 0
@@ -130,6 +132,16 @@ def build_company_breakdown(
         b["storageCount"] += 1
         b["storageEnergyMWh"] += a.energy_mwh
 
+    # Processes and links, every port at the price of its bus. The links of a store are part of the store.
+    for owners, rows in ((process_owner, process_assets(network, _storage_price, weights, names=list(process_owner))),
+                         (link_owner, link_assets(network, _storage_price, weights, list(link_owner)))):
+        for a in rows:
+            b = _bucket(owners[a.name])
+            b["capacityMW"] += a.capacity_mw
+            b["energyMWh"] += a.energy_mwh
+            b["revenue"] += a.revenue
+            b["converterCount"] += 1
+
     # Emissions: every emitting asset's primary-energy term goes to its owner (a stock that
     # depletes is the owner's emission even if the asset has no price signal).
     unassigned = 0.0
@@ -157,6 +169,7 @@ def build_company_breakdown(
             "emissionsTonnes": round(v["emissionsTonnes"], 2),
             "generatorCount": int(v["generatorCount"]),
             "storageCount": int(v["storageCount"]),
+            **({"converterCount": int(v["converterCount"])} if v["converterCount"] else {}),
             "storageEnergyMWh": round(v["storageEnergyMWh"], 2),
             **({} if capacity is None else {"capacityIncome": round(capacity.get(name, 0.0), 2)}),
         }
