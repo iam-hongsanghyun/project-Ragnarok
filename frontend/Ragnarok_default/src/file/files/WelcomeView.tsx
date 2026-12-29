@@ -14,7 +14,6 @@ import { WorkspaceTab } from 'app/types';
 import { RagnarokLogo } from 'app/shell/RagnarokLogo';
 import { ExampleMeta, listExamples } from './project_file/api';
 import { StarterPack, listStarterPacks } from 'tools/data/api/starterPacks';
-import { GuidedModelWizard, type WizardBuildResult } from './wizard/GuidedModelWizard';
 
 interface Props {
   onNavigate: (tab: WorkspaceTab) => void;
@@ -24,8 +23,6 @@ interface Props {
   onLoadExample?: (id: string) => void | Promise<void>;
   /** Build a country starter pack (recipe-assembled runnable workbook). */
   onLoadStarterPack?: (iso3: string, year: string | number) => void | Promise<void>;
-  /** Complete the Guided Model-Builder Wizard (W1): load fragment + apply run-control defaults. */
-  onCompleteWizard?: (result: WizardBuildResult) => void | Promise<void>;
 }
 
 interface Tile {
@@ -92,13 +89,12 @@ const TILES: Tile[] = [
   },
 ];
 
-type PickMode = null | 'example' | 'starter' | 'wizard';
+type PickMode = null | 'example' | 'starter';
 
-function StartChooser({ onStartScratch, onLoadExample, onLoadStarterPack, onCompleteWizard }: {
+function StartChooser({ onStartScratch, onLoadExample, onLoadStarterPack }: {
   onStartScratch?: () => void;
   onLoadExample?: (id: string) => void | Promise<void>;
   onLoadStarterPack?: (iso3: string, year: string | number) => void | Promise<void>;
-  onCompleteWizard?: (result: WizardBuildResult) => void | Promise<void>;
 }) {
   const [picking, setPicking] = useState<PickMode>(null);
   const [examples, setExamples] = useState<ExampleMeta[] | null>(null);
@@ -154,12 +150,6 @@ function StartChooser({ onStartScratch, onLoadExample, onLoadStarterPack, onComp
             <span className="welcome-start-card__title">Start with an example</span>
             <span className="welcome-start-card__blurb">Open a ready-made network that already solves, as a reference or a starting point.</span>
           </button>
-          {onCompleteWizard && (
-            <button type="button" className="welcome-start-card" onClick={() => setPicking('wizard')}>
-              <span className="welcome-start-card__title">Guided Model Wizard</span>
-              <span className="welcome-start-card__blurb">Answer 6 short questions (region, goal, horizon, policy) to assemble a runnable model with transparent defaults.</span>
-            </button>
-          )}
           {onLoadStarterPack && (
             <button type="button" className="welcome-start-card" onClick={() => setPicking('starter')}>
               <span className="welcome-start-card__title">Start with a country pack</span>
@@ -167,14 +157,6 @@ function StartChooser({ onStartScratch, onLoadExample, onLoadStarterPack, onComp
             </button>
           )}
         </div>
-      ) : picking === 'wizard' && onCompleteWizard ? (
-        <GuidedModelWizard
-          onCancel={() => setPicking(null)}
-          onComplete={async (result) => {
-            await onCompleteWizard(result);
-            setPicking(null);
-          }}
-        />
       ) : picking === 'example' ? (
         <div className="welcome-examples">
           <button type="button" className="welcome-back" onClick={() => setPicking(null)}>Back</button>
@@ -221,7 +203,7 @@ function StartChooser({ onStartScratch, onLoadExample, onLoadStarterPack, onComp
   );
 }
 
-export function WelcomeView({ onNavigate, onStartScratch, onLoadExample, onLoadStarterPack, onCompleteWizard }: Props) {
+export function WelcomeView({ onNavigate, onStartScratch, onLoadExample, onLoadStarterPack }: Props) {
   return (
     <div className="view welcome-view">
       <div className="welcome-content">
@@ -235,12 +217,11 @@ export function WelcomeView({ onNavigate, onStartScratch, onLoadExample, onLoadS
           </p>
         </header>
 
-        {(onStartScratch || onLoadExample || onLoadStarterPack || onCompleteWizard) && (
+        {(onStartScratch || onLoadExample || onLoadStarterPack) && (
           <StartChooser
             onStartScratch={onStartScratch}
             onLoadExample={onLoadExample}
             onLoadStarterPack={onLoadStarterPack}
-            onCompleteWizard={onCompleteWizard}
           />
         )}
 

@@ -905,13 +905,6 @@ horizontal-branch layout (`layoutGroupBoxes`), pointer-drag repositioning inside
 and obstacle-avoiding SVG Bézier/rounded-orthogonal connectors (`computeConnectorRoute`).
 Backed by `/api/flow*` and persisted in `project.db` `_app_state`.
 
-#### `GuidedModelWizard` (W1)
-
-Six-step onboarding wizard launched from `WelcomeView` (`file/files/wizard/GuidedModelWizard.tsx`,
-`logic/guidedWizardLogic.ts`, `guided-wizard.css`). Pure logic builds a run plan targeting existing
-`POST /api/import/starter-packs/{iso3}/{year}/build` or `POST /api/import/location-model/{iso3}`
-endpoints and computes per-field provenance (`'wizard-default'` vs `'user-edited'`).
-
 #### Experimental function gating
 
 `app/project_settings/logic/experimental.ts` consumes `ConfigBundle.experimental` (served from

@@ -139,7 +139,6 @@ pypsa_gui/
             ├── index.css            Core CSS (design tokens in `:root`, scoped by component prefix)
             ├── app/                 what many functions use: shell/ (top bar, panels, tab registry), components/, hooks/,
             │                          charts/, map/, constants/, config/, workbook/ (ExcelJS), utils/, types/
-            ├── file/files/wizard/   Guided Model Wizard (W1) on the Welcome screen
             └── <part>/<function>/   screens, hooks, API client and logic of one function; the parts of the backend, and training/
 ```
 

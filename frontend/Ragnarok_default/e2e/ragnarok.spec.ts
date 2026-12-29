@@ -103,33 +103,10 @@ test.describe.serial('Ragnarok real-browser E2E flows', () => {
     ).toEqual([]);
   });
 
-  test('Flow 1: Welcome screen and Guided Model Wizard navigation', async ({ page }) => {
+  test('Flow 1: Welcome screen', async ({ page }) => {
     await page.locator('button.topbar-brand--button').click();
     await expect(page.locator('.welcome-view')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Ragnarok', exact: true })).toBeVisible();
-
-    await page.getByRole('button', { name: /Guided Model Wizard/i }).click();
-    const wizard = page.getByTestId('guided-model-wizard');
-    await expect(wizard).toBeVisible();
-    await expect(wizard.locator('.guided-wizard__step-heading')).toContainText('Step 1 of 6');
-
-    // Step through all 6 wizard steps.
-    for (let step = 2; step <= 6; step += 1) {
-      await wizard.getByRole('button', { name: 'Next', exact: true }).click();
-      await expect(wizard.locator('.guided-wizard__step-heading')).toContainText(`Step ${step} of 6`);
-    }
-
-    // Step 6 (Review) shows the provenance table and build button.
-    await expect(wizard.locator('.guided-wizard__provenance-table')).toBeVisible();
-    await expect(wizard.getByRole('button', { name: /Build Runnable Model/i })).toBeVisible();
-
-    // Navigate back one step, then close/reset back to the Welcome choices.
-    await wizard.getByRole('button', { name: 'Back', exact: true }).click();
-    await expect(wizard.locator('.guided-wizard__step-heading')).toContainText('Step 5 of 6');
-
-    await wizard.getByRole('button', { name: 'Back to start' }).click();
-    await expect(wizard).toBeHidden();
-    await expect(page.getByRole('button', { name: /Guided Model Wizard/i })).toBeVisible();
   });
 
   test('Flow 2: Load three_bus example, inspect Model/Build sheets, edit setting, and persist across reload', async ({ page }) => {

@@ -20,7 +20,7 @@ Initial public release of Ragnarok.
   - Format v2 `project.db` storing PyPSA component/time-series sheets, `RAGNAROK_*` module/app configuration sheets, and `_app_state` settings in one portable file.
   - Automatic server-side retention of solved runs in per-run SQLite archives (`<run>.db`) for instant reload via History without re-solving.
   - ExcelJS workbook round-trip (`Open`, `Save`, `Save As`, `Export Project`, `Import Project`, `Export Result`) and PyPSA-native CSV folder, netCDF, HDF5, Excel, and MATPOWER import/export.
-  - W1 Guided Model Wizard and bundled starter/example projects.
+  - Bundled starter/example projects.
 - **Flow Graphical Scenario Tree (Experimental)**:
   - Layered graphical process groups, scenario tree authoring, yearly feedback loops, obstacle-avoiding SVG connectors, `.flow.json` import/export, and 6 MCP tools.
   - Gated behind the central Experimental registry (`backend/data/config/experimental.json`) and `showExperimental` project setting.

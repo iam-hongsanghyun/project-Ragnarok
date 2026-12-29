@@ -210,7 +210,6 @@ src/
     testing/                 helpers of the tests
   file/                      File menu
     files/
-      wizard/                guided model-builder wizard (W1) on the Welcome screen
     log/                     File / Log: the log of every part and the journal on one page
   model/
     editor/                  the Model view
