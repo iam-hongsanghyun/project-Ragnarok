@@ -7,6 +7,7 @@ import { SETTINGS_DEFAULTS } from 'app/constants';
 import { click, mount, settle, stubFetch, type Mounted } from 'app/testing/dom';
 import { FunctionPage } from 'app/shell/FunctionPage';
 import { GroupMenus } from 'app/shell/MenuBar';
+import { FUNCTIONS } from 'app/shell/tabs/registry';
 import { viewsOf, viewsOnOffer } from 'app/shell/tabs/viewsOnOffer';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { useViews } from 'app/shell/useViews';
@@ -62,6 +63,13 @@ describe('menu bar and function page visibility', () => {
     'analysis/climate_risk',
     'analysis/reliability',
     'run/flow',
+    'model/composites',
+    'demand/p2x',
+    'network/reduction',
+    'market/fuel',
+    'market/capacity',
+    'structure/day_ahead',
+    'structure/horizon',
   ];
 
   it('hides fully experimental functions when off and marks them when on', async () => {
@@ -71,6 +79,9 @@ describe('menu bar and function page visibility', () => {
     expect(offIds).toContain('analysis/bidding');
     expect(offIds).toContain('analysis/company');
     expect(offIds).toContain('analysis/contracts');
+    for (const id of ['market/reserves', 'policy/limits', 'policy/carbon', 'policy/constraints']) expect(offIds).toContain(id);
+    // Every component function is experimental, so the group has nothing to open while they are hidden.
+    expect(viewsOnOffer([], { showExperimental: false }).groups.map((g) => g.id)).toEqual(['file', 'model', 'market', 'tools', 'run', 'results']);
 
     const onViews = viewsOnOffer([], { showExperimental: true }).groups.flatMap(viewsOf);
     for (const id of FULLY_EXPERIMENTAL) {
@@ -159,6 +170,28 @@ describe('menu bar and function page visibility', () => {
     expect(btn?.textContent).toContain('Enable experimental functions');
     await click(btn);
     expect(enabled).toBe(true);
+  });
+
+  it('marks every item of the components, and of market and policy all but the four that are open', () => {
+    const open = FUNCTIONS
+      .filter((f) => /^(component|market)\//.test(f.folder))
+      .flatMap((f) => f.items.filter((i) => !isExperimentalItem(f.id, i.id)).map((i) => `${f.id}:${i.id}`));
+    expect(open.sort()).toEqual([
+      'market/reserves:reserve', 'policy/carbon:carbon', 'policy/constraints:constraints', 'policy/constraints:constraintsAdvanced', 'policy/limits:annualBudgets',
+    ]);
+    // Every item of the register is one the menu has.
+    for (const e of getExperimentalEntries()) {
+      const items = FUNCTIONS.find((f) => f.id === e.function)?.items.map((i) => i.id);
+      expect(items).toEqual(expect.arrayContaining(e.items));
+    }
+  });
+
+  it('counts an option or a sheet as used only when it is on', () => {
+    const ids = (model: Record<string, unknown>, options: Record<string, unknown>) => experimentalEntriesUsedByProject(model, options).map((e) => e.id);
+    expect(ids({ RAGNAROK_Rolling: [{ enabled: false }] }, { rollingConfig: { enabled: false }, riskPreference: undefined, twoStage: false })).toEqual([]);
+    expect(ids({ RAGNAROK_Rolling: [{ enabled: true }] }, {})).toEqual(['structure-horizon']);
+    expect(ids({}, { riskPreference: { alpha: 0.95, omega: 0.5 } })).toEqual(['structure-horizon']);
+    expect(ids({}, { retirementConfig: { enabled: false, parts: { storage: { enabled: true } } } })).toEqual(['generation-retirement']);
   });
 
   it('detects experimental features used by a saved project and renders the project banner', async () => {

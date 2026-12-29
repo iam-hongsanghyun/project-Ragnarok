@@ -340,7 +340,10 @@ class Part:
         return self.last
 
     def call_tool(self, session: str, name: str, arguments: dict[str, Any]) -> tuple[Any, list[str]]:
-        """``(answer, routes reached)`` of an MCP tool, called through the server's registry as an agent does."""
+        """``(answer, routes reached)`` of an MCP tool, called through the server's registry as an agent does.
+
+        Experimental functions are switched on, and the mark they add to an answer is left out: a tool then answers as its route does.
+        """
         import asyncio
 
         import httpx
@@ -373,7 +376,10 @@ class Part:
                 experimental.is_experimental_enabled = prev_exp
                 server.is_experimental_enabled = prev_srv_exp
 
-        return asyncio.run(call()), reached
+        answer = asyncio.run(call())
+        if isinstance(answer, dict) and "experimentalWarning" in answer:
+            answer = {k: v for k, v in answer.items() if k not in ("experimental", "experimentalWarning")}
+        return answer, reached
 
     def route_of(self, method: str, path: str) -> str:
         from starlette.routing import Match
