@@ -17,7 +17,7 @@ jest.mock('component/demand/p2x/api');
 const mockTypes = jest.mocked(fetchPlantTypes);
 const mockEdit = jest.mocked(previewPlantEdit);
 
-const types: PlantType[] = [{ id: 'ccgt', label: 'CCGT (gas turbine)', description: 'Combined-cycle gas plant.', technology: null, defaults: {},
+const types: PlantType[] = [{ id: 'ccgt', label: 'CCGT (gas turbine)', description: 'Combined-cycle gas plant.', defaults: {},
   fields: [
     { key: 'bus', label: 'Electricity bus (power out)', kind: 'bus', default: null, advanced: false, port: 'electricity', blank: 'first electricity bus', help: 'Where power is delivered.' },
     { key: 'pNom', label: 'Capacity', kind: 'number', default: 200, advanced: false, unit: 'MW' },

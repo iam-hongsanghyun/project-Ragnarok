@@ -8,7 +8,7 @@ import { API_BASE } from 'app/constants';
 import type { WorkbookModel } from 'app/types';
 import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
-import type { TechCatalogue, WaterfallStep } from 'app/composites/api';
+import type { WaterfallStep } from 'app/composites/api';
 
 export type P2XProduct = 'H2' | 'NH3' | 'MeOH' | 'eFuel';
 export const P2X_PRODUCTS: readonly P2XProduct[] = ['H2', 'NH3', 'MeOH', 'eFuel'];
@@ -27,10 +27,6 @@ async function readJson<T>(resp: Response): Promise<T> {
 const getJson = async <T,>(path: string): Promise<T> => readJson<T>(await fetch(`${API_BASE}${path}`));
 const sendJson = async <T,>(method: 'POST' | 'PUT', path: string, body: unknown): Promise<T> =>
   readJson<T>(await fetch(`${API_BASE}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
-
-// ── technologies ───────────────────────────────────────────────────────────────
-
-export const fetchTechnologies = () => getJson<TechCatalogue>('/api/p2x/technologies');
 
 // ── chain ──────────────────────────────────────────────────────────────────────
 
@@ -72,10 +68,11 @@ export const previewChain = (spec: ChainSpec, model: WorkbookModel) =>
 
 export interface RfnboConfig {
   enabled: boolean;
-  temporal: 'hourly' | 'monthly' | 'auto';
+  /** Null until the user chooses; needed with `enabled`. */
+  temporal: 'hourly' | 'monthly' | 'auto' | null;
   hourlyFrom: string;
   enforceAdditionality: boolean;
-  /** Null = emptied: the default of the rule applies. */
+  /** Null = emptied: the number of the Regulation applies. */
   additionalityMonths: number | null;
   unknownBuildYearAs: 'fail' | 'pass';
   enforceGeographic: boolean;
@@ -83,7 +80,8 @@ export interface RfnboConfig {
   designatedGenerators: string[];
   electrolysers: string[];
   chainId: string | null;
-  priceRule: { enabled: boolean; thresholdEurPerMwh: number | null; euaEurPerT: number | null };
+  priceRule: { enabled: boolean; thresholdEurPerMwh: number | null; euaEurPerT: number | null; euaFactor: number | null };
+  gridAlternatives: { renewableShareThreshold: number | null; intensityThresholdGPerMj: number | null; renewableCarriers: string[] | null };
 }
 export interface CheckRow { generator: string; status: 'pass' | 'fail' | 'unknown'; reason: string; buildYear?: number | null; electrolyserYear?: number | null; bus?: string }
 export interface RfnboChecks {
@@ -109,7 +107,8 @@ export const fetchRfnboChecks = (config: RfnboConfig, model: WorkbookModel) =>
 
 export interface ProductResult {
   product: string; label: string; producedTonnes: number; producedMwh: number; h2InMwh: number;
-  totalCost: number; costPerTonne: number; costPerMwh: number; costPerLitre?: number;
+  /** Null when a cost it is made of was not stated; `message` then names it. */
+  totalCost: number | null; costPerTonne: number | null; costPerMwh: number | null; costPerLitre?: number | null; message?: string;
   synthesisCapacityMw: number; synthesisFullLoadHours: number;
   components: Record<string, number>;
   waterfall: { unit: string; steps: WaterfallStep[] };
@@ -127,7 +126,7 @@ export interface P2XResults {
   chainId: string; chains: string[]; period: number | null; currency: string;
   electricityCost: 'nodal' | 'ppa'; electricityCostRequested: string;
   windowYears: number; snapshots: number;
-  lcoh: { perKg: number; totalCost: number; h2Kg: number; perComponent: Record<string, number>; costs: Record<string, number>; waterfall: { unit: string; steps: WaterfallStep[] } };
+  lcoh: { perKg: number | null; totalCost: number | null; message?: string; h2Kg: number; perComponent: Record<string, number>; costs: Record<string, number>; waterfall: { unit: string; steps: WaterfallStep[] } };
   electrolyser: { name: string; capacityMw: number; electricityMwh: number; h2Mwh: number; h2Tonnes: number; capacityFactor: number; fullLoadHours: number; fullLoadHoursPerYear: number; efficiencyLhv: number };
   products: Record<string, ProductResult>;
   ppa: { available: boolean; pricePerMwh?: number };

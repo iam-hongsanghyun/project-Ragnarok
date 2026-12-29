@@ -1,5 +1,5 @@
 /**
- * CompositeForm — add (or edit) one composite asset: connections first, then sizing and parameters, the technology data it reads,
+ * CompositeForm — add (or edit) one composite asset: connections first, then sizing and parameters, the technology values it is built from,
  * a schematic of how it plugs into the network, and the rows it will create.
  *
  * Every field comes from the backend type catalogue (`GET /api/build/plant/types`); a field with a `port` is a connection and is
@@ -12,8 +12,8 @@ import { derivedLines, type PlantCard, type PlantChange } from 'app/composites/l
 import { connectionsOf, fragmentComponentRows, isElectricCarrier, isGasCarrier, isH2Carrier, portPhrase } from 'app/composites/logic/connections';
 import { carrierRenewableClass, stringValue } from 'app/utils/helpers';
 import {
-  fetchP2XTechnologies, fetchPlantTechnologies, fetchPlantTypes, previewPlant, previewPlantEdit,
-  type PlantField, type PlantPreview, type PlantTechnologies, type PlantType, type TechCatalogue, type TechEntry,
+  fetchPlantTypes, loadTechnologyValues, previewPlant, previewPlantEdit,
+  type PlantEntry, type PlantField, type PlantPreview, type PlantType,
 } from 'app/composites/api';
 import { ConnectionSchematic } from './ConnectionSchematic';
 import { parseSeries, rowNames, RowSelect, TableField, withTable, type TableRow } from './TableField';
@@ -32,13 +32,24 @@ interface Props {
 
 type Values = Record<string, unknown>;
 
-/** Spec sent to the backend: blank -> omitted (the backend default applies), numbers parsed, JSON parsed, generator lists kept. */
+/** Spec sent to the backend: blank -> omitted (not stated), numbers parsed, JSON parsed, generator lists kept. */
 export function specFromValues(fields: PlantField[], values: Values): { spec: Values; error: string | null } {
   const spec: Values = {};
   for (const f of fields) {
     const raw = values[f.key];
-    if (f.kind === 'bool') { spec[f.key] = Boolean(raw); continue; }
+    if (f.kind === 'bool') { if (f.default !== null || typeof raw === 'boolean') spec[f.key] = Boolean(raw); continue; }
     if (f.kind === 'generators') { if (Array.isArray(raw) && raw.length > 0) spec[f.key] = raw; continue; }
+    if (f.kind === 'params') {
+      const out: Values = {};
+      for (const [key, v] of Object.entries((raw as Values | undefined) ?? {})) {
+        const n = Number(v);
+        if (v === '' || v === null) out[key] = null;                             // emptied: no longer stated
+        else if (Number.isFinite(n)) out[key] = n;
+        else return { spec, error: `${key} must be a number.` };
+      }
+      if (Object.keys(out).length > 0) spec[f.key] = out;
+      continue;
+    }
     if (f.kind === 'table') {
       const rows: Values[] = [];
       for (let i = 0; i < ((raw as TableRow[] | undefined) ?? []).length; i += 1) {
@@ -81,6 +92,7 @@ function startValues(type: PlantType, editing?: PlantCard | null, discountRate?:
     const stored = editing?.spec?.[f.key];
     const v = stored !== undefined ? stored : (f.key === 'discountRate' && discountRate !== undefined ? discountRate : f.default);
     if (f.kind === 'generators' || f.kind === 'table') out[f.key] = Array.isArray(v) ? v : [];
+    else if (f.kind === 'params') out[f.key] = { ...(v as Values | null) };
     else out[f.key] = f.kind === 'json' ? (v && Object.keys(v as object).length ? JSON.stringify(v) : '') : (v ?? '');
   }
   return out;
@@ -88,52 +100,32 @@ function startValues(type: PlantType, editing?: PlantCard | null, discountRate?:
 
 const fmt = (v: number): string => v.toLocaleString(undefined, { maximumFractionDigits: 4 });
 
-function TechTable({ title, notes, params }: { title: string; notes?: string; params: TechEntry['parameters'] }) {
-  return (
-    <details className="cmp-tech" open>
-      <summary>{title}</summary>
-      <table className="cmp-table cmp-table--compact" aria-label={`${title} data`}>
-        <thead><tr><th>Parameter</th><th className="num">Value</th><th>Unit</th><th>Source</th><th>Verified</th></tr></thead>
-        <tbody>
-          {Object.entries(params).map(([name, p]) => (
-            <tr key={name}>
-              <td>{name.replace(/_/g, ' ')}</td>
-              <td className="num">{fmt(p.value)}</td>
-              <td>{p.unit}</td>
-              <td title={p.note}>{p.source.document.split(',')[0]} ({p.source.locator}, {p.source.year})</td>
-              <td><span className={`cmp-chip cmp-chip--${p.verified}`}>{p.verified}</span></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {notes && <p className="cmp-note">{notes}</p>}
-    </details>
-  );
-}
+/** A technology value matters while every field its `when` names has one of the values. */
+const entryMatters = (e: PlantEntry, values: Values): boolean => Object.entries(e.when ?? {}).every(([key, any]) => any.includes(values[key] as never));
 
-/** The technology data the preview read, with its source and verified flag, from the plant file and the P2X file. */
-function TechnologyData({ keys }: { keys: { plants: string[]; p2x: string[] } }) {
-  const [plants, setPlants] = useState<PlantTechnologies | null>(null);
-  const [p2x, setP2x] = useState<TechCatalogue | null>(null);
-  const needPlants = keys.plants.length > 0;
-  const needP2x = keys.p2x.length > 0;
-  useEffect(() => {
-    let live = true;
-    if (needPlants && !plants) fetchPlantTechnologies().then((t) => { if (live) setPlants(t); }).catch(() => undefined);
-    if (needP2x && !p2x) fetchP2XTechnologies().then((t) => { if (live) setP2x(t); }).catch(() => undefined);
-    return () => { live = false; };
-  }, [needPlants, needP2x, plants, p2x]);
-  if (!needPlants && !needP2x) return null;
+/** The technology values of a type, one input each; a blank one says what it counts as. */
+function TechnologyValues({ field, values, onChange }: { field: PlantField; values: Values; onChange: (params: Values) => void }) {
+  const params = (values[field.key] as Values | undefined) ?? {};
+  const entries = (field.entries ?? []).filter((e) => entryMatters(e, values));
+  const groups = Array.from(new Set(entries.map((e) => e.technology)));
   return (
-    <section className="cmp-section" data-testid="technology-data">
-      <h4>Technology data used</h4>
-      {plants && keys.plants.map((k) => (k === 'fuels'
-        ? <TechTable key={k} title="Fuels" params={plants.fuels} />
-        : plants.technologies[k] ? <TechTable key={k} title={plants.technologies[k].label} notes={plants.technologies[k].notes} params={plants.technologies[k].parameters} /> : null))}
-      {p2x && keys.p2x.map((k) => (p2x.technologies[k] ? <TechTable key={k} title={p2x.technologies[k].label} notes={p2x.technologies[k].notes} params={p2x.technologies[k].parameters} /> : null))}
-      {((needPlants && !plants) || (needP2x && !p2x)) && <p className="cmp-note">Loading the technology data...</p>}
-      <p className="cmp-note">Values are the defaults of the data files; override one in Advanced (parameter overrides) or by editing the rows after applying.</p>
-    </section>
+    <>
+      {field.help && <p className="cmp-note">{field.help}</p>}
+      {groups.map((g) => (
+        <details key={g} className="cmp-tech" open>
+          <summary>{g}</summary>
+          <div className="cmp-grid">
+            {entries.filter((e) => e.technology === g).map((e) => (
+              <label key={e.key} className="cmp-field" htmlFor={`cmp-param-${e.key}`} title={e.key}>
+                <span>{e.label} ({e.unit})</span>
+                <input id={`cmp-param-${e.key}`} className="ss-input" type="number" step="any" value={String(params[e.key] ?? '')} placeholder={e.blank}
+                  onChange={(ev) => onChange({ ...params, [e.key]: ev.target.value })} />
+              </label>
+            ))}
+          </div>
+        </details>
+      ))}
+    </>
   );
 }
 
@@ -147,6 +139,8 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
   const [busy, setBusy] = useState(false);
   const [showAllBuses, setShowAllBuses] = useState(false);
   const [showOtherGens, setShowOtherGens] = useState(false);
+  const [perEur, setPerEur] = useState('');
+  const [loaded, setLoaded] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -165,9 +159,21 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
     setValues(startValues(type, editing, discountRate));
     setPreview(null);
     setError(null);
+    setLoaded(null);
   }, [type, editing, discountRate]);
 
-  const { spec, error: formError } = useMemo(() => (type ? specFromValues(type.fields, values) : { spec: {}, error: null }), [type, values]);
+  const { spec, error: formError } = useMemo(() => {
+    if (!type) return { spec: {}, error: null };
+    const out = specFromValues(type.fields, values);
+    for (const f of editing ? type.fields : []) {
+      const stored = editing?.spec?.[f.key];
+      // A field the stored plant does not have (built by an older version) is sent only once it was changed: the server knows what the plant was built with.
+      if (stored === undefined && (values[f.key] ?? '') === (f.default ?? '')) delete out.spec[f.key];
+      // An emptied field of a stored plant is no longer stated.
+      if (f.key !== 'plantId' && stored !== undefined && stored !== null && !(f.key in out.spec)) out.spec[f.key] = f.kind === 'generators' ? [] : null;
+    }
+    return out;
+  }, [type, values, editing]);
   const specKey = JSON.stringify(spec);
 
   useEffect(() => {
@@ -197,7 +203,8 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
   const shown = type.fields.filter((f) => !f.of || ((values[f.of] as TableRow[] | undefined) ?? []).length > 0);
   const ports = shown.filter((f) => f.port);
   const tables = shown.filter((f) => f.kind === 'table');
-  const params = shown.filter((f) => !f.port && !f.advanced && f.kind !== 'table' && !f.of);
+  const technology = shown.filter((f) => f.kind === 'params');
+  const params = shown.filter((f) => !f.port && !f.advanced && f.kind !== 'table' && f.kind !== 'params' && !f.of);
   const advanced = shown.filter((f) => !f.port && f.advanced);
   const ofTables = shown.filter((f) => f.of && f.kind !== 'table');               // settings of a table, shown under the tables
 
@@ -270,7 +277,7 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
   const renderField = (f: PlantField) => {
     const id = `cmp-${f.key}`;
     const label = `${f.label}${f.unit ? ` (${f.unit})` : ''}`;
-    if (f.kind === 'bool') {
+    if (f.kind === 'bool' && f.default !== null) {
       return (
         <label key={f.key} className="cmp-field cmp-field--check" title={f.help}>
           <input type="checkbox" checked={Boolean(values[f.key])} onChange={(e) => set(f.key, e.target.checked)} />
@@ -279,8 +286,14 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
       );
     }
     let control: React.ReactNode;
-    if (f.kind === 'select') {
-      control = <select id={id} className="ss-input" value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)}>{(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}</select>;
+    if (f.kind === 'bool') {
+      control = (
+        <select id={id} className="ss-input" value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value === '' ? '' : e.target.value === 'true')}>
+          <option value="">(choose)</option><option value="true">yes</option><option value="false">no</option>
+        </select>
+      );
+    } else if (f.kind === 'select') {
+      control = <select id={id} className="ss-input" value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)}>{(f.default ?? '') === '' && <option value="">{f.blank ? `(${f.blank})` : '(choose)'}</option>}{(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}</select>;
     } else if (f.kind === 'row') {
       control = <RowSelect id={id} field={f} value={values[f.key]} names={rowNames(f, values)} onChange={(v) => set(f.key, v)} />;
     } else if (f.kind === 'carrier') {
@@ -289,7 +302,7 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
     } else if (f.kind === 'json') {
       control = <textarea id={id} className="ss-input" value={String(values[f.key] ?? '')} placeholder="{}" onChange={(e) => set(f.key, e.target.value)} />;
     } else if (f.kind === 'number') {
-      control = <input id={id} className="ss-input" type="number" min={f.min} step="any" disabled={f.key === 'pNom' && (extendable || ((values.configurations as TableRow[] | undefined) ?? []).length > 0)} value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)} />;
+      control = <input id={id} className="ss-input" type="number" min={f.min} step="any" placeholder={f.blank} disabled={f.key === 'pNom' && (extendable || ((values.configurations as TableRow[] | undefined) ?? []).length > 0)} value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)} />;
     } else {
       control = <input id={id} className="ss-input" value={String(values[f.key] ?? '')} disabled={Boolean(editing) && f.key === 'plantId'} placeholder={f.key === 'plantId' ? type.id : undefined} onChange={(e) => set(f.key, e.target.value)} />;
     }
@@ -302,6 +315,22 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
   };
 
   const counts = preview ? Object.entries(preview.rowCounts).filter(([s]) => !s.startsWith('RAGNAROK')).map(([s, n]) => `${n} ${s}`).join(', ') : '';
+  const loadTechnology = async () => {
+    setBusy(true);
+    try {
+      const choices = Object.fromEntries(type.fields.filter((f) => f.kind === 'select' || f.kind === 'bool').map((f) => [f.key, values[f.key] === '' ? null : values[f.key]]));
+      const { params: own, ...rest } = await loadTechnologyValues(type.id, choices, perEur === '' ? null : Number(perEur));
+      const technologyValues = (own as Values | undefined) ?? {};
+      setValues((prev) => ({ ...prev, ...rest, ...(technology.length > 0 ? { params: { ...(prev.params as Values | undefined), ...technologyValues } } : {}) }));
+      setLoaded(`${Object.keys(rest).length + Object.keys(technologyValues).length} values loaded. They are inputs of this plant now: check and edit them.`);
+      setError(null);
+    } catch (e) {
+      setLoaded(null);
+      setError(e instanceof Error ? e.message : 'could not load the technology data');
+    } finally {
+      setBusy(false);
+    }
+  };
   const apply = async () => {
     if (!preview || busy) return;
     setBusy(true);
@@ -342,19 +371,35 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
         <div className="cmp-grid">{params.map(renderField)}</div>
         {advanced.length > 0 && (
           <details className="cmp-adv">
-            <summary>Advanced (escape hatch){type.technology ? `, defaults: ${type.technology}` : ''}</summary>
+            <summary>Advanced (escape hatch)</summary>
             <div className="cmp-grid">{advanced.map(renderField)}</div>
           </details>
         )}
       </section>
+
+      {(technology.length > 0 || type.loadable) && (
+        <section className="cmp-section" data-testid="technology-values">
+          <h4>Technology values</h4>
+          {type.loadable && (
+            <>
+              <div className="cmp-actions">
+                <button className="ghost-button sm" type="button" onClick={loadTechnology} disabled={busy}>Load technology data</button>
+                <label className="cmp-field" htmlFor="cmp-per-eur"><span>Project currency for 1 EUR</span>
+                  <input id="cmp-per-eur" className="ss-input" type="number" min={0} step="any" value={perEur} placeholder="not needed in a EUR project" onChange={(e) => setPerEur(e.target.value)} /></label>
+              </div>
+              <p className="cmp-note">Nothing is filled in by itself. Loading writes the example values of the technology file into the fields of this form; its costs are in EUR.</p>
+              {loaded && <p className="cmp-note" role="status">{loaded}</p>}
+            </>
+          )}
+          {technology.map((f) => <TechnologyValues key={f.key} field={f} values={values} onChange={(v) => set(f.key, v)} />)}
+        </section>
+      )}
 
       {tables.map((f) => (
         <TableField key={f.key} field={f} rows={(values[f.key] as TableRow[] | undefined) ?? []} buses={showAllBuses ? buses : buses.filter((b) => isElectricCarrier(stringValue(b.carrier)))}
           values={values} onChange={(rows) => setValues((prev) => withTable(type.fields, prev, f.key, rows))} />
       ))}
       {ofTables.length > 0 && <section className="cmp-section"><div className="cmp-grid">{ofTables.map(renderField)}</div></section>}
-
-      {preview?.technologies && <TechnologyData keys={preview.technologies} />}
 
       {connections && (
         <section className="cmp-section">

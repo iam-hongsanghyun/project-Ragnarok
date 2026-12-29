@@ -87,14 +87,15 @@ export function RfnboPanel({ model }: Props) {
             <div className="p2x-row">
               <label style={{ minWidth: 0 }}><input type="checkbox" checked={cfg.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> <b>RFNBO matching on</b></label></div>
             <div className="p2x-row"><label htmlFor="rf-temporal">Temporal correlation</label>
-              <select id="rf-temporal" value={cfg.temporal} onChange={(e) => set({ temporal: e.target.value as RfnboConfig['temporal'] })}>
+              <select id="rf-temporal" value={cfg.temporal ?? ''} onChange={(e) => set({ temporal: (e.target.value || null) as RfnboConfig['temporal'] })}>
+                <option value="">(choose)</option>
                 <option value="hourly">Hourly (every snapshot)</option>
                 <option value="monthly">Monthly (calendar month)</option>
                 <option value="auto">Auto (monthly before {cfg.hourlyFrom}, hourly from it)</option>
               </select></div>
             <p className="p2x-src">Art. 6: monthly is accepted until 31 Dec 2029; hourly from 1 Jan 2030 (a Member State may apply it from 1 Jul 2027). Monthly sums over the snapshots of each month with the snapshot weightings.</p>
             {monthlyTooLate && <div className="p2x-warn">The model starts in {year}: monthly matching is no longer accepted from {cfg.hourlyFrom}, so a monthly result would not demonstrate compliance.</div>}
-            {cfg.temporal !== 'hourly' && <div className="p2x-row"><label htmlFor="rf-from">Hourly from</label><input id="rf-from" type="text" value={cfg.hourlyFrom} onChange={(e) => set({ hourlyFrom: e.target.value })} /></div>}
+            {cfg.temporal !== null && cfg.temporal !== 'hourly' && <div className="p2x-row"><label htmlFor="rf-from">Hourly from</label><input id="rf-from" type="text" value={cfg.hourlyFrom} onChange={(e) => set({ hourlyFrom: e.target.value })} /></div>}
             <h4>Additionality (Art. 5(a), 3(b))</h4>
             <div className="p2x-row">
               <label style={{ minWidth: 0 }}><input type="checkbox" checked={cfg.enforceAdditionality} onChange={(e) => set({ enforceAdditionality: e.target.checked })} /> Drop designated generators that fail (candidate filter)</label></div>
@@ -110,7 +111,15 @@ export function RfnboPanel({ model }: Props) {
             <h4>Art. 6(3) price rule</h4>
             <div className="p2x-row">
               <label style={{ minWidth: 0 }}><input type="checkbox" checked={cfg.priceRule.enabled} onChange={(e) => set({ priceRule: { ...cfg.priceRule, enabled: e.target.checked } })} /> Report hours at or below</label>
-              <NumberDraftInput aria-label="Price threshold" value={cfg.priceRule.thresholdEurPerMwh} whenEmpty={defaults?.priceRule.thresholdEurPerMwh} onCommit={(thresholdEurPerMwh) => set({ priceRule: { ...cfg.priceRule, thresholdEurPerMwh } })} /> per MWh in the project's currency (20 EUR in the rule; informational)</div>
+              <NumberDraftInput aria-label="Price threshold" value={cfg.priceRule.thresholdEurPerMwh} onCommit={(thresholdEurPerMwh) => set({ priceRule: { ...cfg.priceRule, thresholdEurPerMwh } })} /> per MWh in the project's currency (informational)</div>
+            <div className="p2x-row"><label htmlFor="rf-eua">Allowance price</label>
+              <NumberDraftInput id="rf-eua" min={0} value={cfg.priceRule.euaEurPerT} onCommit={(euaEurPerT) => set({ priceRule: { ...cfg.priceRule, euaEurPerT } })} /> per tCO2, times
+              <NumberDraftInput aria-label="Factor on the allowance price" min={0} value={cfg.priceRule.euaFactor} whenEmpty={defaults?.priceRule.euaFactor} onCommit={(euaFactor) => set({ priceRule: { ...cfg.priceRule, euaFactor } })} /> raises the threshold when higher</div>
+            <h4>Grid electricity (Art. 4, reported only)</h4>
+            <div className="p2x-row"><label htmlFor="rf-res">Renewable share above</label>
+              <NumberDraftInput id="rf-res" min={0} value={cfg.gridAlternatives.renewableShareThreshold} whenEmpty={defaults?.gridAlternatives.renewableShareThreshold} onCommit={(renewableShareThreshold) => set({ gridAlternatives: { ...cfg.gridAlternatives, renewableShareThreshold } })} /> of generation (0 to 1)</div>
+            <div className="p2x-row"><label htmlFor="rf-int">Emission intensity below</label>
+              <NumberDraftInput id="rf-int" min={0} value={cfg.gridAlternatives.intensityThresholdGPerMj} whenEmpty={defaults?.gridAlternatives.intensityThresholdGPerMj} onCommit={(intensityThresholdGPerMj) => set({ gridAlternatives: { ...cfg.gridAlternatives, intensityThresholdGPerMj } })} /> gCO2e/MJ</div>
             <div className="p2x-row">
               <button type="button" className="p2x-btn p2x-btn--primary" onClick={save}>Save settings</button>
               {saved && <span className="p2x-src" role="status">{saved}</span>}</div>

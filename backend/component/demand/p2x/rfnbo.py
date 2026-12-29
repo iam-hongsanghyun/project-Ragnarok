@@ -65,25 +65,33 @@ ADDITIONALITY_MONTHS_DEFAULT = 36
 #: Art. 4(1): renewable share threshold; Art. 4(2): emission intensity threshold, gCO2e/MJ of electricity.
 GRID_RES_SHARE = 0.9
 GRID_INTENSITY_G_PER_MJ = 18.0
-#: Art. 6(3): price threshold EUR/MWh and the factor on the EUA price (EUR/tCO2).
-PRICE_RULE_EUR_PER_MWH = 20.0
+#: Art. 6(3): the factor on the EUA price (per tCO2). The price threshold itself (20 EUR/MWh in the Regulation) is money, so it is stated in the project's currency.
 PRICE_RULE_EUA_FACTOR = 0.36
 #: tCO2/MWh -> gCO2/MJ: 1e6 g/t / 3600 MJ/MWh.
 G_PER_MJ_PER_T_PER_MWH = 1.0e6 / 3600.0
-#: Carriers treated as renewable for the Art. 4 share (editable via gridAlternatives.renewableCarriers).
-RES_CARRIERS_DEFAULT = ("wind", "solar", "onwind", "offwind", "offwind-ac", "offwind-dc", "hydro", "ror", "solar-hsat", "pv", "geothermal")
 _ZONE_COLUMNS = ("bidding_zone", "zone", "country")
 RTOL = 1.0e-9
 ATOL = 1.0e-6
 
 
-def normalise_config(raw: dict[str, Any] | None) -> dict[str, Any]:
-    """``options.rfnboConfig`` with every default made explicit (a copy)."""
+def normalise_config(raw: dict[str, Any] | None, *, stated: bool = True) -> dict[str, Any]:
+    """The settings of the module (``options.rfnboConfig``), complete: the numbers of the Regulation where the user set none.
+
+    The matching period and the price threshold are the user's own and have no default. ``stated=False`` reads the settings of a finished run
+    without asking for them.
+
+    Raises:
+        ValueError: an unknown matching period, or (``stated``) a missing one with ``enabled`` or a missing price threshold with ``priceRule.enabled``.
+    """
     r = dict(raw or {})
     pr = dict(r.get("priceRule") or {})
     ga = dict(r.get("gridAlternatives") or {})
-    temporal = str(r.get("temporal") or "hourly").lower()
-    if temporal not in ("hourly", "monthly", "auto"):
+    temporal = str(r.get("temporal") or "").lower() or None
+    if temporal is None and stated and r.get("enabled"):
+        raise ValueError("RFNBO matching is on: state the matching period (rfnboConfig.temporal, 'Temporal correlation' in the RFNBO rules): hourly, monthly or auto. There is no default.")
+    if stated and pr.get("enabled") and pr.get("thresholdEurPerMwh") in (None, ""):
+        raise ValueError("The price rule is on: state its price threshold (rfnboConfig.priceRule.thresholdEurPerMwh, per MWh in the project's currency; the Regulation has 20 EUR). There is no default.")
+    if temporal not in (None, "hourly", "monthly", "auto"):
         raise ValueError(f"rfnboConfig.temporal must be hourly|monthly|auto, got {temporal!r}.")
     return {
         "enabled": bool(r.get("enabled", False)),
@@ -98,7 +106,8 @@ def normalise_config(raw: dict[str, Any] | None) -> dict[str, Any]:
         "enforceGeographic": bool(r.get("enforceGeographic", False)),
         "zoneColumn": r.get("zoneColumn") or None,
         "priceRule": {"enabled": bool(pr.get("enabled", False)),
-                      "thresholdEurPerMwh": number(pr.get("thresholdEurPerMwh"), PRICE_RULE_EUR_PER_MWH),
+                      "thresholdEurPerMwh": None if pr.get("thresholdEurPerMwh") in (None, "") else float(pr["thresholdEurPerMwh"]),
+                      "euaFactor": number(pr.get("euaFactor"), PRICE_RULE_EUA_FACTOR),
                       "euaEurPerT": None if pr.get("euaEurPerT") in (None, "") else float(pr["euaEurPerT"])},
         "gridAlternatives": {
             "renewableShareThreshold": number(ga.get("renewableShareThreshold"), GRID_RES_SHARE),
@@ -430,7 +439,7 @@ def compliance(
         designated_mw: summed output of the designated generators (MW).
         weights_h: hours per row.
         price: nodal price at the electrolyser bus (EUR/MWh), optional (Art. 6(3) count).
-        price_rule: ``{enabled, thresholdEurPerMwh, euaEurPerT}``.
+        price_rule: ``{enabled, thresholdEurPerMwh, euaEurPerT, euaFactor}``.
 
     Returns:
         ``{hourly: {...}, monthly: {...}, months: [...], art63: {...}}`` with, per regime, the share of
@@ -461,10 +470,10 @@ def compliance(
     months = [{"month": k, "electrolyserMwh": float(r.e), "designatedMwh": float(r.g), "unmatchedHourlyMwh": float(r.short_h),
                "unmatchedMonthlyMwh": float(r.short_m), "operatingHours": int(r.op_h)} for k, r in monthly.iterrows()]
     art63: dict[str, Any] = {"enabled": False}
-    if price is not None and price_rule and price_rule.get("enabled"):
-        thr = number(price_rule.get("thresholdEurPerMwh"), PRICE_RULE_EUR_PER_MWH)
+    if price is not None and price_rule and price_rule.get("enabled") and price_rule.get("thresholdEurPerMwh") is not None:
+        thr = float(price_rule["thresholdEurPerMwh"])
         if price_rule.get("euaEurPerT") is not None:
-            thr = max(thr, PRICE_RULE_EUA_FACTOR * float(price_rule["euaEurPerT"]))
+            thr = max(thr, number(price_rule.get("euaFactor"), PRICE_RULE_EUA_FACTOR) * float(price_rule["euaEurPerT"]))
         cheap = np.asarray(price, dtype=float) <= thr
         art63 = {"enabled": True, "thresholdEurPerMwh": thr, "operatingPeriodsAtOrBelow": int((cheap & operating).sum()),
                  "mwhAtOrBelow": float(e[cheap].sum()),
@@ -511,7 +520,7 @@ def grid_alternatives(
                   "notClassifiedCarriers": sorted(set(not_classified_carriers or [])),
                   "pass": bool(share > ga["renewableShareThreshold"]),
                   "maxFullLoadHours": cap_hours, "electrolyserFullLoadHours": electrolyser_hours,
-                  "note": "Needs a zone share above 90 % in the previous calendar year; the production-hours cap is share x hours. Reported only."},
+                  "note": "Needs a zone share above the threshold in the previous calendar year; the production-hours cap is share x hours. Reported only."},
         "art42": {"article": "Art. 4(2)", "emissionIntensityGPerMj": intensity, "threshold": ga["intensityThresholdGPerMj"],
                   "pass": bool(intensity < ga["intensityThresholdGPerMj"]) if not math.isnan(intensity) else None,
                   "note": "Also needs a PPA and Art. 6-7 correlation. Intensity = system CO2 / electricity demand in gCO2/MJ (indicative). Reported only."},

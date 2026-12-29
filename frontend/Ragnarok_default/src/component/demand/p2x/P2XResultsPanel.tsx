@@ -136,6 +136,7 @@ export function P2XResultsPanel({ runs: runsProp, run: runProp }: Props) {
 
       {data && (<>
         {data.warnings.map((w) => <div key={w} className="p2x-warn">{w}</div>)}
+        {[data.lcoh, ...Object.values(data.products)].map((x) => x.message && <div key={x.message} className="p2x-warn">{x.message}</div>)}
         {data.electricityCostRequested !== data.electricityCost && <div className="p2x-warn">PPA electricity cost needs designated generators; nodal price was used.</div>}
         <div className="p2x-kpis">
           <Kpi label="LCOH" value={`${fmt(data.lcoh.perKg)} ${cur}/kg`} sub={`${fmt(data.lcoh.h2Kg / 1000, 1)} t H2 · electricity ${data.electricityCost}`} />

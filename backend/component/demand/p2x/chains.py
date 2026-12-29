@@ -30,8 +30,8 @@ product at ``bus1`` and draws the other inputs through negative ``efficiency2`` 
 with ``h`` = MWh_H2 per MWh_product, ``e`` = MWh_el per MWh_product, ``m`` = t per MWh_product
 (the technology file's ``h2_input``, ``el_input``, ``n2_input`` / ``co2_input``).
 
-Costs follow PyPSA's own split: every extendable component carries ``overnight_cost`` (EUR per MW or MWh), ``fom_cost``
-(EUR per MW or MWh per year), ``lifetime`` and ``discount_rate`` (the chain's rate, which the UI sets from Settings); ``capital_cost`` is
+Costs follow PyPSA's own split: every extendable component carries ``overnight_cost`` (currency per MW or MWh), ``fom_cost``
+(currency per MW or MWh per year), ``lifetime`` and ``discount_rate`` (the chain's rate, else that of Settings); ``capital_cost`` is
 left blank. PyPSA annualises ``overnight_cost`` with the row's rate and the build pro-rates it to the window. The results read the
 effective cost back from the rebuilt network (``component/demand/p2x/results.py``) and never recompute an annuity.
 """
@@ -62,7 +62,7 @@ PRODUCTS: dict[str, dict[str, Any]] = {
             "feed": "n2", "storage": "nh3_storage", "label": "Ammonia"},
     "MeOH": {"tech": "methanolisation", "bus_carrier": "methanol", "link_carrier": "methanolisation", "lhv": "meoh_lhv_kwh_per_kg",
              "feed": "co2", "storage": "meoh_storage", "label": "Methanol"},
-    "eFuel": {"tech": "fischer_tropsch", "bus_carrier": "e-fuel", "link_carrier": "Fischer-Tropsch", "lhv": "efuel_lhv_kwh_per_kg",
+    "eFuel": {"tech": "fischer_tropsch", "bus_carrier": "e-fuel", "link_carrier": "Fischer-Tropsch", "lhv": None,
               "feed": "co2", "storage": "efuel_storage", "label": "E-fuel (FT liquids)"},
 }
 ALL_PRODUCTS = ("H2", *PRODUCTS)
@@ -141,19 +141,27 @@ def default_anchor_bus(model: Model) -> str | None:
 
 
 def default_spec() -> dict[str, Any]:
-    """The chain spec with every default (what the UI starts from)."""
+    """The empty chain spec: every key, with ``None`` where the user has to choose or may leave it out."""
     return {
-        "chainId": "p2x", "anchorBus": None, "discountRate": tech.default_discount_rate(),
-        "products": ["H2"], "h2Bus": None, "componentType": "process", "currencyPerEur": None,
-        "electrolyser": {"tech": "aec", "extendable": True, "pNom": 100.0, "pNomMax": None,
+        "chainId": "p2x", "anchorBus": None, "discountRate": None,
+        "products": [], "h2Bus": None, "componentType": "process",
+        "electrolyser": {"tech": None, "extendable": False, "pNom": None, "pNomMax": None,
                          "enforceMinLoad": False, "applyAvailability": True, "buildYear": 0},
-        "storage": {"type": "tank", "compressor": False, "extendable": True, "eNom": 0.0, "eNomMax": None},
-        "co2": {"source": "dac"},
-        "synthesis": {p: {"extendable": True, "pNom": 0.0, "pNomMax": None} for p in PRODUCTS},
-        "productStorage": {p: {"enabled": True, "extendable": True, "eNom": 0.0, "eNomMax": None} for p in PRODUCTS},
+        "storage": {"type": "none", "compressor": False, "extendable": False, "eNom": None, "eNomMax": None},
+        "co2": {"source": None},
+        "synthesis": {p: {"extendable": False, "pNom": None, "pNomMax": None} for p in PRODUCTS},
+        "productStorage": {p: {"enabled": False, "extendable": False, "eNom": None, "eNomMax": None} for p in PRODUCTS},
         "offtake": {p: {"mode": "none"} for p in ALL_PRODUCTS},
         "designatedGenerators": [], "params": {},
     }
+
+
+def _fixed_size(cfg: dict[str, Any], key: str, what: str, unit: str) -> float:
+    """The stated size of a part the solver does not size; it has no default."""
+    size = _opt(cfg.get(key))
+    if size is None:
+        raise ValueError(f"State the size of {what} ({key}, {unit}, above 0), or let the solver size it (extendable). There is no default.")
+    return size
 
 
 def _merge(base: dict[str, Any], over: dict[str, Any] | None) -> dict[str, Any]:
@@ -172,21 +180,24 @@ def _unit_row(role: str, label: str, sheet: str, row: Row, **extra: Any) -> dict
     return {"role": role, "label": label, "sheet": sheet, **{k: row[k] for k in keys if k in row}, **extra}
 
 
-def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
+def build_chain(spec_in: dict[str, Any] | None, model: Model, *, project_rate: float | None = None) -> dict[str, Any]:
     """Build a P2X chain.
 
     Args:
         spec_in: the chain spec (see :func:`default_spec`); only the keys to change are needed.
         model: the working model (sheets -> rows), read for the anchor bus, names and snapshots.
+        project_rate: the discount rate of the project's Settings, used where the spec states none.
 
     Returns:
-        ``{fragment, registry, summary, warnings, parameters, spec}``. ``fragment`` is a
+        ``{fragment, registry, summary, warnings, spec}``. ``fragment`` is a
         ``WorkbookFragment`` (``{"sheets": ..., "snapshots"?: [...]}``) for the fragment merge.
 
     Raises:
-        ValueError: bad spec (unknown product, missing bus, name collision, bad profile ...).
+        ValueError: a bad spec (unknown product, missing bus, name collision, bad profile ...), or a value the chain needs and the spec does not state.
     """
     spec = _merge(default_spec(), spec_in)
+    if spec.pop("currencyPerEur", None) not in (None, ""):
+        raise ValueError("currencyPerEur is no key of a chain: every value of params is in the currency of the project. The technology data is converted when it is loaded.")
     warnings: list[str] = []
     cid = str(spec["chainId"] or "").strip()
     if not _NAME_RE.match(cid):
@@ -199,7 +210,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
         raise ValueError(f"Unknown product(s) {bad}. Options: {list(ALL_PRODUCTS)}.")
     products = [p for p in ALL_PRODUCTS if p in products]
     if not products:
-        raise ValueError("Pick at least one product.")
+        raise ValueError(f"State the products of the chain (products): one or more of {', '.join(ALL_PRODUCTS)}. There is no default.")
     derivatives = [p for p in products if p in PRODUCTS]
 
     buses = model.get("buses") or []
@@ -207,7 +218,10 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
     anchor = next((b for b in buses if str(b.get("name")) == anchor_name), None)
     if anchor is None:
         raise ValueError(f"Anchor bus {anchor_name!r} not found in the model.")
-    r_disc = float(spec["discountRate"])
+    stated_rate = spec["discountRate"] if spec.get("discountRate") not in (None, "") else project_rate
+    if stated_rate is None:
+        raise ValueError("The costs of the chain need a discount rate: set it in Settings (Discount rate), or state discountRate.")
+    r_disc = float(stated_rate)
     if not (math.isfinite(r_disc) and r_disc > -1.0):
         raise ValueError(f"discountRate must be a number above -1 (0.05 = 5 %; at -1 a later year has no value to divide by), got {r_disc!r}.")
     if not 0.0 <= r_disc < 1.0:
@@ -215,23 +229,23 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
     if not spec.get("anchorBus") and not is_electricity(anchor.get("carrier"), flags_of(model.get("carriers"))):
         warnings.append(f"No bus has a carrier of electricity, so the chain takes its power from the first bus, {anchor_name!r}. Choose the anchor bus, "
                         "or set electricity = true on its carrier.")
-    rate = spec.get("currencyPerEur")
-    if rate not in (None, "") and not _num(rate) > 0:
-        raise ValueError(f"currencyPerEur must be a number above 0 (units of the project's currency for 1 EUR), got {rate!r}.")
-    per_eur = 1.0 if rate in (None, "") else _num(rate)
 
     el = spec["electrolyser"]
     ely_key = {"aec": "electrolyser_aec", "pem": "electrolyser_pem"}.get(str(el["tech"]).lower())
+    if el["tech"] in (None, ""):
+        raise ValueError("State the electrolyser technology (electrolyser.tech): aec or pem. There is no default.")
     if ely_key is None:
         raise ValueError(f"electrolyser.tech must be 'aec' or 'pem', got {el['tech']!r}.")
     st = spec["storage"]
     if st["type"] not in ("none", "tank", "cavern"):
         raise ValueError(f"storage.type must be none|tank|cavern, got {st['type']!r}.")
     co2_source = spec["co2"]["source"]
-    if co2_source not in ("dac", "point"):
+    if any(PRODUCTS[p]["feed"] == "co2" for p in derivatives) and co2_source in (None, ""):
+        raise ValueError(f"{' and '.join(p for p in derivatives if PRODUCTS[p]['feed'] == 'co2')} needs CO2: state its source (co2.source): dac or point. There is no default.")
+    if co2_source not in (None, "", "dac", "point"):
         raise ValueError(f"co2.source must be 'dac' or 'point', got {co2_source!r}.")
 
-    P = tech.resolve_parameters(spec.get("params"), per_eur)
+    P = tech.resolve_parameters(spec.get("params"))
     K = tech.constants()
     h2_lhv = K["h2_lhv_kwh_per_kg"]
 
@@ -270,15 +284,34 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
         bus_names[role] = bname
         return bname
 
-    def cost(per_unit: float, fom_pct: float) -> dict[str, float]:
-        """PyPSA's own cost split: ``overnight_cost`` (per MW or MWh; PyPSA annualises it with the row's ``lifetime`` and
-        ``discount_rate``) and ``fom_cost`` (fixed O&M per MW or MWh and year; a run multiplies it by its own length). ``capital_cost`` stays blank: no annuity is folded in here."""
-        return {"overnight_cost": round(per_unit, 6), "fom_cost": round(per_unit * fom_pct / 100.0, 6), "discount_rate": r_disc}
+    def capex(key: str, name: str, scale: float, extendable: bool, part: str) -> float | None:
+        """The overnight cost per MW or MWh of a part, ``None`` when it is not stated and the size is fixed."""
+        value = tech.need(P, key, name, f"the solver sizes {part} by its cost") if extendable else P[key][name]
+        if value is None and P[key]["fom"]:
+            tech.need(P, key, name, "the fixed O&M is a share of it")
+        return None if value is None else value * scale
 
-    def register(role: str, label: str, sheet: str, row: Row, overnight: float, fom_pct: float, life: float, unit: str) -> None:
+    def life(key: str) -> dict[str, float]:
+        return {} if P[key]["lifetime"] is None else {"lifetime": P[key]["lifetime"]}
+
+    def cost(per_unit: float | None, fom_pct: float | None) -> dict[str, float]:
+        """PyPSA's own cost split: ``overnight_cost`` (per MW or MWh; PyPSA annualises it with the row's ``lifetime`` and
+        ``discount_rate``) and ``fom_cost`` (fixed O&M per MW or MWh and year; a run multiplies it by its own length). ``capital_cost`` stays blank: no annuity is folded in here. A cost that is not stated writes no column."""
+        if per_unit is None:
+            return {}
+        fom = {} if fom_pct is None else {"fom_cost": round(per_unit * fom_pct / 100.0, 6)}
+        return {"overnight_cost": round(per_unit, 6), **fom, "discount_rate": r_disc}
+
+    def register(role: str, label: str, sheet: str, row: Row, overnight: float | None, key: str, unit: str, name: str = "capex") -> None:
         components[role] = {"sheet": sheet, "name": str(row["name"])}
-        fixed[role] = {"overnightPerUnit": overnight, "unit": unit, "fomPct": fom_pct, "lifetimeYears": life}
-        summary.append(_unit_row(role, label, sheet, row, overnightCapex=overnight, overnightUnit=unit))
+        fixed[role] = {"overnightPerUnit": overnight, "unit": unit, "fomPct": P[key]["fom"], "lifetimeYears": P[key]["lifetime"], "input": f"{key}.{name}"}
+        summary.append(_unit_row(role, label, sheet, row, **({} if overnight is None else {"overnightCapex": overnight, "overnightUnit": unit})))
+
+    def lhv_of(product: str) -> float:
+        """Lower heating value of a product (kWh/kg = MWh/t); the e-fuel is a mixture, so its own is stated."""
+        if product == "eFuel":
+            return tech.need(P, tech.EFUEL, "lhv", "tonnes and energy of the e-fuel are converted with it")
+        return h2_lhv if product == "H2" else K[PRODUCTS[product]["lhv"]]
 
     # ── H2 bus ─────────────────────────────────────────────────────────────────
     h2_name = spec.get("h2Bus")
@@ -294,38 +327,43 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
     eff_el = tech.lhv_efficiency(pe["specific_energy"], h2_lhv)
     if not 0.0 < eff_el <= 1.0:
         raise ValueError(f"Electrolyser LHV efficiency {eff_el:.3f} must be in (0, 1]; check specific_energy and the H2 LHV.")
-    stack_wear = pe["stack_capex"] * 1000.0 / pe["stack_lifetime_hours"]           # EUR/MWh_el
+    if P[ely_key]["specific_energy"] == h2_lhv and f"{ely_key}.specific_energy" not in (spec.get("params") or {}):
+        warnings.append(f"No electricity use is stated for the electrolyser ({ely_key}.specific_energy), so it has no loss: {h2_lhv:g} kWh per kg of H2.")
+    stack_wear = 0.0                                                                  # currency/MWh_el
+    if pe["stack_capex"] and pe["stack_lifetime_hours"]:
+        stack_wear = pe["stack_capex"] * 1000.0 / pe["stack_lifetime_hours"]
     water_m3_per_mwh = pe["water_use"] / 1000.0                                       # m3/MWh_el (1 m3 = 1000 kg)
-    water_cost = water_m3_per_mwh * P["water"]["supply_cost"]                         # EUR/MWh_el
+    water_price = tech.need(P, "water", "supply_cost", "the electrolyser uses water") if water_m3_per_mwh else P["water"]["supply_cost"] or 0.0
+    water_cost = water_m3_per_mwh * water_price                                       # currency/MWh_el
+    ely_ext = bool(el.get("extendable"))
+    ely_capex = capex(ely_key, "capex", 1000.0, ely_ext, "the electrolyser")
     ely_name = nm("electrolyser")
     carrier("electrolysis")
     ely: Row = {
         "name": ely_name, "bus0": bus_names["anchor"], "bus1": bus_names["h2"], "carrier": "electrolysis",
         "efficiency": round(eff_el, 8),
         "marginal_cost": round(stack_wear + water_cost, 6),
-        **cost(pe["capex"] * 1000.0, pe["fom"]),
-        "lifetime": pe["lifetime"],
+        **cost(ely_capex, pe["fom"]), **life(ely_key),
     }
-    if el.get("applyAvailability", True):
+    if el.get("applyAvailability", True) and pe["availability"] is not None:
         ely["p_max_pu"] = round(pe["availability"], 6)
     if int(_num(el.get("buildYear"))) > 0:
         ely["build_year"] = int(_num(el.get("buildYear")))
-    if el.get("extendable", True):
+    if ely_ext:
         ely["p_nom_extendable"] = True
         ely["p_nom"] = 0.0
         if _opt(el.get("pNomMax")):
             ely["p_nom_max"] = _opt(el.get("pNomMax"))
     else:
-        ely["p_nom"] = _num(el.get("pNom"))
+        ely["p_nom"] = _fixed_size(el, "pNom", "the electrolyser", "MW of electricity")
         if el.get("enforceMinLoad"):
             ely["committable"] = True
-            ely["p_min_pu"] = round(pe["min_load"] / 100.0, 6)
-    if el.get("enforceMinLoad") and el.get("extendable", True):
+            ely["p_min_pu"] = round(tech.need(P, ely_key, "min_load", "enforceMinLoad is on") / 100.0, 6)
+    if el.get("enforceMinLoad") and ely_ext:
         warnings.append("Minimum load needs a fixed electrolyser size (committable and extendable are mutually exclusive): "
                         "the minimum load is NOT enforced; set extendable=false and pNom to enforce it (MIP).")
     sheets["links"].append(ely)
-    register("electrolyser", f"Electrolyser ({'alkaline' if ely_key.endswith('aec') else 'PEM'})", "links", ely,
-             pe["capex"] * 1000.0, pe["fom"], pe["lifetime"], "currency/MW_el")
+    register("electrolyser", f"Electrolyser ({'alkaline' if ely_key.endswith('aec') else 'PEM'})", "links", ely, ely_capex, ely_key, "currency/MW_el")
 
     # ── H2 compression and storage ─────────────────────────────────────────────
     h2_store_bus = bus_names["h2"]
@@ -335,65 +373,73 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
         ps = P[store_tech]
         if use_comp:
             pc = P["h2_compressor"]
+            comp_capex = capex("h2_compressor", "capex", 1000.0, True, "the compressor")
             h2_store_bus = new_bus("h2_store", "H2 (compressed)")
             carrier("H2 compressor")
             comp: Row = {
                 "name": nm("compressor"), "bus0": bus_names["h2"], "bus1": h2_store_bus, "bus2": bus_names["anchor"],
                 "carrier": "H2 compressor", "efficiency": 1.0, "efficiency2": -round(pc["specific_energy_el"], 8),
                 "p_nom_extendable": True, "p_nom": 0.0,
-                **cost(pc["capex"] * 1000.0, pc["fom"]), "lifetime": pc["lifetime"],
+                **cost(comp_capex, pc["fom"]), **life("h2_compressor"),
             }
             dis: Row = {
                 "name": nm("h2_discharge"), "bus0": h2_store_bus, "bus1": bus_names["h2"], "carrier": "H2 compressor",
                 "efficiency": 1.0, "p_nom_extendable": True, "p_nom": 0.0, "capital_cost": 0.0,
             }
             sheets["links"] += [comp, dis]
-            register("compressor", "H2 compressor", "links", comp, pc["capex"] * 1000.0, pc["fom"], pc["lifetime"], "currency/MW_H2")
+            register("compressor", "H2 compressor", "links", comp, comp_capex, "h2_compressor", "currency/MW_H2")
             components["h2_discharge"] = {"sheet": "links", "name": dis["name"]}
             summary.append(_unit_row("h2_discharge", "H2 store discharge", "links", dis))
         carrier("H2 store")
+        store_ext = bool(st.get("extendable"))
+        store_capex = capex(store_tech, "capex", 1000.0, store_ext, "the H2 store")
         store: Row = {
             "name": nm("h2_store"), "bus": h2_store_bus, "carrier": "H2 store", "e_cyclic": True,
-            **cost(ps["capex"] * 1000.0, ps["fom"]), "lifetime": ps["lifetime"],
+            **cost(store_capex, ps["fom"]), **life(store_tech),
         }
-        if st.get("extendable", True):
+        if store_ext:
             store.update({"e_nom_extendable": True, "e_nom": 0.0})
             if _opt(st.get("eNomMax")):
                 store["e_nom_max"] = _opt(st.get("eNomMax"))
         else:
-            store["e_nom"] = _num(st.get("eNom"))
+            store["e_nom"] = _fixed_size(st, "eNom", "the H2 store", "MWh of H2")
         sheets["stores"].append(store)
-        register("h2_store", {"tank": "H2 tank", "cavern": "H2 salt cavern"}[st["type"]], "stores", store,
-                 ps["capex"] * 1000.0, ps["fom"], ps["lifetime"], "currency/MWh_H2")
+        register("h2_store", {"tank": "H2 tank", "cavern": "H2 salt cavern"}[st["type"]], "stores", store, store_capex, store_tech, "currency/MWh_H2")
 
     # ── Nitrogen and CO2 feeds ─────────────────────────────────────────────────
     needs_n2 = any(PRODUCTS[p]["feed"] == "n2" for p in derivatives)
     needs_co2 = any(PRODUCTS[p]["feed"] == "co2" for p in derivatives)
     if needs_n2:
         pa = P["asu"]
-        eta = 1.0 / pa["specific_energy_el"]                                          # t_N2/MWh_el
+        need_el = tech.need(P, "asu", "specific_energy_el", "ammonia needs nitrogen")
+        if need_el <= 0:
+            raise ValueError("Parameter 'asu.specific_energy_el' must be above 0: the size of the unit is counted in electricity.")
+        eta = 1.0 / need_el
+        asu_capex = capex("asu", "capex", eta, True, "the air separation")
         n2 = new_bus("n2", "N2")
         carrier("air separation")
         asu_sheet, asu = conversion_row(
             ctype, nm("asu"), [(bus_names["anchor"], 1.0), (n2, eta)], "air separation", p_nom_extendable=True, p_nom=0.0,
-            **cost(pa["capex"] * eta, pa["fom"]), lifetime=pa["lifetime"])
+            **cost(asu_capex, pa["fom"]), **life("asu"))
         sheets[asu_sheet].append(asu)
-        register("asu", "Air separation unit (N2)", asu_sheet, asu, pa["capex"] * eta, pa["fom"], pa["lifetime"], "currency/MW_el")
+        register("asu", "Air separation unit (N2)", asu_sheet, asu, asu_capex, "asu", "currency/MW_el")
     if needs_co2:
         key = "co2_dac" if co2_source == "dac" else "co2_point"
         pc2 = P[key]
         el_per_t = pc2["el_input"] + pc2["compression_el"] + pc2["heat_input"] / pc2["heat_cop"]   # MWh_el/t_CO2
+        if el_per_t <= 0:
+            tech.need({key: {"el_input": None}}, key, "el_input", "the size of the capture is counted in electricity, so its use cannot be 0")
         eta = 1.0 / el_per_t                                                                       # t_CO2/MWh_el
         co2 = new_bus("co2", "CO2 feed")
         link_c = "direct air capture" if co2_source == "dac" else "point-source capture"
         carrier(link_c)
+        cs_capex = capex(key, "capex", eta, True, "the CO2 capture")
         cs_extra: dict[str, Any] = {"marginal_cost": round(pc2["vom"] * eta, 6)} if pc2.get("vom") else {}   # EUR/MWh_el
         cs_sheet, cs = conversion_row(
             ctype, nm("co2_supply"), [(bus_names["anchor"], 1.0), (co2, eta)], link_c, p_nom_extendable=True, p_nom=0.0,
-            **cost(pc2["capex"] * eta, pc2["fom"]), lifetime=pc2["lifetime"], **cs_extra)
+            **cost(cs_capex, pc2["fom"]), **life(key), **cs_extra)
         sheets[cs_sheet].append(cs)
-        register("co2_supply", "Direct air capture" if co2_source == "dac" else "Point-source CO2 capture", cs_sheet, cs,
-                 pc2["capex"] * eta, pc2["fom"], pc2["lifetime"], "currency/MW_el")
+        register("co2_supply", "Direct air capture" if co2_source == "dac" else "Point-source CO2 capture", cs_sheet, cs, cs_capex, key, "currency/MW_el")
 
     # ── Synthesis links and product stores ─────────────────────────────────────
     for prod in derivatives:
@@ -408,45 +454,47 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
         else:
             pbus = new_bus(f"{prod}", meta["bus_carrier"])
         feed_bus = bus_names["n2"] if meta["feed"] == "n2" else bus_names["co2"]
-        feed_in = pp["n2_input"] if meta["feed"] == "n2" else pp["co2_input"]
+        feed_in = tech.need(P, meta["tech"], f"{meta['feed']}_input", f"{prod} is made with it")
         carrier(meta["link_carrier"])
         eta1 = 1.0 / h
         sy = spec["synthesis"].get(prod) or {}
+        syn_ext = bool(sy.get("extendable"))
+        syn_capex = capex(meta["tech"], "capex", 1000.0 * eta1, syn_ext, f"the {prod} synthesis")
         size: dict[str, Any] = {"p_nom_extendable": True, "p_nom": 0.0}
-        if sy.get("extendable", True):
+        if syn_ext:
             if _opt(sy.get("pNomMax")):
                 size["p_nom_max"] = _opt(sy.get("pNomMax"))
         else:
-            size = {"p_nom": _num(sy.get("pNom"))}
+            size = {"p_nom": _fixed_size(sy, "pNom", f"the {prod} synthesis", "MW of H2")}
         vom = {"marginal_cost": round(pp["vom"] * eta1, 6)} if pp.get("vom") else {}      # EUR/MWh_H2 in
         syn_sheet, synth = conversion_row(
             ctype, nm(f"synth_{prod}"),
             [(bus_names["h2"], 1.0), (pbus, eta1), (bus_names["anchor"], -pp["el_input"] / h), (feed_bus, -feed_in / h)],
-            meta["link_carrier"], **cost(pp["capex"] * 1000.0 * eta1, pp["fom"]),
-            lifetime=pp["lifetime"], **vom, **size)
+            meta["link_carrier"], **cost(syn_capex, pp["fom"]), **life(meta["tech"]), **vom, **size)
         sheets[syn_sheet].append(synth)
-        register(f"synth_{prod}", f"{meta['label']} synthesis", syn_sheet, synth, pp["capex"] * 1000.0 * eta1, pp["fom"], pp["lifetime"], "currency/MW_H2")
+        register(f"synth_{prod}", f"{meta['label']} synthesis", syn_sheet, synth, syn_capex, meta["tech"], "currency/MW_H2")
         ps_cfg = spec["productStorage"].get(prod) or {}
-        if ps_cfg.get("enabled", True):
+        if ps_cfg.get("enabled"):
             pst = P[meta["storage"]]
-            if "capex" in pst:
-                per_mwh = pst["capex"]
-            else:   # liquid tank priced per m3 -> per MWh_LHV
-                dens = K["meoh_density_t_per_m3"] if prod == "MeOH" else K["efuel_density_t_per_m3"]
-                per_mwh = pst["capex_per_m3"] / (dens * K[meta["lhv"]])
+            tank_ext = bool(ps_cfg.get("extendable"))
+            cost_name = "capex" if "capex" in pst else "capex_per_m3"
+            per_mwh = capex(meta["storage"], cost_name, 1.0, tank_ext, f"the {prod} tank")
+            if per_mwh is not None and cost_name == "capex_per_m3":   # liquid tank priced per m3 -> per MWh_LHV
+                dens = K["meoh_density_t_per_m3"] if prod == "MeOH" else tech.need(P, tech.EFUEL, "density", "the tank is priced per m3")
+                per_mwh /= dens * lhv_of(prod)
             carrier(f"{prod} store")
             ps_row: Row = {
                 "name": nm(f"store_{prod}"), "bus": pbus, "carrier": f"{prod} store", "e_cyclic": True,
-                **cost(per_mwh, pst["fom"]), "lifetime": pst["lifetime"],
+                **cost(per_mwh, pst["fom"]), **life(meta["storage"]),
             }
-            if ps_cfg.get("extendable", True):
+            if tank_ext:
                 ps_row.update({"e_nom_extendable": True, "e_nom": 0.0})
                 if _opt(ps_cfg.get("eNomMax")):
                     ps_row["e_nom_max"] = _opt(ps_cfg.get("eNomMax"))
             else:
-                ps_row["e_nom"] = _num(ps_cfg.get("eNom"))
+                ps_row["e_nom"] = _fixed_size(ps_cfg, "eNom", f"the {prod} tank", f"MWh of {prod}")
             sheets["stores"].append(ps_row)
-            register(f"store_{prod}", f"{meta['label']} tank", "stores", ps_row, per_mwh, pst["fom"], pst["lifetime"], f"currency/MWh_{prod}")
+            register(f"store_{prod}", f"{meta['label']} tank", "stores", ps_row, per_mwh, meta["storage"], f"currency/MWh_{prod}", cost_name)
 
     # ── Offtake loads (flat or profile) ────────────────────────────────────────
     snapshots = [str(r.get("snapshot")) for r in model.get("snapshots") or [] if r.get("snapshot") not in (None, "")]
@@ -458,7 +506,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
             warnings.append(f"No {prod} offtake: nothing asks for {prod}, so the chain stays idle.")
             continue
         bus = bus_names["h2"] if prod == "H2" else bus_names[prod]
-        lhv = K["h2_lhv_kwh_per_kg"] if prod == "H2" else K[PRODUCTS[prod]["lhv"]]        # kWh/kg = MWh/t
+        lhv = lhv_of(prod)        # kWh/kg = MWh/t
         if cfg.get("tonnesPerYear") not in (None, ""):
             level = _num(cfg["tonnesPerYear"]) * lhv / HOURS_PER_YEAR                    # MW_LHV
         else:
@@ -494,16 +542,16 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
     if missing:
         raise ValueError(f"Designated generator(s) not in the model: {missing}.")
     registry = {
-        "version": 2, "componentType": ctype, "chainId": cid, "anchorBus": bus_names["anchor"], "discountRate": r_disc, "products": products,
+        "version": 3, "componentType": ctype, "chainId": cid, "anchorBus": bus_names["anchor"], "discountRate": r_disc, "products": products,
         "buses": bus_names, "components": components, "fixedCosts": fixed,
         "electrolyser": {"tech": ely_key, "specificEnergyKwhPerKg": pe["specific_energy"], "efficiencyLhv": eff_el,
                          "stackWearEurPerMwhEl": stack_wear, "waterM3PerMwhEl": water_m3_per_mwh,
-                         "waterCostEurPerM3": P["water"]["supply_cost"], "buildYear": int(_num(el.get("buildYear")))},
-        "lhvKwhPerKg": {"H2": h2_lhv, **{p: K[PRODUCTS[p]["lhv"]] for p in derivatives}},
-        "efuelDensityTPerM3": K["efuel_density_t_per_m3"],
+                         "waterCostEurPerM3": water_price, "buildYear": int(_num(el.get("buildYear")))},
+        "lhvKwhPerKg": {"H2": h2_lhv, **{p: lhv_of(p) for p in derivatives}},
+        "efuelDensityTPerM3": P[tech.EFUEL]["density"],
         "designatedGenerators": designated,
-        "parameters": {k: {n: v for n, v in vals.items()} for k, vals in P.items()
-                       if k in (ely_key, "water", "h2_compressor", "asu", "co2_dac", "co2_point", "nh3_storage", "meoh_storage", "efuel_storage",
+        "parameters": {k: {n: v for n, v in vals.items() if v is not None} for k, vals in P.items()
+                       if k in (tech.EFUEL, ely_key, "water", "h2_compressor", "asu", "co2_dac", "co2_point", "nh3_storage", "meoh_storage", "efuel_storage",
                                 "h2_storage_tank", "h2_storage_tank_bare", "h2_storage_cavern", *(PRODUCTS[p]["tech"] for p in derivatives))},
     }
     sheets[REGISTRY_SHEET] = [{"name": cid, "json": json.dumps(registry, sort_keys=True)}]
@@ -512,5 +560,4 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
     if series_rows:
         sheets["loads-p_set"] = [{"snapshot": s, **series_rows[s]} for s in snapshots if s in series_rows]
         fragment["snapshots"] = snapshots
-    return {"fragment": fragment, "registry": registry, "summary": summary, "warnings": warnings,
-            "parameters": tech.catalogue(spec.get("params"))["technologies"], "spec": spec}
+    return {"fragment": fragment, "registry": registry, "summary": summary, "warnings": warnings, "spec": spec}

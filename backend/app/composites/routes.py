@@ -1,7 +1,7 @@
 """Build plants: one plant-type picker, one endpoint per action (types, preview / apply, edit, delete, list, results).
 
 * ``GET  /api/build/plant/types``          the plant types, the part each belongs to, their fields (key / label / unit / default / advanced) and defaults
-* ``GET  /api/build/plant/technologies``   the technology data file (value, unit, source, verified flag; LHV per Nm3)
+* ``GET  /api/build/plant/technologies``   the technology data file (value, unit, source); with ``type`` also its values as a spec of that type, to load on request
 * ``GET  /api/build/plants``               the plants of the session model (one card each; components expandable)
 * ``POST /api/build/plant``                build a plant; ``apply=false`` previews, ``apply=true`` merges it into the session
 * ``POST /api/build/plant/edit``           re-derive a plant's components from its stored spec + a patch (preview / apply)
@@ -24,6 +24,7 @@ know only the types which that part registered (:mod:`.types`); an unknown part 
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -33,9 +34,12 @@ from backend.app.hook_registry.table import use
 
 from . import catalog, registry, technologies, types
 from . import results as plant_results
+from .fields import entry_matters
 from .stored_run import open_run
 
 model_store = use("session.model_store")
+project_currency = use("project_settings.currency")
+run_settings = use("project_settings.run_settings")
 
 router = APIRouter(tags=["plants"])
 
@@ -44,6 +48,14 @@ def _session_model(session_id: str, *, full: bool = False) -> dict[str, list[dic
     if not model:
         raise HTTPException(status_code=400, detail="No working model in this session.")
     return model
+
+
+def project_rate(session_id: str) -> float | None:
+    """The discount rate of the project's Settings, the one place it is stated: a field left empty there means the default of Settings, as in a run."""
+    settings = run_settings.reader()
+    stated = {"discountRate": settings.read(model_store.get_app_state(session_id)).get("discountRate")}
+    rate = settings.fill_unset(stated, None)[0].get("discountRate")
+    return None if rate is None else float(rate)
 
 
 def _refuse(exc: ValueError, status: int = 400) -> HTTPException:
@@ -65,9 +77,31 @@ def plant_types(part: str | None = _PART) -> dict[str, Any]:
 
 
 @router.get("/api/build/plant/technologies")
-def plant_technologies() -> dict[str, Any]:
-    """The plant technology data: every parameter with value, unit, source, cost year / currency and a verified flag."""
-    return technologies.catalogue()
+def plant_technologies(
+    type: str | None = Query(None, description="A plant type: the answer then has `spec`, the values as inputs of that type."),
+    choices: str | None = Query(None, description="JSON object with the choices of the plant that decide which values it takes, e.g. {\"turbine\": \"ccgt\"}."),
+    currency_per_eur: float | None = Query(None, description="Project currency for 1 EUR; the costs of the file are in EUR."),
+    session_id: str = "default",
+) -> dict[str, Any]:
+    """The plant technology data: every value with its unit, source and cost year. It is applied to nothing; ``spec`` is for the user to load into a plant."""
+    out = technologies.catalogue()
+    if type is None:
+        return out
+    try:
+        kind = types.get(type)
+        if kind.load is None:
+            raise registry.PlantError(f"There is no technology data for the type {type!r}.")
+        rate = technologies.eur_rate(project_currency.of_project(session_id).code, currency_per_eur)
+        chosen = json.loads(choices) if choices else {}
+        if not isinstance(chosen, dict):
+            raise registry.PlantError("choices must be a JSON object.")
+        chosen = {**kind.spec(), **chosen}
+        spec = {k: v for k, v in kind.load(chosen, rate).items() if k in chosen}
+        taken = {e["key"] for f in kind.fields for e in f.get("entries") or [] if entry_matters(e, chosen)}
+        spec["params"] = {k: v for k, v in spec.get("params", {}).items() if k in taken}
+    except ValueError as exc:
+        raise _refuse(exc) from exc
+    return {**out, "type": type, "spec": spec}
 
 
 @router.get("/api/build/plants")
@@ -167,11 +201,11 @@ def build_plant(req: PlantRequest) -> dict[str, Any]:
     _inline_guard(req)
     model = _model_of(req, req.type)
     try:
-        built = catalog.build_plant(req.type, req.spec, model, part=req.part)
+        built = catalog.build_plant(req.type, req.spec, model, part=req.part, project_rate=project_rate(req.sessionId))
     except registry.PlantError as exc:
         raise _refuse(exc) from exc
     change = {"remove": {}, "release": [], "fragment": built["fragment"], "kept": {"buses": [], "carriers": []}}
-    out: dict[str, Any] = {k: built[k] for k in ("plantId", "type", "label", "fragment", "registry", "summary", "warnings", "spec", "technologies")}
+    out: dict[str, Any] = {k: built[k] for k in ("plantId", "type", "label", "fragment", "registry", "summary", "warnings", "spec")}
     out.update({"change": change, "rowCounts": _row_counts(built["fragment"]), "applied": False})
     if req.apply:
         out["write"] = _commit(req.sessionId, model, change)
@@ -185,10 +219,10 @@ def edit_plant(req: EditRequest) -> dict[str, Any]:
     _inline_guard(req)
     model = _model_of(req)
     try:
-        change = catalog.edit_plant(model, req.plantId, req.spec)
+        change = catalog.edit_plant(model, req.plantId, req.spec, project_rate=project_rate(req.sessionId))
     except registry.PlantError as exc:
         raise _refuse(exc) from exc
-    out = {k: change[k] for k in ("plantId", "type", "registry", "summary", "warnings", "spec", "fragment", "technologies")}
+    out = {k: change[k] for k in ("plantId", "type", "registry", "summary", "warnings", "spec", "fragment")}
     out["label"] = change["registry"]["label"]
     out.update({"change": {k: change[k] for k in ("remove", "release", "clear", "fragment", "kept") if k in change}, "applied": False,
                 "removed": {s: len(n) for s, n in change["remove"].items()}, "rowCounts": _row_counts(change["fragment"])})
@@ -241,7 +275,7 @@ def sync_composites(req: SyncRequest) -> dict[str, Any]:
     _inline_guard(req)
     model = _model_of(req)
     try:
-        out = catalog.sync_composites(model)
+        out = catalog.sync_composites(model, project_rate=project_rate(req.sessionId))
     except registry.PlantError as exc:
         raise _refuse(exc) from exc
     out["applied"] = False
@@ -260,7 +294,8 @@ def place_plants(req: PlaceRequest) -> dict[str, Any]:
     model = req.model if req.model is not None else _session_model(req.sessionId, full=False)
     try:
         type_id, spec, default_prefix = catalog.place_source(model, req.type, req.spec, req.fromPlant, req.template)
-        placed = catalog.place_plants(type_id, spec, req.buses, model, prefix=req.prefix or default_prefix, share_ports=req.sharePorts, part=req.part)
+        placed = catalog.place_plants(type_id, spec, req.buses, model, prefix=req.prefix or default_prefix, share_ports=req.sharePorts, part=req.part,
+                                      project_rate=project_rate(req.sessionId))
     except registry.PlantError as exc:
         raise _refuse(exc) from exc
     change = {"remove": {}, "release": [], "fragment": placed["fragment"], "kept": {"buses": [], "carriers": []}}

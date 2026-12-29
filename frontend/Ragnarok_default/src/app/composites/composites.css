@@ -39,8 +39,6 @@
 .cmp-missing { color: var(--danger-strong); }
 .cmp-link { background: none; border: 0; padding: 0; cursor: pointer; color: var(--brand); font: inherit; }
 .cmp-chip { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: var(--fs-2xs); font-weight: 600; }
-.cmp-chip--file, .cmp-chip--derived { background: var(--brand-soft); color: var(--brand); }
-.cmp-chip--literature, .cmp-chip--literature-recalled, .cmp-chip--assumption { background: var(--warn-soft); color: var(--warn-text); }
 .cmp-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-sm); }
 .cmp-schematic { margin: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
 .cmp-schematic svg { max-width: 100%; height: auto; }

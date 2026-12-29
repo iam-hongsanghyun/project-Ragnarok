@@ -349,11 +349,13 @@ def build_bess_system(battery: str = "none") -> pypsa.Network:
 # Build -> Generators step takes, so the checkpoint holds exactly what the learner's clicks make.
 
 def _add_plant(model: dict, type_id: str, spec: dict) -> None:
-    """Merge one plant (the plant picker's fragment, registry row included) into ``model`` in place."""
+    """Merge one plant (the plant picker's fragment, registry row included) into ``model`` in place, with the technology data loaded into its inputs (1 EUR = 1)."""
     from backend.app.composites import catalog
     from backend.app.session import fragment_merge
 
-    built = catalog.build_plant(type_id, spec, model)
+    kind = catalog.types.get(type_id)
+    loaded = kind.load(catalog.merge_spec(kind.spec(), spec), 1.0)
+    built = catalog.build_plant(type_id, catalog.merge_spec(loaded, spec), model)
     merged = fragment_merge.merge_fragment(model, built["fragment"])
     model.clear()
     model.update(merged)
@@ -367,7 +369,7 @@ P2X_WIND_DAYS = (0.55, 0.35, 0.15, 0.1, 0.45, 0.7, 0.5)
 #: Explicit ``renewable`` flags for the base carriers (PyPSA's converter omits custom carrier attrs).
 P2X_CARRIER_RENEWABLE = {"AC": False, "gas": False, "solar": True, "wind": True}
 #: The P2X plant the module has the learner add from Build -> Generators (blank plant name = ``p2x``).
-P2X_PLANT_SPEC = {"plantId": "p2x", "extendable": True, "product": "H2", "storage": "tank", "offtakeMw": 30.0,
+P2X_PLANT_SPEC = {"plantId": "p2x", "extendable": True, "product": "H2", "electrolyserTech": "aec", "storage": "tank", "storageExtendable": True, "offtakeMw": 30.0,
                   "discountRate": EXAMPLE_DISCOUNT, "chain": {"designatedGenerators": ["solar", "wind"]}}
 
 
@@ -421,7 +423,7 @@ COFIRE_SUN_DAYS = (1.0, 0.7, 0.95)
 #: Explicit ``renewable`` flags for the base carriers (PyPSA's converter omits custom carrier attrs).
 COFIRE_CARRIER_RENEWABLE = {"AC": False, "oil": False, "solar": True, "H2": False}
 #: The co-firing plant the module ends with (Build -> Generators -> Gas + H2 co-firing (fuel network)).
-COFIRE_PLANT_SPEC = {"plantId": "cofire", "pNom": 200.0, "h2Bus": "h2", "blendMax": 0.3, "blendMin": 0.3,
+COFIRE_PLANT_SPEC = {"plantId": "cofire", "turbine": "ccgt", "pNom": 200.0, "h2Bus": "h2", "blendMax": 0.3, "blendMin": 0.3,
                      "blendUnit": "vol", "blendScope": "hourly", "committable": True, "minLoadEfficiency": 0.52,
                      "startCostWarm": 120.0, "startWarmAfterHours": 5.0, "discountRate": EXAMPLE_DISCOUNT}
 

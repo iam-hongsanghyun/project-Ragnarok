@@ -2,7 +2,7 @@
 
 Everything is computed from the run's stored model, solved outputs and options — the
 same numbers the UI shows, server-side (the UI only draws them). Money is in the
-model's currency (the technology file is EUR2025; no FX is applied).
+model's currency. A levelised cost is given only when every cost it is made of is stated; otherwise a message names the missing inputs (:func:`missing_costs`).
 
 Algorithm (levelised cost of hydrogen):
     $$\\mathrm{LCOH}=\\frac{C_{ely}+C_{comp}+C_{stor}+C_{elec}+C_{water}+C_{wear}}{M_{H_2}}$$
@@ -86,8 +86,21 @@ def _fixed_charge(run: _Run, reg: dict[str, Any], role: str) -> dict[str, float]
     if _native(row):
         return {"capacity": capacity, "capex": total, "fom": capacity * run.effective_fom(comp["sheet"], comp["name"])}
     fc = reg["fixedCosts"][role]
+    if not fc["fomPct"] or not fc["lifetimeYears"]:  # no cost was stated, or none of it is fixed O&M
+        return {"capacity": capacity, "capex": total, "fom": 0.0}
     share = tech.fom_share(fc["fomPct"], fc["lifetimeYears"], float(reg["discountRate"]))
     return {"capacity": capacity, "capex": total * (1 - share), "fom": total * share}
+
+
+def missing_costs(reg: dict[str, Any], roles: list[str]) -> list[str]:
+    """The inputs of the costs that ``roles`` of the chain were built without (``electrolyser_aec.capex``)."""
+    fixed = reg.get("fixedCosts") or {}
+    return list(dict.fromkeys(str(fixed[r].get("input") or r) for r in roles if r in fixed and fixed[r].get("overnightPerUnit") is None))
+
+
+def _not_given(what: str, missing: list[str]) -> str:
+    return (f"The {what} cannot be calculated: no cost is stated for {', '.join(missing)}. State {'it' if len(missing) == 1 else 'them'} under Technology values of the "
+            "P2X chain (0 if it costs nothing) and run again.")
 
 
 def _energy(run: _Run, arr: np.ndarray) -> float:
@@ -152,7 +165,7 @@ def _chain_costs(run: _Run, reg: dict[str, Any], mode: str, cfg: dict[str, Any])
     cap_ely = run.capacity("links", ely)
 
     # designated generation (for matching, and for the PPA price)
-    cfg_n = rf.normalise_config(run.options.get("rfnboConfig"))
+    cfg_n = rf.normalise_config(run.options.get("rfnboConfig"), stated=False)
     sets = rf.resolve_sets(run.model, {**cfg_n, "designatedGenerators": cfg_n["designatedGenerators"] or list(reg.get("designatedGenerators", []))})
     designated = [g for g in sets["designated"] if g in run.rows.get("generators", {})]
     des_mw = np.sum([run.col("generators-p", g) for g in designated], axis=0) if designated else np.zeros(run.n)
@@ -199,6 +212,7 @@ def _chain_costs(run: _Run, reg: dict[str, Any], mode: str, cfg: dict[str, Any])
     }
     lhv_h2 = float(reg["lhvKwhPerKg"]["H2"])
     h2 = lcoh_from_components(h2_costs, h2_mwh, lhv_h2)
+    h2_missing = missing_costs(reg, ["electrolyser", "compressor", "h2_store"])
     hours_window = float(run.w.sum())
     eff = float(reg["electrolyser"]["efficiencyLhv"])
     ely_stats = {
@@ -256,21 +270,29 @@ def _chain_costs(run: _Run, reg: dict[str, Any], mode: str, cfg: dict[str, Any])
             "synthesisFullLoadHours": h2_in / syn_fix["capacity"] if syn_fix["capacity"] > 0 else 0.0,
         }
         if p == "eFuel":
-            dens = float(reg.get("efuelDensityTPerM3", 0.8))                    # t/m3 = kg/l
-            mwh_per_litre = dens * lhv / 1000.0
-            entry["costPerLitre"] = entry["costPerMwh"] * mwh_per_litre
-            entry["energyPerLitreMwh"] = mwh_per_litre
+            dens = _f(reg.get("efuelDensityTPerM3"))                            # t/m3 = kg/l; without one there is no cost per litre
+            if dens > 0:
+                mwh_per_litre = dens * lhv / 1000.0
+                entry["costPerLitre"] = entry["costPerMwh"] * mwh_per_litre
+                entry["energyPerLitreMwh"] = mwh_per_litre
         scale_u = 1.0 / tonnes if tonnes > 0 else float("nan")
         entry["waterfall"] = {"unit": "per t" if p != "eFuel" else "per MWh_LHV", "steps": _cum(
             [(k, v * (scale_u if p != "eFuel" else (1.0 / out_mwh if out_mwh > 0 else float("nan")))) for k, v in terms.items()])}
+        missing = h2_missing + missing_costs(reg, [role, f"store_{p}", "asu" if meta["feed"] == "n2" else "co2_supply"])
+        if missing:
+            entry.update({k: None for k in ("totalCost", "costPerTonne", "costPerMwh", "costPerLitre") if k in entry})
+            entry.update({"components": {}, "waterfall": {**entry["waterfall"], "steps": []}, "missing": missing,
+                          "message": _not_given(f"levelised cost of {meta['label'].lower()}", missing)})
         products[p] = entry
 
     waterfall_h2 = _cum([(k, v) for k, v in h2["perComponent"].items()])
+    known = not h2_missing
     return {
         "warnings": warnings, "electrolyser": ely_stats,
-        "lcoh": {"perKg": h2["lcoh"], "totalCost": h2["total"], "h2Kg": h2["kg"], "perComponent": h2["perComponent"],
-                 "costs": h2_costs, "electricityMode": mode if not (mode == "ppa" and not designated) else "nodal",
-                 "waterfall": {"unit": "per kg H2", "steps": waterfall_h2}},
+        "lcoh": {"perKg": h2["lcoh"] if known else None, "totalCost": h2["total"] if known else None, "h2Kg": h2["kg"], "perComponent": h2["perComponent"] if known else {},
+                 **({} if known else {"missing": h2_missing, "message": _not_given("levelised cost of hydrogen", h2_missing)}),
+                 "costs": h2_costs if known else {}, "electricityMode": mode if not (mode == "ppa" and not designated) else "nodal",
+                 "waterfall": {"unit": "per kg H2", "steps": waterfall_h2 if known else []}},
         "products": products, "ppa": ppa, "matching": {"matchedMw": matched_mw, "designatedMw": des_mw, "designated": designated,
                                                        "electrolysers": ely_all, "electrolyserMwAll": ely_mw_all, "price": price},
         "nodalCost": nodal_el,
@@ -299,7 +321,7 @@ def p2x_results(bundle: dict[str, Any], *, period: int | None = None, electricit
     reg = next((c for c in chains if c["chainId"] == chain_id), chains[0]) if chain_id else chains[0]
     if chain_id and reg["chainId"] != chain_id:
         raise P2XResultsError(f"No P2X chain {chain_id!r}. Chains: {[c['chainId'] for c in chains]}.")
-    cfg = rf.normalise_config(run.options.get("rfnboConfig"))
+    cfg = rf.normalise_config(run.options.get("rfnboConfig"), stated=False)
     costs = _chain_costs(run, reg, electricity_cost, cfg)
     m = costs.pop("matching")
     snapshots = run.snapshots
@@ -367,5 +389,5 @@ def p2x_results(bundle: dict[str, Any], *, period: int | None = None, electricit
                   "electrolysers": m["electrolysers"], "compliance": comp, "checks": checks, "gridAlternatives": grid_alt,
                   "regulation": "Commission Delegated Regulation (EU) 2023/1184, Arts. 3-8"},
         "series": series, "warnings": costs["warnings"],
-        "basis": "Costs in the model currency. Technology defaults are EUR2025 (PyPSA/technology-data v0.15.0, costs_2030.csv + DEA).",
+        "basis": "Costs in the currency of the project, from the values stated for the chain.",
     }

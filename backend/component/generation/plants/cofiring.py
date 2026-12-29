@@ -88,11 +88,15 @@ def _limit(raw: Any, name: str) -> float | None:
 
 def _block(raw: dict[str, Any] | None, base: dict[str, Any] | None = None) -> dict[str, Any]:
     b = {**(base or {}), **{k: v for k, v in (raw or {}).items() if v is not None and v != ""}}
-    unit = str(b.get("unit") or "energy").lower()
-    scope = str(b.get("scope") or "hourly").lower()
-    if unit not in UNITS:
+    unit, scope = (str(b[k]).lower() if b.get(k) else None for k in ("unit", "scope"))
+    limited = any(b.get(k) not in (None, "") for k in ("minShare", "maxShare"))
+    if limited and unit is None:
+        raise ValueError(f"cofiringConfig states an H2 share limit without its unit: state one of {UNITS}.")
+    if limited and scope is None:
+        raise ValueError(f"cofiringConfig states an H2 share limit without its scope: state one of {SCOPES}.")
+    if unit is not None and unit not in UNITS:
         raise ValueError(f"cofiringConfig unit must be one of {UNITS}, got {unit!r}.")
-    if scope not in SCOPES:
+    if scope is not None and scope not in SCOPES:
         raise ValueError(f"cofiringConfig scope must be one of {SCOPES}, got {scope!r}.")
     lo, hi = _limit(b.get("minShare"), "minShare"), _limit(b.get("maxShare"), "maxShare")
     if lo is not None and hi is not None and lo > hi:
@@ -101,7 +105,7 @@ def _block(raw: dict[str, Any] | None, base: dict[str, Any] | None = None) -> di
 
 
 def normalise_config(raw: dict[str, Any] | None) -> dict[str, Any]:
-    """``options.cofiringConfig`` with every default explicit (a copy)."""
+    """``options.cofiringConfig`` checked (a copy). ``unit`` and ``scope`` are ``None`` when no limit is stated."""
     r = dict(raw or {})
     return {
         "enabled": bool(r.get("enabled", True)), "plants": [str(p) for p in r.get("plants") or []],

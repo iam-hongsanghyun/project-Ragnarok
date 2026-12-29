@@ -28,8 +28,6 @@
 .p2x-chip--pass { background: #e1f5e1; color: var(--ok-text); }
 .p2x-chip--fail { background: var(--danger-soft); color: var(--danger-strong); }
 .p2x-chip--unknown, .p2x-chip--attest { background: var(--warn-soft); color: var(--warn-text); }
-.p2x-chip--file, .p2x-chip--derived { background: var(--brand-soft); color: var(--brand); }
-.p2x-chip--literature-recalled, .p2x-chip--assumption { background: var(--warn-soft); color: var(--warn-text); }
 .p2x-warn { background: var(--warn-soft); color: var(--warn-text); border-radius: var(--radius-sm); padding: 6px 9px; margin: 6px 0; font-size: var(--fs-sm); }
 .p2x-error { background: var(--danger-soft); color: var(--danger-strong); border-radius: var(--radius-sm); padding: 6px 9px; margin: 6px 0; font-size: var(--fs-sm); }
 .p2x-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }

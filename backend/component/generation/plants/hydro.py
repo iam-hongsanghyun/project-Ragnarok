@@ -42,7 +42,6 @@ import pint
 from backend.app.composites.registry import Ctx
 from backend.app.hook_registry.table import use
 
-tech = use("composites.technologies")
 PlantError = use("composites.registry_PlantError")
 
 TYPE_ID = "hydro_cascade"
@@ -125,7 +124,6 @@ class Dam:
     cyclic: bool
     release_before: pint.Quantity  # m3/s
     variable_cost: float  # currency/MWh
-    efficiency_from_data: bool
 
 
 def _number(dam: dict[str, Any], key: str, label: str, *, minimum: float = 0.0) -> float | None:
@@ -143,11 +141,10 @@ def _number(dam: dict[str, Any], key: str, label: str, *, minimum: float = 0.0) 
     return value
 
 
-def _energy(row: dict[str, Any]) -> tuple[pint.Quantity, bool]:
-    """``(energy per unit of water, efficiency came from the data file)`` of a dam row."""
+def _energy(row: dict[str, Any]) -> pint.Quantity:
+    """Energy per unit of water of a dam row; a head without an efficiency has no loss (1)."""
     name = row["name"]
     per_water, head = _number(row, "energyPerWaterKwhM3", "energy per unit of water"), _number(row, "headM", "head")
-    from_data = False
     if per_water is not None and head is not None:
         raise PlantError(f"Dam {name!r}: give either energyPerWaterKwhM3 or headM (with efficiency), not both.")
     if per_water is not None:
@@ -155,7 +152,7 @@ def _energy(row: dict[str, Any]) -> tuple[pint.Quantity, bool]:
     elif head is not None:
         eta = _number(row, "efficiency", "efficiency")
         if eta is None:
-            eta, from_data = tech.parameter_defaults()["hydro"]["efficiency"], True
+            eta = 1.0
         if not 0.0 < eta <= 1.0:
             raise PlantError(f"Dam {name!r}: efficiency must be in (0, 1], got {eta:g}.")
         energy = energy_per_volume(_q(head, "m"), eta)
@@ -163,7 +160,7 @@ def _energy(row: dict[str, Any]) -> tuple[pint.Quantity, bool]:
         raise PlantError(f"Dam {name!r}: give energyPerWaterKwhM3 (kWh/m3), or headM (m) with efficiency.")
     if energy.magnitude <= 0:
         raise PlantError(f"Dam {name!r}: the energy per unit of water must be above 0.")
-    return energy, from_data
+    return energy
 
 
 def _parse_dam(row: dict[str, Any], names: list[str], default_bus: str, buses: set[str]) -> Dam:
@@ -177,7 +174,7 @@ def _parse_dam(row: dict[str, Any], names: list[str], default_bus: str, buses: s
     turbine = _number(row, "turbineMw", "turbine capacity")
     if not turbine:
         raise PlantError(f"Dam {name!r}: turbine capacity (turbineMw, MW) is missing or 0.")
-    energy, from_data = _energy(row)
+    energy = _energy(row)
     travel = _number(row, "travelTimeH", "travel time") or 0.0
     if travel != int(travel):
         raise PlantError(f"Dam {name!r}: travel time must be a whole number of hours (PyPSA's Link delay is an integer), got {travel:g}.")
@@ -199,7 +196,7 @@ def _parse_dam(row: dict[str, Any], names: list[str], default_bus: str, buses: s
         max_spill=None if spill is None else _q(spill, "m^3/s"), start_volume=_q(start or 0.0, "m^3"),
         end_volume=None if end is None else _q(end, "m^3"), cyclic=cyclic,
         release_before=_q(_number(row, "releaseBeforeM3s", "release before the start") or 0.0, "m^3/s"),
-        variable_cost=_number(row, "variableCost", "variable cost", minimum=-math.inf) or 0.0, efficiency_from_data=from_data)
+        variable_cost=_number(row, "variableCost", "variable cost", minimum=-math.inf) or 0.0)
 
 
 def parse_dams(rows: Any, default_bus: str, buses: set[str]) -> list[Dam]:
@@ -431,8 +428,17 @@ def build_cascade(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[st
     return {
         "main": {"sheet": "links", "name": entries[0]["turbine"]}, "capacityMwEl": sum(e["turbineMw"] for e in entries), "feeders": None,
         "powerSeries": None, "fuelSeries": None, "hydro": {"waterUnit": WATER_BUS_UNIT, "outlet": outlet, "outflow": outflow, "dams": entries},
-        "technologies": ["hydro"] if any(d.efficiency_from_data for d in dams) else [],
     }
+
+
+def upgrade(reg: dict[str, Any], _: dict[str, Any]) -> dict[str, Any]:
+    """The dams of a cascade of version 1 with the efficiency that a head without one took from the technology data, worked back from what was built."""
+    built = {d.get("name"): d.get("energyPerWaterKwhM3") for d in (reg.get("hydro") or {}).get("dams") or []}
+    for row in (reg.get("spec") or {}).get("dams") or []:
+        head, per_water = row.get("headM"), built.get(str(row.get("name") or "").strip())
+        if head not in (None, "") and row.get("efficiency") in (None, "") and per_water:
+            row["efficiency"] = round(per_water / float(energy_per_volume(_q(float(head), "m"), 1.0).magnitude), 9)
+    return {}
 
 
 def patch_dams(stored: Any, patch: Any) -> Any:

@@ -24,8 +24,8 @@ export function CofiringRules({ model, onEdit }: CompositeRulesProps) {
                 <td>{c.plantId}</td>
                 <td className="num">{share(c.spec?.blendMax)}</td>
                 <td className="num">{share(c.spec?.blendMin)}</td>
-                <td>{String(c.spec?.blendUnit ?? 'vol')}</td>
-                <td>{String(c.spec?.blendScope ?? 'hourly')}</td>
+                <td>{String(c.spec?.blendUnit ?? '—')}</td>
+                <td>{String(c.spec?.blendScope ?? '—')}</td>
                 <td><button type="button" className="ghost-button sm" disabled={!c.editable} onClick={() => onEdit(c)}>Edit limits</button></td>
               </tr>
             ))}

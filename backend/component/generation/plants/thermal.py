@@ -3,10 +3,12 @@
 Every builder takes the flat plant spec, the working model and a :class:`registry.Ctx` and queues rows; the
 registry fields it returns (feeders, shares, derate, parameters) are what results and the blend constraint read.
 
-Units: electric capacity ``pNom`` in MW_el; fuel flows in MW_th on a lower-heating-value basis; prices in
-EUR/MWh_th (fuels) and EUR/MWh_el (VOM); capital cost as PyPSA ``overnight_cost`` with the fixed O&M as ``fom_cost``; formerly: the fixed O&M
-NOT folded in: PyPSA's own split is used, ``overnight_cost`` (EUR/MW) + ``fom_cost`` (EUR/MW/yr) + ``lifetime`` on the row, ``capital_cost`` blank and
-``discount_rate`` = the scenario / Settings rate passed in (PyPSA annualises ``overnight_cost`` with it).
+Units: electric capacity ``pNom`` in MW_el; fuel flows in MW_th on a lower-heating-value basis; prices in currency/MWh_th (fuels) and currency/MWh_el (VOM);
+capital cost in PyPSA's own split: ``overnight_cost`` (per MW), ``fom_cost`` (per MW and year) and ``lifetime`` on the row, ``capital_cost`` blank and ``discount_rate`` =
+the rate of the plant or of Settings (PyPSA annualises ``overnight_cost`` with it).
+
+Every value is the user's (:mod:`backend.app.composites.technologies` says what a blank one means). Refused when missing: the overnight cost where the solver sizes
+the plant, and the price of a fuel the plant buys.
 
 Algorithm (simple co-firing generator):
     With H2 energy share ``s`` (LHV basis), rated efficiency ``eta``, fuel prices ``c_g``, ``c_h`` (EUR/MWh_th), gas emission
@@ -41,7 +43,7 @@ from . import partload as pl
 from . import startcosts as sc
 
 tech = use("composites.technologies")
-cost = use("composites.cost")
+fields = use("composites.fields")
 find_bus = use("composites.find_bus")
 num = use("composites.num")
 size = use("composites.size")
@@ -76,8 +78,8 @@ def add_time_units(ctx: Ctx, sheet: str, name: str, P: dict[str, float], committ
     """Queue the ``RAGNAROK_TimeUnits`` rows of a committable thermal unit: HOURS and a rate PER MINUTE, never snapshots.
 
     ``min_up_time`` / ``min_down_time`` in hours; ``up_time_before`` = the minimum up time (the unit is not forced to
-    stay on at the start of the horizon); ``ramp_limit_up`` / ``ramp_limit_down`` = the technology's ``ramp_rate`` (percent
-    of capacity per minute) as a fraction per minute. Nothing here depends on the workbook's snapshot spacing.
+    stay on at the start of the horizon); ``ramp_limit_up`` / ``ramp_limit_down`` = ``ramp_rate`` (percent
+    of capacity per minute) as a fraction per minute. A time of 0 and a blank ramp have no row. Nothing here depends on the workbook's snapshot spacing.
 
     Opt-in (spec ``startUpMinutes`` / ``shutDownMinutes``, blank = no row): PyPSA's own ``ramp_limit_start_up`` / ``ramp_limit_shut_down``,
     written as the rate that takes the unit between standstill and its minimum load ``p_min_pu`` in that many minutes,
@@ -90,18 +92,25 @@ def add_time_units(ctx: Ctx, sheet: str, name: str, P: dict[str, float], committ
     """
     if not committable or extendable:
         return
-    rows: list[dict[str, Any]] = [
-        {"component": sheet, "name": name, "attribute": "min_up_time", "value": P["min_up_time"], "unit": "hours"},
-        {"component": sheet, "name": name, "attribute": "min_down_time", "value": P["min_down_time"], "unit": "hours"},
-        {"component": sheet, "name": name, "attribute": "up_time_before", "value": P["min_up_time"], "unit": "hours"},
-        {"component": sheet, "name": name, "attribute": "ramp_limit_up", "value": round(P["ramp_rate"] / 100.0, 9), "unit": "per_minute"},
-        {"component": sheet, "name": name, "attribute": "ramp_limit_down", "value": round(P["ramp_rate"] / 100.0, 9), "unit": "per_minute"},
-    ]
-    if found and not found["plain"]:
-        rows = rows[:3]
-    if found and found["start"] == cc.OFF:       # off for long enough; PyPSA reads a unit as off before the run from a down time above 0
-        rows[2] = {**rows[2], "value": 0.0}
-        rows.append({**rows[1], "attribute": "down_time_before", "value": max(P["min_down_time"], 1.0)})
+    rows: list[dict[str, Any]] = []
+
+    def add(attribute: str, value: float, unit: str = "hours") -> None:
+        rows.append({"component": sheet, "name": name, "attribute": attribute, "value": value, "unit": unit})
+
+    configured = bool(found) and not found["plain"]
+    ramp = None if configured else P["ramp_rate"]
+    off = bool(found) and found["start"] == cc.OFF
+    if P["min_up_time"]:
+        add("min_up_time", P["min_up_time"])
+    if P["min_down_time"]:
+        add("min_down_time", P["min_down_time"])
+    if off or P["min_up_time"]:
+        add("up_time_before", 0.0 if off else P["min_up_time"])
+    if ramp is not None:
+        add("ramp_limit_up", round(ramp / 100.0, 9), "per_minute")
+        add("ramp_limit_down", round(ramp / 100.0, 9), "per_minute")
+    if off:                                      # off for long enough; PyPSA reads a unit as off before the run from a down time above 0
+        add("down_time_before", max(P["min_down_time"], 1.0))
     pmin = P["min_load"] if p_min_pu is None else p_min_pu
     for key, attr in (("startUpMinutes", "ramp_limit_start_up"), ("shutDownMinutes", "ramp_limit_shut_down")):
         minutes = _maybe((spec or {}).get(key))
@@ -109,16 +118,21 @@ def add_time_units(ctx: Ctx, sheet: str, name: str, P: dict[str, float], committ
             continue
         if minutes <= 0:
             raise PlantError(f"{key} must be > 0 minutes, got {minutes!r}.")
-        rows.append({"component": sheet, "name": name, "attribute": attr, "value": round(pmin / minutes, 12), "unit": "per_minute"})
+        if not pmin:
+            raise PlantError(f"{key} is the time to or from the minimum load, and no minimum load is stated. State min_load, or leave {key} blank.")
+        add(attr, round(pmin / minutes, 12), "per_minute")
         ctx.warnings.append(f"{attr} {name} = p_min_pu {pmin:.6g} / {minutes:g} min = {pmin / minutes:.6g} of p_nom per minute (RAGNAROK_TimeUnits): PyPSA's native "
                             "start / shut-down limit; it bounds the output of the start (shut-down) snapshot only, and is never set below the minimum load.")
     ctx.sheets[TIME_UNITS_SHEET].extend(rows)
-    if found and not found["plain"]:
-        ctx.warnings.append(f"The plant as a whole keeps its minimum up / down time of {P['min_up_time']:g} h / {P['min_down_time']:g} h (technology data or parameter "
-                            "overrides); those of the configurations hold on top.")
+    if configured:
+        if P["min_up_time"] or P["min_down_time"]:
+            ctx.warnings.append(f"The plant as a whole keeps its minimum up / down time of {P['min_up_time']:g} h / {P['min_down_time']:g} h; "
+                                "those of the configurations hold on top.")
+        return
+    if not P["min_up_time"] and not P["min_down_time"] and ramp is None:
         return
     ctx.warnings.append(
-        f"Time units (RAGNAROK_TimeUnits): minimum up / down time {P['min_up_time']:g} h / {P['min_down_time']:g} h and a ramp of {P['ramp_rate']:g} %/min are stored in hours "
+        f"Time units (RAGNAROK_TimeUnits): minimum up / down time {P['min_up_time']:g} h / {P['min_down_time']:g} h and {'no ramp limit' if ramp is None else f'a ramp of {ramp:g} %/min'} are stored in hours "
         "and per minute; every run converts them with its own snapshot weights (ramp = min(1, rate per hour x hours per snapshot), times = ceil(hours / step)), so the plant "
         "is right at any resolution. The run notes and POST /api/time-units/preview show the converted values."
     )
@@ -176,7 +190,7 @@ def uc_extras(ctx: Ctx, spec: dict[str, Any], sheet: str, row: dict[str, Any], P
         else:
             if fuel_price is None:
                 raise PlantError("Part-load efficiency on a Generator needs the fuel price of its blend.")
-            row.update(pl.generator_terms(curve, fuel_price, P["vom"]))
+            row.update(pl.generator_terms(curve, fuel_price, P["vom"] or 0.0))
             route = "stand-by-generator"
             ctx.warnings.append(
                 f"Part-load efficiency {eta_min_in:g} at {P['min_load']:g} of {p_el:g} MW_el (full load {eta:g}): stand_by_cost = {row['stand_by_cost']:.6g} per hour committed "
@@ -212,16 +226,54 @@ def uc_extras(ctx: Ctx, spec: dict[str, Any], sheet: str, row: dict[str, Any], P
     return extras
 
 
-def _turbine_params(spec: dict[str, Any], kind: str) -> dict[str, float]:
-    """Technology parameters of ``kind`` with the spec's ``params`` overrides and the ``efficiency`` shortcut."""
+def _turbine_params(spec: dict[str, Any], kind: str, warnings: list[str]) -> dict[str, Any]:
+    """The values stated for turbine ``kind`` and its fuels (``params``, and the fields ``efficiency``, ``gasPrice``, ``h2Price``); a blank one is neutral or ``None``."""
     over = dict(spec.get("params") or {})
-    if spec.get("efficiency") not in (None, ""):
-        over[f"{kind}.efficiency"] = spec["efficiency"]
+    for key, name in (("efficiency", f"{kind}.efficiency"), ("gasPrice", "fuels.gas_price"), ("h2Price", "fuels.h2_price")):
+        if fields.stated(spec.get(key)):
+            over[name] = spec[key]
+    if not fields.stated(over.get(f"{kind}.efficiency")) and not cc.is_stated(spec):
+        warnings.append("No efficiency is stated, so it is 1: a MWh of fuel gives a MWh of electricity.")
     P = tech.resolve_parameters(over)
     out = {**P[kind], **{f"fuel_{k}": v for k, v in P[tech.FUELS].items()}}
     if not 0.0 < out["efficiency"] <= 1.0:
         raise PlantError(f"efficiency must be in (0, 1], got {out['efficiency']!r}.")
+    for name in ("min_load", "min_up_time", "min_down_time", "start_up_cost", "ramp_rate"):
+        if out[name] is not None and out[name] < 0:
+            raise PlantError(f"{kind}.{name} must be 0 or more, got {out[name]:g}.")
     return out
+
+
+def _price(value: float | None, fuel: str, key: str, bought: str) -> float:
+    """The price of a fuel the plant buys; it has no default."""
+    if value is None:
+        raise PlantError(f"State the {fuel} price ({key}, currency per MWh, LHV): {bought}. There is no default.")
+    return value
+
+
+def _capex(P: dict[str, Any], kind: str, per: float) -> float | None:
+    """The overnight cost per MW of the row, from currency per kW of electricity; ``None`` when none is stated."""
+    return None if P["capex"] is None else P["capex"] * 1000.0 * per
+
+
+def _cost_input(kind: str) -> str:
+    return f"the overnight cost ({kind}.capex, currency/kW of electricity) under Technology values"
+
+
+def _life(P: dict[str, Any]) -> dict[str, float]:
+    """The lifetime of the row; without one PyPSA takes no end of life."""
+    return {} if P["lifetime"] is None else {"lifetime": P["lifetime"]}
+
+
+def _gas_factor(ctx: Ctx, P: dict[str, Any]) -> float | None:
+    """CO2 per MWh_th of gas: the stated one, else that of the model's gas carrier, else ``None`` with a warning."""
+    if P["fuel_gas_co2"] is not None:
+        return P["fuel_gas_co2"]
+    have = (ctx.existing_carriers.get("gas") or {}).get("co2_emissions")
+    if fields.stated(have):
+        return num(have)
+    ctx.warnings.append("No CO2 factor is stated for gas, so its emissions count as 0. State fuels.gas_co2, or co2_emissions on the carrier 'gas'.")
+    return None
 
 
 def _configured(spec: dict[str, Any], P: dict[str, float], ctx: Ctx) -> tuple[dict[str, Any] | None, dict[str, float], dict[str, Any], float]:
@@ -257,30 +309,30 @@ def _derated(spec: dict[str, Any], P: dict[str, float], share: float, warnings: 
     fuels = tech.resolve_parameters(spec.get("params"))[tech.FUELS]
     d_eff, d_cap = fuels["h2_derate_efficiency_per_share"], fuels["h2_derate_capacity_per_share"]
     eta, cap = P["efficiency"], 1.0
-    rec = {"applied": bool(d_eff or d_cap), "shareReference": share, "efficiencyLossPerShare": d_eff, "capacityLossPerShare": d_cap,
-           "basis": "assumption (no source in the data file); off by default"}
+    rec = {"applied": bool(d_eff or d_cap), "shareReference": share, "efficiencyLossPerShare": d_eff, "capacityLossPerShare": d_cap}
     if rec["applied"]:
         eta = P["efficiency"] - d_eff * share
         cap = 1.0 - d_cap * share
         if not 0.0 < eta <= 1.0 or not 0.0 < cap <= 1.0:
             raise PlantError("The H2 derate leaves a non-positive efficiency or capacity.")
-        warnings.append(f"H2 derate is ON (assumption, no source): efficiency {P['efficiency']:.4f} -> {eta:.4f}, capacity x{cap:.4f} "
+        warnings.append(f"H2 derate: efficiency {P['efficiency']:.4f} -> {eta:.4f}, capacity x{cap:.4f} "
                         f"at an H2 energy share of {share:.3f}.")
     return eta, cap, rec
 
 
 def _gas_supply(ctx: Ctx, spec: dict[str, Any], P: dict[str, float], ac_bus: str) -> tuple[str, dict[str, Any]]:
     """Gas bus + supply generator + gas carrier (reuses an existing gas bus and its supplier)."""
-    ef = P["fuel_gas_co2"]
-    ctx.carrier("gas", co2_emissions=ef)
+    ef = _gas_factor(ctx, P)
+    ctx.carrier("gas", **({} if ef is None else {"co2_emissions": ef}))
     gas_bus = find_bus(ctx, spec.get("gasBus"), ("gas", "natural gas", "ch4"))
-    price = num(spec.get("gasPrice"), P["fuel_gas_price"]) if spec.get("gasPrice") not in (None, "") else P["fuel_gas_price"]
+    price = P["fuel_gas_price"]
     info: dict[str, Any] = {"gasPrice": price, "gasCo2": ef, "created": []}
     if gas_bus is None:
         gas_bus = ctx.bus("gas", "gas", like=ac_bus)
         info["created"].append(gas_bus)
     has_supply = any(str(g.get("bus")) == gas_bus and str(g.get("carrier") or "").lower() == "gas" for g in ctx.model.get("generators") or [])
     if not has_supply:
+        price = _price(price, "gas", "gasPrice", f"bus {gas_bus!r} has no gas supplier, so the plant brings one")
         ctx.add("generators", {"name": ctx.nm("gas_supply"), "bus": gas_bus, "carrier": "gas", "p_nom_extendable": True,
                                "capital_cost": 0, "marginal_cost": round(price, 6)}, "gas supply", fuelPrice=price)
     elif spec.get("gasPrice") not in (None, ""):
@@ -293,7 +345,7 @@ def _gas_supply(ctx: Ctx, spec: dict[str, Any], P: dict[str, float], ac_bus: str
 
 def build_gas_turbine(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: str, r: float) -> dict[str, Any]:
     """CCGT or OCGT as a Link from the gas bus to the AC bus (a committable Link when asked and fixed in size)."""
-    P = _turbine_params(spec, kind)
+    P = _turbine_params(spec, kind, ctx.warnings)
     found, P, spec, stop_cost = _configured(spec, P, ctx)
     eta = P["efficiency"]
     ext, p_el, p_max = size(spec)
@@ -302,7 +354,7 @@ def build_gas_turbine(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: str, r:
     ctx.carrier(carrier)
     link: dict[str, Any] = {
         "name": ctx.nm(), "bus0": gas_bus, "bus1": ac_bus, "carrier": carrier, "efficiency": round(eta, 8),
-        **cost(P, r, P["capex"] * 1000.0 * eta), "marginal_cost": round(P["vom"] * eta, 6), "lifetime": P["lifetime"],
+        **fields.cost_split(_capex(P, kind, eta), P["fom"], r, needed=ext, what=_cost_input(kind)), "marginal_cost": round((P["vom"] or 0.0) * eta, 6), **_life(P),
     }
     if ext:
         link.update({"p_nom_extendable": True, "p_nom": 0.0})
@@ -327,9 +379,9 @@ def blend_inputs(spec: dict[str, Any], P: dict[str, float]) -> dict[str, Any]:
     """H2 share in both bases and the LHV constants used (spec ``h2Share`` in ``h2ShareUnit``)."""
     K = tech.constants()
     lh, lg = K["h2_lhv_mj_per_nm3"], K["ch4_lhv_mj_per_nm3"]
-    unit = str(spec.get("h2ShareUnit") or "energy").lower()
-    if unit not in cf.UNITS:
-        raise PlantError(f"h2ShareUnit must be one of {cf.UNITS}, got {spec.get('h2ShareUnit')!r}.")
+    if not fields.stated(spec.get("h2Share")):
+        raise PlantError("State the H2 share of the fuel (h2Share, a fraction: 0.3 = 30 %). There is no default.")
+    unit = fields.choice(spec, "h2ShareUnit", cf.UNITS, "what the H2 share is a share of")
     raw = num(spec.get("h2Share"))
     try:
         s = cf.share_to_energy(raw, unit, lh, lg)
@@ -340,21 +392,21 @@ def blend_inputs(spec: dict[str, Any], P: dict[str, float]) -> dict[str, Any]:
 
 def build_cofiring_simple(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: str, r: float) -> dict[str, Any]:
     """One Generator burning a fixed gas / H2 blend (see the module docstring for the cost and emission factors)."""
-    P = _turbine_params(spec, kind)
+    P = _turbine_params(spec, kind, ctx.warnings)
     b = blend_inputs(spec, P)
     s = b["energyShare"]
     eta, cap_factor, derate = _derated(spec, P, s, ctx.warnings)
-    price_h2 = num(spec.get("h2Price"), P["fuel_h2_price"]) if spec.get("h2Price") not in (None, "") else P["fuel_h2_price"]
-    price_gas = num(spec.get("gasPrice"), P["fuel_gas_price"]) if spec.get("gasPrice") not in (None, "") else P["fuel_gas_price"]
-    ef_g = P["fuel_gas_co2"]
+    price_h2 = _price(P["fuel_h2_price"], "H2", "h2Price", "the generator buys the hydrogen it burns") if s > 0 else (P["fuel_h2_price"] or 0.0)
+    price_gas = _price(P["fuel_gas_price"], "gas", "gasPrice", "the generator buys the gas it burns") if s < 1 else (P["fuel_gas_price"] or 0.0)
+    ef_g = _gas_factor(ctx, P) or 0.0
     ext, p_el, p_max = size(spec)
     carrier = f"{ctx.pid} blend"
     co2 = round((1.0 - s) * ef_g + s * P["fuel_h2_co2"], 8)
     ctx.carrier(carrier, co2_emissions=co2)
-    mc = ((1.0 - s) * price_gas + s * price_h2) / eta + P["vom"]
+    mc = ((1.0 - s) * price_gas + s * price_h2) / eta + (P["vom"] or 0.0)
     gen: dict[str, Any] = {
         "name": ctx.nm(), "bus": ac_bus, "carrier": carrier, "efficiency": round(eta, 8), "marginal_cost": round(mc, 6),
-        **cost(P, r, P["capex"] * 1000.0), "lifetime": P["lifetime"],
+        **fields.cost_split(_capex(P, kind, 1.0), P["fom"], r, needed=ext, what=_cost_input(kind)), **_life(P),
     }
     if ext:
         gen.update({"p_nom_extendable": True, "p_nom": 0.0})
@@ -379,7 +431,7 @@ def build_cofiring_simple(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: str
 
 def build_cofiring_network(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: str, r: float) -> dict[str, Any]:
     """Gas bus and H2 bus feed a turbine-fuel bus through Links (efficiency 1, LHV basis); the turbine runs fuel bus -> AC."""
-    P = _turbine_params(spec, kind)
+    P = _turbine_params(spec, kind, ctx.warnings)
     K = tech.constants()
     blend = _blend_spec(spec)
     ref_share = 0.0
@@ -394,13 +446,14 @@ def build_cofiring_network(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: st
         ctx.warnings.append("The H2 derate is applied at the maximum blend share, but no maximum share is set: it has no effect.")
     ext, p_el, p_max = size(spec)
     gas_bus, ginfo = _gas_supply(ctx, spec, P, ac_bus)
-    price_h2 = num(spec.get("h2Price"), P["fuel_h2_price"]) if spec.get("h2Price") not in (None, "") else P["fuel_h2_price"]
+    price_h2 = P["fuel_h2_price"]
     h2_bus = find_bus(ctx, spec.get("h2Bus"), ()) if spec.get("h2Bus") else None
     ctx.carrier("H2", co2_emissions=P["fuel_h2_co2"])
     h2_created = False
     if h2_bus is None:
         h2_bus = ctx.bus("h2", "H2", like=ac_bus)
         h2_created = True
+        price_h2 = _price(price_h2, "H2", "h2Price", "no H2 bus is chosen, so the plant brings an H2 supplier")
         ctx.add("generators", {"name": ctx.nm("h2_supply"), "bus": h2_bus, "carrier": "H2", "p_nom_extendable": True,
                                "capital_cost": 0, "marginal_cost": round(price_h2, 6)}, "H2 supply", fuelPrice=price_h2)
     else:
@@ -419,7 +472,7 @@ def build_cofiring_network(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: st
     ctx.carrier(carrier)
     link: dict[str, Any] = {
         "name": ctx.nm(), "bus0": fuel_bus, "bus1": ac_bus, "carrier": carrier, "efficiency": round(eta, 8),
-        **cost(P, r, P["capex"] * 1000.0 * eta), "marginal_cost": round(P["vom"] * eta, 6), "lifetime": P["lifetime"],
+        **fields.cost_split(_capex(P, kind, eta), P["fom"], r, needed=ext, what=_cost_input(kind)), "marginal_cost": round((P["vom"] or 0.0) * eta, 6), **_life(P),
     }
     if ext:
         link.update({"p_nom_extendable": True, "p_nom": 0.0})
@@ -444,6 +497,9 @@ def _blend_spec(spec: dict[str, Any]) -> dict[str, Any]:
     """Blend limits stored with a fuel-network plant (``blendMin`` / ``blendMax`` fractions, ``blendUnit``, ``blendScope``)."""
     lo = spec.get("blendMin")
     hi = spec.get("blendMax")
+    if fields.stated(lo) or fields.stated(hi):
+        fields.choice(spec, "blendUnit", cf.UNITS, "what the H2 share limits are a share of")
+        fields.choice(spec, "blendScope", cf.SCOPES, "whether the H2 share limits hold every hour or over the run")
     try:
         return cf._block({"minShare": lo, "maxShare": hi, "unit": spec.get("blendUnit"), "scope": spec.get("blendScope")})
     except ValueError as exc:
