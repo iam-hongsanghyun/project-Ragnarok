@@ -185,7 +185,7 @@ STATED = {"sharing": {"method": "nearest"}, "entry": {"way": "existing", "terms"
 def with_series(c: Any) -> dict[str, Any]:
     p = upload(c, SITES)
     rows = "".join(f"2030-01-01 0{h}:00,{0.2 * h},{0.8 - 0.2 * h}\n" for h in range(4))
-    assert c.post(f"/api/siting/potentials/{p['id']}/availability", files={"file": ("a.csv", f"time,noon,evening\n{rows}".encode())}, data={"sessionId": "default"}).status_code == 200
+    assert c.post(f"/api/siting/potentials/{p['id']}/availability", files={"file": ("a.csv", f"time,noon,evening\n{rows}".encode())}, data={"sessionId": "default", "timezone": "UTC"}).status_code == 200
     return p
 
 

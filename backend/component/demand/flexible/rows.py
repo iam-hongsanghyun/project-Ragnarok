@@ -40,23 +40,31 @@ ELASTIC_PREFIX = UNSERVED
 SHEETS = ("buses", "carriers", "loads", "links", "stores", "generators")
 
 
+def _given(config: dict[str, Any], key: str) -> float | None:
+    value = config.get(key)
+    return None if value in (None, "") else float(value)
+
+
 def shift_kwargs(config: dict[str, Any]) -> dict[str, Any]:
     """``options.demandResponseConfig`` -> :func:`.shift.apply_demand_response` keyword arguments."""
     return {
         "enabled": bool(config.get("enabled")),
         "loads": config.get("loads") or None,
-        "shift_fraction": float(config.get("shiftFraction", 0.2) or 0.0),
-        "max_shift_hours": float(config.get("maxShiftHours", 4.0) or 0.0),
+        "shift_fraction": _given(config, "shiftFraction"),
+        "max_shift_hours": _given(config, "maxShiftHours"),
     }
 
 
 def elastic_kwargs(config: dict[str, Any]) -> dict[str, Any]:
-    """``options.demandResponseConfig`` -> :func:`.shift.apply_price_elastic` keyword arguments."""
+    """``options.demandResponseConfig`` -> :func:`.shift.apply_price_elastic` keyword arguments. A config without ``elasticTiers`` has that of the
+    project setting: how finely the curve is cut is a number of the calculation, not of the demand."""
+    tiers = _given(config, "elasticTiers")
     return {
         "enabled": bool(config.get("elasticEnabled")),
         "loads": config.get("loads") or None,
-        "fraction": float(config.get("elasticFraction", 0.2) or 0.0),
-        "wtp_max": float(config.get("wtpMax", 200.0) or 0.0),
+        "fraction": _given(config, "elasticFraction"),
+        "wtp_max": _given(config, "wtpMax"),
+        "tiers": use("scenarios.run_modes").default("demandResponseConfig")["elasticTiers"] if tiers is None else int(tiers),
     }
 
 
@@ -143,12 +151,15 @@ def compute_rows(
     Args:
         model: the full workbook (static and series sheets; the load peaks come from ``loads-p_set``).
         config: ``options.demandResponseConfig`` (``enabled`` / ``shiftFraction`` / ``maxShiftHours`` /
-            ``elasticEnabled`` / ``elasticFraction`` / ``wtpMax`` / ``loads``).
+            ``elasticEnabled`` / ``elasticFraction`` / ``wtpMax`` / ``elasticTiers`` / ``loads``).
         options: only ``pathwayConfig`` is read (it shapes the snapshot index of the 1:1 build).
 
     Returns:
         ``{"model", "rows": {sheet: [row, ...]} (the module's rows written), "removed": {sheet: [name]},
         "sheets": [sheets changed], "notes": [...]}``.
+
+    Raises:
+        ValueError: a switch is on and a number it needs is missing.
     """
     build_components = use("network_engine.build_components")
 
@@ -161,11 +172,6 @@ def compute_rows(
     if shift["enabled"] or elastic["enabled"]:
         pathway = (options or {}).get("pathwayConfig")
         net, _ = build_components(base, {"pathwayConfig": pathway} if pathway else {})
-        filled = [f"{k} {v:g}" for on, k, v in (
-            (shift["enabled"], "shiftFraction", 0.2), (shift["enabled"], "maxShiftHours", 4.0),
-            (elastic["enabled"], "elasticFraction", 0.2), (elastic["enabled"], "wtpMax", 200.0)) if on and k not in cfg]
-        if filled:
-            notes.append(f"Not stated, so the default of the module counts: {', '.join(filled)}.")
         before = {c: set(map(str, net.components[c].static.index)) for c in ("buses", "links", "stores", "generators")}
         load_bus = {str(k): str(v) for k, v in net.loads["bus"].items()}
         apply_demand_response(net, notes, **shift)

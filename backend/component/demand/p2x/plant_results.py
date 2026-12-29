@@ -26,5 +26,6 @@ def read_p2x(plant: PlantRead) -> None:
         out["p2x"] = {"lcohPerKg": res["lcoh"]["perKg"], "h2Tonnes": res["electrolyser"]["h2Tonnes"],
                       "electrolyserCapacityFactor": res["electrolyser"]["capacityFactor"],
                       "products": {k: {"costPerTonne": v["costPerTonne"], "producedTonnes": v["producedTonnes"]} for k, v in res["products"].items()}}
+        out["warnings"].extend(x["message"] for x in (res["lcoh"], *res["products"].values()) if x.get("message"))
     except results.P2XResultsError as exc:
         out["warnings"].append(f"P2X results unavailable: {exc}")

@@ -121,7 +121,7 @@ def test_a_schedule_for_one_price_can_cost_more_where_it_draws() -> None:
 
 def test_a_contract_that_pays_the_full_price_for_excess_changes_no_schedule() -> None:
     bundle = _run(_model(JOB))
-    flat = study.value_of_flexibility(bundle, contract=study.Contract(strike=45, mw=15))
+    flat = study.value_of_flexibility(bundle, contract=study.Contract(strike=45, mw=15, excess_share=1))
     spot, ppa = _case(flat), _case(flat, form="ppa")
     assert ppa["value"] == pytest.approx(spot["value"])
     assert ppa["without"]["contractCost"] == pytest.approx(15 * sum(45 - p for p in PRICES))
@@ -151,7 +151,9 @@ def test_calls_are_kept_and_what_cannot_be_priced_is_refused() -> None:
     assert c["value"] == pytest.approx(30 * 40) and c["with"]["notServedMWh"] == pytest.approx(30)
     with pytest.raises(ValueError, match="no prices"):
         study.value_of_flexibility(_run(_model(calls)))
-    for bad, why in (({"loads": ["X"]}, "'X'"), ({"contract": study.Contract(mw=1, generator="X")}, "'X'"), ({"contract": study.Contract(mw=1, excess_share=2)}, "0 to 1")):
+    for bad, why in (({"loads": ["X"]}, "'X'"), ({"contract": study.Contract(strike=1, mw=1, excess_share=1, generator="X")}, "'X'"), ({"contract": study.Contract(strike=1, mw=1, excess_share=2)}, "0 to 1"),
+                     ({"contract": study.Contract(mw=1, excess_share=1)}, "strike .* is required"), ({"contract": study.Contract(strike=1, mw=1)}, "excessShare .* is required"),
+                     ({"contract": study.Contract(strike=1)}, "mw .* is required")):
         with pytest.raises(ValueError, match=why):
             study.value_of_flexibility(bundle, **bad)
     with pytest.raises(ValueError, match="no flexible demand"):

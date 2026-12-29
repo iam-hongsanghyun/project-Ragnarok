@@ -378,6 +378,8 @@ function AppInner() {
     onAdvancedSolveChange: (v) => updateSettings({ advancedSolve: v }),
     limits: settings.limits,
     onLimitsChange: (v) => updateSettings({ limits: v }),
+    moduleConfigs: { networkConfig: settings.networkConfig, sitingScreeningConfig: settings.sitingScreeningConfig },
+    onModuleConfigChange: (key, v) => updateSettings({ [key]: v } as Partial<typeof settings>),
     queuePollSeconds: settings.queuePollSeconds,
     onSolverThreadsChange: (v) => updateSettings({ solverThreads: v }),
     onSolverTypeChange: (v) => updateSettings({ solverType: v }),

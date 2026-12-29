@@ -24,7 +24,8 @@ async def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:
 
 _DR_CONFIG = (
     "config = options.demandResponseConfig: {enabled, shiftFraction (0-1 of each load's peak), maxShiftHours, elasticEnabled, elasticFraction, wtpMax, "
-    "loads (names; empty = all)}. "
+    "elasticTiers (steps of the demand curve; blank = the setting of a new project), loads (names; empty = all)}. enabled needs shiftFraction and maxShiftHours, "
+    "elasticEnabled needs elasticFraction and wtpMax: a missing one is an error with its name. "
 )
 
 

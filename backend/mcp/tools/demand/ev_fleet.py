@@ -2,7 +2,7 @@
 
 Thin wrappers over ``/api/ev-fleet/*``; nothing here imports ``backend.app``.
 
-* ``get_ev_fleets``   - read-only: defaults, the fleets the workbook holds and, with a config, the rows it would write.
+* ``get_ev_fleets``   - read-only: the fleets as entered and in the workbook and, with a config, the rows it would write.
 * ``apply_ev_fleets`` - WRITE (gated, confirm=true): write those rows into the workbook (no fleets removes them).
 """
 from __future__ import annotations
@@ -15,9 +15,10 @@ from backend.mcp.server import _MUT, _RO, _needs_confirm, _preview, get_client, 
 
 _CONFIG = (
     "config = {fleets: [{name, bus, vehicles, batteryKWh (per vehicle), chargerKW (per vehicle, grid side), dailyKWh (driving energy per vehicle "
-    "per day, from the battery), and optionally chargeEfficiency, dischargeEfficiency, v2gShare (0-1 of chargers that can discharge; 0 = one-way "
-    "smart charging), initialSoc, degradationCost (currency per MWh V2G delivers to the grid), cyclic, availability (24 shares plugged in by hour of day), driving (24 shares of a day's "
-    "driving by hour of day)}]}. "
+    "per day, from the battery), cyclic (true: the battery ends where it started), initialSoc (0-1; required when cyclic is false), driving (24 shares of a day's "
+    "driving by hour of day, or 168 by hour of the week; required when dailyKWh is above 0), and optionally chargeEfficiency and dischargeEfficiency (blank = 1), "
+    "v2gShare (0-1 of chargers that can discharge; blank or 0 = one-way smart charging), degradationCost (currency per MWh V2G delivers to the grid; blank = 0), "
+    "availability (24 or 168 shares plugged in; blank = always)}]}. A missing required value is an error with its name. "
 )
 
 
@@ -41,8 +42,8 @@ async def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:
 
 
 @mcp.tool(annotations=_RO, description=(
-    "Electric vehicles, smart charging and vehicle-to-grid (EV, V2G) as workbook rows. Without config: the module's default parameters and "
-    "hour-of-day profiles (all assumptions to replace), the buses, the names of the fleets the working model already holds and config, the fleets as they were entered (change it and pass it back). With config: what the module "
+    "Electric vehicles, smart charging and vehicle-to-grid (EV, V2G) as workbook rows. Without config: the buses, "
+    "the names of the fleets the working model already holds and config, the fleets as they were entered (change it and pass it back). With config: what the module "
     "would write per fleet: one storage unit ev_<f> (carrier EV) on the fleet's bus, like a BESS: p_nom = vehicles x chargerKW / 1000, "
     "max_hours = battery / p_nom, p_min_pu = -plugged-in share, p_max_pu = v2gShare x plugged-in share, inflow = -driving energy. " + _CONFIG + "Read-only."))
 async def get_ev_fleets(config: dict[str, Any] | None = None) -> Any:

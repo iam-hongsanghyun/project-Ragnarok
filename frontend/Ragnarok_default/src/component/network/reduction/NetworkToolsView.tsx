@@ -169,7 +169,6 @@ export function NetworkToolsView({ operation, model, sheetsWithRows, onStatus, o
 
   // ── Reduce / cluster network ───────────────────────────────
   const busCount = rowsOf(model, 'buses').length;
-  const defaultClusterN = Math.max(1, Math.min(Math.max(busCount - 1, 1), Math.round(busCount / 2)));
   const [clusterN, setClusterN] = usePersistedState<number | null>('ui:forge:cluster-n', null);
   const [clusterMethod, setClusterMethod] = usePersistedState<'modularity' | 'kmeans' | 'hac' | 'column' | 'single'>('ui:forge:cluster-method', 'modularity');
   const [clusterHac, setClusterHac] = usePersistedState<HacOptionsValue>('ui:forge:cluster-hac', DEFAULT_HAC);
@@ -178,11 +177,11 @@ export function NetworkToolsView({ operation, model, sheetsWithRows, onStatus, o
   const [clusterBusy, setClusterBusy] = useState(false);
   const [clusterResult, setClusterResult] = useState<ClusterResult | null>(null);
   const [clusterError, setClusterError] = useState<string | null>(null);
-  const effClusterN = clusterN ?? defaultClusterN;
+  const needsClusterN = clusterMethod !== 'column' && clusterMethod !== 'single';
   // Aggregate-by-column: which bus column to group on.
   const busCols = busColumns(rowsOf(model, 'buses'));
   const [clusterColumn, setClusterColumn] = usePersistedState<string>('ui:forge:cluster-column', '');
-  const effClusterColumn = clusterColumn || busCols[0] || '';
+  const effClusterColumn = busCols.includes(clusterColumn) ? clusterColumn : '';
   // Aggregate one-port components by carrier per merged bus (off by default).
   const [aggComponents, setAggComponents] = usePersistedState('ui:forge:agg-components', false);
   // Persisted as an array (a Set is not JSON); read as a Set at the boundary.
@@ -197,6 +196,10 @@ export function NetworkToolsView({ operation, model, sheetsWithRows, onStatus, o
       setClusterError('Pick a bus column to group by.');
       return;
     }
+    if (needsClusterN && clusterN === null) {
+      setClusterError('Enter the number of target buses.');
+      return;
+    }
     setClusterBusy(true);
     setClusterError(null);
     setClusterResult(null);
@@ -204,7 +207,7 @@ export function NetworkToolsView({ operation, model, sheetsWithRows, onStatus, o
       const aggregateComponents = aggComponents ? Array.from(aggSelected) : [];
       setClusterResult(
         await onClusterPreview({
-          nClusters: effClusterN,
+          nClusters: clusterN ?? 1, // not read when grouping by a column or merging into one bus
           method: clusterMethod === 'column' ? 'modularity' : clusterMethod,
           resolveConflicts: clusterResolveConflicts,
           conflictStrategy: clusterConflictStrategy,
@@ -410,7 +413,7 @@ export function NetworkToolsView({ operation, model, sheetsWithRows, onStatus, o
               onChange={(e) => setClusterColumn(e.target.value)}
               disabled={busCols.length === 0}
             >
-              {busCols.length === 0 && <option value="">No bus columns available</option>}
+              <option value="">{busCols.length === 0 ? 'No bus columns available' : 'Choose'}</option>
               {busCols.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
@@ -433,7 +436,7 @@ export function NetworkToolsView({ operation, model, sheetsWithRows, onStatus, o
               max={Math.max(1, busCount - 1)}
               integer
               value={clusterN}
-              whenEmpty={defaultClusterN}
+              aria-label="Target buses"
               onCommit={setClusterN}
             />
             <p className="sg-setting-hint">{busCount} bus{busCount === 1 ? '' : 'es'} now → reduce to this many clusters.</p>
@@ -512,15 +515,16 @@ export function NetworkToolsView({ operation, model, sheetsWithRows, onStatus, o
         <div className="forge-actions">
           <button
             className="run-button"
-            disabled={busCount < 2 || clusterBusy || !onClusterPreview || (clusterMethod === 'column' && !effClusterColumn)}
+            disabled={busCount < 2 || clusterBusy || !onClusterPreview || (clusterMethod === 'column' && !effClusterColumn) || (needsClusterN && clusterN === null)}
             onClick={runClusterPreview}
           >
             {clusterBusy ? 'Reducing…' : 'Preview reduction'}
           </button>
           {busCount < 2 && <span className="sg-setting-hint">Need at least 2 buses to cluster.</span>}
           {busCount >= 2 && clusterMethod === 'column' && !effClusterColumn && (
-            <span className="sg-setting-hint">Add a column to the buses sheet to group by.</span>
+            <span className="sg-setting-hint">{busCols.length === 0 ? 'Add a column to the buses sheet to group by.' : 'Choose the column to group by.'}</span>
           )}
+          {busCount >= 2 && needsClusterN && clusterN === null && <span className="sg-setting-hint">Enter the number of target buses.</span>}
         </div>
 
         {clusterError && <p className="forge-status" style={{ color: 'var(--danger, #dc2626)' }}>{clusterError}</p>}

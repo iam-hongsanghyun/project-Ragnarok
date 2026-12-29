@@ -286,16 +286,15 @@ AREAS: dict[str, Area] = {
         Area(
             "p2x",
             "Power-to-X (hydrogen, ammonia, methanol, e-fuel)",
-            "Technology data, preview and build of an electrolyser / storage / synthesis chain, RFNBO settings and pre-solve checks, "
+            "Preview and build of an electrolyser / storage / synthesis chain, RFNBO settings and pre-solve checks, "
             "LCOH / LCOA / LCOM results of a stored run.",
-            ("list_p2x_technologies", "preview_p2x_chain", "build_p2x_chain", "get_p2x_results"),
+            ("get_p2x_chain_defaults", "preview_p2x_chain", "build_p2x_chain", "get_p2x_results"),
             "p2x power-to-x hydrogen h2 electrolyser electrolysis ammonia methanol e-fuel lcoh lcoa lcom rfnbo additionality "
             "temporal matching hourly monthly production cost renewable fuel",
             (
                 (
                     "hydrogen production cost (LCOH)",
                     (
-                        "list_p2x_technologies",
                         "get_p2x_chain_defaults",
                         "preview_p2x_chain",
                         "build_p2x_chain(confirm=true)",

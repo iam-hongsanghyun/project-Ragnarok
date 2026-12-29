@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from backend.component.demand.ev import fleet
 from backend.component.demand.flexible import flex
 from backend.run.engine.network import build_network
+from backend.tests._technology_values import EV_FLEET
 from backend.tests.component.demand.test_flex_demand import CUT, JOB, MOVE, PRICES, SNAPS, _model
 from backend.tests.component.demand.test_flex_demand_time import _resource, _run, _series
 
@@ -128,7 +129,7 @@ def test_rolling_keeps_a_deadline_that_only_the_sites_make_tight() -> None:
 # ── EV fleets ───────────────────────────────────────────────────────────────────────
 
 FLEET = {"name": "cars", "bus": "b", "vehicles": 1000, "batteryKWh": 60, "chargerKW": 7, "dailyKWh": 8, "chargeEfficiency": 0.9,
-         "v2gShare": 0, "cyclic": True}
+         "dischargeEfficiency": 0.9, "v2gShare": 0, "cyclic": True, **{k: EV_FLEET[k] for k in ("availability", "driving")}}
 
 
 def _day(price: float = 25) -> dict[str, Any]:

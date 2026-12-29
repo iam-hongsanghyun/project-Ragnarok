@@ -21,7 +21,7 @@ interface Settings {
 }
 
 const START: Settings = {
-  run: '', compareRun: '', loads: '', ppa: false, strike: 60, mw: 100, generator: '', excessPct: 100, matching: false, unmatchedPrice: 0,
+  run: '', compareRun: '', loads: '', ppa: false, strike: null, mw: null, generator: '', excessPct: null, matching: false, unmatchedPrice: null,
 };
 const PRICE = { single: 'One price', lmp: 'Price of each bus' };
 const FORM = { spot: 'Spot', ppa: 'PPA', matched: 'Hourly matching' };
@@ -40,8 +40,11 @@ export function FlexibilityValue() {
   const run = runs.includes(cfg.run) ? cfg.run : '';
   const compareRun = runs.includes(cfg.compareRun) ? cfg.compareRun : '';
 
-  /** An empty field stands for the number the form starts with, which it shows in grey. */
-  const used = (key: 'strike' | 'mw' | 'excessPct' | 'unmatchedPrice'): number => cfg[key] ?? START[key] ?? 0;
+  /** The fields in use that are still empty. */
+  const missing = [
+    ...(cfg.ppa ? [['strike', 'the contract price'], ['mw', 'the size'], ['excessPct', 'what is paid for excess output']] as const : []),
+    ...(cfg.matching ? [['unmatchedPrice', 'the price of unmatched energy']] as const : []),
+  ].filter(([key]) => cfg[key] === null || cfg[key] === undefined).map(([, name]) => name);
 
   const work = async () => {
     setBusy(true);
@@ -50,8 +53,8 @@ export function FlexibilityValue() {
       setResult(await flexibilityValue({
         run, compareRun, loads: cfg.loads.split(',').map((s) => s.trim()).filter(Boolean),
         contract: {
-          strike: used('strike'), mw: cfg.ppa ? used('mw') : 0, generator: cfg.ppa ? cfg.generator.trim() : '', excessShare: used('excessPct') / 100,
-          unmatchedPrice: cfg.matching ? used('unmatchedPrice') : null,
+          strike: cfg.ppa ? cfg.strike : null, mw: cfg.ppa ? cfg.mw : null, generator: cfg.ppa ? cfg.generator.trim() : '',
+          excessShare: cfg.ppa && cfg.excessPct !== null ? cfg.excessPct / 100 : null, unmatchedPrice: cfg.matching ? cfg.unmatchedPrice : null,
         },
       }));
     } catch (e) {
@@ -65,7 +68,7 @@ export function FlexibilityValue() {
   const number = (label: string, key: 'strike' | 'mw' | 'excessPct' | 'unmatchedPrice', max?: number) => (
     <label className="sg-setting-label">
       {label}
-      <NumberDraftInput className="sg-number-input" min={key === 'strike' ? undefined : 0} max={max} value={cfg[key]} whenEmpty={START[key]} onCommit={(v) => set({ [key]: v })} />
+      <NumberDraftInput className="sg-number-input" min={key === 'strike' ? undefined : 0} max={max} value={cfg[key]} onCommit={(v) => set({ [key]: v })} />
     </label>
   );
   const choose = (label: string, key: 'run' | 'compareRun', value: string, none: string) => (
@@ -123,7 +126,8 @@ export function FlexibilityValue() {
         {cfg.matching && <p className="sg-setting-hint">Paid for every MWh that the PPA does not cover in the same hour, for example for clean certificates of that hour.</p>}
       </div>
       <div className="sg-setting-row">
-        <button className="tb-btn tb-btn--active" disabled={busy || !run} onClick={() => void work()}>{busy ? 'Working...' : 'Work out the value'}</button>
+        <button className="tb-btn tb-btn--active" disabled={busy || !run || missing.length > 0} onClick={() => void work()}>{busy ? 'Working...' : 'Work out the value'}</button>
+        {missing.length > 0 && <p className="sg-setting-hint" role="alert">Enter {missing.join(', ')}.</p>}
         {error && <p className="sg-setting-hint" style={{ color: 'var(--danger, #dc2626)' }}>{error}</p>}
       </div>
       {result && <FlexibilityResultView result={result} />}

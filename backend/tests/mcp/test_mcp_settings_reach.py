@@ -171,3 +171,21 @@ def test_the_defaults_an_agent_reads_are_those_of_the_app() -> None:
     app = json.loads((root / "frontend/Ragnarok_default/src/app/config/app_config.json").read_text(encoding="utf-8"))["settings"]["defaults"]
     pairs = {"loadShedding": "enableLoadShedding", "loadSheddingCost": "loadSheddingCost", "objectiveAutoScale": "objectiveAutoScale", "discountRate": "discountRate"}
     assert {s: run_settings.BY_KEY[s].default for s in pairs} == {s: app[a] for s, a in pairs.items()}
+
+
+def test_the_numbers_of_the_modules_are_settings_with_their_default_in_one_place() -> None:
+    from backend.app.project_settings import module_configs as mc
+
+    state = rs.apply({}, {"networkConfig": {"xTol": 1e-4, "slackWeights": "p_set"}, "sitingScreeningConfig": '{"worstN": 7}'})
+    assert rs.read(state)["networkConfig"] == {"xTol": 1e-4}  # only what differs from the default is kept
+    assert rs.settings_options(state)["networkConfig"] == {"xTol": 1e-4} and "sitingScreeningConfig" not in rs.settings_options(state)
+    state = rs.apply(state, {"sitingScreeningConfig": {"lowThreshold": 0.1}})
+    assert mc.complete("sitingScreeningConfig", rs.read(state)["sitingScreeningConfig"])["worstN"] == 7
+    assert not rs.read(rs.apply(state, {}, reset=["sitingScreeningConfig"])).get("sitingScreeningConfig")
+    for bad, said in (({"xTol": 0}, "above 0"), ({"slackWeights": "x"}, "p_nom_opt"), ({"seed": 1}, "kmeansSeed"), ({"kmeansSeed": 1.5}, "whole")):
+        with pytest.raises(HTTPException, match=said):
+            rs.apply({}, {"networkConfig": bad})
+    screen = (REPO_ROOT / "frontend/Ragnarok_default/src/app/project_settings/logic/moduleConfigs.ts").read_text(encoding="utf-8")
+    there = {n: d.strip("'") for n, d in re.findall(r"name: '(\w+)'.*?default: ([^,]+),", screen)}
+    ours = {n: f.default for _, fields in mc.MODULE_CONFIGS.values() for n, f in fields.items()}
+    assert set(there) == set(ours) and all(there[n] == d if isinstance(d, str) else float(there[n]) == d for n, d in ours.items())

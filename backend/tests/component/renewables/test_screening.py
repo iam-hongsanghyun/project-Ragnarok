@@ -23,6 +23,13 @@ from backend.component.renewables.siting.screening import datasets as ds
 from backend.component.renewables.siting.screening import routes as screening_router
 
 HOURS = 24 * 30  # a month keeps the suite fast
+#: What an upload states: the time zone of its times and the unit of its values.
+STATED = {"timezone": "UTC", "defaultUnit": "cf"}
+REFERENCE = {"kind": "reference", "timezone": "UTC", "referenceKind": "load", "unit": "MW"}
+
+
+def build(raw: pd.DataFrame, **more: Any) -> tuple[pd.DataFrame, list[dict[str, Any]], dict[str, Any]]:
+    return ds.build_dataset(raw, **{"timezone_name": "UTC", "default_unit": "cf", "max_interp_steps": 48, **more})
 
 
 @pytest.fixture(autouse=True)
@@ -72,7 +79,7 @@ def _csv(df: pd.DataFrame, index_label: str = "timestamp") -> bytes:
 def _upload(client: TestClient, wide: pd.DataFrame | None = None, **form: Any) -> dict[str, Any]:
     wide = _frame() if wide is None else wide
     files = {"file": ("series.csv", _csv(wide), "text/csv"), "sitesFile": ("sites.csv", SITES.to_csv(index=False).encode(), "text/csv")}
-    resp = client.post("/api/screening/datasets", files=files, data={"name": "test", **form})
+    resp = client.post("/api/screening/datasets", files=files, data={"name": "test", **STATED, **form})
     assert resp.status_code == 200, resp.text
     return resp.json()
 
@@ -83,8 +90,8 @@ def _upload(client: TestClient, wide: pd.DataFrame | None = None, **form: Any) -
 def test_wide_and_long_layouts_give_the_same_dataset() -> None:
     wide = _frame(48)
     long = wide.reset_index(names="timestamp").melt(id_vars="timestamp", var_name="site", value_name="value")
-    a, sites_a, rep_a = ds.build_dataset(ds.read_table(_csv(wide), "w.csv"), layout="wide", sites_df=SITES)
-    b, sites_b, _ = ds.build_dataset(ds.read_table(long.to_csv(index=False).encode(), "l.csv"), layout="long", sites_df=SITES)
+    a, sites_a, rep_a = build(ds.read_table(_csv(wide), "w.csv"), layout="wide", sites_df=SITES)
+    b, sites_b, _ = build(ds.read_table(long.to_csv(index=False).encode(), "l.csv"), layout="long", sites_df=SITES)
     assert_allclose(a.to_numpy(), b[a.columns].to_numpy(), atol=1e-12)
     assert [s["name"] for s in sites_a] == [s["name"] for s in sites_b]
     assert rep_a["resolution"]["stepMinutes"] == 60.0 and rep_a["gaps"]["sitesWithGaps"] == 0
@@ -95,7 +102,7 @@ def test_xlsx_upload_is_read() -> None:
     buf = io.BytesIO()
     out = wide.reset_index(names="timestamp")
     out.to_excel(buf, index=False)
-    grid, _, _ = ds.build_dataset(ds.read_table(buf.getvalue(), "w.xlsx"), layout="wide", sites_df=SITES)
+    grid, _, _ = build(ds.read_table(buf.getvalue(), "w.xlsx"), layout="wide", sites_df=SITES)
     assert len(grid) == 48
     with pytest.raises(ds.DatasetError, match="Unsupported"):
         ds.read_table(b"x", "w.json")
@@ -106,7 +113,7 @@ def test_gaps_are_reported_then_interpolated_or_dropped() -> None:
     wide.iloc[50:53, 0] = np.nan  # a 3-step hole in S1
     wide.iloc[120:180, 2] = np.nan  # a 60-step hole in W1 (longer than the 48-step limit)
     raw = ds.read_table(_csv(wide), "w.csv")
-    grid, _, rep = ds.build_dataset(raw, layout="wide", sites_df=SITES, gap_policy="interpolate")
+    grid, _, rep = build(raw, layout="wide", sites_df=SITES, gap_policy="interpolate")
     assert rep["gaps"]["sitesWithGaps"] == 2
     assert rep["gaps"]["bySite"]["S1"]["longestRunSteps"] == 3 and rep["gaps"]["bySite"]["W1"]["missingSteps"] == 60
     assert rep["gaps"]["interpolatedValues"] == 3 + 48  # the 60-step hole: only its first 48 steps are filled
@@ -114,7 +121,7 @@ def test_gaps_are_reported_then_interpolated_or_dropped() -> None:
     # the 3-step hole is a straight line between its neighbours
     expect = np.linspace(wide["S1"].iloc[49], wide["S1"].iloc[53], 5)[1:-1]
     assert_allclose(grid["S1"].iloc[50:53].to_numpy(), expect, atol=1e-12)
-    dropped, _, rep_d = ds.build_dataset(raw, layout="wide", sites_df=SITES, gap_policy="drop")
+    dropped, _, rep_d = build(raw, layout="wide", sites_df=SITES, gap_policy="drop")
     assert rep_d["gaps"]["interpolatedValues"] == 0 and len(dropped) == 200 - 3 - 60
     assert any("gaps" in w for w in rep_d["warnings"])
 
@@ -125,63 +132,63 @@ def test_duplicates_averaged_and_bad_timestamps_trimmed() -> None:
     raw["timestamp"] = raw["timestamp"].astype(str)
     dup = pd.concat([raw, raw.iloc[[10]].assign(S1=0.99)], ignore_index=True)
     dup.loc[5, "timestamp"] = "not a date"
-    grid, _, rep = ds.build_dataset(ds.read_table(dup.to_csv(index=False).encode(), "w.csv"), layout="wide", sites_df=SITES)
+    grid, _, rep = build(ds.read_table(dup.to_csv(index=False).encode(), "w.csv"), layout="wide", sites_df=SITES, gap_policy="interpolate")
     assert rep["duplicates"]["count"] == 1 and rep["timestamps"]["unparseable"] == 1
     assert_allclose(grid["S1"].iloc[10], (wide["S1"].iloc[10] + 0.99) / 2, atol=1e-12)
     junk = pd.DataFrame({"timestamp": ["x"] * 50, "S1": [0.1] * 50})
     with pytest.raises(ds.DatasetError, match="None of the 50 timestamps could be parsed"):
-        ds.build_dataset(junk, layout="wide", sites_df=SITES.iloc[:1])
+        build(junk, layout="wide", sites_df=SITES.iloc[:1])
 
 
 def test_time_zone_conversion_and_offset_timestamps() -> None:
     wide = _frame(48)[["S1"]]
     raw = ds.read_table(_csv(wide), "w.csv")
-    utc, _, rep = ds.build_dataset(raw, layout="wide", sites_df=SITES.iloc[:1])
-    seoul, _, rep_s = ds.build_dataset(raw, layout="wide", sites_df=SITES.iloc[:1], timezone_name="Asia/Seoul")
+    utc, _, rep = build(raw, layout="wide", sites_df=SITES.iloc[:1])
+    seoul, _, rep_s = build(raw, layout="wide", sites_df=SITES.iloc[:1], timezone_name="Asia/Seoul")
     assert seoul.index[0] == utc.index[0] - pd.Timedelta(hours=9)
     assert "Asia/Seoul" in rep_s["timestamps"]["interpretation"] and "UTC" in rep["timestamps"]["interpretation"]
     stamped = wide.copy()
     stamped.index = [t.isoformat() + "+09:00" for t in stamped.index]
-    off, _, rep_o = ds.build_dataset(ds.read_table(_csv(stamped), "w.csv"), layout="wide", sites_df=SITES.iloc[:1])
+    off, _, rep_o = build(ds.read_table(_csv(stamped), "w.csv"), layout="wide", sites_df=SITES.iloc[:1])
     assert off.index[0] == pd.Timestamp("2019-05-31 15:00") and "offset" in rep_o["timestamps"]["interpretation"]
     with pytest.raises(ds.DatasetError, match="Unknown time zone"):
-        ds.build_dataset(raw, layout="wide", sites_df=SITES.iloc[:1], timezone_name="Mars/Olympus")
+        build(raw, layout="wide", sites_df=SITES.iloc[:1], timezone_name="Mars/Olympus")
 
 
 def test_unit_sanity_cf_range_and_mw_normalisation() -> None:
     wide = _frame(48)[["S1"]]
     pct = wide * 100  # percent, not CF
     with pytest.raises(ds.DatasetError) as ei:
-        ds.build_dataset(ds.read_table(_csv(pct), "w.csv"), layout="wide", sites_df=SITES.iloc[:1])
+        build(ds.read_table(_csv(pct), "w.csv"), layout="wide", sites_df=SITES.iloc[:1])
     assert "outside the capacity-factor range" in str(ei.value) and "percent" in str(ei.value)
     assert ei.value.report["units"]["outOfRange"][0]["site"] == "S1"
     mw = SITES.iloc[:1].assign(unit="mw", capacity_mw=50.0)
-    grid, sites, _ = ds.build_dataset(ds.read_table(_csv(wide * 50), "w.csv"), layout="wide", sites_df=mw)
+    grid, sites, _ = build(ds.read_table(_csv(wide * 50), "w.csv"), layout="wide", sites_df=mw)
     assert_allclose(grid["S1"].to_numpy(), wide["S1"].to_numpy(), atol=1e-12)
     assert sites[0]["capacityMw"] == 50.0 and sites[0]["unit"] == "mw"
     with pytest.raises(ds.DatasetError, match="capacity_mw"):
-        ds.build_dataset(ds.read_table(_csv(wide), "w.csv"), layout="wide", sites_df=SITES.iloc[:1].assign(unit="mw"))
+        build(ds.read_table(_csv(wide), "w.csv"), layout="wide", sites_df=SITES.iloc[:1].assign(unit="mw"))
     with pytest.raises(ds.DatasetError, match="outside the capacity-factor"):  # wrong capacity: 5 MW series on 1 MW site
-        ds.build_dataset(ds.read_table(_csv(wide * 50), "w.csv"), layout="wide", sites_df=SITES.iloc[:1].assign(unit="mw", capacity_mw=5.0))
+        build(ds.read_table(_csv(wide * 50), "w.csv"), layout="wide", sites_df=SITES.iloc[:1].assign(unit="mw", capacity_mw=5.0))
 
 
 def test_site_table_errors() -> None:
     wide = ds.read_table(_csv(_frame(24)), "w.csv")
     bad = SITES.copy()
     bad.loc[0, "technology"] = "offshore wind"  # a technology of the user's own
-    _, sites, _ = ds.build_dataset(wide, layout="wide", sites_df=bad)
+    _, sites, _ = build(wide, layout="wide", sites_df=bad)
     assert sites[0]["technology"] == "offshore wind"
     bad.loc[0, "technology"] = None
     with pytest.raises(ds.DatasetError, match="technology"):
-        ds.build_dataset(wide, layout="wide", sites_df=bad)
+        build(wide, layout="wide", sites_df=bad)
     with pytest.raises(ds.DatasetError, match="missing"):
-        ds.build_dataset(wide, layout="wide", sites_df=SITES.drop(columns=["lat"]))
+        build(wide, layout="wide", sites_df=SITES.drop(columns=["lat"]))
     off = SITES.copy()
     off.loc[1, "lat"] = 123.0
     with pytest.raises(ds.DatasetError, match="out of WGS84"):
-        ds.build_dataset(wide, layout="wide", sites_df=off)
+        build(wide, layout="wide", sites_df=off)
     with pytest.raises(ds.DatasetError, match="not in the site table"):
-        ds.build_dataset(wide, layout="wide", sites_df=SITES.iloc[:2])
+        build(wide, layout="wide", sites_df=SITES.iloc[:2])
 
 
 # ── routes: datasets ─────────────────────────────────────────────────────────
@@ -206,15 +213,15 @@ def test_upload_list_get_delete_and_survives_a_fresh_app(client: TestClient) -> 
 
 def test_validate_reports_without_storing_and_invalid_upload_is_422(client: TestClient) -> None:
     files = {"file": ("s.csv", _csv(_frame(48) * 200), "text/csv"), "sitesFile": ("t.csv", SITES.to_csv(index=False).encode(), "text/csv")}
-    v = client.post("/api/screening/validate", files=files).json()
+    v = client.post("/api/screening/validate", files=files, data=STATED).json()
     assert v["ok"] is False and v["report"]["units"]["outOfRange"]
     assert client.get("/api/screening/datasets").json()["total"] == 0
-    r = client.post("/api/screening/datasets", files=files)
+    r = client.post("/api/screening/datasets", files=files, data=STATED)
     assert r.status_code == 422 and "report" in r.json()["detail"]
     ok = client.post(
         "/api/screening/validate",
         files={"file": ("s.csv", _csv(_frame(48)), "text/csv")},
-        data={"sitesJson": json.dumps(SITES.to_dict("records"))},
+        data={**STATED, "sitesJson": json.dumps(SITES.to_dict("records"))},
     ).json()
     assert ok["ok"] is True and ok["siteCount"] == 4
 
@@ -229,7 +236,7 @@ def test_reference_dataset_upload(client: TestClient) -> None:
     r = client.post(
         "/api/screening/datasets",
         files={"file": ("load.csv", _csv(load), "text/csv")},
-        data={"kind": "reference", "referenceKind": "load", "unit": "MW", "name": "grid load"},
+        data={**REFERENCE, "name": "grid load"},
     )
     assert r.status_code == 200, r.text
     assert r.json()["kind"] == "reference" and r.json()["sites"] == []
@@ -276,7 +283,7 @@ def test_reference_correlation_with_uploaded_load_and_calendar_alignment(client:
     sun = np.clip(np.sin(np.pi * (_frame().index.hour - 6) / 12.0), 0, None)
     load = pd.DataFrame({"load": 500 + 200 * sun}, index=_frame().index)
     ref = client.post(
-        "/api/screening/datasets", files={"file": ("l.csv", _csv(load), "text/csv")}, data={"kind": "reference"}
+        "/api/screening/datasets", files={"file": ("l.csv", _csv(load), "text/csv")}, data=REFERENCE
     ).json()
     body = {"datasetId": meta["id"], "basis": "hourly", "reference": {"type": "dataset", "datasetId": ref["id"]}}
     r = client.post("/api/screening/correlation", json=body).json()
@@ -286,7 +293,7 @@ def test_reference_correlation_with_uploaded_load_and_calendar_alignment(client:
     # a reference from another year: no overlap on exact, full overlap on calendar
     other = load.copy()
     other.index = other.index + pd.DateOffset(years=5)
-    ref2 = client.post("/api/screening/datasets", files={"file": ("l2.csv", _csv(other), "text/csv")}, data={"kind": "reference"}).json()
+    ref2 = client.post("/api/screening/datasets", files={"file": ("l2.csv", _csv(other), "text/csv")}, data=REFERENCE).json()
     miss = client.post("/api/screening/correlation", json={**body, "reference": {"type": "dataset", "datasetId": ref2["id"]}}).json()
     assert miss["reference"]["nOverlap"] == 0 and any("overlaps" in w for w in miss["warnings"])
     cal = client.post("/api/screening/correlation", json={**body, "reference": {"type": "dataset", "datasetId": ref2["id"], "align": "calendar"}}).json()
@@ -333,8 +340,8 @@ def test_lagged_profiles_cluster(client: TestClient) -> None:
     cl = client.post("/api/screening/cluster", json={"datasetId": meta["id"], "basis": "hourly", "k": 2}).json()
     assert cl["nClusters"] == 2 and cl["labels"]["S1"] == cl["labels"]["S2"] != cl["labels"]["W1"]
     assert sorted(cl["order"]) == ["S1", "S2", "W1", "W2"]
-    default_k = client.post("/api/screening/cluster", json={"datasetId": meta["id"]}).json()
-    assert default_k["nClusters"] >= 1
+    none = client.post("/api/screening/cluster", json={"datasetId": meta["id"]})
+    assert none.status_code == 422 and "number of clusters is missing" in none.json()["detail"]
     cut = client.post("/api/screening/cluster", json={"datasetId": meta["id"], "threshold": 0.4, "basis": "hourly"})
     assert cut.status_code == 200
 
@@ -368,6 +375,46 @@ def test_metrics_optimise_routes(client: TestClient) -> None:
     assert one.status_code == 422
 
 
+def test_what_an_upload_does_not_state_is_asked_for_when_the_file_needs_it(client: TestClient) -> None:
+    def post(wide: pd.DataFrame, sites: pd.DataFrame = SITES, **data: str) -> str:
+        files = {"file": ("s.csv", _csv(wide), "text/csv"), "sitesFile": ("t.csv", sites.to_csv(index=False).encode(), "text/csv")}
+        r = client.post("/api/screening/datasets", files=files, data=data)
+        return "" if r.status_code == 200 else r.json()["detail"]["message"]
+
+    wide, units = _frame(48), SITES.assign(unit="cf")
+    assert "time zone is missing" in post(wide, units)
+    assert "unit is blank" in post(wide, timezone="UTC")
+    assert post(wide, units, timezone="UTC") == ""
+    holes = wide.copy()
+    holes.iloc[5, 0] = np.nan
+    assert "gapPolicy" in post(holes, units, timezone="UTC")
+    assert post(holes, units, timezone="UTC", gapPolicy="drop") == ""
+    stamped = wide.copy()
+    stamped.index = [t.isoformat() + "+09:00" for t in wide.index]
+    assert post(stamped, units) == ""  # the times say it themselves
+    load = {"file": ("l.csv", _csv(wide[["S1"]]), "text/csv")}
+    for missing in ("referenceKind", "unit"):
+        r = client.post("/api/screening/datasets", files=load, data={k: v for k, v in REFERENCE.items() if k != missing})
+        assert r.status_code == 422 and missing in r.json()["detail"]["message"]
+
+
+def test_thresholds_and_window_lengths_come_from_the_settings(client: TestClient) -> None:
+    from backend.run.scenarios import run_settings
+
+    meta = _upload(client, _frame(96))
+    asks = {"metrics": {"weights": {"S1": 1}}, "lagged": {"site": "S1", "others": ["W1"]}, "optimise": {}}
+
+    def seen() -> tuple[Any, ...]:
+        m, lag, o = (client.post(f"/api/screening/{r}", json={"datasetId": meta["id"], **b}).json() for r, b in asks.items())
+        return m["lowThreshold"], m["worstN"], max(lag["lagsHours"]), len(o["frontier"]) > 0
+
+    assert seen() == (0.05, 96, 48, True)  # 100 worst hours, of the 96 there are
+    changed = {"lowThreshold": 0.2, "worstN": 7, "maxLagHours": 5, "frontierPoints": 0}
+    model_store.save_model("default", {"buses": [{"name": "b"}]})  # the settings are those of a project
+    model_store.set_app_state("default", run_settings.apply({}, {"sitingScreeningConfig": changed}))
+    assert seen() == (0.2, 7, 5, False)
+
+
 # ── regions ──────────────────────────────────────────────────────────────────
 
 BASE = "/api/screening"
@@ -393,7 +440,7 @@ def _region_world(hours: int = 24 * 40, seed: int = 4) -> tuple[pd.DataFrame, pd
 def _upload_world(client: TestClient, **form: Any) -> dict[str, Any]:
     wide, sites = _region_world()
     files = {"file": ("s.csv", _csv(wide), "text/csv"), "sitesFile": ("sites.csv", sites.to_csv(index=False).encode(), "text/csv")}
-    resp = client.post(f"{BASE}/datasets", files=files, data={"name": "world", **form})
+    resp = client.post(f"{BASE}/datasets", files=files, data={"name": "world", **STATED, **form})
     assert resp.status_code == 200, resp.text
     return resp.json()
 
@@ -486,7 +533,7 @@ def test_region_dataset_upload_with_centroid_polygon_and_validation(client: Test
         {"type": "Feature", "properties": {"name": "mid"}, "geometry": square},
         {"type": "Feature", "properties": {"name": "nowhere"}, "geometry": square}]}
     files = {"file": ("r.csv", _csv(reg), "text/csv")}
-    form = {"kind": "regions", "name": "zones", "sitesJson": json.dumps(table), "geojson": json.dumps(gj)}
+    form = {"kind": "regions", "name": "zones", "timezone": "UTC", "defaultUnit": "cf", "sitesJson": json.dumps(table), "geojson": json.dumps(gj)}
     resp = client.post(f"{BASE}/datasets", files=files, data=form)
     assert resp.status_code == 200, resp.text
     meta = resp.json()
@@ -512,7 +559,7 @@ def test_region_dataset_upload_with_centroid_polygon_and_validation(client: Test
     r = client.post(f"{BASE}/datasets", files={"file": ("r.csv", _csv(reg.assign(extra=0.1)), "text/csv")}, data=form)
     assert r.status_code == 422 and "not in the region table" in r.text
     badtable = [{"name": "north", "geometry": {"type": "Point", "coordinates": [1, 2]}}, {"name": "mid"}, {"name": "south"}]
-    r = client.post(f"{BASE}/datasets", files={"file": ("r.csv", _csv(reg), "text/csv")}, data={"kind": "regions", "sitesJson": json.dumps(badtable)})
+    r = client.post(f"{BASE}/datasets", files={"file": ("r.csv", _csv(reg), "text/csv")}, data=form | {"sitesJson": json.dumps(badtable)})
     assert r.status_code == 422 and "Polygon" in r.text
     v = client.post(f"{BASE}/validate", files={"file": ("r.csv", _csv(reg), "text/csv")}, data=form).json()
     assert v["ok"] is True and v["siteCount"] == 3

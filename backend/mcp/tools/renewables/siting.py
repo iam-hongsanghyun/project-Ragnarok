@@ -18,7 +18,7 @@ _PLAN_HELP = (
     "sharing {method: nearest | region, within: nearest | equal | load, regionColumn: column of the sheet buses, maxDistanceKm}; "
     "buses {names, carriers, minKv, maxKv} = which take part; "
     "cut {sizeMw: {carrier: MW}, byClass, bestClass: lowest | highest, wholeUnits}; "
-    "availability {utcOffset, missing: leave_out | flat, flat: {carrier: 0-1}}; "
+    "availability {utcOffset, missing: leave_out | flat, flat: {carrier: 0-1}, fill: other_year | between | none = what snapshots without a value of the series take, needed when there are any}; "
     "weather {source: open-meteo | pvgis | nasa-power, dateFrom, dateTo, kinds: {carrier: solar | wind}, performanceRatio, gridPoints}; "
     "standing {mode: none | column | model, take: best | share} = what is taken off for plants that stand; "
     "mix {on: true = only a stated total enters, and the best places are chosen for it (for existing and market; an expansion run chooses itself), by: all | region = the totals hold for all buses or for each region, "
@@ -97,9 +97,9 @@ async def add_siting_files(potential_id: str, paths: list[str], confirm: bool = 
 
 @mcp.tool(annotations=_MUT, description=(
     "Add hourly availability (0-1) to an uploaded potential, from a CSV or XLSX: layout wide = a time column and one column for each place, named as the place (or place:carrier where one name has several "
-    "carriers); long = columns site, timestamp, value. timezone = IANA zone of times without one. It replaces an earlier upload. clear = 'availability' or 'weather' takes the stored series away instead. "
+    "carriers); long = columns site, timestamp, value. timezone = IANA zone, needed when the times carry no UTC offset; none is assumed. It replaces an earlier upload. clear = 'availability' or 'weather' takes the stored series away instead. "
     "Re-call with confirm=true."))
-async def set_siting_availability(potential_id: str, path: str | None = None, text: str | None = None, layout: str = "wide", timezone: str = "UTC", clear: str | None = None, confirm: bool = False) -> Any:
+async def set_siting_availability(potential_id: str, path: str | None = None, text: str | None = None, layout: str = "wide", timezone: str | None = None, clear: str | None = None, confirm: bool = False) -> Any:
     if not (path or text or clear):
         return {"error": "give path or text, or clear."}
     file = _resolve_in(path) if path else None
@@ -108,7 +108,7 @@ async def set_siting_availability(potential_id: str, path: str | None = None, te
         return _preview(f"Take the stored {clear} series away." if clear else "Store the hourly availability with the potential.", {"potential_id": potential_id, "file": title, "bytes": len(data), "layout": layout, "timezone": timezone})
     if clear:
         return await get_client().siting_forget_availability(potential_id, clear)
-    return await get_client().siting_upload_availability(potential_id, data, title, {"layout": layout, "timezone": timezone})
+    return await get_client().siting_upload_availability(potential_id, data, title, {"layout": layout, **({"timezone": timezone} if timezone else {})})
 
 
 @mcp.tool(annotations=_MUT, description=(

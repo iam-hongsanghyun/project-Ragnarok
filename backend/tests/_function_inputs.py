@@ -324,7 +324,7 @@ def a_potential(part: Part, session: str) -> str:
 
 def a_dataset(part: Part, session: str) -> str:
     found = part.api("POST", "/api/screening/datasets", files={"file": ("series.csv", SCREENING.encode())},
-                     data={"sessionId": session, "name": "check", "sitesJson": json.dumps(SCREENING_SITES), "kind": "sites"})
+                     data={"sessionId": session, "name": "check", "sitesJson": json.dumps(SCREENING_SITES), "kind": "sites", "timezone": "UTC", "defaultUnit": "cf"})
     return str(found.get("id") or found["dataset"]["id"])
 
 
@@ -334,7 +334,7 @@ def a_portfolio(part: Part, session: str) -> str:
 
 
 def a_plant(part: Part, session: str) -> str:
-    return part.api("POST", "/api/build/plant", {"sessionId": session, "type": "bess", "spec": {"plantId": "check_battery", "bus": "grid", "pNom": 20, "maxHours": 2}, "apply": True})["plantId"]
+    return part.api("POST", "/api/build/plant", {"sessionId": session, "type": "bess", "spec": {"plantId": "check_battery", "bus": "grid", "pNom": 20, "maxHours": 2, "cyclicSoc": True}, "apply": True})["plantId"]
 
 
 def a_plugin(part: Part, _session: str) -> str:
@@ -454,7 +454,7 @@ def after(make: Callable[[Part, str], Any], value: Any) -> Callable[[Part, str],
 
 
 def a_fragment(part: Part, session: str) -> dict[str, Any]:
-    return part.api("POST", "/api/build/plant", {"sessionId": session, "type": "bess", "spec": {"plantId": "check_battery", "bus": "grid", "pNom": 20, "maxHours": 2}, "apply": False})["fragment"]
+    return part.api("POST", "/api/build/plant", {"sessionId": session, "type": "bess", "spec": {"plantId": "check_battery", "bus": "grid", "pNom": 20, "maxHours": 2, "cyclicSoc": True}, "apply": False})["fragment"]
 
 
 def an_adjustment(part: Part, session: str) -> dict[str, Any]:
@@ -499,7 +499,7 @@ def an_application(part: Part, session: str) -> list[str]:
 def a_planned_potential(part: Part, session: str, more: dict[str, Any] | None = None) -> str:
     """Places with hourly availability and a rule that shares them among the buses."""
     ident = a_potential(part, session)
-    part.api("POST", f"/api/siting/potentials/{ident}/availability", files={"file": ("availability.csv", file_of(part, "availability.csv").read_bytes())}, data={"sessionId": session})
+    part.api("POST", f"/api/siting/potentials/{ident}/availability", files={"file": ("availability.csv", file_of(part, "availability.csv").read_bytes())}, data={"sessionId": session, "timezone": "UTC"})
     part.api("PUT", f"/api/siting/potentials/{ident}/plan", PLAN | (more or {}), params={"session_id": session})
     return ident
 
@@ -510,7 +510,7 @@ OUTAGE = {"part": "generation", "rows": [{"component": "generators", "name": "ga
 PATH = [{"time": "2030-06-01 00:00", "value": 0, "price": 0}, {"time": "2030-06-01 06:00", "value": 100000, "price": 0}]
 PLAN = {"mapping": {"name": "name", "lat": "lat", "lon": "lon", "carrier": "carrier", "mw": "mw"}, "sharing": {"method": "nearest"}, "standing": {"mode": "none"}, "entry": {"way": "existing"}}
 WEATHER = {"weather": {"source": "open-meteo", "dateFrom": "2020-06-01", "dateTo": "2020-06-01", "kinds": {"wind": "wind", "solar": "solar"}}}
-BATTERY = {"plantId": "check_battery", "bus": "grid", "pNom": 20, "maxHours": 2}
+BATTERY = {"plantId": "check_battery", "bus": "grid", "pNom": 20, "maxHours": 2, "cyclicSoc": True}
 FLEET = {"name": "cars", "bus": "grid", "vehicles": 1000}
 SHIFT = {"name": "heat", "kind": "shift", "load": "town", "p_max_mw": 300, "energy_mwh": 20}
 CONTRACT = {"name": "pipe", "carrier": "gas", "price": 9}
@@ -519,7 +519,7 @@ FACTOR = {"pollutant": "NOx", "carrier": "gas", "factor": 0.5, "unit": "kg/MWh_e
 UNIT = {"component": "generators", "name": "gas", "attribute": "ramp_limit_up", "value": 0.005, "unit": "per_minute"}
 SWITCH = {"component": "generators", "attributes": ["ramps"], "column": "carrier", "values": ["gas"], "on": False}
 OFFER = {"generator": "gas", "price": 55, "quantity": 100}
-SITES_FORM = {"sitesJson": json.dumps(SCREENING_SITES), "kind": "sites", "name": "check"}
+SITES_FORM = {"sitesJson": json.dumps(SCREENING_SITES), "kind": "sites", "name": "check", "timezone": "UTC", "defaultUnit": "cf"}
 CHOSEN = {"policy": {"kind": "values", "choice": {"policy": "p", "applies_to": "wind_grid", "values": {"carbon_price": 12}}},
           "contract": {"kind": "state", "choice": {"sheet": "contracts", "values": {"contract": "deal", "seller": "North", "price": 70}}},
           "tariff": {"kind": "state", "choice": {"sheet": "debt_limits", "values": {"actor": "Wires", "debt_limit": 800}}},
@@ -550,7 +550,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "GET /api/optimise/export-lp/file": {"params": {"fileName": an_lp}}, "DELETE /api/session/frontend-plugins/{plugin_id}": {"path": {"plugin_id": a_screen_plugin}},
     "PATCH /api/session/sheet/{name}": {"path": {"name": "generators"}, "json": {"ops": [{"op": "set", "row": 0, "col": "p_nom", "value": 510}]}},
     "POST /api/session/series/{name}/transform": {"path": {"name": "loads-p_set"}, "json": {"op": "scale", "factor": 1.1}},
-    "POST /api/session/snapshots/ev-demand": {"json": {"fleetSize": 1000}},
+    "POST /api/session/snapshots/ev-demand": {"json": {"fleetSize": 1000, "kwhPerVehicleDay": 7, "homeChargingShare": 1, "homeProfile": [1] * 24}},
     "POST /api/session/model": {"json": {"model": base.SHEETS}},
     "POST /api/session/model/static": {"json": {"model": {"buses": [{"name": "grid"}]}}},
     "POST /api/session/merge-fragment": {"json": {"fragment": a_fragment, "apply": True}},
@@ -562,7 +562,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "POST /api/build/conversion": {"json": {"templateId": "electrolyser", "anchorBus": "grid", "apply": True}},
     "POST /api/build/plant": {"json": {"type": "bess", "spec": BATTERY, "apply": True}},
     "POST /api/build/plant/edit": {"json": {"spec": {"pNom": 25}, "apply": True}},
-    "POST /api/build/plant/place": {"json": {"type": "bess", "spec": {"pNom": 20, "maxHours": 2}, "buses": ["grid", "coast"], "apply": True}},
+    "POST /api/build/plant/place": {"json": {"type": "bess", "spec": {"pNom": 20, "maxHours": 2, "cyclicSoc": True}, "buses": ["grid", "coast"], "apply": True}},
     "POST /api/build/plant/template/delete": {"json": {"name": a_template, "apply": True}},
     "POST /api/build/plant/template/save": {"json": {"name": "two hours", "apply": True}},
     "POST /api/build/composite/sync": {"json": {"apply": True}},
@@ -635,10 +635,11 @@ ROUTES: dict[str, dict[str, Any]] = {
     "POST /api/screening/datasets": {"files": {"file": upload("series_sites.csv")}, "data": SITES_FORM},
     "POST /api/screening/validate": {"files": {"file": upload("series_sites.csv")}, "data": SITES_FORM},
     "POST /api/screening/lagged": {"json": {"site": "W1"}},
+    "POST /api/screening/cluster": {"json": {"k": 2}},
     "POST /api/screening/metrics": {"json": {"weights": {"W1": 0.5, "S1": 0.5}}},
     "POST /api/siting/potentials": {"files": {"file": upload("sites.csv")}, "data": {"name": "check"}},
     "POST /api/siting/potentials/{potential_id}/files": {"files": {"file": upload("sites.csv")}, "data": {}},
-    "POST /api/siting/potentials/{potential_id}/availability": {"files": {"file": upload("availability.csv")}, "data": {}},
+    "POST /api/siting/potentials/{potential_id}/availability": {"files": {"file": upload("availability.csv")}, "data": {"timezone": "UTC"}},
     "POST /api/siting/potentials/from-screening": {"json": {"sites": ["W1", "S1"]}},
     "POST /api/siting/preview": {"json": {"potentialId": a_planned_potential}}, "POST /api/siting/apply": {"json": {"potentialId": a_planned_potential}},
     "POST /api/siting/weather": {"json": {"potentialId": lambda part, session: a_planned_potential(part, session, WEATHER)}},
@@ -651,7 +652,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "POST /api/transform/sample": {"json": {"options": {"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 1, "blockCount": 2, "gapSnapshots": 1}}}},
     "POST /api/forge/round": {"json": {"sheet": "generators", "decimals": 1}},
     "POST /api/transform/scale-carrier-capacity": {"json": {"targetMw": 400, "component": "generators", "method": "proportional", "mode": "cap"}},
-    "POST /api/transform/seasonal-rating": {"json": {"ratings": {"tie": {"summer": 0.9, "winter": 1.0}}}},
+    "POST /api/transform/seasonal-rating": {"json": {"ratings": {"tie": {"summer": 0.9, "winter": 1.0}}, "summerMonths": [6]}},
     "POST /api/transform/slice": {"json": {"start": 0, "end": 3}},
     "POST /api/transform/temporal": {"json": {"method": "resample", "offset": "4h"}},
     "POST /api/market/games": {"json": {"settings": {"ask": "nobody"}}},  # refused before a program starts: the game of the first part shows the way it works
@@ -672,7 +673,7 @@ TOOLS: dict[str, dict[str, Any]] = {
     "get_assumptions": {}, "set_assumptions": {"rows": [{"key": "discount_rate", "value": 0.06, "unit": "fraction", "status": "verified"}]},
     "clear_sheet": {"sheet": "loads"}, "round_values": {"sheet": "generators", "decimals": 1}, "import_series_file": {"sheet": "loads-p_set", "path": path_of("series.csv")},
     "seed_series_sheet": {"sheet": "generators-p_max_pu", "value": 0.5, "replace": True}, "transform_series": {"sheet": "loads-p_set", "op": "scale", "factor": 1.1},
-    "ev_reshape_demand": {"fleet_size": 1000}, "cluster_network": {"n_clusters": 1}, "cluster_network_hac": {"n_clusters": 1}, "adjust_carrier_capacity": {"target_mw": 400, "component": "generators", "method": "proportional", "mode": "cap"},
+    "ev_reshape_demand": {"fleet_size": 1000, "kwh_per_vehicle_day": 7, "home_charging_share": 1, "home_profile": [1] * 24}, "cluster_network": {"n_clusters": 1}, "cluster_network_hac": {"n_clusters": 1}, "adjust_carrier_capacity": {"target_mw": 400, "component": "generators", "method": "proportional", "mode": "cap"},
     "add_bus": {"name": "west"}, "add_generator": {"name": "g_new", "p_nom": 10}, "add_load": {"name": "l_new", "p_set": 5}, "add_line": {"name": "tie_new", "s_nom": 100},
     "add_storage": {"name": "s_new", "p_nom": 10}, "set_snapshots": {"start": "2030-06-01 00:00", "count": 3, "step_hours": 2}, "add_component": {"name": "g_new", "attributes": {"bus": "grid"}},
     "set_component": {"name": "gas", "attributes": {"p_nom": 210}}, "remove_component": {"names": ["gas"]}, "snap_to_buses": {"sheet": "generators"},
@@ -689,9 +690,9 @@ TOOLS: dict[str, dict[str, Any]] = {
     "export_workbook": {"dest": lambda part, _s: str(part.folder / "out.xlsx")}, "export_project_file": {"dest": lambda part, _s: str(part.folder / "out.db")},
     "export_pypsa_native": {"dest": lambda part, _s: str(part.folder / "out-pypsa.xlsx")},
     "upload_siting_potential": {"paths": lambda part, _s: [str(file_of(part, "sites.csv"))], "name": "check"}, "add_siting_files": {"paths": lambda part, _s: [str(file_of(part, "sites.csv"))]},
-    "set_siting_availability": {"path": path_of("availability.csv")}, "set_siting_plan": {"changes": PLAN}, "preview_siting_potential": {"potential_id": a_planned_potential},
+    "set_siting_availability": {"path": path_of("availability.csv"), "timezone": "UTC"}, "set_siting_plan": {"changes": PLAN}, "preview_siting_potential": {"potential_id": a_planned_potential},
     "apply_siting_potential": {"potential_id": a_planned_potential}, "remove_siting_plants": {"applications": an_application}, "promote_siting_sites": {"sites": ["W1", "S1"]},
-    "upload_siting_dataset": {"series_path": path_of("series_sites.csv"), "sites": SCREENING_SITES}, "validate_siting_dataset": {"series_path": path_of("series_sites.csv"), "sites": SCREENING_SITES},
+    "siting_cluster_sites": {"k": 2}, "upload_siting_dataset": {"timezone": "UTC", "default_unit": "cf", "series_path": path_of("series_sites.csv"), "sites": SCREENING_SITES}, "validate_siting_dataset": {"timezone": "UTC", "default_unit": "cf", "series_path": path_of("series_sites.csv"), "sites": SCREENING_SITES},
     "siting_lagged_correlation": {"site": "W1"}, "siting_portfolio_metrics": {"weights": {"W1": 0.5, "S1": 0.5}},
     "physical_risk_run": {"perils": ["river_flood"], "session_id": a_portfolio}, "physical_risk_get_run": {"run_id": "none", "session_id": a_portfolio},
     "physical_risk_finance": {"run_id": "none", "session_id": a_portfolio}, "physical_risk_set_scenario": {"session_id": a_portfolio, "horizon_year": 2040},
@@ -706,7 +707,7 @@ TOOLS: dict[str, dict[str, Any]] = {
     "go_to_log_point": {"places": lambda part, session: [{"function": "generation", "point": a_log_point(part, session)}]},
     "name_log_branch": {"function": "generation", "branch_id": a_log_branch, "name": "check"},
     "adjust_values": {"adjustments": [ADJUST]}, "revert_adjustments": {"adjustments": [ADJUST], "baseline": an_adjustment}, "add_conversion": {"template_id": "electrolyser", "anchor_bus": "grid"},
-    "merge_fragment": {"fragment": a_fragment}, "fill_discount_rate": {"discount_rate": 0.07}, "apply_seasonal_rating": {"ratings": {"tie": {"summer": 0.9, "winter": 1.0}}},
+    "merge_fragment": {"fragment": a_fragment}, "fill_discount_rate": {"discount_rate": 0.07}, "apply_seasonal_rating": {"ratings": {"tie": {"summer": 0.9, "winter": 1.0}}, "summer_months": [6]},
     "set_maintenance": {"name": "gas", "maintainable": True, "maintenance_duration": 4}, "forge_query": QUERY, "merge_models": {"other_session_id": lambda part, _s: market(part)},
     "set_piecewise_curve": {"component": "generators", "name": "gas", "attribute": "marginal_cost", "breakpoints": [[0, 40], [1, 60]]},
     "get_piecewise_curve": {"component": "generators", "name": "gas", "attribute": "marginal_cost"}, "clear_piecewise_curve": {"component": "generators", "name": "gas", "attribute": "marginal_cost"},
@@ -714,7 +715,7 @@ TOOLS: dict[str, dict[str, Any]] = {
     "temporal_cluster": {"method": "resample", "offset": "4h"}, "slice_model": {"start": 0, "end": 3}, "set_carrier_growth_limit": {"max_growth": 100},
     "sample_workbook": {"options": {"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 1, "blockCount": 2, "gapSnapshots": 1}}},
     "set_rfnbo_config": {"config": {"enabled": True, "temporal": "monthly"}}, "add_plant": {"type": "bess", "spec": BATTERY, "part": "storage"}, "edit_plant": {"spec": {"pNom": 25}},
-    "place_composite": {"type": "bess", "spec": {"pNom": 20, "maxHours": 2}, "part": "storage"}, **{tool: {"part": "storage"} for tool in ("list_plant_types", "list_plants", "get_plant_results", "list_composite_templates")}, "save_composite_template": {"name": "two hours"}, "delete_composite_template": {"name": a_template},
+    "place_composite": {"type": "bess", "spec": {"pNom": 20, "maxHours": 2, "cyclicSoc": True}, "part": "storage"}, **{tool: {"part": "storage"} for tool in ("list_plant_types", "list_plants", "get_plant_results", "list_composite_templates")}, "save_composite_template": {"name": "two hours"}, "delete_composite_template": {"name": a_template},
     "set_fuel_price": {"price": 20, "unit": "MWh_th"}, "set_vom": {"component": "Generator", "name": "gas", "vom": 3}, "set_fuel_price_scenario": {"scenario": "high", "price": 30, "unit": "MWh_th"}, "set_fuel_contracts": {"contracts": [CONTRACT]},
     "set_annual_budget": {"component": "generators", "name": "gas", "attribute": "e_sum_max", "annual": 1000}, "set_pollutants": {"pollutants": [POLLUTANT], "factors": [FACTOR]},
     "set_time_units": {"rows": [UNIT]}, "set_flex_demand": SHIFT, "remove_flex_demand": {"name": after(lambda part, session: part.call_tool(session, "set_flex_demand", SHIFT | {"confirm": True}), "heat")},

@@ -77,7 +77,7 @@ CASES: dict[str, tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any
     "no availability, left out": (THREE, [point(50, 127, 37), point(30, 127, 37, a=None)], {"availability": {"missing": "leave_out"}}, (50, 30)),
     "no availability, flat": (THREE, [point(50, 127, 37), point(30, 127, 37, a=None)], {"availability": {"missing": "flat", "flat": {"solar": 0.15}}}, (80, 0)),
     "hourly for one of two": (THREE, [point(50, 127, 37), point(30, 127, 37, name="h", a=None)], {"cut": {"sizeMw": {"solar": 60}}}, (80, 0)),
-    "hourly at another time of day": (THREE, [point(30, 127, 37, name="late", a=None)], {}, (30, 0)),
+    "hourly at another time of day": (THREE, [point(30, 127, 37, name="late", a=None)], {"availability": {"fill": "other_year"}}, (30, 0)),
     "nothing in the file": (THREE, [], {}, (0, 0)),
 }
 

@@ -16,12 +16,12 @@ from backend.mcp.server import _needs_confirm, _preview, get_client, mcp
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Reshape per-region demand from an EV fleet's daily movement (home overnight, work daytime; home_profile / work_profile = 24 weights by hour of day for another charging pattern, e.g. one led by a tariff). home_shares / work_shares are {load_column: share} maps giving where the fleet sleeps vs works — that inter-region shift is the point of the tool, so pass them to move energy between regions (omit and the reshape only redistributes within each region by time of day). snapshot_weight is hours per snapshot (set it on 3-hourly / typical-day models, else the added GWh is mis-scaled). Applies to the demand series sheet. Computed from the original demand: mode 'replace' (default) takes the place of the charging load that is applied already, 'add' adds another fleet. fleet_size 0 takes it out.",
+    description="Reshape per-region demand from an EV fleet's daily movement (charging at home and at work). With vehicles these are required: kwh_per_vehicle_day (charging energy of a vehicle in a day), home_charging_share (0 to 1), home_profile (24 weights by hour of day) unless that share is 0, work_profile (24 weights) unless it is 1; a missing one is an error with its name. home_shares / work_shares are {load_column: share} maps giving where the fleet sleeps vs works — that inter-region shift is the point of the tool, so pass them to move energy between regions (omit and the reshape only redistributes within each region by time of day). snapshot_weight is hours per snapshot (set it on 3-hourly / typical-day models, else the added GWh is mis-scaled). Applies to the demand series sheet. Computed from the original demand: mode 'replace' (default) takes the place of the charging load that is applied already, 'add' adds another fleet. fleet_size 0 takes it out.",
 )
 async def ev_reshape_demand(
     fleet_size: float,
-    kwh_per_vehicle_day: float = 7.0,
-    home_charging_share: float = 0.7,
+    kwh_per_vehicle_day: float | None = None,
+    home_charging_share: float | None = None,
     home_shares: dict[str, float] | None = None,
     work_shares: dict[str, float] | None = None,
     snapshot_weight: float | None = None,

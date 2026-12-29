@@ -367,8 +367,12 @@ P2X_WIND_DAYS = (0.55, 0.35, 0.15, 0.1, 0.45, 0.7, 0.5)
 #: Explicit ``renewable`` flags for the base carriers (PyPSA's converter omits custom carrier attrs).
 P2X_CARRIER_RENEWABLE = {"AC": False, "gas": False, "solar": True, "wind": True}
 #: The P2X plant the module has the learner add from Build -> Generators (blank plant name = ``p2x``).
-P2X_PLANT_SPEC = {"plantId": "p2x", "extendable": True, "product": "H2", "storage": "tank", "offtakeMw": 30.0,
-                  "discountRate": EXAMPLE_DISCOUNT, "chain": {"designatedGenerators": ["solar", "wind"]}}
+P2X_PLANT_SPEC = {"plantId": "p2x", "extendable": True, "product": "H2", "electrolyserTech": "aec", "storage": "tank", "storageExtendable": True, "offtakeMw": 30.0,
+                  "discountRate": EXAMPLE_DISCOUNT, "chain": {"designatedGenerators": ["solar", "wind"]},
+                  "params": {"electrolyser_aec.specific_energy": 53.565843, "electrolyser_aec.capex": 691.534046, "electrolyser_aec.fom": 4.0,
+                             "electrolyser_aec.lifetime": 25.0, "electrolyser_aec.stack_lifetime_hours": 92500.0, "electrolyser_aec.stack_capex": 145.159019,
+                             "electrolyser_aec.water_use": 185.169748, "electrolyser_aec.availability": 0.939863, "electrolyser_aec.min_load": 15.0,
+                             "h2_storage_tank.capex": 60.0469, "h2_storage_tank.fom": 1.1133, "h2_storage_tank.lifetime": 30.0, "water.supply_cost": 0.7285}}
 
 
 def _tag_carrier_renewable(model: dict, flags: dict[str, bool]) -> None:
@@ -421,9 +425,11 @@ COFIRE_SUN_DAYS = (1.0, 0.7, 0.95)
 #: Explicit ``renewable`` flags for the base carriers (PyPSA's converter omits custom carrier attrs).
 COFIRE_CARRIER_RENEWABLE = {"AC": False, "oil": False, "solar": True, "H2": False}
 #: The co-firing plant the module ends with (Build -> Generators -> Gas + H2 co-firing (fuel network)).
-COFIRE_PLANT_SPEC = {"plantId": "cofire", "pNom": 200.0, "h2Bus": "h2", "blendMax": 0.3, "blendMin": 0.3,
+COFIRE_PLANT_SPEC = {"plantId": "cofire", "turbine": "ccgt", "pNom": 200.0, "h2Bus": "h2", "blendMax": 0.3, "blendMin": 0.3,
                      "blendUnit": "vol", "blendScope": "hourly", "committable": True, "minLoadEfficiency": 0.52,
-                     "startCostWarm": 120.0, "startWarmAfterHours": 5.0, "discountRate": EXAMPLE_DISCOUNT}
+                     "startCostWarm": 120.0, "startWarmAfterHours": 5.0, "discountRate": EXAMPLE_DISCOUNT, "efficiency": 0.58, "gasPrice": 28.4158, "h2Price": 100.0,
+                     "params": {"ccgt.capex": 1108.7166, "ccgt.fom": 3.3494, "ccgt.vom": 5.6104, "ccgt.lifetime": 25.0, "ccgt.min_load": 0.4, "ccgt.ramp_rate": 15.0,
+                                "ccgt.start_up_cost": 60.0, "ccgt.min_up_time": 4.0, "ccgt.min_down_time": 4.0, "fuels.gas_co2": 0.198, "fuels.h2_co2": 0.0}}
 
 
 def build_cofiring_system() -> pypsa.Network:

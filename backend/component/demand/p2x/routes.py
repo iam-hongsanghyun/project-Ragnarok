@@ -1,6 +1,5 @@
-"""P2X (power-to-X) use-case surface: technologies, chain builder, RFNBO checks, results.
+"""P2X (power-to-X) use-case surface: chain builder, RFNBO checks, results.
 
-* ``GET  /api/p2x/technologies``          the technology data file (value, unit, source, cost year, verified flag)
 * ``GET  /api/p2x/chain/defaults``        the default chain spec
 * ``POST /api/p2x/chain``                 build a chain; ``apply=false`` previews, ``apply=true`` merges it into the session
 * ``GET|PUT /api/p2x/rfnbo/config``       the session's RFNBO matching settings (a run option kept outside the workbook)
@@ -29,8 +28,8 @@ from . import results as p2x_results
 
 fragment_merge = use("session.fragment_merge")
 model_store = use("session.model_store")
+plant_routes = use("composites.routes")
 run_store = use("history.run_store")
-project_currency = use("project_settings.currency")
 register_options = use("options.register_options")
 
 router = APIRouter(tags=["p2x"])
@@ -51,7 +50,7 @@ register_options([
     _o("options.rfnboConfig.enabled", "boolean", "Add the matching constraint to the solve.", False),
     _o("options.rfnboConfig.temporal", "string",
        "Matching period: hourly = every snapshot (Art. 6, required from 1 Jan 2030); monthly = calendar month (allowed until 31 Dec 2029, "
-       "sums over the snapshots of the month with snapshot weightings); auto = monthly before hourlyFrom, hourly from it.", "hourly",
+       "sums over the snapshots of the month with snapshot weightings); auto = monthly before hourlyFrom, hourly from it. Required with enabled.", None,
        allowed=["hourly", "monthly", "auto"]),
     _o("options.rfnboConfig.hourlyFrom", "string", "temporal=auto: first date of the hourly regime (Art. 6(2): 2030-01-01; a Member State may apply it from 2027-07-01).", "2030-01-01"),
     _o("options.rfnboConfig.chainId", "string | null", "Only this P2X chain's electrolyser and designated generators (default every chain in the model).", None),
@@ -66,11 +65,12 @@ register_options([
        "Candidate filter: drop designated generators in a different bidding zone (Art. 7(1)(a)). Zone = the bus's bidding_zone / zone / country column, else the bus.", False),
     _o("options.rfnboConfig.zoneColumn", "string | null", "Bus column that holds the bidding zone (default: first of bidding_zone, zone, country).", None),
     _o("options.rfnboConfig.priceRule.enabled", "boolean", "Report the Art. 6(3) count: hours at or below the price threshold are compliant whatever the matching (ex-post, informational).", False),
-    _o("options.rfnboConfig.priceRule.thresholdEurPerMwh", "number", "Art. 6(3) price threshold.", 20, unit="EUR/MWh"),
-    _o("options.rfnboConfig.priceRule.euaEurPerT", "number | null", "EUA price; the threshold becomes max(threshold, 0.36 x EUA) (Art. 6(3)).", None, unit="EUR/tCO2"),
+    _o("options.rfnboConfig.priceRule.thresholdEurPerMwh", "number", "Art. 6(3) price threshold in the project's currency (20 EUR in the Regulation). Required with priceRule.enabled.", None, unit="currency/MWh"),
+    _o("options.rfnboConfig.priceRule.euaEurPerT", "number | null", "EUA price; the threshold becomes max(threshold, euaFactor x EUA) (Art. 6(3)).", None, unit="currency/tCO2"),
+    _o("options.rfnboConfig.priceRule.euaFactor", "number", "Art. 6(3) factor on the EUA price.", 0.36),
     _o("options.rfnboConfig.gridAlternatives.renewableShareThreshold", "number", "Art. 4(1) renewable share threshold (reported only).", 0.9),
     _o("options.rfnboConfig.gridAlternatives.intensityThresholdGPerMj", "number", "Art. 4(2) emission-intensity threshold (reported only).", 18, unit="gCO2e/MJ"),
-    _o("options.rfnboConfig.gridAlternatives.renewableCarriers", "string[]", "Generator carriers counted as renewable for Art. 4(1).", list(rfnbo.RES_CARRIERS_DEFAULT)),
+    _o("options.rfnboConfig.gridAlternatives.renewableCarriers", "string[]", "Generator carriers counted as renewable for Art. 4(1); unset = the carriers whose row says renewable.", None),
 ])
 
 
@@ -81,18 +81,12 @@ def _session_model(session_id: str, *, full: bool = False) -> dict[str, list[dic
     return model
 
 
-@router.get("/api/p2x/technologies")
-def get_technologies() -> dict[str, Any]:
-    """The P2X technology data: every parameter with value, unit, source, cost year / currency and a verified flag."""
-    return technologies.catalogue()
-
-
 @router.get("/api/p2x/chain/defaults")
 def chain_defaults(session_id: str = "default") -> dict[str, Any]:
-    """The default chain spec, the products, and the model's anchor bus / generators (for the designer's pickers)."""
+    """The empty chain spec, the products, and the model's anchor bus / generators (for the designer's pickers)."""
     model = model_store.load_full_model(session_id, static_only=True) or {}
     return {"spec": chains.default_spec(), "products": list(chains.ALL_PRODUCTS), "defaultAnchorBus": chains.default_anchor_bus(model),
-            "technologies": {k: v["label"] for k, v in technologies.load_technologies()["technologies"].items()}}
+            "technologies": {k: v["label"] for k, v in technologies.PARAMETERS.items()}, "parameters": technologies.form_entries({})}
 
 
 class ChainRequest(BaseModel):
@@ -109,11 +103,7 @@ def build_chain(req: ChainRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="`apply` works on the session model, not an inline one.")
     model = req.model if req.model is not None else _session_model(req.sessionId, full=req.apply)
     try:
-        built = chains.build_chain(req.spec, model)
-        code = project_currency.of_project(req.sessionId).code
-        if code != "EUR" and built["spec"].get("currencyPerEur") in (None, ""):
-            built["warnings"].append(f"The technology costs are in EUR and the project is in {code}: they are written unconverted. State currencyPerEur "
-                                     f"({code} for 1 EUR), or your own costs in params.")
+        built = chains.build_chain(req.spec, model, project_rate=plant_routes.project_rate(req.sessionId))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     fragment = built["fragment"]

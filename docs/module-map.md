@@ -48,7 +48,7 @@ backend/
     server/                  health, start-up status, log, other backends on this machine
     hook_registry/           how a part plugs into a run
     exchange/                the tables that market, policy and stages hand to each other, and their look-ups
-    composites/              the one builder of composite plants: register of types, technology data, results
+    composites/              the one builder of composite plants: register of types, technology values, results
     retirement/              the one retirement calculation: who may close, age, fixed cost per year, stated closings; each part registers its assets
     retirement_view/         the units of each part and why one may not retire, for the screens and the MCP tool
     outages/                 the one outage and maintenance calculation: rates, sampler, placement, schedule; each part registers its assets
@@ -348,6 +348,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `demand/flexible` | `market/reserves` | flexible demand holds reserve |
 | `demand/flexible` | `results/analytics` | its value at the prices of a stored run |
 | `demand/flexible` | `structure/stages` | the use of an earlier stage in a rolling run |
+| `demand/flexible` | `run/scenarios` | the project setting of the steps of the demand curve |
 | `demand/p2x` | `results/history` | result tables of a stored run |
 | `generation/plants` | `market/fuel`, `market/reserves` | a plant with operating configurations holds reserve, and its O&M is told apart from a fuel price on its Link |
 | `generation/plants` | `structure/stages` | the level of a dam follows the plan of an earlier stage |
@@ -365,6 +366,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `file/files` | `plugins` | a plugin can read a file format |
 | `file/files` | `results/history`, `run/scenarios` | a file with results becomes a stored run; the template states run settings |
 | `plugins` | `results/history` | a plugin can read a stored run |
+| `network/expansion` | `run/scenarios` | the project setting of the iterative expansion |
 | `policy/limits` | `results/analytics` | its report reads a stored run |
 | `policy/limits` | `structure/stages` | a limit is carried over from stage to stage |
 | `policy/support` | `market/companies`, `market/contracts` | the finance of a project under each choice of policies, the MW left of it, and its PPA partners |
@@ -792,7 +794,7 @@ Targets are under `backend/mcp/tools/`. Done in steps 3.5 and 3.6. The second co
 | `model/workbook` | `list_components`, `describe_component`, `edit_sheet`, `add_bus`, `add_generator`, `add_load`, `add_line`, `add_storage`, `add_component`, `set_component`, `remove_component` | `merge_fragment`, `set_maintenance` |
 | `model/forge` | `forge_query`, `cluster_network`, `adjust_carrier_capacity` | `cluster_network_hac`, `temporal_cluster`, `slice_model`, `merge_models`, `apply_seasonal_rating`, `snap_to_buses`, `adjust_values`, `revert_adjustments`, `list_conversions`, `add_conversion` |
 | `model/plants` | | all 12 in `tools_plants.py`: `list_plant_types`, `list_plants`, `add_plant`, `edit_plant`, `remove_plant`, `get_plant_results`, `place_composite`, `detach_composite`, `list_composite_templates`, `save_composite_template`, `delete_composite_template`, `sync_composites` |
-| `model/p2x` | | all 8 in `tools_p2x.py`: `list_p2x_technologies`, `get_p2x_chain_defaults`, `preview_p2x_chain`, `build_p2x_chain`, `get_p2x_results`, `get_rfnbo_config`, `set_rfnbo_config`, `check_rfnbo` |
+| `model/p2x` | | all 7 in `tools_p2x.py`: `get_p2x_chain_defaults`, `preview_p2x_chain`, `build_p2x_chain`, `get_p2x_results`, `get_rfnbo_config`, `set_rfnbo_config`, `check_rfnbo` |
 | `model/importers` | `list_importers`, `source_health`, `import_dataset`, `one_click_model`, `list_starter_packs`, `build_starter_pack`, `list_import_databases`, `list_import_countries`, `get_import_provenance`, `attach_renewable_profiles`, `attach_hydro_inflow`, `pypsa_earth_status`, `pypsa_earth_configure`, `pypsa_earth_build`, `pypsa_earth_build_status`, `pypsa_earth_stop`, `pypsa_earth_apply` | `list_demand_db`, `get_demand_db_slice`, `import_demand_db` |
 | `model/pypsa_io` | `import_network` | `import_pypsa_native`, `export_pypsa_native`, `pypsa_io_capabilities` |
 | `model/project_file` | `describe_project_file`, `build_project_file`, `export_project_file`, `get_project_template`, `import_project`, `export_model`, `export_workbook`, `list_examples`, `load_example` | |
@@ -864,7 +866,7 @@ They are switched on through run options and read through `get_study_result`. Th
 | 3 | **Tests that stop testing.** 77 test files use `backend.app.main`; at least 7 of them replace parts of it with `setattr`. If the code leaves `main.py` and `main` only re-exports it, the replacement no longer takes effect. | `backend/tests` | Change those tests to the new module in the same step |
 | 4 | Imports by text | `backend.app.main:app` in `run.ps1`, `run.command`, `serve.ps1`, `serve.command`, `.claude/launch.json`, `backends_registry.py:40` and `:322`, `mcp/autostart.py:229` and `:376`. `backend.app.chain.one_period` in `chain/runner.py:329`. `backend.app.pypsa_schema_builder` in `frontend/.../scripts/generate-support-matrix.mjs:114` | `main.py` stays. `one_period` is changed (2.8). The schema builder is now `backend.pypsa.pypsa_schema_builder` (2.10); the `.mjs` script is changed with the screen files |
 | 5 | Core rule reads a fixed position in the path | `test_module_hooks.py`: `m.split(".")[2]` would give the group, not the module | Step 0.2, done: `_feature_of` gives `group/feature` for a grouped module, so step 2.4 writes the allowlist rows as `modules/carbon_pricing` and so on |
-| 6 | Data files beside the code | `ev_fleet/defaults.json`, `plants/technologies.json`, `p2x/technologies.json`, `physical_risk/libraries/`, `starter_packs/` | Move with the folder. The starter-pack path needs an edit |
+| 6 | Data files beside the code | `physical_risk/libraries/`, `importers/databases/osm/line_types.json`, `importers/databases/wri_gppd/carrier_map.json`, `starter_packs/` | Move with the folder. The starter-pack path needs an edit |
 | 7 | Circular imports | `routers/chain.py`, `routers/pypsa_io.py` and `chain/one_period.py` import `main`, which imports them | `chain` and `one_period` no longer import `main` (step 3.2) and `pypsa_io` (3.3) |
 | 8 | Code outside the app uses these paths | `example_plugins/ragnarok-region-analyzer` imports `backend.app.run_store`. `docs/plugin.md` names `backend.pypsa.network`, `backend.pypsa.network.serialize` and `main._network_to_model_json`. Plugins a user installed may do the same. | Keep those paths working |
 | 9 | Plugin loader | `plugins.py:225` loads a plugin by file path from the data folder | Not affected, except by risk 2 |

@@ -42,8 +42,20 @@ def test_regression_recovers_the_growth_rate() -> None:
 
 
 def test_arima_projects_growth() -> None:
-    factor, _ = growth.estimate_growth_factor(_history(0.10), 2022, 2027, "arima")
+    factor, _ = growth.estimate_growth_factor(_history(0.10), 2022, 2027, "arima", [1, 1, 0])
     assert factor > 1.0  # an upward trend is projected forward
+
+
+def test_arima_needs_its_order_and_an_unknown_method_is_refused() -> None:
+    with pytest.raises(ValueError, match=r"arimaOrder .* is required for the method arima"):
+        growth.estimate_growth_factor(_history(0.10), 2022, 2027, "arima")
+    assert client.post("/api/session/snapshots/forecast", json={"fromYear": 2022, "toYear": 2027, "method": "guess"}).status_code == 422
+
+
+def test_a_base_year_without_demand_is_refused_and_not_replaced_by_the_first_year() -> None:
+    for method in ("arima", "prophet"):
+        with pytest.raises(ValueError, match=r"no demand in 2010 \(fromYear\)"):
+            growth.estimate_growth_factor(_history(0.10), 2010, 2027, method, [1, 1, 0])
 
 
 def test_prophet_projects_growth() -> None:
@@ -101,7 +113,7 @@ def test_forecast_endpoint_rejects_short_history(_session_dir: Path) -> None:
     }
     client.post("/api/session/model", json={"sessionId": "default", "model": model, "filename": "c.xlsx", "scenarioName": "ref"})
     resp = client.post("/api/session/snapshots/forecast", json={
-        "sessionId": "default", "fromYear": 2022, "toYear": 2030, "method": "arima",
+        "sessionId": "default", "fromYear": 2022, "toYear": 2030, "method": "arima", "arimaOrder": [1, 1, 0],
     })
     assert resp.status_code == 400
     assert "3 years" in resp.json()["detail"]

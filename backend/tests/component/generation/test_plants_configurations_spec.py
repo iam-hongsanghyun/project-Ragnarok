@@ -7,7 +7,7 @@ import pytest
 
 from backend.app.composites import catalog
 from backend.app.composites.registry import registry_map
-from backend.tests._plants_fixtures import add_plant, grid
+from backend.tests._plants_fixtures import add_plant, build, grid
 
 GT = {"name": "1 GT", "minMw": 20, "maxMw": 60, "efficiency": 0.36}
 CC = {"name": "1 GT + ST", "minMw": 80, "maxMw": 200, "heatRateGjPerMwh": 6.5, "minLoadHeatRateGjPerMwh": 7.2}
@@ -19,7 +19,7 @@ def spec(**more: Any) -> dict[str, Any]:
 
 
 def test_derived_numbers() -> None:
-    found = catalog.build_plant("ccgt", spec(), grid(4))["registry"]["configurations"]
+    found = build("ccgt", spec(), grid(4))["registry"]["configurations"]
     gt, cc = found["modes"]
     assert found["capacityMw"] == 200 and not found["plain"]
     assert (gt["noLoadFuelMw"], gt["incrementalHeatRate"]) == pytest.approx((0.0, 1 / 0.36))
@@ -42,12 +42,12 @@ def test_derived_numbers() -> None:
 ])
 def test_what_cannot_work_is_refused_with_the_reason(change: dict[str, Any], why: str) -> None:
     with pytest.raises(catalog.PlantError, match=why):
-        catalog.build_plant("ccgt", spec(**change), grid(4))
+        build("ccgt", spec(**change), grid(4))
 
 
 def test_a_size_that_the_configurations_replace_is_said() -> None:
-    assert any("300 MW is not used" in w for w in catalog.build_plant("ccgt", spec(pNom=300), grid(4))["warnings"])
-    assert not any("is not used" in w for w in catalog.build_plant("ccgt", spec(pNom=200), grid(4))["warnings"])
+    assert any("300 MW is not used" in w for w in build("ccgt", spec(pNom=300), grid(4))["warnings"])
+    assert not any("is not used" in w for w in build("ccgt", spec(pNom=200), grid(4))["warnings"])
 
 
 def test_configurations_switch_unit_commitment_on() -> None:

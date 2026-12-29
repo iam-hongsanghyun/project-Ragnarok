@@ -75,7 +75,8 @@ import { RegionMap } from './RegionMap';
 import { StructurePanel } from './StructurePanel';
 import { UploadPanel } from './UploadPanel';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { useNumberSetting } from 'app/hooks/useNumberSetting';
+import { useNumberOverride, useNumberSetting } from 'app/hooks/useNumberSetting';
+import { readModuleConfig } from 'app/project_settings/logic/moduleConfigs';
 
 interface Props {
   buses: Array<{ name: string; x: number; y: number }>;
@@ -171,13 +172,13 @@ export function ScreeningPane({ buses, runName, onPotential }: Props) {
   const [monthsText, setMonthsText] = usePersistedState('ui:screening:months-text', '');
   const [utcOffset, utcOffsetField] = useNumberSetting('ui:screening:utc-offset', 0);
   const [scope, setScope] = usePersistedState<Scope>('ui:screening:scope', 'all');
-  const [k, kField] = useNumberSetting('ui:screening:k', 3);
+  const [k, setK] = usePersistedState<number | null>('ui:screening:k', null);
   const [refChoice, setRefChoice] = usePersistedState<RefChoice>('ui:screening:ref-choice', 'none');
   const [refAlign, setRefAlign] = usePersistedState<'exact' | 'calendar'>('ui:screening:ref-align', 'exact');
   const [refOffset, refOffsetField] = useNumberSetting('ui:screening:ref-offset', 0);
   const [colorMode, setColorMode] = usePersistedState<MapColorMode>('ui:screening:color-mode', 'technology');
   const [profileView, setProfileView] = usePersistedState<ProfileView>('ui:screening:profile-view', 'diurnal');
-  const [maxLag, maxLagField] = useNumberSetting('ui:screening:max-lag', 48);
+  const [maxLag, maxLagField] = useNumberOverride('ui:screening:max-lag', readModuleConfig('sitingScreeningConfig').maxLagHours);
   const [pickedSites, setSelected] = usePersistedState<string[]>('ui:screening:picked-sites', []);
   const [pickedFocus, setFocus] = useState<string | null>(null);
   // Selection and focus are valid only for sites the active dataset has (switching datasets drops the rest).
@@ -224,8 +225,8 @@ export function ScreeningPane({ buses, runName, onPotential }: Props) {
   }, [refChoice, refAlign, refOffset, runName]);
 
   const corr = useAsync<CorrelationResponse>(params ? `corr|${JSON.stringify([params, reference])}` : null, () => fetchCorrelation(params as ScreenParams, reference));
-  const clusterK = Math.max(1, Math.min(k, analysisSites.length || 1));
-  const clusters = useAsync<ClusterResponse>(params ? `cluster|${JSON.stringify([params, clusterK])}` : null, () => fetchCluster(params as ScreenParams, clusterK));
+  const clusterK = k === null ? null : Math.max(1, Math.min(k, analysisSites.length || 1));
+  const clusters = useAsync<ClusterResponse>(params && clusterK !== null ? `cluster|${JSON.stringify([params, clusterK])}` : null, () => fetchCluster(params as ScreenParams, clusterK as number));
 
   const noun = regionLevel ? 'region' : 'site';
   const { shown: profileSites, note: profileNote } = useMemo(
@@ -454,7 +455,7 @@ export function ScreeningPane({ buses, runName, onPotential }: Props) {
             </div>
             <div className="scr-field">
               <span className="scr-label">Clusters</span>
-              <NumberDraftInput className="scr-input scr-input--short" min={1} max={analysisSites.length || 1} integer aria-label="Clusters" {...kField} />
+              <NumberDraftInput className="scr-input scr-input--short" min={1} max={analysisSites.length || 1} integer aria-label="Clusters" placeholder="number" value={k} onCommit={setK} />
             </div>
           </div>
           <div className="scr-field">

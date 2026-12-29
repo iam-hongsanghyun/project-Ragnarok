@@ -43,7 +43,7 @@ class Availability(BaseModel):
     utcOffset: float | None = Field(None, ge=-14, le=14, description="Hours the model's clock is ahead of UTC. Blank = the file has the model's clock.")
     missing: Literal["", "leave_out", "flat"] = Field("", description="Places without an availability: leave them out, or take the flat value of their carrier.")
     flat: dict[str, float] = Field({}, description="Carrier -> flat availability (0-1) for missing = flat.")
-    fill: Literal["", "between", "none"] = Field("", description="Snapshots that a series has no value for: blank = the same date of another year, else the mean of the hour of day; between = a line between the values before and after; none = nothing, so the place counts as without hourly availability.")
+    fill: Literal["", "other_year", "between", "none"] = Field("", description="Snapshots that a series has no value for (needed when there are any): other_year = the same date of another year, else the mean of the hour of day; between = a line between the values before and after; none = nothing, so the place counts as without hourly availability.")
 
 
 class Weather(BaseModel):
@@ -218,7 +218,7 @@ def _availability(out: Result, series: Series, plan: Plan, model: Model) -> set[
             continue
         columns = list(dict.fromkeys(of.values()))
         if labels:
-            got = av.align(frame[columns], plan.availability.utcOffset or 0.0, labels, plan.availability.fill)
+            got = av.align(frame[columns], plan.availability.utcOffset or 0.0, labels, plan.availability.fill or "none")
             values = got.values
             if got.unmatched:
                 blank = ~np.isfinite(values)
@@ -227,6 +227,8 @@ def _availability(out: Result, series: Series, plan: Plan, model: Model) -> set[
                     out.notes.append(f"The snapshots of the model are no times, so {what} was taken in its order.")
                 if (bad := ~np.isfinite(values)).any():
                     lost = {columns[k] for k in np.flatnonzero(bad.any(axis=0))}
+                    if not plan.availability.fill:
+                        out.missing.append(f"What the snapshots without a value in {what} take: {int(bad.any(axis=1).sum())} of {len(labels)} have none (2. Hourly availability > Hours a series has no value for; availability.fill = other_year, between or none).")
                     out.notes.append(f"{int(blank.sum())} value(s) of {what} fit no snapshot ({', '.join(sorted(lost)[:4])}); these places count as without hourly availability.")
                     of = {i: c for i, c in of.items() if c not in lost}
             for key, n in got.counts.items():

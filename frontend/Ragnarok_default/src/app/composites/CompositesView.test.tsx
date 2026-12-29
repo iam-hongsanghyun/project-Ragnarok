@@ -19,7 +19,7 @@ jest.mock('component/demand/p2x/api');
 jest.mock('component/demand/p2x/P2XResultsPanel', () => ({ P2XResultsPanel: () => null })); // it draws with echarts, which jest cannot read
 jest.mock('component/demand/p2x/RfnboPanel', () => ({ RfnboPanel: () => null }));
 
-const type = (id: string, part: string): PlantType => ({ id, part, label: `Label ${id}`, description: '', fields: [], defaults: {}, technology: null });
+const type = (id: string, part: string): PlantType => ({ id, part, label: `Label ${id}`, description: '', fields: [], defaults: {} });
 const TYPES = [type('ccgt', 'generation'), type('bess', 'storage'), type('p2x', 'demand')];
 const plant = (plantId: string, typeId: string) => ({ name: plantId, plant: plantId, json: JSON.stringify({ plantId, type: typeId, label: plantId, bus: 'b', spec: {}, components: [] }) });
 const model = {

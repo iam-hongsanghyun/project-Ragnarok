@@ -15,7 +15,7 @@ from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.app import composites as plants_tools
 from backend.results.results.history import run_store
-from backend.tests._plants_fixtures import grid
+from backend.tests._plants_fixtures import grid, stated
 
 SID = "composites-mcp"
 NEW_TOOLS = {
@@ -59,7 +59,7 @@ def test_template_lifecycle_and_place_on_several_buses(wired: tuple[RagnarokClie
     _, http = wired
 
     async def go() -> None:
-        await plants_tools.add_plant("ccgt", {"plantId": "unit1", "bus": "grid", "pNom": 100}, confirm=True)
+        await plants_tools.add_plant("ccgt", stated("ccgt", {"plantId": "unit1", "bus": "grid", "pNom": 100}), confirm=True)
         # save: preview first, then apply
         prev = await plants_tools.save_composite_template("unit1")
         assert prev["status"] == "preview" and prev["wouldSend"]["template"] == "unit1_template"
@@ -91,10 +91,10 @@ def test_place_from_existing_composite_and_explicit_type(wired: tuple[RagnarokCl
     _, http = wired
 
     async def go() -> None:
-        await plants_tools.add_plant("bess", {"plantId": "bat", "bus": "grid", "pNom": 10}, confirm=True)
+        await plants_tools.add_plant("bess", stated("bess", {"plantId": "bat", "bus": "grid", "pNom": 10}), confirm=True)
         by_copy = await plants_tools.place_composite(["KR-1"], from_plant="bat", confirm=True)
         assert by_copy["plantIds"] == ["bat_KR_1"]
-        by_type = await plants_tools.place_composite(["KR-2"], type="ocgt", spec={"pNom": 50}, prefix="peaker", confirm=True)
+        by_type = await plants_tools.place_composite(["KR-2"], type="ocgt", spec=stated("ocgt", {"pNom": 50}), prefix="peaker", confirm=True)
         assert by_type["plantIds"] == ["peaker_KR_2"]
         assert {"bat_KR_1", "peaker_KR_2"} <= {r["name"] for r in _rows(http, "RAGNAROK_Composites")}
 
@@ -119,7 +119,7 @@ def test_detach_then_unknown_composite_error(wired: tuple[RagnarokClient, TestCl
     _, http = wired
 
     async def go() -> None:
-        await plants_tools.add_plant("ccgt", {"plantId": "unit1", "bus": "grid", "pNom": 100}, confirm=True)
+        await plants_tools.add_plant("ccgt", stated("ccgt", {"plantId": "unit1", "bus": "grid", "pNom": 100}), confirm=True)
         prev = await plants_tools.detach_composite("unit1")
         assert prev["status"] == "preview" and prev["wouldSend"]["released"] >= 1
         assert "unit1" in {r["name"] for r in _rows(http, "RAGNAROK_Composites")}
@@ -147,7 +147,7 @@ def test_sync_composites_follows_an_edited_sheet_row(wired: tuple[RagnarokClient
     client, http = wired
 
     async def go() -> None:
-        await plants_tools.add_plant("ccgt", {"plantId": "unit1", "bus": "grid", "pNom": 100}, confirm=True)
+        await plants_tools.add_plant("ccgt", stated("ccgt", {"plantId": "unit1", "bus": "grid", "pNom": 100}), confirm=True)
         assert (await plants_tools.sync_composites(confirm=True))["plantIds"] == []          # untouched sheet: nothing to do
         model = await client.load_full_model()
         next(r for r in model["RAGNAROK_Composites"] if r["name"] == "unit1")["p_nom"] = 150

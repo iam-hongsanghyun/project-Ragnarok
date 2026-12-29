@@ -1,0 +1,49 @@
+/** Calculation section: the numbers modules calculate with (app/project_settings/logic/moduleConfigs). An empty field = its default. */
+import React from 'react';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { MODULE_CONFIG_FIELDS, withConfigValue, type ModuleConfigKey, type ModuleConfigs } from 'app/project_settings/logic/moduleConfigs';
+
+export interface CalculationSectionProps {
+  moduleConfigs?: { [K in ModuleConfigKey]?: Partial<ModuleConfigs[K]> };
+  onModuleConfigChange: <K extends ModuleConfigKey>(key: K, value: Partial<ModuleConfigs[K]>) => void;
+}
+
+export function CalculationSection({ moduleConfigs, onModuleConfigChange }: CalculationSectionProps) {
+  return (
+    <section className="constraints-workspace-section">
+      <header className="constraints-workspace-section-header">
+        <h3>Calculation</h3>
+        <p>Tolerances, seeds, thresholds and window lengths that change a result. An empty field takes the grey number. Saved in the project.</p>
+      </header>
+      {(Object.keys(MODULE_CONFIG_FIELDS) as ModuleConfigKey[]).map((key) => {
+        const stored = (moduleConfigs?.[key] ?? {}) as Record<string, number | string | undefined>;
+        const change = (name: string, value: number | string | null) => onModuleConfigChange(key, withConfigValue(key, moduleConfigs?.[key], name, value));
+        return (
+          <React.Fragment key={key}>
+            <div className="sg-setting-divider" />
+            <h4>{MODULE_CONFIG_FIELDS[key].title}</h4>
+            {MODULE_CONFIG_FIELDS[key].fields.map((f) => (
+              <div key={f.name} className="sg-setting-row">
+                <label className="sg-setting-label" htmlFor={`mc-${f.name}`}>{f.label}{f.unit && ` (${f.unit})`}</label>
+                <div className="sg-btn-row">
+                  {f.choices ? (
+                    <select id={`mc-${f.name}`} className="sg-setting-select" value={stored[f.name] ?? f.default} onChange={(e) => change(f.name, e.target.value)}>
+                      {f.choices.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  ) : (
+                    <NumberDraftInput
+                      id={`mc-${f.name}`} className="sg-num-input" min={f.min} max={f.max} integer={f.integer} step="any"
+                      value={stored[f.name] as number | undefined} whenEmpty={f.default as number}
+                      onCommit={(v) => change(f.name, f.name === 'xTol' && v === 0 ? null : v)}
+                    />
+                  )}
+                </div>
+                <p className="sg-setting-hint">{f.hint}</p>
+              </div>
+            ))}
+          </React.Fragment>
+        );
+      })}
+    </section>
+  );
+}

@@ -1,0 +1,39 @@
+{
+ "plants": {
+  "ccgt": {"efficiency": 0.58, "capex": 1108.7166, "fom": 3.3494, "vom": 5.6104, "lifetime": 25.0, "min_load": 0.4, "ramp_rate": 15.0, "warm_start_time": 1.0, "cold_start_time": 2.5, "start_up_cost": 60.0, "min_up_time": 4.0, "min_down_time": 4.0},
+  "ocgt": {"efficiency": 0.41, "capex": 581.3949, "fom": 1.7795, "vom": 6.0111, "lifetime": 25.0, "min_load": 0.2, "ramp_rate": 30.0, "warm_start_time": 0.08333333333333333, "cold_start_time": 0.16666666666666666, "start_up_cost": 57.4395, "min_up_time": 1.0, "min_down_time": 1.0},
+  "bess": {"inverter_capex": 213.9279, "inverter_fom": 0.3375, "inverter_lifetime": 10.0, "storage_capex": 189.861, "storage_lifetime": 25.0, "efficiency_one_way": 0.96, "max_hours": 4.0},
+  "hydro": {"efficiency": 0.9},
+  "fuels": {"gas_co2": 0.198, "gas_price": 28.4158, "h2_price": 100.0, "h2_co2": 0.0, "h2_derate_efficiency_per_share": 0.0, "h2_derate_capacity_per_share": 0.0}
+ },
+ "p2x": {
+  "electrolyser_aec": {"specific_energy": 53.565843, "capex": 691.534046, "fom": 4.0, "lifetime": 25.0, "stack_lifetime_hours": 92500.0, "stack_capex": 145.159019, "water_use": 185.169748, "forced_outage": 3.0, "planned_outage": 11.0, "availability": 0.939863, "min_load": 15.0},
+  "electrolyser_pem": {"specific_energy": 56.92491, "capex": 817.267509, "fom": 2.0, "lifetime": 25.0, "stack_lifetime_hours": 77500.0, "stack_capex": 279.328288, "water_use": 177.740971, "forced_outage": 3.0, "planned_outage": 11.0, "availability": 0.939863, "min_load": 5.0},
+  "h2_compressor": {"specific_energy_el": 0.05, "capex": 110.2557, "fom": 4.0, "lifetime": 15.0},
+  "h2_storage_tank": {"capex": 60.0469, "fom": 1.1133, "lifetime": 30.0},
+  "h2_storage_tank_bare": {"capex": 16.974, "fom": 2.0, "lifetime": 20.0},
+  "h2_storage_cavern": {"capex": 2.6741, "fom": 0.0, "lifetime": 100.0},
+  "asu": {"specific_energy_el": 0.25, "capex": 1035947.761, "fom": 3.0, "lifetime": 30.0},
+  "haber_bosch": {"h2_input": 1.1484, "el_input": 0.2473, "n2_input": 0.1597, "capex": 1842.9888, "fom": 3.0, "vom": 0.0284, "lifetime": 30.0, "heat_out": 0.146, "min_load": 20.0},
+  "methanolisation": {"h2_input": 1.138, "co2_input": 0.248, "el_input": 0.271, "heat_out": 0.1, "capex": 1364.7451, "fom": 2.8, "lifetime": 30.0},
+  "fischer_tropsch": {"h2_input": 1.421, "co2_input": 0.326, "el_input": 0.007, "heat_out": 0.2, "capex": 2139.2794, "fom": 6.35, "vom": 5.6156, "lifetime": 25.0},
+  "methanol_to_kerosene": {"methanol_input": 1.0764, "h2_input": 0.0279, "capex": 338223.0077, "fom": 4.5, "vom": 1.6974, "lifetime": 30.0},
+  "co2_dac": {"el_input": 0.4, "compression_el": 0.15, "heat_input": 1.6, "heat_cop": 3.0, "capex": 7544007.6068, "fom": 4.95, "lifetime": 20.0},
+  "co2_point": {"el_input": 0.022, "compression_el": 0.085, "heat_input": 0.72, "heat_cop": 3.0, "capex": 3269069.963, "fom": 3.0, "vom": 3.1433, "lifetime": 25.0},
+  "nh3_storage": {"capex": 211.8256, "fom": 2.0, "lifetime": 20.0},
+  "meoh_storage": {"capex_per_m3": 218.4543, "fom": 6.25, "lifetime": 30.0},
+  "efuel_storage": {"capex_per_m3": 218.4543, "fom": 6.25, "lifetime": 30.0},
+  "water": {"supply_cost": 0.7285, "desal_capex": 43923.9463, "desal_el": 3.0348},
+  "efuel": {"lhv": 11.94, "density": 0.8}
+ },
+ "ev_fleet": {
+  "chargeEfficiency": 0.9,
+  "dischargeEfficiency": 0.9,
+  "v2gShare": 0.0,
+  "initialSoc": 0.5,
+  "degradationCost": 0.0,
+  "cyclic": true,
+  "availability": [0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.9, 0.7, 0.5, 0.6, 0.65, 0.65, 0.65, 0.65, 0.65, 0.65, 0.6, 0.5, 0.6, 0.75, 0.85, 0.9, 0.95, 0.95],
+  "driving": [0.005, 0.005, 0.005, 0.005, 0.01, 0.02, 0.05, 0.1, 0.105, 0.06, 0.045, 0.045, 0.05, 0.045, 0.045, 0.05, 0.07, 0.1, 0.09, 0.05, 0.025, 0.01, 0.005, 0.005]
+ }
+}

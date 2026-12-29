@@ -37,10 +37,9 @@ class PlantType:
         part: the folder of ``backend/`` that registers it (``generation``, ``storage``, ``demand``); its view shows it.
         order: place in the lists.
         fields: the flat spec, made with :func:`.fields.field`.
-        build: ``(spec, ctx, bus, discount_rate) -> extra``: queue the rows on ``ctx``, return the type's own registry fields. The key ``technologies`` names
-            the entries of ``data_file`` it read.
-        technology: the entry of the technology data shown beside the form.
-        data_file: which technology file ``technologies`` refers to, a key of the build's answer.
+        build: ``(spec, ctx, bus, discount_rate) -> extra``: queue the rows on ``ctx``, return the type's own registry fields. The rate is ``None`` when neither the
+            plant nor the project states one.
+        upgrade: ``(registry, model) -> spec patch``: for a plant stored before version 2, the values it was built with and its spec does not state.
         not_placeable: why it cannot be copied onto buses or kept as a template; ``None``: it can.
         port_note: a sentence for the form where a connection is not what one expects.
         sheets: sheets of its own with one row per plant, which hold no component.
@@ -59,9 +58,8 @@ class PlantType:
     label: str
     description: str
     fields: list[dict[str, Any]]
-    build: Callable[[Spec, Ctx, str, float], dict[str, Any]]
-    technology: str | None = None
-    data_file: str = "plants"
+    build: Callable[[Spec, Ctx, str, float | None], dict[str, Any]]
+    upgrade: Callable[[dict[str, Any], dict[str, list[dict[str, Any]]]], Spec] | None = None
     not_placeable: str | None = None
     port_note: str | None = None
     sheets: tuple[str, ...] = ()

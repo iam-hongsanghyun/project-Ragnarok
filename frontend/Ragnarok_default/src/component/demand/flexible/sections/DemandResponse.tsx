@@ -14,7 +14,7 @@ import { FlexDemand } from './FlexDemand';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { defaultDemandResponseConfig } from 'run/scenarios/logic/scenarios';
 
-/** What a field that is left empty stands for. */
+/** The settings of a new project: only the number of steps has a value. */
 const unset = defaultDemandResponseConfig();
 
 export interface DemandResponseSectionProps {
@@ -77,18 +77,18 @@ export function DemandResponseSection(props: DemandResponseSectionProps) {
       {cfg.enabled && (
         <>
           <div className="sg-setting-row">
-            <label className="sg-setting-label" htmlFor="rs-dr-frac">Shiftable power (% of peak)</label>
+            <label className="sg-setting-label" htmlFor="rs-dr-frac">Shiftable power (% of peak) *</label>
             <NumberDraftInput
               id="rs-dr-frac" min={0} max={100} step={5} className="sg-num-input" scale={100} value={cfg.shiftFraction}
-              whenEmpty={unset.shiftFraction} onCommit={(shiftFraction) => set({ shiftFraction })}
+              onCommit={(shiftFraction) => set({ shiftFraction })}
             />
             <p className="sg-setting-hint">How much of each load's peak can be pre-consumed or deferred at once.</p>
           </div>
 
           <div className="sg-setting-row">
-            <label className="sg-setting-label" htmlFor="rs-dr-hours">Buffer duration (hours)</label>
+            <label className="sg-setting-label" htmlFor="rs-dr-hours">Buffer duration (hours) *</label>
             <NumberDraftInput
-              id="rs-dr-hours" min={0} step={0.25} className="sg-num-input" value={cfg.maxShiftHours} whenEmpty={unset.maxShiftHours}
+              id="rs-dr-hours" min={0} step={0.25} className="sg-num-input" value={cfg.maxShiftHours}
               onCommit={(maxShiftHours) => set({ maxShiftHours })}
             />
             <p className="sg-setting-hint">
@@ -114,20 +114,28 @@ export function DemandResponseSection(props: DemandResponseSectionProps) {
       {cfg.elasticEnabled && (
         <>
           <div className="sg-setting-row">
-            <label className="sg-setting-label" htmlFor="rs-dr-elastic-frac">Elastic share (% of demand)</label>
+            <label className="sg-setting-label" htmlFor="rs-dr-elastic-frac">Elastic share (% of demand) *</label>
             <NumberDraftInput
               id="rs-dr-elastic-frac" min={0} max={100} step={5} className="sg-num-input" scale={100} value={cfg.elasticFraction}
-              whenEmpty={unset.elasticFraction} onCommit={(elasticFraction) => set({ elasticFraction })}
+              onCommit={(elasticFraction) => set({ elasticFraction })}
             />
             <p className="sg-setting-hint">Fraction of each load that is price-responsive.</p>
           </div>
           <div className="sg-setting-row">
-            <label className="sg-setting-label" htmlFor="rs-dr-wtp">Max willingness-to-pay (/MWh)</label>
+            <label className="sg-setting-label" htmlFor="rs-dr-wtp">Max willingness-to-pay (/MWh) *</label>
             <NumberDraftInput
-              id="rs-dr-wtp" min={0} step={10} className="sg-num-input" value={cfg.wtpMax} whenEmpty={unset.wtpMax}
+              id="rs-dr-wtp" min={0} step={10} className="sg-num-input" value={cfg.wtpMax}
               onCommit={(wtpMax) => set({ wtpMax })}
             />
             <p className="sg-setting-hint">Top of the demand curve; willingness-to-pay ramps down to ~0 across the elastic share.</p>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-dr-tiers">Steps of the demand curve</label>
+            <NumberDraftInput
+              id="rs-dr-tiers" min={1} step={1} integer className="sg-num-input" value={cfg.elasticTiers ?? unset.elasticTiers} whenEmpty={unset.elasticTiers}
+              onCommit={(elasticTiers) => set({ elasticTiers })}
+            />
+            <p className="sg-setting-hint">The elastic share is cut into this many equal blocks, each with one price. More steps follow the curve closer.</p>
           </div>
         </>
       )}

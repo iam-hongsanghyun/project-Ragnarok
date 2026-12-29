@@ -16,6 +16,7 @@ from .slice_model import slice_model
 
 model_store = use("session.model_store")
 loaded_model = use("session.loaded_model")
+module_configs = use("project_settings.module_configs")
 
 router = APIRouter(prefix="/api/transform", tags=["transform"])
 slice_router = APIRouter(tags=["optimise"])
@@ -72,6 +73,7 @@ async def cluster_network(req: ClusterRequest) -> dict[str, Any]:
         hac_features=req.hacFeatures,
         hac_affinity=req.hacAffinity,
         hac_linkage=req.hacLinkage,
+        kmeans_seed=module_configs.of_session(req.sessionId, "networkConfig")["kmeansSeed"],
     )
 
 

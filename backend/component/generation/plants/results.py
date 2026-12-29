@@ -6,7 +6,7 @@ Algorithm (fuel of a turbine plant; ``w_t`` snapshot weighting in h):
       M^{gas}=e_g\\sum_t w_t\\,(g_t+h_t),\\qquad M^{avoided}=M^{gas}-M^{act}$$
     ASCII: s_t = h/(h+g); x_t = (s/L_H)/(s/L_H+(1-s)/L_G);
     avoided = e_g*sum w*(g+h) - (e_g*sum w*g + e_h*sum w*h) = (e_g - e_h) * sum w*h.
-    ``g`` and ``h`` are the gas and H2 fuel flows (MW_th, LHV), ``e_g`` = 0.198 and ``e_h`` = 0 tCO2/MWh_th, ``L_*`` MJ/Nm3.
+    ``g`` and ``h`` are the gas and H2 fuel flows (MW_th, LHV), ``e_g`` and ``e_h`` their CO2 factors (tCO2/MWh_th), ``L_*`` MJ/Nm3.
     The comparison is the *same dispatch burnt as 100 % gas* (same fuel energy; an H2 derate, if on, is not re-priced).
     For the simple co-firing generator ``g = (1-s) E_el/eta`` and ``h = s E_el/eta`` with the fixed share ``s``.
 
@@ -32,6 +32,7 @@ from . import startcosts as sc
 from .hydro import flow_factor, volume_factor
 
 energy = use("composites.energy")
+tech = use("composites.technologies")
 to_float = use("composites.to_float")
 
 TOL = 1e-6
@@ -86,7 +87,7 @@ def _gas_ef(run: StoredRun, reg: dict[str, Any]) -> float:
     ef = row.get("co2_emissions")
     if ef not in (None, ""):
         return to_float(ef)
-    return to_float((reg.get("fuel") or {}).get("gasCo2") or (reg.get("blend") or {}).get("gasCo2"), 0.198)
+    return to_float((reg.get("fuel") or {}).get("gasCo2") or (reg.get("blend") or {}).get("gasCo2"))
 
 
 def _fuel_price(run: StoredRun, bus: str) -> tuple[np.ndarray, str]:
@@ -203,7 +204,8 @@ def read_thermal(plant: PlantRead) -> None:
         out["standByCost"] = main_comp["standByCost"]
     ef = _gas_ef(run, reg)
     K = reg.get("lhvMjPerNm3") or (reg.get("blend") or {}).get("lhvMjPerNm3") or {}
-    lh, lg = float(K.get("H2", 10.78)), float(K.get("CH4", 35.8))
+    C = tech.constants()
+    lh, lg = float(K.get("H2", C["h2_lhv_mj_per_nm3"])), float(K.get("CH4", C["ch4_lhv_mj_per_nm3"]))
     if ptype == "cofiring_network":
         g = run.col("links-p0", reg["feeders"]["gas"])
         h = run.col("links-p0", reg["feeders"]["h2"])
@@ -229,7 +231,7 @@ def read_thermal(plant: PlantRead) -> None:
     out["fuelCostBasis"] = ("fuel flows x " + " / ".join(dict.fromkeys(bases)) + "; supplier rows are shared and not booked on a plant") if bases else ""
     out["fuel"] = {"gasMwhTh": e_g, "h2MwhTh": e_h, "totalMwhTh": e_g + e_h, "h2EnergyShare": share,
                    "h2VolShare": cf.energy_to_vol_share(min(max(share, 0.0), 1.0), lh, lg) if (e_g + e_h) > TOL else 0.0,
-                   "h2KgEquivalent": e_h * 1000.0 / 33.33, "lhvMjPerNm3": {"H2": lh, "CH4": lg}}
+                   "h2KgEquivalent": e_h * 1000.0 / C["h2_lhv_kwh_per_kg"], "lhvMjPerNm3": {"H2": lh, "CH4": lg}}
     out["emissions"] = {"gasCo2TPerMwhTh": ef, "actualT": actual, "gasOnlyBaselineT": baseline, "avoidedT": baseline - actual,
                         "avoidedShare": (baseline - actual) / baseline if baseline > TOL else 0.0,
                         "basis": "same dispatch and fuel energy burnt as 100 % gas; H2 emits 0 at the stack"}

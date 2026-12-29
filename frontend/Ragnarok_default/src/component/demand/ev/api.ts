@@ -1,7 +1,6 @@
 /**
  * EV fleet module (backend/component/demand/ev/routes.py): EVs at a fixed bus as storage units (smart charging, vehicle-to-grid).
  *
- *  - `GET  /api/ev-fleet/defaults`: default parameters and hour-of-day profiles, the buses, the fleets the workbook holds.
  *  - `POST /api/ev-fleet/preview` and `/apply`: the `ev_*` storage units and series columns the module writes.
  *
  * All read the SESSION workbook; the caller pushes the browser's working model first and reloads it after an apply.
@@ -24,15 +23,6 @@ const post = <T>(path: string, body: Record<string, unknown>) => request<T>(path
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
 });
-
-export interface EvFleetDefaults {
-  defaults: {
-    parameters: Record<string, { value: number | boolean | null; unit: string; verified: string; note?: string }>;
-    profiles: Record<'availability' | 'driving', { about: string; verified: string; values: number[] }>;
-  };
-  buses: string[];
-  fleets: string[];
-}
 
 export interface EvFleetSummary {
   name: string;
@@ -60,9 +50,6 @@ export interface EvFleetPreview {
 export interface EvFleetApplied extends Omit<EvFleetPreview, 'existing' | 'sheets'> {
   sheetsWritten: string[];
 }
-
-export const getEvFleetDefaults = () =>
-  request<EvFleetDefaults>(`/api/ev-fleet/defaults?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`);
 
 export const previewEvFleets = (config: EvFleetConfig) => post<EvFleetPreview>('/api/ev-fleet/preview', { config });
 

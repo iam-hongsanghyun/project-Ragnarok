@@ -8,7 +8,7 @@ import pytest
 from backend.app.composites import catalog, registry
 from backend.app.composites.catalog import COMPOSITES_SHEET
 from backend.app.session import fragment_merge
-from backend.tests._plants_fixtures import grid
+from backend.tests._plants_fixtures import build, grid, stated
 
 Model = dict[str, list[dict[str, Any]]]
 CHILD_SHEETS = ("generators", "links", "stores", "storage_units", "processes")
@@ -25,7 +25,7 @@ def _children(model: Model, pid: str) -> list[tuple[str, dict[str, Any]]]:
 
 
 def _add(model: Model, type_id: str, spec: dict[str, Any]) -> tuple[Model, dict[str, Any]]:
-    built = catalog.build_plant(type_id, spec, model)
+    built = build(type_id, spec, model)
     return fragment_merge.merge_fragment(model, built["fragment"]), built
 
 
@@ -75,7 +75,7 @@ def test_a_bad_cell_is_refused_with_a_message() -> None:
 
 def test_placing_one_ccgt_on_three_buses_gives_three_independent_instances() -> None:
     m = _model()
-    placed = catalog.place_plants("ccgt", {"pNom": 100, "buildYear": 2032}, ["KR-1", "KR-2", "KR-3"], m, prefix="ccgt")
+    placed = catalog.place_plants("ccgt", stated("ccgt", {"pNom": 100, "buildYear": 2032}), ["KR-1", "KR-2", "KR-3"], m, prefix="ccgt")
     assert placed["plantIds"] == ["ccgt_KR_1", "ccgt_KR_2", "ccgt_KR_3"]
     merged = fragment_merge.merge_fragment(m, placed["fragment"])
     for bus in ("KR-1", "KR-2", "KR-3"):
@@ -95,15 +95,15 @@ def test_placing_one_ccgt_on_three_buses_gives_three_independent_instances() -> 
 
 def test_placement_can_share_the_fuel_bus_and_refuses_bad_input() -> None:
     m = _model()
-    placed = catalog.place_plants("ccgt", {"pNom": 50}, ["KR-1", "KR-2"], m, share_ports=True)
+    placed = catalog.place_plants("ccgt", stated("ccgt", {"pNom": 50}), ["KR-1", "KR-2"], m, share_ports=True)
     merged = fragment_merge.merge_fragment(m, placed["fragment"])
     assert len({r["bus0"] for r in merged["links"]}) == 1 and len([b for b in merged["buses"] if b["carrier"] == "gas"]) == 1
     with pytest.raises(registry.PlantError):
-        catalog.place_plants("ccgt", {"pNom": 50}, [], m)
+        catalog.place_plants("ccgt", stated("ccgt", {"pNom": 50}), [], m)
     with pytest.raises(registry.PlantError):
-        catalog.place_plants("ccgt", {"pNom": 50}, ["nope"], m)
+        catalog.place_plants("ccgt", stated("ccgt", {"pNom": 50}), ["nope"], m)
     with pytest.raises(registry.PlantError):
-        catalog.place_plants("ccgt", {"pNom": 50}, ["KR-1", "KR-1"], m)
+        catalog.place_plants("ccgt", stated("ccgt", {"pNom": 50}), ["KR-1", "KR-1"], m)
 
 
 def test_detach_keeps_the_rows_and_drops_the_owner_and_the_sheet_rows_and_delete_removes_the_sheet_row() -> None:

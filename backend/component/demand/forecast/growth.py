@@ -74,7 +74,7 @@ def estimate_growth_factor(
     multiplicative factor from ``from_year`` to ``to_year`` (T1 forecast).
 
     ``regression`` = log-linear OLS (keyless), ``arima`` = statsmodels
-    ARIMA of ``arima_order`` (p, d, q; ``None`` = 1, 1, 0), ``prophet`` = Prophet — all on the annual totals. Needs ≥3
+    ARIMA of ``arima_order`` (p, d, q; needed for it), ``prophet`` = Prophet — all on the annual totals. Needs ≥3
     distinct years of history; raises :class:`ValueError` otherwise (the caller
     turns that into a 400 pointing the user at CAGR/linear).
 
@@ -82,7 +82,8 @@ def estimate_growth_factor(
         $$ f = \\hat{y}(t_\\text{to}) \\,/\\, \\hat{y}(t_\\text{from}) $$
         ASCII: factor = projected_total(to_year) / baseline_total(from_year).
     """
-    p, d, q = arima_order or (1, 1, 0)
+    if method == "arima" and not arima_order:
+        raise ValueError("Demand forecast: arimaOrder (p, d, q) is required for the method arima. Enter it in the demand forecast.")
     totals = annual_totals(rows_by_sheet)
     years = sorted(totals)
     if len(years) < 3:
@@ -92,7 +93,12 @@ def estimate_growth_factor(
         )
     x = np.asarray(years, dtype=float)
     y = np.asarray([totals[yr] for yr in years], dtype=float)
-    base = float(totals.get(from_year) or y[0]) or 1e-9
+    if method != "regression":  # a trend has a value for every year; these two start from the total of the year itself
+        for key, year, lacks in (("fromYear", from_year, not totals.get(from_year)), ("toYear", to_year, method == "arima" and to_year <= years[-1] and to_year not in totals)):
+            if lacks:
+                raise ValueError(f"Demand forecast: the demand series has no demand in {year} ({key}); it has {years[0]} to {years[-1]}. "
+                                 "Enter a year that it has, or use the method regression.")
+    base = totals.get(from_year, 0.0)  # only the two read it
 
     if method == "regression":
         mask = y > 0
@@ -104,6 +110,7 @@ def estimate_growth_factor(
     elif method == "arima":
         import warnings
 
+        p, d, q = arima_order
         from statsmodels.tsa.arima.model import ARIMA
 
         ser = pd.Series(y, index=pd.PeriodIndex([pd.Period(int(yr), freq="Y") for yr in years], freq="Y"))
@@ -113,7 +120,7 @@ def estimate_growth_factor(
             if to_year > years[-1]:
                 proj = float(fit.forecast(steps=to_year - years[-1]).iloc[-1])
             else:
-                proj = float(totals.get(to_year, y[-1]))
+                proj = float(totals[to_year])
         factor = proj / base
         note = f"ARIMA({p},{d},{q}) on annual totals"
     elif method == "prophet":

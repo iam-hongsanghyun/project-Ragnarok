@@ -38,8 +38,8 @@ function fuelText(p: PlantResult): string {
 
 function productText(p: PlantResult): string {
   if (!p.p2x) return '—';
-  const parts = [`LCOH ${num(p.p2x.lcohPerKg, 2)} per kg H2`];
-  for (const [prod, v] of Object.entries(p.p2x.products)) parts.push(`${prod} ${num(v.costPerTonne, 0)} per t`);
+  const parts = [p.p2x.lcohPerKg === null ? 'LCOH: a cost is missing' : `LCOH ${num(p.p2x.lcohPerKg, 2)} per kg H2`];
+  for (const [prod, v] of Object.entries(p.p2x.products)) parts.push(v.costPerTonne === null ? `${prod}: a cost is missing` : `${prod} ${num(v.costPerTonne, 0)} per t`);
   return parts.join('; ');
 }
 

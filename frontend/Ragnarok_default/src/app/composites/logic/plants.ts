@@ -26,8 +26,8 @@ export interface PlantDerivedValues {
   hydro?: { dams: Array<{ name: string; downstream: string | null; turbineMw: number; energyPerWaterKwhM3: number; maxTurbineFlowM3s: number; travelTimeH: number }> };
   configurations?: {
     capacityMw: number; plain: boolean; start: string | null;
-    modes: Array<{ name: string; minMw: number; maxMw: number; efficiency: number; minLoadEfficiency: number | null; noLoadFuelMw: number; incrementalHeatRate: number; rampMwPerMin: number }>;
-    transitions: Array<{ from: string; to: string; cost: number; fuelMwhTh: number; hours: number; outputMw: number; outputAssumed: boolean }>;
+    modes: Array<{ name: string; minMw: number; maxMw: number; efficiency: number; minLoadEfficiency: number | null; noLoadFuelMw: number; incrementalHeatRate: number; rampMwPerMin: number | null }>;
+    transitions: Array<{ from: string; to: string; cost: number; fuelMwhTh: number; hours: number; outputMw: number }>;
   };
 }
 
@@ -57,10 +57,10 @@ export function derivedLines(d: PlantDerivedValues | null | undefined): string[]
   if (cfg) {
     out.push(`Capacity ${num(cfg.capacityMw)} MW, the largest maximum output of the configurations. ${cfg.start ? `Before the start of the run: ${cfg.start}.` : 'Where the plant is before the start of the run is free.'}`);
     for (const m of cfg.modes) {
-      out.push(`${m.name}: ${num(m.minMw)} to ${num(m.maxMw)} MW, efficiency ${m.minLoadEfficiency === null ? num(m.efficiency) : `${num(m.minLoadEfficiency)} at minimum to ${num(m.efficiency)} at maximum output`}; fuel ${num(m.noLoadFuelMw)} MW_th + ${num(m.incrementalHeatRate)} MW_th per MW; ramp ${num(m.rampMwPerMin)} MW/min.`);
+      out.push(`${m.name}: ${num(m.minMw)} to ${num(m.maxMw)} MW, efficiency ${m.minLoadEfficiency === null ? num(m.efficiency) : `${num(m.minLoadEfficiency)} at minimum to ${num(m.efficiency)} at maximum output`}; fuel ${num(m.noLoadFuelMw)} MW_th + ${num(m.incrementalHeatRate)} MW_th per MW; ramp ${m.rampMwPerMin === null ? 'without limit' : `${num(m.rampMwPerMin)} MW/min`}.`);
     }
     for (const t of cfg.transitions) {
-      const during = t.hours > 0 ? `${num(t.hours)} h at ${num(t.outputMw)} MW${t.outputAssumed ? ' (not stated: the default)' : ''}` : 'at once';
+      const during = t.hours > 0 ? `${num(t.hours)} h at ${num(t.outputMw)} MW` : 'at once';
       out.push(`${t.from} → ${t.to}: cost ${num(t.cost, 2)}, fuel ${num(t.fuelMwhTh)} MWh_th, ${during}.`);
     }
     if (cfg.plain) out.push('One configuration: written as a plain plant, with the same rows and results.');

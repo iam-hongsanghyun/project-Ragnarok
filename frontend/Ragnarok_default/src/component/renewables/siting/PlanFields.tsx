@@ -71,7 +71,7 @@ function RasterFields({ info, layer, raster, onRaster, busy, onFiles }: {
 
 export function PlanFields({ potential, plan, onPlan, model, carriers, currency, projectDiscountRate, busy, onFiles, onAvailability, onForget, onWeather }: Props) {
   const [layout, setLayout] = usePersistedState('ui:siting:series-layout', 'wide');
-  const [timezone, setTimezone] = usePersistedState('ui:siting:series-timezone', 'UTC');
+  const [timezone, setTimezone] = usePersistedState('ui:siting:series-timezone', '');
   const [years, setYears] = useState(plan.entry.years.join(', '));
   const buses = useMemo(() => model.buses ?? [], [model.buses]);
   const busColumns = useMemo(() => Array.from(new Set(buses.flatMap((b) => Object.keys(b)))).sort(), [buses]);
@@ -120,7 +120,7 @@ export function PlanFields({ potential, plan, onPlan, model, carriers, currency,
           <>
             <p className="scr-hint">A CSV or XLSX with a time column and one column for each place (0-1), named as the place{potential.kind === 'raster' ? ' (for a raster: as the bus)' : ''}.</p>
             <Line label="Layout"><Choice label="Layout of the series" value={layout} options={[['wide', 'One column a place'], ['long', 'site, timestamp, value']]} onChange={setLayout} /></Line>
-            <Line label="Time zone of the file"><input className="scr-input siting-num" aria-label="Time zone of the series" value={timezone} onChange={(e) => setTimezone(e.target.value.trim())} /></Line>
+            <Line label="Time zone of the file"><input className="scr-input siting-num" aria-label="Time zone of the series" placeholder="needed when the times carry no UTC offset" value={timezone} onChange={(e) => setTimezone(e.target.value.trim())} /></Line>
             <label className="tb-btn siting-file">Upload series
               <input type="file" accept=".csv,.xlsx" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onAvailability(f, layout, timezone); }} />
             </label>
@@ -128,7 +128,7 @@ export function PlanFields({ potential, plan, onPlan, model, carriers, currency,
         )}
         <Line label="Hours the model's clock is ahead of UTC"><Num label="Hours ahead of UTC" value={availability.utcOffset} onChange={(utcOffset) => set('availability', { utcOffset })} /></Line>
         <Line label="Hours a series has no value for">
-          <Choice label="Hours a series has no value for" value={availability.fill ?? ''} options={[['', 'Same date of another year, else the mean of the hour'], ['between', 'A line between the values around them'], ['none', 'Leave them empty']]} onChange={(fill) => set('availability', { fill })} />
+          <Choice label="Hours a series has no value for" value={availability.fill ?? ''} options={[['', 'Choose'], ['other_year', 'Same date of another year, else the mean of the hour'], ['between', 'A line between the values around them'], ['none', 'Leave them empty']]} onChange={(fill) => set('availability', { fill })} />
         </Line>
         <Line label="Places without a series">
           <Choice label="Places without a series" value={availability.missing} options={[['', 'Not stated'], ['leave_out', 'Leave them out'], ['flat', 'Same value all year']]} onChange={(missing) => set('availability', { missing })} />

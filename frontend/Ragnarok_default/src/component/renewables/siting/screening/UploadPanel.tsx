@@ -70,7 +70,7 @@ export function ValidationReportView({ report, message }: { report: ValidationRe
         {report.duplicates && <li>Duplicates: {report.duplicates.count} ({report.duplicates.resolution})</li>}
         {report.gaps && (
           <li>
-            Gaps: {report.gaps.sitesWithGaps} site(s), {report.gaps.missingStepsTotal} missing step(s); policy {report.gaps.policy}
+            Gaps: {report.gaps.sitesWithGaps} site(s), {report.gaps.missingStepsTotal} missing step(s); policy {report.gaps.policy ?? 'not chosen'}
             {report.gaps.interpolatedValues !== undefined
               ? `, ${report.gaps.interpolatedValues} interpolated, ${report.gaps.rowsDropped ?? 0} timestamp(s) dropped`
               : ''}
@@ -108,11 +108,11 @@ export function UploadPanel({ datasets, datasetsError, datasetsLoading, activeId
   const [sitesFile, setSitesFile] = useState<File | null>(null);
   const [name, setName] = useState('');
   const [layout, setLayout] = usePersistedState<Layout>('ui:screening:upload:layout', 'wide');
-  const [timezone, setTimezone] = usePersistedState('ui:screening:upload:timezone', 'UTC');
-  const [gapPolicy, setGapPolicy] = usePersistedState<GapPolicy>('ui:screening:upload:gap-policy', 'interpolate');
-  const [defaultUnit, setDefaultUnit] = usePersistedState<'cf' | 'mw'>('ui:screening:upload:default-unit', 'cf');
-  const [referenceKind, setReferenceKind] = usePersistedState<'load' | 'price'>('ui:screening:upload:reference-kind', 'load');
-  const [unitLabel, setUnitLabel] = usePersistedState('ui:screening:upload:unit-label', 'MW');
+  const [timezone, setTimezone] = usePersistedState('ui:screening:upload:timezone', '');
+  const [gapPolicy, setGapPolicy] = usePersistedState<GapPolicy | ''>('ui:screening:upload:gap-policy', '');
+  const [defaultUnit, setDefaultUnit] = usePersistedState<'cf' | 'mw' | ''>('ui:screening:upload:default-unit', '');
+  const [referenceKind, setReferenceKind] = usePersistedState<'load' | 'price' | ''>('ui:screening:upload:reference-kind', '');
+  const [unitLabel, setUnitLabel] = usePersistedState('ui:screening:upload:unit-label', '');
   const [busy, setBusy] = useState<'validate' | 'upload' | null>(null);
   const [report, setReport] = useState<ValidationReport | undefined>(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
@@ -120,9 +120,9 @@ export function UploadPanel({ datasets, datasetsError, datasetsLoading, activeId
   const form = (): UploadForm | null => {
     if (!file) return null;
     return {
-      file, sitesFile: kind === 'reference' ? null : sitesFile, geojsonFile: kind === 'regions' ? geojsonFile : null, name: name.trim() || undefined, layout, timezone: timezone.trim() || 'UTC',
-      gapPolicy, kind, referenceKind: kind === 'reference' ? referenceKind : undefined, defaultUnit,
-      unit: kind === 'reference' ? unitLabel : undefined,
+      file, sitesFile: kind === 'reference' ? null : sitesFile, geojsonFile: kind === 'regions' ? geojsonFile : null, name: name.trim() || undefined, layout, timezone: timezone.trim() || undefined,
+      gapPolicy: gapPolicy || undefined, kind, referenceKind: kind === 'reference' ? referenceKind || undefined : undefined, defaultUnit: defaultUnit || undefined,
+      unit: kind === 'reference' ? unitLabel.trim() || undefined : undefined,
     };
   };
   const ready = !!file && (kind === 'reference' || !!sitesFile);
@@ -200,23 +200,25 @@ export function UploadPanel({ datasets, datasetsError, datasetsLoading, activeId
           </div>
           <div className="scr-field">
             <span className="scr-label">Time zone</span>
-            <input className="scr-input" list="scr-zones" aria-label="Time zone" value={timezone} onChange={(e) => setTimezone(e.target.value)} />
+            <input className="scr-input" list="scr-zones" aria-label="Time zone" placeholder="Choose" value={timezone} onChange={(e) => setTimezone(e.target.value)} />
             <datalist id="scr-zones">{COMMON_ZONES.map((z) => <option key={z} value={z} />)}</datalist>
           </div>
         </div>
-        <p className="scr-hint">Timestamps without an offset are read in this zone and stored as UTC. Timestamps that carry an offset are converted as written.</p>
+        <p className="scr-hint">Needed when the timestamps carry no offset: they are read in this zone and stored as UTC. Timestamps that carry an offset are converted as written.</p>
         <div className="scr-field-row">
           <div className="scr-field">
             <span className="scr-label">Gaps</span>
-            <select className="sg-setting-select" aria-label="Gap policy" value={gapPolicy} onChange={(e) => setGapPolicy(e.target.value as GapPolicy)}>
+            <select className="sg-setting-select" aria-label="Gap policy" value={gapPolicy} onChange={(e) => setGapPolicy(e.target.value as GapPolicy | '')}>
+              <option value="">Choose (needed when values are missing)</option>
               <option value="interpolate">Interpolate short gaps, drop the rest</option>
               <option value="drop">Drop timestamps with gaps</option>
             </select>
           </div>
           {kind !== 'reference' ? (
             <div className="scr-field">
-              <span className="scr-label">Default unit</span>
-              <select className="sg-setting-select" aria-label="Default unit" value={defaultUnit} onChange={(e) => setDefaultUnit(e.target.value as 'cf' | 'mw')}>
+              <span className="scr-label">Unit of rows without one</span>
+              <select className="sg-setting-select" aria-label="Default unit" value={defaultUnit} onChange={(e) => setDefaultUnit(e.target.value as 'cf' | 'mw' | '')}>
+                <option value="">Choose</option>
                 <option value="cf">Capacity factor (0-1)</option>
                 <option value="mw">MW (needs capacity)</option>
               </select>
@@ -225,14 +227,15 @@ export function UploadPanel({ datasets, datasetsError, datasetsLoading, activeId
             <>
               <div className="scr-field">
                 <span className="scr-label">Series is a</span>
-                <select className="sg-setting-select" aria-label="Reference kind" value={referenceKind} onChange={(e) => setReferenceKind(e.target.value as 'load' | 'price')}>
+                <select className="sg-setting-select" aria-label="Reference kind" value={referenceKind} onChange={(e) => setReferenceKind(e.target.value as 'load' | 'price' | '')}>
+                  <option value="">Choose</option>
                   <option value="load">Load</option>
                   <option value="price">Price</option>
                 </select>
               </div>
               <div className="scr-field">
                 <span className="scr-label">Unit</span>
-                <input className="scr-input scr-input--short" aria-label="Reference unit" value={unitLabel} onChange={(e) => setUnitLabel(e.target.value)} />
+                <input className="scr-input scr-input--short" aria-label="Reference unit" placeholder="MW" value={unitLabel} onChange={(e) => setUnitLabel(e.target.value)} />
               </div>
             </>
           )}

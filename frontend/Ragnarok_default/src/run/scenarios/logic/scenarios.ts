@@ -154,7 +154,7 @@ export function defaultCorrelatedSamplingConfig(): CorrelatedSamplingConfig {
 }
 
 export function defaultRampConfig(): RampConfig {
-  return { enabled: false, rampLimitUp: 0.5, rampLimitDown: 0.5, appliesTo: 'all' };
+  return { enabled: false, rampLimitUp: null, rampLimitDown: null, appliesTo: 'all' };
 }
 
 export function defaultElccConfig(): ElccConfig {
@@ -236,7 +236,7 @@ export function defaultPpaConfig(): PpaConfig {
 }
 
 export function defaultDemandResponseConfig(): DemandResponseConfig {
-  return { enabled: false, loads: [], shiftFraction: 0.2, maxShiftHours: 4, elasticEnabled: false, elasticFraction: 0.2, wtpMax: 200 };
+  return { enabled: false, loads: [], shiftFraction: null, maxShiftHours: null, elasticEnabled: false, elasticFraction: null, wtpMax: null, elasticTiers: 4 };
 }
 
 export function defaultOwnerColumn(): string {

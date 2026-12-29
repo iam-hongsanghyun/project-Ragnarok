@@ -92,14 +92,20 @@ def elastic_resources(peaks: dict[str, float], fraction: float, wtp_max: float, 
     ]
 
 
+def _needed(value: Any, key: str, switch: str) -> float:
+    if value in (None, ""):
+        raise ValueError(f"Demand response: {key} is required while {switch} is on. Enter it under Demand response.")
+    return float(value)
+
+
 def apply_demand_response(
     network: pypsa.Network,
     notes: list[str],
     *,
     enabled: bool = False,
     loads: list[str] | None = None,
-    shift_fraction: float = 0.2,
-    max_shift_hours: float = 4.0,
+    shift_fraction: float | None = None,
+    max_shift_hours: float | None = None,
 ) -> None:
     """Rewire selected loads into the shiftable (DR bus + Link + Store) pattern.
 
@@ -107,11 +113,14 @@ def apply_demand_response(
         loads: load names to make shiftable; empty/``None`` = all loads.
         shift_fraction: buffer power as a fraction of each load's peak (0–1).
         max_shift_hours: buffer duration; Store ``e_nom`` = power × hours.
+
+    Raises:
+        ValueError: it is enabled without one of the two numbers.
     """
     if not enabled:
         return
-    shift_fraction = max(0.0, min(1.0, float(shift_fraction or 0.0)))
-    max_shift_hours = max(0.0, float(max_shift_hours or 0.0))
+    shift_fraction = max(0.0, min(1.0, _needed(shift_fraction, "shiftFraction", "shiftable demand")))
+    max_shift_hours = max(0.0, _needed(max_shift_hours, "maxShiftHours", "shiftable demand"))
     if shift_fraction <= 0 or max_shift_hours <= 0:
         notes.append("Demand response enabled but shift fraction/hours are zero — no loads shifted.")
         return
@@ -141,9 +150,9 @@ def apply_price_elastic(
     *,
     enabled: bool = False,
     loads: list[str] | None = None,
-    fraction: float = 0.2,
-    wtp_max: float = 200.0,
-    tiers: int = 4,
+    fraction: float | None = None,
+    wtp_max: float | None = None,
+    tiers: int | None = None,
 ) -> None:
     """Make a slice of demand price-elastic via a stepped willingness-to-pay curve.
 
@@ -156,12 +165,15 @@ def apply_price_elastic(
 
     The blocks sit on the load's current bus, not behind a link as in the format, so with little demand
     they can take off more than the load uses. Kept, because it is what these settings have always solved.
+
+    Raises:
+        ValueError: it is enabled without ``fraction``, ``wtp_max`` or ``tiers``.
     """
     if not enabled:
         return
-    fraction = max(0.0, min(1.0, float(fraction or 0.0)))
-    tiers = max(1, int(tiers))
-    wtp_max = max(0.0, float(wtp_max or 0.0))
+    fraction = max(0.0, min(1.0, _needed(fraction, "elasticFraction", "price-elastic demand")))
+    tiers = max(1, int(_needed(tiers, "elasticTiers", "price-elastic demand")))
+    wtp_max = max(0.0, _needed(wtp_max, "wtpMax", "price-elastic demand"))
     if fraction <= 0 or wtp_max <= 0:
         notes.append("Price-elastic demand enabled but fraction/WTP are zero — no elastic blocks added.")
         return

@@ -1,15 +1,14 @@
-"""P2X (power-to-X) tools: technology data, chain builder, LCOH / LCOA / LCOM results.
+"""P2X (power-to-X) tools: chain builder, LCOH / LCOA / LCOM results.
 
 Registered on the shared ``mcp`` object from :mod:`backend.mcp.server`. Thin wrappers over the REST API (``/api/p2x/*``) through the :class:`RagnarokClient`;
 nothing here imports ``backend.app``.
 
 Tools:
 
-* ``list_p2x_technologies`` - read-only: the technology data file (value, unit, source, cost year, verified flag).
 * ``preview_p2x_chain``     - read-only: what a chain spec would add to the working model (nothing is written).
 * ``get_p2x_results``       - read-only: LCOH, LCOA, LCOM, e-fuel cost, cost waterfall, RFNBO compliance of a stored run.
 * ``build_p2x_chain``       - WRITE (gated, confirm=true): merge the chain into the working model.
-* ``get_p2x_chain_defaults``- read-only: the default chain spec, the products, the model's default anchor bus.
+* ``get_p2x_chain_defaults``- read-only: the empty chain spec, the products, the model's default anchor bus.
 * ``get_rfnbo_config``      - read-only: the session's stored RFNBO settings and the defaults.
 * ``set_rfnbo_config``      - WRITE (cheap): store the session's RFNBO settings (what a run without options.rfnboConfig uses).
 * ``check_rfnbo``           - read-only: pre-solve additionality / geographic-correlation checks (what each filter would drop).
@@ -28,14 +27,14 @@ from backend.mcp.catalogue import declare_areas
 from backend.mcp.server import _EDIT, _MUT, _RO, _needs_confirm, _preview, get_client, mcp
 
 _SPEC_HELP = (
-    "spec keys (all optional): chainId, anchorBus, discountRate (fraction), products (subset of H2, NH3, MeOH, eFuel), h2Bus, "
-    "electrolyser {tech: aec|pem, extendable, pNom (MW_el), pNomMax, enforceMinLoad, applyAvailability, buildYear}, "
-    "storage {type: none|tank|cavern, compressor, extendable, eNom (MWh_H2), eNomMax}, co2 {source: dac|point}, "
+    "spec keys: chainId, anchorBus, discountRate (fraction; blank = the rate of Settings), products (subset of H2, NH3, MeOH, eFuel), h2Bus, "
+    "electrolyser {tech: aec|pem (required), extendable, pNom (MW_el; required unless extendable), pNomMax, enforceMinLoad, applyAvailability, buildYear}, "
+    "storage {type: none|tank|cavern, compressor, extendable, eNom (MWh_H2), eNomMax}, co2 {source: dac|point; required for MeOH and eFuel}, "
     "synthesis {NH3|MeOH|eFuel: {extendable, pNom (MW_H2 in), pNomMax}}, productStorage {NH3|MeOH|eFuel: {enabled, extendable, eNom}}, "
     "offtake {H2|NH3|MeOH|eFuel: {mode: none|flat|profile, tonnesPerYear | mw, profile}}, designatedGenerators [generator names for RFNBO matching], "
     "componentType process|link (default process: the synthesis, ASU and CO2-capture steps are PyPSA Process components; link = multi-port Links), "
-    "params {'<technology>.<parameter>': value} overriding the technology defaults (see list_p2x_technologies), currencyPerEur (project currency for 1 EUR: "
-    "multiplies the EUR costs of the technology data, not the params; blank = written unconverted, with a warning)."
+    "params {'<technology>.<parameter>': value} in the project's currency (get_p2x_chain_defaults lists them with unit and what a blank one means). Nothing is filled in: a size, "
+    "choice or cost the chain needs is refused by name; ask the user for it."
 )
 
 
@@ -46,26 +45,6 @@ async def _chain(spec: dict[str, Any] | None, apply: bool) -> dict[str, Any]:
 
 def _trim(res: dict[str, Any]) -> dict[str, Any]:
     return {k: res.get(k) for k in ("applied", "rowCounts", "summary", "warnings", "spec") if k in res}
-
-
-@mcp.tool(
-    annotations=_RO,
-    description=(
-        "P2X technology data used by the chain builder: electrolysers (alkaline, PEM), H2 compression and storage (tank, salt cavern), "
-        "air separation, Haber-Bosch, methanol synthesis, Fischer-Tropsch, CO2 capture (DAC, point source), product tanks and water. Every "
-        "parameter has value, unit, source (document, locator, year), cost year and currency, and a verified flag (file | derived | "
-        "literature-recalled | assumption). Optional 'technology' narrows to one key. Source: PyPSA/technology-data v0.15.0 (costs_2030.csv) and the "
-        "Danish Energy Agency renewable-fuels catalogue."
-    ),
-)
-async def list_p2x_technologies(technology: str | None = None) -> Any:
-    data = await get_client()._get("/api/p2x/technologies")
-    if technology:
-        techs = data.get("technologies") or {}
-        if technology not in techs:
-            return {"error": f"Unknown technology {technology!r}.", "options": sorted(techs)}
-        data = {**data, "technologies": {technology: techs[technology]}}
-    return data
 
 
 @mcp.tool(
@@ -119,7 +98,7 @@ async def build_p2x_chain(spec: dict[str, Any] | None = None, confirm: bool = Fa
 @mcp.tool(
     annotations=_RO,
     description=(
-        "The defaults the P2X chain designer starts from: the default chain spec (every key with its default), the products (H2, NH3, MeOH, eFuel), the model's default anchor bus and the technology labels. "
+        "What a P2X chain takes: the empty chain spec (every key; null = to be stated or left out), the products (H2, NH3, MeOH, eFuel), the model's first electricity bus, and `parameters`: every technology value with its unit and what a blank one means. "
         "Start here to see what a spec for preview_p2x_chain / build_p2x_chain looks like for THIS model."
     ),
 )
@@ -132,7 +111,7 @@ async def get_p2x_chain_defaults() -> Any:
     annotations=_RO,
     description=(
         "The session's stored RFNBO settings (EU renewable fuels of non-biological origin, Delegated Regulation 2023/1184: temporal matching hourly / monthly, additionality, geographic correlation) "
-        "and the defaults; config is null when never set. A run that sets no options.rfnboConfig uses these. set_rfnbo_config stores them; check_rfnbo shows what they would do before a solve."
+        "and the numbers of the Regulation used where none is set; config is null when never set. The matching period (temporal) and the price threshold have no default. A run that sets no options.rfnboConfig uses these. set_rfnbo_config stores them; check_rfnbo shows what they would do before a solve."
     ),
 )
 async def get_rfnbo_config() -> Any:
@@ -174,7 +153,6 @@ declare_areas({
     "get_rfnbo_config": "p2x",
     "set_rfnbo_config": "p2x",
     "check_rfnbo": "p2x",
-    "list_p2x_technologies": "p2x",
     "preview_p2x_chain": "p2x",
     "get_p2x_results": "p2x",
     "build_p2x_chain": "p2x",

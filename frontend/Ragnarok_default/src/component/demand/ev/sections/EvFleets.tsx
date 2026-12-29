@@ -5,11 +5,11 @@
  * as the charge / discharge limits, driving as a negative inflow), so the optimisation decides when it charges and,
  * with V2G, when it sells. This section edits the fleet list (kept in the project as `ui:ev-fleet:config`), previews the rows
  * (`POST /api/ev-fleet/preview`) and only Apply writes them (`POST /api/ev-fleet/apply`). The server computes every
- * row; fields left blank take the module's defaults, which are assumptions to replace.
+ * row; an optional field left blank has no effect (efficiency 1, no V2G, no degradation cost, always plugged in).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import type { EvFleetConfig, EvFleetSpec, WorkbookModel } from 'app/types';
-import { applyEvFleets, getEvFleetDefaults, previewEvFleets, type EvFleetDefaults, type EvFleetPreview } from 'component/demand/ev/api';
+import { applyEvFleets, previewEvFleets, type EvFleetPreview } from 'component/demand/ev/api';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 
 export interface EvFleetsSectionProps {
@@ -23,22 +23,22 @@ export const EV_FLEET_CONFIG_KEY = 'ui:ev-fleet:config';
 
 type NumberField = Exclude<keyof EvFleetSpec, 'name' | 'bus' | 'cyclic' | 'availability' | 'driving'>;
 
-const FIELDS: { key: NumberField; label: string; hint: string; required?: boolean; step: number }[] = [
+const FIELDS: { key: NumberField; label: string; hint: string; required?: boolean; blank?: string; step: number }[] = [
   { key: 'vehicles', label: 'Vehicles', hint: 'Number of vehicles in the fleet.', required: true, step: 1000 },
   { key: 'batteryKWh', label: 'Battery (kWh per vehicle)', hint: 'Fleet battery = vehicles x this.', required: true, step: 5 },
   { key: 'chargerKW', label: 'Charger (kW per vehicle)', hint: 'Rating at the grid side.', required: true, step: 1 },
   { key: 'dailyKWh', label: 'Driving (kWh per vehicle per day)', hint: 'Energy driving takes out of the battery each day.', required: true, step: 1 },
-  { key: 'v2gShare', label: 'V2G share (0-1)', hint: 'Share of chargers that can discharge to the grid: 0 = one-way smart charging, 1 = every charger two-way.', step: 0.1 },
-  { key: 'degradationCost', label: 'Degradation cost (per MWh)', hint: 'Cost per MWh V2G delivers to the grid.', step: 5 },
-  { key: 'chargeEfficiency', label: 'Charge efficiency (0-1)', hint: 'Grid to battery.', step: 0.01 },
-  { key: 'dischargeEfficiency', label: 'Discharge efficiency (0-1)', hint: 'Battery to grid.', step: 0.01 },
-  { key: 'initialSoc', label: 'Initial state of charge (0-1)', hint: 'Before the first snapshot, when the battery is not cyclic.', step: 0.05 },
+  { key: 'v2gShare', label: 'V2G share (0-1)', hint: 'Share of chargers that can discharge to the grid: 0 = one-way smart charging, 1 = every charger two-way.', blank: '0', step: 0.1 },
+  { key: 'degradationCost', label: 'Degradation cost (per MWh)', hint: 'Cost per MWh V2G delivers to the grid.', blank: '0', step: 5 },
+  { key: 'chargeEfficiency', label: 'Charge efficiency (0-1)', hint: 'Grid to battery. Blank = no loss.', blank: '1', step: 0.01 },
+  { key: 'dischargeEfficiency', label: 'Discharge efficiency (0-1)', hint: 'Battery to grid. Blank = no loss.', blank: '1', step: 0.01 },
+  { key: 'initialSoc', label: 'Initial state of charge (0-1)', hint: 'Before the first snapshot. Required when the battery is not cyclic; a cyclic one does not use it.', step: 0.05 },
 ];
 
 const cell = (v: unknown): string => (typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v ?? ''));
 const countNames = (by: Record<string, unknown[]>): number => Object.values(by).reduce((n, names) => n + names.length, 0);
 
-/** 24 (hour of day) or 168 (hour of the week from Monday 00:00) comma- or space-separated numbers, or undefined when blank (the server default applies). */
+/** 24 (hour of day) or 168 (hour of the week from Monday 00:00) comma- or space-separated numbers, or undefined when blank. */
 export function parseProfile(text: string): number[] | undefined | null {
   const parts = text.split(/[\s,;]+/).filter(Boolean);
   if (parts.length === 0) return undefined;
@@ -46,10 +46,9 @@ export function parseProfile(text: string): number[] | undefined | null {
   return (values.length === 24 || values.length === 168) && values.every(Number.isFinite) ? values : null;
 }
 
-function FleetEditor({ fleet, buses, defaults, onChange, onRemove }: {
+function FleetEditor({ fleet, buses, onChange, onRemove }: {
   fleet: EvFleetSpec;
   buses: string[];
-  defaults: EvFleetDefaults['defaults'] | null;
   onChange: (next: EvFleetSpec) => void;
   onRemove: () => void;
 }) {
@@ -68,10 +67,7 @@ function FleetEditor({ fleet, buses, defaults, onChange, onRemove }: {
     if (parsed === undefined) delete next[key]; else next[key] = parsed;
     onChange(next);
   };
-  const placeholder = (key: NumberField): string => {
-    const value = defaults?.parameters[key]?.value;
-    return value === null || value === undefined ? '' : `default ${String(value)}`;
-  };
+  const needed: Record<string, boolean> = { initialSoc: fleet.cyclic === false, driving: (fleet.dailyKWh ?? 0) > 0 };
   return (
     <div className="ev-fleet-editor" data-fleet={fleet.name}>
       <div className="sg-setting-row">
@@ -89,33 +85,33 @@ function FleetEditor({ fleet, buses, defaults, onChange, onRemove }: {
       </div>
       {FIELDS.map((f) => (
         <div className="sg-setting-row" key={f.key}>
-          <label className="sg-setting-label">{f.label}{f.required ? ' *' : ''}</label>
+          <label className="sg-setting-label">{f.label}{f.required || needed[f.key] ? ' *' : ''}</label>
           <input
             type="number" min={0} step={f.step} className="sg-num-input" aria-label={f.label}
-            value={fleet[f.key] ?? ''} placeholder={placeholder(f.key)}
+            value={fleet[f.key] ?? ''} placeholder={f.blank}
             onChange={(e) => setNumber(f.key, e.target.value)}
           />
           <p className="sg-setting-hint">{f.hint}</p>
         </div>
       ))}
       <div className="sg-setting-row">
-        <label className="sg-setting-label">Battery over the horizon</label>
+        <label className="sg-setting-label">Battery over the horizon *</label>
         <div className="sg-btn-row">
-          <button type="button" className={`tb-btn sg-solver-btn${fleet.cyclic !== false ? '' : ' tb-btn--muted'}`} onClick={() => onChange({ ...fleet, cyclic: true })}>Cyclic</button>
+          <button type="button" className={`tb-btn sg-solver-btn${fleet.cyclic === true ? '' : ' tb-btn--muted'}`} onClick={() => onChange({ ...fleet, cyclic: true })}>Cyclic</button>
           <button type="button" className={`tb-btn sg-solver-btn${fleet.cyclic === false ? '' : ' tb-btn--muted'}`} onClick={() => onChange({ ...fleet, cyclic: false })}>Not cyclic</button>
         </div>
         <p className="sg-setting-hint">Cyclic: the battery ends where it started. A rolling-horizon run needs Not cyclic.</p>
       </div>
       {(['availability', 'driving'] as const).map((key) => (
         <div className="sg-setting-row" key={key}>
-          <label className="sg-setting-label">{key === 'availability' ? 'Plugged-in share by hour' : 'Driving share by hour'}</label>
+          <label className="sg-setting-label">{key === 'availability' ? 'Plugged-in share by hour' : 'Driving share by hour'}{needed[key] ? ' *' : ''}</label>
           <input
-            className="sg-text-input" aria-label={key} defaultValue={(fleet[key] ?? []).join(', ')}
-            placeholder={defaults ? `default: ${defaults.profiles[key].values.join(', ')}` : '24 values, hour 0 to 23'}
+            key={(fleet[key] ?? []).join()} className="sg-text-input" aria-label={key} defaultValue={(fleet[key] ?? []).join(', ')}
+            placeholder={key === 'availability' ? 'always plugged in' : '24 values, hour 0 to 23'}
             onBlur={(e) => setProfile(key, e.target.value)}
           />
           <p className="sg-setting-hint">
-            {key === 'availability' ? '24 values from 0 to 1 (hour 0 to 23): the share of the fleet at a charger.' : '24 values (hour 0 to 23): how a day\'s driving energy is spread; scaled to sum 1.'} Or 168 values, by hour of the week from Monday 00:00. Blank = the default, an assumption.
+            {key === 'availability' ? '24 values from 0 to 1 (hour 0 to 23): the share of the fleet at a charger. Blank = always plugged in.' : '24 values (hour 0 to 23): how a day\'s driving energy is spread; scaled to sum 1.'} Or 168 values, by hour of the week from Monday 00:00.
           </p>
         </div>
       ))}
@@ -127,18 +123,11 @@ function FleetEditor({ fleet, buses, defaults, onChange, onRemove }: {
 
 export function EvFleetsSection({ model, onSessionSync, onSessionReload }: EvFleetsSectionProps) {
   const [config, setConfig] = usePersistedState<EvFleetConfig>(EV_FLEET_CONFIG_KEY, { fleets: [] });
-  const [defaults, setDefaults] = useState<EvFleetDefaults | null>(null);
   const [preview, setPreview] = useState<EvFleetPreview | null>(null);
   const [previewOf, setPreviewOf] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    getEvFleetDefaults().then((d) => { if (alive) setDefaults(d); }).catch(() => { /* the form still works without placeholders */ });
-    return () => { alive = false; };
-  }, []);
 
   const fleets = config.fleets ?? [];
   const buses = ((model.buses ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')).filter(Boolean);
@@ -152,7 +141,7 @@ export function EvFleetsSection({ model, onSessionSync, onSessionReload }: EvFle
     const taken = new Set(fleets.map((f) => f.name));
     let n = fleets.length + 1;
     while (taken.has(`fleet${n}`)) n += 1;
-    setConfig({ fleets: [...fleets, { name: `fleet${n}`, bus: buses[0] ?? '' }] });
+    setConfig({ fleets: [...fleets, { name: `fleet${n}`, bus: '' }] });
   };
 
   const run = async (apply: boolean) => {
@@ -186,14 +175,14 @@ export function EvFleetsSection({ model, onSessionSync, onSessionReload }: EvFle
           charging</strong> (V2G share 0) or <strong>vehicle-to-grid</strong>. The optimisation charges each fleet when
           power is cheap and, with V2G, sells from it when power is dear, while always covering the energy driving takes
           out. Each fleet is one storage unit (ev_&lt;name&gt;, carrier EV) in the workbook; fields marked * are required,
-          the rest default to assumptions you should replace with your fleet's data.
+          the others have no effect while they are blank.
         </p>
       </header>
 
       {fleets.length === 0 && <p className="sg-setting-hint">No fleet yet. Add one, then preview and apply.</p>}
       {fleets.map((fleet, i) => (
         <FleetEditor
-          key={i} fleet={fleet} buses={buses} defaults={defaults?.defaults ?? null}
+          key={i} fleet={fleet} buses={buses}
           onChange={(next) => setFleet(i, next)}
           onRemove={() => setConfig({ fleets: fleets.filter((_, k) => k !== i) })}
         />

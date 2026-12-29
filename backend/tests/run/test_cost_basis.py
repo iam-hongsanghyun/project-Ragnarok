@@ -566,14 +566,14 @@ def test_conversion_template_writes_overnight_fom_lifetime_and_rate_with_capital
 
 
 def test_plant_fom_cost_is_written_per_year_whatever_the_snapshots() -> None:
-    from backend.app.composites import catalog
+    from backend.tests._plants_fixtures import build
 
     snaps = [{"snapshot": f"2030-01-01T{h:02d}:00", "objective": 365.0} for h in range(24)]       # 24 x 365 h = one year
     model = {"buses": [{"name": "b", "carrier": "AC"}], "carriers": [{"name": "AC"}], "snapshots": snaps}
-    one_year = catalog.build_plant("bess", {"extendable": True, "pNomMax": 100.0, "discountRate": 0.05}, model)
+    one_year = build("bess", {"extendable": True, "pNomMax": 100.0, "discountRate": 0.05}, model)
     row = one_year["fragment"]["sheets"]["storage_units"][0]
     half = [{**s, "objective": 365.0 / 2} for s in snaps]
-    half_year = catalog.build_plant("bess", {"extendable": True, "pNomMax": 100.0, "discountRate": 0.05}, {**model, "snapshots": half})
+    half_year = build("bess", {"extendable": True, "pNomMax": 100.0, "discountRate": 0.05}, {**model, "snapshots": half})
     row_half = half_year["fragment"]["sheets"]["storage_units"][0]
     assert cb.horizon_years({"snapshots": snaps}) == pytest.approx(24 * 365.0 / 8760.0)
     assert row["fom_cost"] > 0 and row_half["fom_cost"] == pytest.approx(row["fom_cost"], rel=1e-9)

@@ -764,3 +764,10 @@ def test_kmeans_still_reduces_link_only_networks() -> None:
     # work there (it clusters coordinates and ignores topology).
     res = cluster_model(_link_only_model(4), n_clusters=2, method="kmeans", scenario=SCENARIO)
     assert res["after"]["buses"] == 2
+
+
+def test_an_unknown_choice_is_refused_with_the_ones_there_are() -> None:
+    with pytest.raises(HTTPException, match=r"average.*mean, max, min, zero, default"):
+        cluster_model(_path_model(4), n_clusters=2, conflict_strategy="average", scenario=SCENARIO)
+    with pytest.raises(HTTPException, match=r"Turbine.*Generator"):
+        cluster_model(_path_model(4), n_clusters=2, aggregate_components=["Turbine"], scenario=SCENARIO)

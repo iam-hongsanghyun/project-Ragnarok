@@ -5,6 +5,7 @@ import pytest
 from numpy.testing import assert_allclose
 from pypsa.costs import annuity as annuity_factor
 
+from backend.app.session import fragment_merge
 from backend.component.demand.p2x import chains
 from backend.component.demand.p2x import results as pr
 from backend.run.engine.results import run_pypsa
@@ -153,3 +154,13 @@ def test_a_run_at_another_discount_rate_is_flagged() -> None:
     res = run_pypsa(model, {"discountRate": 0.08, "carbonPrice": 0.0}, {})
     out = pr.p2x_results({"model": model, "result": res, "options": {}, "scenario": {"discountRate": 0.08}})
     assert any("discount rate" in w for w in out["warnings"])
+
+
+def test_a_missing_cost_is_named_instead_of_a_levelised_cost() -> None:
+    ely = {"tech": "aec", "pNom": 10}
+    spec = {"chainId": "bare", "products": ["H2"], "discountRate": R, "electrolyser": ely, "offtake": {"H2": {"mode": "flat", "mw": 7}}}
+    base = night_gas_network(hours=24)
+    built = fragment_merge.merge_fragment(base, chains.build_chain(spec, base)["fragment"])
+    out = pr.p2x_results(_bundle(built, run_pypsa(built, SCENARIO, {})))
+    assert out["lcoh"]["perKg"] is None and out["lcoh"]["missing"] == ["electrolyser_aec.capex"]
+    assert "no cost is stated for electrolyser_aec.capex" in out["lcoh"]["message"] and out["electrolyser"]["h2Tonnes"] > 0

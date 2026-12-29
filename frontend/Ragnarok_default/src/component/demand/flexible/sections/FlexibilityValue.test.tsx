@@ -41,10 +41,14 @@ it('sends the runs and the contract, and shows the value by price and form', asy
   const [ppa, matching] = Array.from(root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
   await click(ppa);
   await click(matching);
+  expect(button(root, 'Work out the value')?.disabled).toBe(true);
+  expect(root.textContent).toContain('Enter the contract price, the size, what is paid for excess output, the price of unmatched energy.');
+  const numbers = Array.from(root.querySelectorAll<HTMLInputElement>('input[type="number"]'));
+  for (const [i, value] of ['45', '20', '80', '5'].entries()) await setValue(numbers[i], value);
   await click(button(root, 'Work out the value'));
   await settle();
   expect(work.mock.calls[0][0]).toEqual({
-    run: 'still', compareRun: 'used', loads: [], contract: { strike: 60, mw: 100, generator: '', excessShare: 1, unmatchedPrice: 0 },
+    run: 'still', compareRun: 'used', loads: [], contract: { strike: 45, mw: 20, generator: '', excessShare: 0.8, unmatchedPrice: 5 },
   });
   const text = root.textContent ?? '';
   expect(text).toContain('Value to the systemEUR 600');
@@ -58,6 +62,6 @@ it('shows why it cannot be worked out, and sends no contract when none is ticked
   await setValue(root.querySelector('select') as HTMLSelectElement, 'used');
   await click(button(root, 'Work out the value'));
   await settle();
-  expect(work.mock.calls[0][0].contract).toMatchObject({ mw: 0, unmatchedPrice: null });
+  expect(work.mock.calls[0][0].contract).toMatchObject({ strike: null, mw: null, excessShare: null, unmatchedPrice: null });
   expect(root.textContent).toContain('This run has no prices');
 });

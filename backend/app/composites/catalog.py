@@ -1,8 +1,8 @@
 """The composite plant builder: ``build_plant`` (the one entry the API, the MCP tools and the UI share), edit, place, detach, sync and templates.
 
 The types are not here: each part registers its own (:mod:`.types`). Every plant is added with **a bus and a capacity** (fixed MW or extendable) plus a few
-key fields; everything else comes from the technology data file and sits behind ``advanced: true`` fields. The spec is flat so a form, a JSON body and an
-MCP call are the same object.
+fields of its own. A value the build needs and the user did not give is refused by name; any other is absent or neutral (:mod:`.technologies`). The spec is flat so a
+form, a JSON body and an MCP call are the same object.
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 
-from . import technologies as tech
 from . import types
 from .fields import default_ac_bus, num, opt
 from .registry import (
@@ -34,7 +33,8 @@ from .registry import (
 
 fragment_merge = use("session.fragment_merge")
 
-SPEC_VERSION = 1
+#: 1: a blank value of the spec stood for the one of the technology data. 2: it is absent or neutral.
+SPEC_VERSION = 2
 _STORED_WHEN_SET = ("h2Bus", "productBus", "designatedGenerators", "buildYear", "lifetime")
 COMPOSITES_SHEET = "RAGNAROK_Composites"
 TEMPLATES_SHEET = "RAGNAROK_CompositeTemplates"
@@ -52,13 +52,14 @@ def default_spec(type_id: str) -> dict[str, Any]:
 
 
 def list_types(part: str | None = None) -> list[dict[str, Any]]:
-    """The type catalogue for the picker: id, part, label, description, fields with defaults, technology key. ``part``: only the types it registered."""
+    """The type catalogue for the picker: id, part, label, description, fields with defaults. ``part``: only the types it registered."""
     return [{"id": k.id, "part": k.part, "label": k.label, "description": k.description, "fields": k.fields, "defaults": k.spec(),
-             "technology": k.technology, "portNote": k.port_note, "placeable": k.not_placeable is None} for k in types.of_part(part).values()]
+             "portNote": k.port_note, "placeable": k.not_placeable is None} for k in types.of_part(part).values()]
 
 
 def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, list[dict[str, Any]]], *, plant_id: str | None = None,
-                series_model: dict[str, list[dict[str, Any]]] | None = None, part: str | None = None, own_ports: frozenset[str] = frozenset()) -> dict[str, Any]:
+                series_model: dict[str, list[dict[str, Any]]] | None = None, part: str | None = None, own_ports: frozenset[str] = frozenset(),
+                project_rate: float | None = None) -> dict[str, Any]:
     """Build a plant of ``type_id`` from the flat ``spec_in`` (only the keys to change) against ``model``.
 
     Args:
@@ -69,13 +70,14 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
         series_model: where a hydro cascade reads its stored inflow series (an edit: the model before the old rows left); default ``model``.
         part: refuse a type that this part did not register.
         own_ports: bus carriers (lower case) for which a blank port gets a bus of its own instead of the first one of the model.
+        project_rate: the discount rate of the project's Settings, used where the spec states none.
 
     Returns:
-        ``{plantId, type, label, fragment, registry, summary, warnings, spec, technologies}`` (``technologies`` = the technology-data keys the build read: ``plants`` and ``p2x``); ``fragment`` merges through
+        ``{plantId, type, label, fragment, registry, summary, warnings, spec}``; ``fragment`` merges through
         :func:`backend.app.session.fragment_merge.merge_fragment` and already contains the registry row.
 
     Raises:
-        PlantError: unknown type, bad bus, name clash, invalid numbers.
+        PlantError: unknown type, bad bus, name clash, an invalid number, or a value the build needs and the spec does not state.
     """
     kind = types.get(type_id, part)
     keys = {f["key"] for f in kind.fields}
@@ -90,13 +92,13 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
     if not bus or not any(str(b.get("name")) == str(bus) for b in model.get("buses") or []):
         raise PlantError(f"Bus {bus!r} not found in the model; a plant needs a bus to connect to.")
     spec.update({"plantId": pid, "bus": str(bus)})
-    r = float(spec["discountRate"]) if spec.get("discountRate") not in (None, "") else tech.default_discount_rate()
-    if not 0.0 <= r < 1.0:
+    r = float(spec["discountRate"]) if spec.get("discountRate") not in (None, "") else project_rate
+    if r is not None and not 0.0 <= r < 1.0:
         raise PlantError(f"discountRate must be a fraction in [0, 1) (0.05 = 5 %), got {r!r}.")
     if "pNom" in keys and not spec.get("extendable") and num(spec.get("pNom")) <= 0:
-        raise PlantError("A fixed plant needs pNom > 0 (MW), or tick 'Let the solver size it'.")
+        raise PlantError("State the capacity (pNom, MW, above 0), or tick 'Let the solver size it'.")
     if spec.get("lifetime") not in (None, "") and opt(spec["lifetime"]) is None:
-        raise PlantError("The lifetime must be above 0 years; blank keeps the lifetime of each part.")
+        raise PlantError("The lifetime must be above 0 years; blank means no end of life, or the lifetime stated for each part.")
     ctx = Ctx(model, pid, series_model, own_ports)
     if note:
         ctx.warnings.append(note)
@@ -106,7 +108,7 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
         extra = kind.build(spec, ctx, str(bus), r)
     except PlantError:
         raise
-    except ValueError as exc:                      # bad parameter key / value from the technology loader or a share conversion
+    except ValueError as exc:                      # bad parameter key / value or a share conversion
         raise PlantError(str(exc)) from exc
     shared: dict[str, Any] = {}                    # investment fields identical on every sub-component
     if opt(spec.get("buildYear")):
@@ -117,8 +119,6 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
         for sheet in ("generators", "links", "stores", "storage_units", "processes"):
             for row in ctx.sheets.get(sheet, []):
                 row.update(shared)
-    technologies: dict[str, list[str]] = {k.data_file: [] for k in types.all_types().values()}
-    technologies[kind.data_file] = extra.pop("technologies", [])
     registry = {
         "version": SPEC_VERSION, "plantId": pid, "type": type_id, "label": f"{kind.label} {pid}", "bus": str(bus),
         "spec": spec, "extendable": bool(spec.get("extendable")), "discountRate": r, "components": list(ctx.components), **extra,
@@ -130,10 +130,29 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
     fragment = ctx.fragment()
     fragment.update(ctx.extra_fragment)
     return {"plantId": pid, "type": type_id, "label": registry["label"], "fragment": fragment, "registry": registry,
-            "summary": ctx.summary, "warnings": ctx.warnings, "spec": spec, "technologies": technologies}
+            "summary": ctx.summary, "warnings": ctx.warnings, "spec": spec}
 
 
-def edit_plant(model: dict[str, list[dict[str, Any]]], plant_id: str, patch: dict[str, Any] | None) -> dict[str, Any]:
+def stored_spec(reg: dict[str, Any], model: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+    """The spec of a stored plant. One of version 1 left blank what the technology data then filled in: those values are stated in it, so nothing changes by itself."""
+    spec = dict(reg.get("spec") or {})
+    kind = types.find(reg.get("type"))
+    if int(num(reg.get("version"), 1)) >= SPEC_VERSION or kind is None:
+        return spec
+    if spec.get("discountRate") in (None, "") and "discountRate" in spec and reg.get("discountRate") is not None:
+        spec["discountRate"] = reg["discountRate"]
+    if kind.upgrade is None:
+        return spec
+    keys = {f["key"] for f in kind.fields}
+    return merge_spec(kind.upgrade(reg, model), {k: v for k, v in spec_of_values(spec).items() if k in keys})
+
+
+def spec_of_values(spec: dict[str, Any]) -> dict[str, Any]:
+    """``spec`` without its blank values."""
+    return {k: v for k, v in spec.items() if v is not None and v != ""}
+
+
+def edit_plant(model: dict[str, list[dict[str, Any]]], plant_id: str, patch: dict[str, Any] | None, *, project_rate: float | None = None) -> dict[str, Any]:
     """Re-derive plant ``plant_id`` from its stored spec with ``patch`` laid over it.
 
     Returns the change set of :mod:`registry` (``remove`` the old rows, ``release`` shared ones, merge the new ``fragment``) plus
@@ -147,11 +166,11 @@ def edit_plant(model: dict[str, list[dict[str, Any]]], plant_id: str, patch: dic
         raise PlantError(f"Plant {plant_id!r} has no registry row (it was imported without one), so it cannot be edited: delete it and add it again.")
     change = delete_change(model, plant_id)
     base = apply_change(model, change)
-    spec = (types.get(reg["type"]).merge or merge_spec)(reg["spec"], dict(patch or {}))
+    spec = (types.get(reg["type"]).merge or merge_spec)(stored_spec(reg, model), dict(patch or {}))
     own = frozenset(str(b.get("carrier") or "").strip().lower() for b in model.get("buses") or [] if str(b.get("name")) in change["remove"].get("buses", []))
-    built = build_plant(reg["type"], spec, base, plant_id=plant_id, series_model=model, own_ports=own)
+    built = build_plant(reg["type"], spec, base, plant_id=plant_id, series_model=model, own_ports=own, project_rate=project_rate)
     return {**change, "fragment": built["fragment"], "plantId": plant_id, "type": reg["type"], "registry": built["registry"],
-            "summary": built["summary"], "warnings": built["warnings"], "spec": built["spec"], "technologies": built["technologies"]}
+            "summary": built["summary"], "warnings": built["warnings"], "spec": built["spec"]}
 
 
 # ── the instance sheet: one visible row per composite, editable as ONE asset ─────────────────────────────────────
@@ -161,7 +180,7 @@ def composite_row(registry: dict[str, Any]) -> dict[str, Any]:
     """The ``RAGNAROK_Composites`` row of a built composite: its name, type, ports, size and shared investment fields.
 
     The row is the user's surface (a normal sheet in the Model tables); :func:`sync_composites` re-expands the children when a cell differs
-    from the stored spec. Blank cell = the backend default.
+    from the stored spec. A blank cell is a value that is not stated.
     """
     spec = registry["spec"]
     row: dict[str, Any] = {"name": registry["plantId"], "type": registry["type"], "template": spec.get("template") or ""}
@@ -234,7 +253,7 @@ def _combine(model_fragments: list[dict[str, Any]]) -> dict[str, Any]:
     return {"sheets": {s: r for s, r in acc.items() if isinstance(r, list) and r}}
 
 
-def sync_composites(model: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+def sync_composites(model: dict[str, list[dict[str, Any]]], *, project_rate: float | None = None) -> dict[str, Any]:
     """Re-expand every composite whose sheet row was edited: one combined change set (remove the old children, merge the new ones).
 
     Returns ``{plantIds, patches, added, change}``; ``change`` is None when no row differs. ``added`` = composites of an older workbook that
@@ -249,7 +268,7 @@ def sync_composites(model: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
     if missing:
         frags.append({"sheets": {COMPOSITES_SHEET: missing}})
     for pid, patch in patches.items():
-        change = edit_plant(working, pid, patch)
+        change = edit_plant(working, pid, patch, project_rate=project_rate)
         working = apply_change(working, change)
         for sheet, names in change["remove"].items():
             remove[sheet] = sorted(set(remove.get(sheet, [])) | set(names))
@@ -268,7 +287,7 @@ def _refuse_unplaceable(type_id: str) -> None:
 
 
 def place_plants(type_id: str, spec_in: dict[str, Any] | None, buses: list[str], model: dict[str, list[dict[str, Any]]], *,
-                 prefix: str | None = None, share_ports: bool = False, part: str | None = None) -> dict[str, Any]:
+                 prefix: str | None = None, share_ports: bool = False, part: str | None = None, project_rate: float | None = None) -> dict[str, Any]:
     """Build one instance of ``type_id`` per bus in ``buses`` (copy-paste placement), each named ``<prefix>_<bus>`` and editable alone.
 
     Args:
@@ -281,6 +300,7 @@ def place_plants(type_id: str, spec_in: dict[str, Any] | None, buses: list[str],
             instance is built against the original model, so what it creates is its own. True = the template's fuel / H2 / product ports are
             kept and instances are built one after the other, so later ones reuse what the first created.
         part: refuse a type that this part did not register.
+        project_rate: the discount rate of the project's Settings.
 
     Returns:
         ``{plantIds, instances, fragment, warnings}``; ``fragment`` merges through the fragment merge.
@@ -306,7 +326,7 @@ def place_plants(type_id: str, spec_in: dict[str, Any] | None, buses: list[str],
         if not share_ports:
             for k in ports:
                 spec.pop(k, None)
-        built = build_plant(type_id, spec, working if share_ports else model, own_ports=own)
+        built = build_plant(type_id, spec, working if share_ports else model, own_ports=own, project_rate=project_rate)
         frags.append(built["fragment"])
         ids.append(pid)
         instances.append({"plantId": pid, "bus": bus, "rowCounts": {s: len(r) for s, r in built["fragment"]["sheets"].items() if not s.startswith("RAGNAROK")}})
@@ -373,7 +393,7 @@ def save_template_change(model: dict[str, list[dict[str, Any]]], plant_id: str, 
     tname = (name or f"{plant_id}_template").strip()
     if not tname:
         raise PlantError("Template name is empty.")
-    spec = {k: v for k, v in (reg.get("spec") or {}).items() if k not in _TEMPLATE_DROP}
+    spec = {k: v for k, v in stored_spec(reg, model).items() if k not in _TEMPLATE_DROP}
     replaced = any(str(r.get("name")) == tname for r in model.get(TEMPLATES_SHEET) or [])
     return {"template": tname, "replaced": replaced, "remove": {TEMPLATES_SHEET: [tname]} if replaced else {}, "release": [],
             "fragment": {"sheets": {TEMPLATES_SHEET: [{"name": tname, "type": reg["type"], "spec": json.dumps(spec, sort_keys=True)}]}},
@@ -409,7 +429,7 @@ def place_source(model: dict[str, list[dict[str, Any]]], type_id: str | None, sp
         reg = registry_map(model).get(from_plant)
         if reg is None:
             raise PlantError(f"No editable composite {from_plant!r} to copy; valid: {sorted(registry_map(model))}.")
-        return reg["type"], {k: v for k, v in (reg.get("spec") or {}).items() if k not in _TEMPLATE_DROP}, from_plant
+        return reg["type"], {k: v for k, v in stored_spec(reg, model).items() if k not in _TEMPLATE_DROP}, from_plant
     if template:
         found = next((t for t in list_templates(model) if t["name"] == template), None)
         if found is None:

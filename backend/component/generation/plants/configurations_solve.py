@@ -368,7 +368,7 @@ class _Plant:
 
     def ramps(self) -> None:
         plan, cap = self.plan, self.plan.capacity
-        rate = [min(m["rampMwPerMin"] * 60.0 * self.step, cap) for m in plan.modes]
+        rate = [cap if m["rampMwPerMin"] is None else min(m["rampMwPerMin"] * 60.0 * self.step, cap) for m in plan.modes]
         if min(rate) >= cap:
             return
         now, then = 1.0 * self.g, self.g.to_linexpr().shift(snapshot=1).fillna(0)
@@ -440,7 +440,7 @@ class _Plant:
                 self.row(self.total([power, -1.0 * held, *low]), ">=", 0.0, "reserve_down")
             for minutes in sorted({p.minutes for p, _ in given if p.minutes is not None}):
                 quick = self.total([1.0 * v for p, v in given if p.minutes is not None and p.minutes <= minutes])
-                ramp = [z * -(m["rampMwPerMin"] * minutes) for z, m in zip(self.z, self.plan.modes)]
+                ramp = [z * -(m["maxMw"] if m["rampMwPerMin"] is None else m["rampMwPerMin"] * minutes) for z, m in zip(self.z, self.plan.modes)]
                 self.row(self.total([quick, *ramp]), "<=", 0.0, f"reserve_{name}_within_{minutes:g}_min")
 
 
@@ -566,7 +566,7 @@ def _notes(plant: _Plant, whole: bool) -> list[str]:
     if rounded:
         out.append(f"Plant {plan.plant}: rounded up to whole snapshots of {step:g} h: {', '.join(rounded)}.")
     by = {m["name"]: m for m in plan.modes}
-    reach = {name: m["rampMwPerMin"] * 60.0 * step for name, m in by.items()}
+    reach = {name: np.inf if m["rampMwPerMin"] is None else m["rampMwPerMin"] * 60.0 * step for name, m in by.items()}
     never = []
     for m in plan.moves:
         if OFF in (m["from"], m["to"]):

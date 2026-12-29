@@ -4,10 +4,13 @@ from __future__ import annotations
 from typing import Any
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 from backend.component.network.security.ac_feasibility import run_ac_feasibility
 from backend.component.network.security.contingency import run_contingency
 from backend.component.network.security.phase_shift import build_phase_shifters
-from backend.component.network.security.power_flow import run_power_flow
+from backend.component.network.security.power_flow import run_power_flow, unrated_note
+
+module_configs = use("project_settings.module_configs")
 
 MODULE = "network-security"
 
@@ -26,6 +29,7 @@ def _power_flow(ctx: mh.RunContext) -> dict[str, Any] | None:
         notes=ctx.notes,
         model=ctx.model,
         pf_options=settings,  # P34: xTol / useSeed / distributeSlack / slackWeights / skipPre
+        numbers=module_configs.of_run(ctx.options, "networkConfig"),
     )
 
 
@@ -47,7 +51,7 @@ def _contingency(ctx: mh.RunContext) -> dict[str, Any] | None:
 def _ac_feasibility(ctx: mh.RunContext, solve_kwargs: dict[str, Any]) -> dict[str, Any]:
     if not ctx.oo.nonlinear_pf:
         return {}
-    found = run_ac_feasibility(ctx.network, ctx.oo.nonlinear_pf, solve_kwargs)
+    found = run_ac_feasibility(ctx.network, ctx.oo.nonlinear_pf, solve_kwargs, module_configs.of_run(ctx.options, "networkConfig"))
     ctx.notes.append(
         "AC feasibility check of the LOPF dispatch: "
         + (
@@ -57,6 +61,8 @@ def _ac_feasibility(ctx: mh.RunContext, solve_kwargs: dict[str, Any]) -> dict[st
             else f"did not converge ({found.get('error') or 'see maxMismatch'})."
         )
     )
+    if found.get("unratedBranches"):
+        ctx.notes.append(unrated_note(found["unratedBranches"]))
     return {"acFeasibility": found}
 
 

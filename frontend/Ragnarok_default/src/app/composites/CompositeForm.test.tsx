@@ -27,8 +27,21 @@ const fields: PlantField[] = [
   { key: 'params', label: 'Parameter overrides', kind: 'json', default: {}, advanced: true },
 ];
 
+const valueField: PlantField = {
+  key: 'params', label: 'Technology values', kind: 'params', default: {}, advanced: false,
+  entries: [
+    { key: 'ccgt.capex', technology: 'ccgt', label: 'Overnight cost', unit: 'currency/kW', blank: 'must be stated when the solver sizes it', when: { turbine: ['ccgt'] } },
+    { key: 'ocgt.capex', technology: 'ocgt', label: 'Overnight cost', unit: 'currency/kW', blank: 'must be stated when the solver sizes it', when: { turbine: ['ocgt'] } },
+  ],
+};
+
 describe('specFromValues', () => {
-  it('omits blanks (the backend default applies), parses numbers and JSON, keeps booleans and chosen generators', () => {
+  it('sends stated technology values as numbers, an emptied one as null, and an open choice not at all', () => {
+    const cyclic: PlantField = { key: 'cyclicSoc', label: 'Cyclic', kind: 'bool', default: null, advanced: false };
+    expect(specFromValues([valueField, cyclic], { params: { 'ccgt.capex': '900', 'ocgt.capex': '' }, cyclicSoc: '' })).toEqual({ error: null, spec: { params: { 'ccgt.capex': 900, 'ocgt.capex': null } } });
+    expect(specFromValues([cyclic], { cyclicSoc: false }).spec).toEqual({ cyclicSoc: false });
+  });
+  it('omits blanks (not stated), parses numbers and JSON, keeps booleans and chosen generators', () => {
     const { spec, error } = specFromValues(fields, { plantId: '', bus: 'grid', gasBus: '', designatedGenerators: ['solar'], extendable: false, pNom: '400', gasPrice: '', params: '{"ccgt.min_load": 0.35}' });
     expect(error).toBeNull();
     expect(spec).toEqual({ bus: 'grid', designatedGenerators: ['solar'], extendable: false, pNom: 400, params: { 'ccgt.min_load': 0.35 } });
@@ -42,7 +55,7 @@ describe('specFromValues', () => {
   });
 });
 
-const types: PlantType[] = [{ id: 'ccgt', label: 'CCGT (gas turbine)', description: 'Combined-cycle gas plant.', technology: 'technology-data', defaults: {}, fields }];
+const types: PlantType[] = [{ id: 'ccgt', label: 'CCGT (gas turbine)', description: 'Combined-cycle gas plant.', defaults: {}, fields }];
 const change = { remove: {}, release: [], kept: { buses: [], carriers: [] }, fragment: { sheets: { links: [{ name: 'ccgt', bus0: 'ng', bus1: 'KR-1', efficiency: 0.58 }] } } } as unknown as PlantChange;
 const model = { buses: [{ name: 'KR-1', carrier: 'AC' }, { name: 'ng', carrier: 'gas' }], generators: [{ name: 'solar', carrier: 'solar', bus: 'KR-1' }] } as unknown as WorkbookModel;
 
@@ -76,6 +89,25 @@ describe('CompositeForm', () => {
     expect(text).toContain('Check the gas price.');
     await click(button(root, 'Add CCGT'));
     expect(onApply).toHaveBeenCalledWith(change, 'Added CCGT ccgt');
+  });
+
+  it('fills in nothing by itself, shows the values of the chosen turbine and names a missing one', async () => {
+    const turbine: PlantField = { key: 'turbine', label: 'Turbine', kind: 'select', default: null, advanced: false, options: ['ccgt', 'ocgt'] };
+    mockTypes.mockResolvedValue([{ ...types[0], fields: [turbine, { ...fields[6], advanced: false }, valueField] }]);
+    mockPreview.mockRejectedValue(new Error('State the gas price (gasPrice).'));
+    mounted = await mount(<CompositeForm model={model} onApply={jest.fn<() => void>()} />);
+    await settle();
+    const root = mounted.container;
+    const price = root.querySelector('#cmp-gasPrice') as HTMLInputElement;
+    expect([price.value, (root.querySelector('#cmp-turbine') as HTMLSelectElement).value]).toEqual(['', '']);
+    expect(root.querySelector('#cmp-param-ccgt\\.capex')).toBeNull();                          // no turbine chosen yet
+    await act(async () => { const s = root.querySelector('#cmp-turbine') as HTMLSelectElement; s.value = 'ccgt'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect((root.querySelector('#cmp-param-ccgt\\.capex') as HTMLInputElement).value).toBe('');
+    expect(root.querySelector('#cmp-param-ocgt\\.capex')).toBeNull();
+    expect(root.textContent).not.toContain('Load technology data');
+    await act(async () => { jest.advanceTimersByTime(300); });
+    await settle();
+    expect(root.textContent).toContain('State the gas price (gasPrice).');
   });
 
   it('says so when the types cannot be loaded', async () => {

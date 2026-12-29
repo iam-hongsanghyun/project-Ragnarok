@@ -20,18 +20,11 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
-from .power_flow import EMPTY_OPTIMISE_FIELDS
+from .power_flow import EMPTY_OPTIMISE_FIELDS, ratings, unrated_note
 
 build_full_outputs = use("results_engine.build_full_outputs")
 read_time = use("utils.read_time")
 number = use("utils.number")
-
-
-def _branch_s_nom(network: pypsa.Network, comp: str, name: str) -> float:
-    """Rating (MVA) for a passive branch identified by (component, name); 1 for a branch without one, which :func:`run_contingency` says."""
-    frame = {"Line": network.lines, "Transformer": network.transformers}.get(comp)
-    s_nom = float(frame.at[name, "s_nom"]) if frame is not None and name in frame.index else 0.0
-    return s_nom if s_nom > 0 else 1.0
 
 
 def run_contingency(
@@ -59,9 +52,10 @@ def run_contingency(
         raise HTTPException(status_code=400, detail=f"contingencyConfig.ratingFactor {config['ratingFactor']!r} is not a number above 0 (1.2 = 120 % of s_nom).")
     if factor != 1.0:
         notes.append(f"N-1: a branch counts as overloaded above {factor * 100:g} % of its s_nom.")
-    unrated = [str(x) for frame in (network.lines, network.transformers) for x in frame.index if not float(frame.at[x, "s_nom"]) > 0]
+    rating = {(comp, name): mva for comp, frame in (("Line", network.lines), ("Transformer", network.transformers)) for name, mva in ratings(frame).dropna().items()}
+    unrated = [str(x) for frame in (network.lines, network.transformers) for x in frame.index[ratings(frame).isna()]]
     if unrated:
-        notes.append(f"N-1: no rating (s_nom) on {', '.join(unrated[:5])}{' and others' if len(unrated) > 5 else ''}; 1 MVA is taken for their loading.")
+        notes.append(f"N-1: {unrated_note(unrated)}")
     requested = config.get("snapshot")
     outage_subset = None
     if config.get("branchOutages"):
@@ -98,6 +92,8 @@ def run_contingency(
     base_max = 0.0
 
     try:
+        if unrated and not rating:
+            raise ValueError("no line or transformer has a rating (s_nom, MVA), so no overload can be found")
         df = network.lpf_contingency(
             snapshots=peak_snap,
             branch_outages=pd.MultiIndex.from_tuples(list(outage_subset)) if outage_subset else None,
@@ -107,8 +103,10 @@ def run_contingency(
         n_outages = len(outage_cols)
 
         for idx, flow in base.items():
-            comp, name = idx
-            s_nom = _branch_s_nom(network, comp, name)
+            _comp, name = idx
+            s_nom = rating.get(idx)
+            if s_nom is None:
+                continue
             line_loading.append(
                 {
                     "label": str(name),
@@ -125,10 +123,10 @@ def run_contingency(
             worst_branch: str | None = None
             overloads = 0
             for idx, flow in series.items():
-                if idx == col:  # the outaged branch itself carries no flow
+                if idx == col or idx not in rating:  # the outaged branch itself carries no flow
                     continue
-                comp, name = idx
-                pct = abs(float(flow)) / _branch_s_nom(network, comp, name) * 100.0
+                _comp, name = idx
+                pct = abs(float(flow)) / rating[idx] * 100.0
                 if pct > 100.0 * factor + 1e-6:
                     overloads += 1
                 if pct > worst_pct:

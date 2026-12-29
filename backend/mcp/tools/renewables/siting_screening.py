@@ -130,9 +130,9 @@ async def get_siting_dataset(dataset_id: str) -> Any:
         "Validate an upload WITHOUT storing it. series_csv is the CSV text of the series: layout 'wide' = a timestamp "
         "column + one column per site; 'long' = columns site, timestamp, value. The site table is sites_csv (CSV text) "
         "or sites (list of objects) with name, lat, lon, technology (solar|wind|other), optional region, unit "
-        "(cf | mw) and capacity_mw (needed for mw). timezone is an IANA name (default UTC; offsets in the timestamps "
-        "win). Reports unparseable timestamps, duplicates (averaged), gaps per site (interpolate up to "
-        "max_interp_steps, else drop), and unit sanity (capacity factor must lie in 0-1). Returns ok + the report. "
+        "(cf | mw) and capacity_mw (needed for mw). timezone is an IANA name, needed unless the timestamps carry offsets (these win); "
+        "default_unit (cf | mw) is needed for table rows without a unit, gap_policy (interpolate | drop) when values are missing: ask the user, none is assumed. Reports unparseable timestamps, duplicates (averaged), gaps per site (interpolate = up to "
+        "max_interp_steps, blank = run setting sitingScreeningConfig, the rest dropped), and unit sanity (capacity factor must lie in 0-1). Returns ok + the report. "
         "kind='regions' validates a region-level series (one column per region: a national or zonal CF) with "
         "regions_csv / regions = rows name, optional lat, lon (centroid), technology, unit, capacity_mw and an optional "
         "geometry (GeoJSON polygon); geojson = a FeatureCollection whose properties.name is the region name."
@@ -144,11 +144,11 @@ async def validate_siting_dataset(
     sites_csv: str | None = None,
     sites: list[dict[str, Any]] | None = None,
     layout: str = "wide",
-    timezone: str = "UTC",
-    gap_policy: str = "interpolate",
+    timezone: str | None = None,
+    gap_policy: str | None = None,
     max_interp_steps: int | None = None,
     kind: str = "sites",
-    default_unit: str = "cf",
+    default_unit: str | None = None,
     regions_csv: str | None = None,
     regions: list[dict[str, Any]] | None = None,
     geojson: dict[str, Any] | None = None,
@@ -169,7 +169,7 @@ async def validate_siting_dataset(
     description=(
         "Store a siting-screening dataset server-side for this session (survives reload; NOT model sheets). Same inputs "
         "as validate_siting_dataset plus name; kind='reference' stores ONE load or price series (reference_kind "
-        "'load'|'price', unit label) to correlate sites against. Without confirm=true the upload is only validated and "
+        "'load'|'price' and unit, both needed) to correlate sites against. Without confirm=true the upload is only validated and "
         "the report returned as a preview; with confirm it is stored and the dataset (id, sites, report) returned. A file over the run setting limitUploadMb, when set, is refused. "
         "kind='regions' stores a region-level dataset (regions_csv / regions / geojson as in validate_siting_dataset)."
         + _PATH_HELP
@@ -181,13 +181,13 @@ async def upload_siting_dataset(
     sites_csv: str | None = None,
     sites: list[dict[str, Any]] | None = None,
     layout: str = "wide",
-    timezone: str = "UTC",
-    gap_policy: str = "interpolate",
+    timezone: str | None = None,
+    gap_policy: str | None = None,
     max_interp_steps: int | None = None,
     kind: str = "sites",
-    reference_kind: str = "load",
-    unit: str = "MW",
-    default_unit: str = "cf",
+    reference_kind: str | None = None,
+    unit: str | None = None,
+    default_unit: str | None = None,
     regions_csv: str | None = None,
     regions: list[dict[str, Any]] | None = None,
     geojson: dict[str, Any] | None = None,
@@ -196,6 +196,8 @@ async def upload_siting_dataset(
     sites_path: str | None = None,
     geojson_path: str | None = None,
 ) -> Any:
+    if kind == "reference" and not (reference_kind and unit):
+        return {"error": "a reference series needs reference_kind ('load' or 'price') and unit (such as MW or currency/MWh)."}
     client = get_client()
     parts = _upload_parts(series_csv, series_path, regions_csv or sites_csv, regions or sites, sites_path, geojson, geojson_path)
     files = {k: parts[k] for k in ("sites", "sites_name")}
@@ -269,7 +271,7 @@ async def siting_correlation(
     description=(
         "Lagged cross-correlation of one site against others, lags -N..+N hours (weather fronts moving between "
         "sites). A positive best lag means the other site repeats what `site` did that many hours earlier. Hourly "
-        "series; start/end/months/utc_offset_hours as in siting_correlation. max_lag_hours has no limit unless run setting limitLagHours is set. Returns the "
+        "series; start/end/months/utc_offset_hours as in siting_correlation. max_lag_hours blank = run setting sitingScreeningConfig.maxLagHours; no limit unless run setting limitLagHours is set. Returns the "
         "full r(lag) per other site and the best lag + r."
         + " " + _LEVEL_HELP
     ),
@@ -278,7 +280,7 @@ async def siting_lagged_correlation(
     dataset_id: str,
     site: str,
     others: list[str] | None = None,
-    max_lag_hours: int = 48,
+    max_lag_hours: int | None = None,
     start: str | None = None,
     end: str | None = None,
     months: list[int] | None = None,
@@ -328,7 +330,7 @@ async def siting_profiles(
     description=(
         "How complementary are wind and solar sites: complementarity metrics of a weighted portfolio of sites (weights {site: w}, normalised to sum 1): mean CF, "
         "std, coefficient of variation, P10/P50/P90 output (exceedance: P90 is exceeded 90 % of hours), share of "
-        "hours below low_threshold, ramp std / max, diversification ratio, loss of output in the worst N hours, "
+        "hours below low_threshold (blank low_threshold and worst_n = run setting sitingScreeningConfig), ramp std / max, diversification ratio, loss of output in the worst N hours, "
         "per-site rows, coincident-low-output probability per pair (with the independent expectation), ramp "
         "correlation matrix, and the combined output duration curve (200 points). Hourly series."
         + " " + _LEVEL_HELP
@@ -337,8 +339,8 @@ async def siting_profiles(
 async def siting_portfolio_metrics(
     dataset_id: str,
     weights: dict[str, float],
-    low_threshold: float = 0.05,
-    worst_n: int = 100,
+    low_threshold: float | None = None,
+    worst_n: int | None = None,
     start: str | None = None,
     end: str | None = None,
     months: list[int] | None = None,
@@ -361,7 +363,7 @@ async def siting_portfolio_metrics(
         "(optionally at least target_mean_cf) or 'max_mean' (needs variance_cap in CF^2). max_weight caps one site; "
         "region_caps {region: max total weight} uses the regions of the site table. Infeasible targets / caps return "
         "an error stating the reachable value. Returns weights, mean CF, std, the full metrics of the result and an "
-        "efficient frontier (frontier_points)."
+        "efficient frontier (frontier_points, blank = run setting sitingScreeningConfig)."
         + " " + _LEVEL_HELP
     ),
 )
@@ -373,9 +375,9 @@ async def siting_optimise_portfolio(
     variance_cap: float | None = None,
     max_weight: float = 1.0,
     region_caps: dict[str, float] | None = None,
-    frontier_points: int = 12,
-    low_threshold: float = 0.05,
-    worst_n: int = 100,
+    frontier_points: int | None = None,
+    low_threshold: float | None = None,
+    worst_n: int | None = None,
     start: str | None = None,
     end: str | None = None,
     months: list[int] | None = None,
@@ -396,7 +398,7 @@ async def siting_optimise_portfolio(
     annotations=_RO,
     description=(
         "Hierarchical clustering of sites on 1 - correlation (linkage average|complete|single|ward). Give k "
-        "(number of clusters, default 3) or threshold (cut height on 1 - r). Returns the dendrogram leaf order, the "
+        "(number of clusters) or threshold (cut height on 1 - r). Returns the dendrogram leaf order, the "
         "cluster of each site and the linkage merges. "
         + _BASIS_HELP
         + " anomaly=true uses hourly anomalies, anomaly_standardise=true divides them by their month-hour deviation. " + _LEVEL_HELP

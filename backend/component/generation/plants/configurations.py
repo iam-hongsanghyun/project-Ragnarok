@@ -69,7 +69,7 @@ def _efficiency(row: dict[str, Any], eta: str, rate: str, what: str) -> float | 
     return value
 
 
-def _mode(row: dict[str, Any], names: set[str], ramp_default: float) -> dict[str, Any]:
+def _mode(row: dict[str, Any], names: set[str], ramp_default: float | None) -> dict[str, Any]:
     name = str(row.get("name") or "").strip()
     if not name:
         raise PlantError("Every configuration needs a name.")
@@ -105,7 +105,7 @@ def _mode(row: dict[str, Any], names: set[str], ramp_default: float) -> dict[str
         "efficiency": eta, "heatRateGjPerMwh": MJ_PER_KWH / eta, "minLoadEfficiency": eta_min, "noLoadFuelMw": f0, "incrementalHeatRate": b,
         "fuelAtMinMw": f0 + b * low, "fuelAtMaxMw": f0 + b * high, "vom": _n(row, "vom", what),
         "minUpHours": _n(row, "minUpHours", what) or 0.0, "minDownHours": _n(row, "minDownHours", what) or 0.0,
-        "rampMwPerMin": ramp_default if ramp is None else ramp, "rampAssumed": ramp is None,
+        "rampMwPerMin": ramp_default if ramp is None else ramp,
     }
 
 
@@ -125,15 +125,16 @@ def _transition(row: dict[str, Any], modes: dict[str, dict[str, Any]], seen: set
     if out and not hours:
         raise PlantError(f"{what}: an output during the transition needs a time above 0.")
     ends = [modes[x] for x in (a, b) if x != OFF]
-    given = out is not None
-    if not given:
-        out = min(m["minMw"] for m in ends) if hours and len(ends) == 2 else 0.0
-    if out > capacity:  # type: ignore[operator]
+    if out is None:
+        if hours and len(ends) == 2:
+            raise PlantError(f"{what} takes {hours:g} h: state the output of the plant during it (outputMw, MW). There is no default.")
+        out = 0.0
+    if out > capacity:
         raise PlantError(f"{what}: the output {out:g} MW is above the capacity of the plant ({capacity:g} MW).")
     of = ends[0]  # the configuration it leaves, or for a start the one it enters
     rate = of["fuelAtMinMw"] / of["minMw"] if of["minMw"] > 0 else of["incrementalHeatRate"]
     return {"from": a, "to": b, "cost": _n(row, "cost", what) or 0.0, "fuelMwhTh": _n(row, "fuelMwhTh", what) or 0.0, "hours": hours,
-            "outputMw": out, "outputAssumed": bool(hours) and not given, "outputFuelMw": out * rate}  # type: ignore[operator]
+            "outputMw": out, "outputFuelMw": out * rate}
 
 
 def _warnings(modes: list[dict[str, Any]], moves: list[dict[str, Any]], start: str | None) -> list[str]:
@@ -147,11 +148,6 @@ def _warnings(modes: list[dict[str, Any]], moves: list[dict[str, Any]], start: s
         out.append("No transition leads to off: the plant cannot be shut down.")
     if OFF not in left:
         out.append("No transition starts from off: a plant that stands still stays so.")
-    if ramps := [m["name"] for m in modes if m["rampAssumed"]]:
-        out.append(f"Ramp of {', '.join(ramps)}: blank, so the ramp rate of the technology data times the capacity is used "
-                   f"({modes[0]['rampMwPerMin'] if modes[0]['rampAssumed'] else next(m['rampMwPerMin'] for m in modes if m['rampAssumed']):g} MW/min).")
-    if held := [f"{m['from']} -> {m['to']} {m['outputMw']:g} MW" for m in moves if m["outputAssumed"]]:
-        out.append(f"Output during a transition: blank, so the lower of the two minimum outputs, and 0 for a start or shutdown ({', '.join(held)}).")
     return out
 
 
@@ -182,7 +178,7 @@ def resolve(spec: dict[str, Any], P: dict[str, float], warnings: list[str]) -> d
 
     Args:
         spec: the flat plant spec (``configurations``, ``transitions``, ``startConfiguration``, ``availabilityBasis``, ``configurationReserve``).
-        P: the technology parameters; ``ramp_rate`` (percent of the capacity per minute) fills a blank ramp.
+        P: the technology values of the plant; ``ramp_rate`` (percent of the capacity per minute), if stated, holds for a configuration without a ramp of its own.
         warnings: gets what the user should know.
 
     Returns:
@@ -200,7 +196,7 @@ def resolve(spec: dict[str, Any], P: dict[str, float], warnings: list[str]) -> d
         if spec.get(key) not in (None, ""):
             raise PlantError(f"{key} cannot be combined with configurations: {instead}, and leave this field blank.")
     capacity, names = capacity_of(spec), set()  # type: tuple[float, set[str]]
-    modes = [_mode(r, names, P["ramp_rate"] / 100.0 * capacity) for r in spec["configurations"]]
+    modes = [_mode(r, names, None if P["ramp_rate"] is None else P["ramp_rate"] / 100.0 * capacity) for r in spec["configurations"]]
     by_name = {m["name"]: m for m in modes}
     rows = spec.get("transitions") or []
     if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
@@ -222,8 +218,6 @@ def resolve(spec: dict[str, Any], P: dict[str, float], warnings: list[str]) -> d
         not rows or seen == {(OFF, modes[0]["name"]), (modes[0]["name"], OFF)})
     if rows:
         warnings.extend(_warnings(modes, moves, start))
-    elif modes[0]["rampAssumed"]:
-        warnings.extend(_warnings(modes, [{"from": OFF, "to": modes[0]["name"], "outputAssumed": False}, {"from": modes[0]["name"], "to": OFF, "outputAssumed": False}], start))
     if not spec.get("committable"):
         warnings.append("Configurations are on/off decisions, so the plant is written with unit commitment.")
     return {"capacityMw": capacity, "fuelNominalMw": max(m["fuelAtMaxMw"] for m in modes), "modes": modes, "transitions": moves, "start": start,
@@ -231,11 +225,11 @@ def resolve(spec: dict[str, Any], P: dict[str, float], warnings: list[str]) -> d
 
 
 def plain_parameters(found: dict[str, Any], P: dict[str, float], spec: dict[str, Any]) -> tuple[dict[str, float], dict[str, Any], float]:
-    """A plant with one configuration as the plain plant: ``(parameters, spec, shutdown cost)``. Costs are in currency per MW as the technology data's."""
+    """A plant with one configuration as the plain plant: ``(parameters, spec, shutdown cost)``. Costs are in currency per MW."""
     mode, size = found["modes"][0], found["capacityMw"]
     costs = {(m["from"] == OFF): m["cost"] for m in found["transitions"]}
     out = {**P, "efficiency": mode["efficiency"], "min_load": mode["minMw"] / size, "min_up_time": max(P["min_up_time"], mode["minUpHours"]),
-           "min_down_time": max(P["min_down_time"], mode["minDownHours"]), "ramp_rate": mode["rampMwPerMin"] / size * 100.0}
+           "min_down_time": max(P["min_down_time"], mode["minDownHours"]), "ramp_rate": None if mode["rampMwPerMin"] is None else mode["rampMwPerMin"] / size * 100.0}
     if mode["vom"] is not None:
         out["vom"] = mode["vom"]
     if True in costs:

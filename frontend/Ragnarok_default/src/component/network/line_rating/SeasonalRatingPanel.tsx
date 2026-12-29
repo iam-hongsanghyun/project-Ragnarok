@@ -73,7 +73,7 @@ export function parseMonthlyRatings(text: string): Record<string, number> | null
 export function SeasonalRatingPanel({ model, onApplySeasonalRating, onStatus }: Props) {
   const lines = useMemo(() => model.lines ?? [], [model.lines]);
   const [rows, setRows] = usePersistedState<Record<string, { summer: string; winter: string }>>('ui:forge:seasonal-rating:rows', {});
-  const [monthsText, setMonthsText] = usePersistedState('ui:forge:seasonal-rating:months-text', '4-9');
+  const [monthsText, setMonthsText] = usePersistedState('ui:forge:seasonal-rating:months-text', '');
   const [compose, setCompose] = usePersistedState('ui:forge:seasonal-rating:compose', true);
   const [mode, setMode] = usePersistedState<SeasonalRatingOptions['mode']>('ui:forge:seasonal-rating:mode', 'replace');
   const [byMonth, setByMonth] = usePersistedState('ui:forge:seasonal-rating:by-month', false);

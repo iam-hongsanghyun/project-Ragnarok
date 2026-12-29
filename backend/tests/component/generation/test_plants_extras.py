@@ -17,17 +17,16 @@ from fastapi import HTTPException
 from numpy.testing import assert_allclose
 
 from backend.app.composites import catalog, registry
-from backend.app.composites import technologies as tech
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.session import fragment_merge
 from backend.component.generation.plants import partload as pl
 from backend.component.generation.plants import startcosts as sc
 from backend.run.engine.network import build_network
 from backend.run.engine.network import time_units as tu
-from backend.tests._plants_fixtures import SCENARIO, add_plant, grid, stamps
+from backend.tests._plants_fixtures import SCENARIO, add_plant, file_values, grid, stamps
 
 RTOL = 1e-9
-P = tech.parameter_defaults()
+P = file_values()
 GAS = 30.0
 P_EL = 58.0
 
@@ -310,11 +309,7 @@ def test_start_up_time_bounds_the_start_snapshot_with_the_native_constraint() ->
 # ── 4. H2 co-firing derate: no citable source, so a documented zero ──────────────────────────────────────────
 
 
-def test_h2_derate_is_a_documented_zero_assumption() -> None:
-    cat = tech.catalogue()
-    for key in ("h2_derate_efficiency_per_share", "h2_derate_capacity_per_share"):
-        p = cat["fuels"][key]
-        assert p["value"] == 0.0 and p["verified"] == "assumption" and "2026-10-29" in p["source"]["locator"]
+def test_h2_derate_is_off_when_blank() -> None:
     _, built = _plant([58.0], {"h2Share": 0.3, "h2ShareUnit": "vol", "h2Price": 100.0}, "cofiring_simple")
     assert built["registry"]["derate"]["applied"] is False
 

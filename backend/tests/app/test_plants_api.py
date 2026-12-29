@@ -23,7 +23,7 @@ from backend.results.results.history import run_store
 from backend.run.engine.network import build_components
 from backend.run.engine.network.serialize import network_to_model
 from backend.run.engine.results import run_pypsa
-from backend.tests._plants_fixtures import SCENARIO, add_plant, grid, with_h2_window
+from backend.tests._plants_fixtures import SCENARIO, add_plant, grid, stated, with_h2_window
 
 SID = "plants-t"
 
@@ -55,17 +55,16 @@ def test_types_technologies_and_defaults(client: TestClient) -> None:
     assert [t["id"] for t in types] == ["generator", "bess", "pumped_hydro", "ccgt", "ocgt", "cofiring_simple", "cofiring_network", "p2x", "hydro_cascade"]
     ccgt = next(t for t in types if t["id"] == "ccgt")
     keys = {f["key"]: f for f in ccgt["fields"]}
-    assert {"bus", "pNom", "extendable", "committable"} <= set(keys) and keys["params"]["advanced"] is True
-    assert keys["pNom"]["advanced"] is False and ccgt["defaults"]["pNom"] == 100.0
-    tech = client.get("/api/build/plant/technologies").json()
-    assert tech["sources"]["technology-data"]["version"] == "v0.15.0"
-    p = tech["technologies"]["ccgt"]["parameters"]["min_load"]
-    assert p["verified"] == "file" and "row 19" in p["source"]["locator"] and p["default"] == p["value"]
+    assert {"bus", "pNom", "extendable", "committable"} <= set(keys) and keys["params"]["kind"] == "params"
+    assert keys["pNom"]["advanced"] is False and ccgt["defaults"]["pNom"] is None
+    assert client.get("/api/build/plant/technologies").status_code == 404                 # the app ships no values
+    refused = client.post("/api/build/plant", json={"type": "ccgt", "spec": {"pNom": 100}, "model": grid()})
+    assert refused.status_code == 400 and "State the gas price (gasPrice" in refused.json()["detail"]
 
 
 def test_preview_writes_nothing_apply_writes_one_plant(client: TestClient) -> None:
     _load(client, grid())
-    body = {"sessionId": SID, "type": "ccgt", "spec": {"pNom": 400, "committable": True}}
+    body = {"sessionId": SID, "type": "ccgt", "spec": stated("ccgt", {"pNom": 400, "committable": True})}
     prev = client.post("/api/build/plant", json=body).json()
     assert prev["applied"] is False and prev["plantId"] == "ccgt" and prev["rowCounts"]["links"] == 1
     assert _names(client, "links") == set()
@@ -88,7 +87,7 @@ def test_edit_rederives_the_components_under_the_same_id(client: TestClient) -> 
     model = grid()
     model["generators"] = [{"name": "other", "bus": "grid", "carrier": "AC", "p_nom": 5}]
     _load(client, model)
-    client.post("/api/build/plant", json={"sessionId": SID, "type": "cofiring_network", "spec": {"pNom": 200, "plantId": "hyb", "blendMax": 0.3, "blendUnit": "vol"}, "apply": True})
+    client.post("/api/build/plant", json={"sessionId": SID, "type": "cofiring_network", "spec": stated("cofiring_network", {"pNom": 200, "plantId": "hyb", "blendMax": 0.3, "blendUnit": "vol"}), "apply": True})
     before = {s: _names(client, s) for s in ("buses", "generators", "links", "carriers")}
     prev = client.post("/api/build/plant/edit", json={"sessionId": SID, "plantId": "hyb", "spec": {"pNom": 350, "blendMax": 0.2}}).json()
     assert prev["applied"] is False and prev["spec"]["pNom"] == 350 and prev["removed"]["links"] == 3 and prev["label"].endswith("hyb")
@@ -110,7 +109,7 @@ def test_delete_removes_every_component_of_the_plant_and_nothing_else(client: Te
     _load(client, model)
     before = {s: _names(client, s) for s in ("buses", "generators", "links", "loads", "carriers")}
     for t, spec in (("bess", {"plantId": "bat"}), ("cofiring_simple", {"plantId": "simple"}), ("p2x", {"plantId": "ely", "product": "NH3"})):
-        assert client.post("/api/build/plant", json={"sessionId": SID, "type": t, "spec": spec, "apply": True}).status_code == 200
+        assert client.post("/api/build/plant", json={"sessionId": SID, "type": t, "spec": stated(t, spec), "apply": True}).status_code == 200
     ids = {p["plantId"] for p in client.get("/api/build/plants", params={"session_id": SID}).json()["plants"]}
     assert ids == {"bat", "simple", "ely"}
     for pid in ("ely", "simple", "bat"):
@@ -149,7 +148,7 @@ def test_shared_buses_and_carriers_other_components_use_are_kept() -> None:
 
 def test_inline_model_is_stateless_and_apply_with_inline_model_is_refused(client: TestClient) -> None:
     m = grid()
-    out = client.post("/api/build/plant", json={"type": "bess", "spec": {"plantId": "b1"}, "model": m}).json()
+    out = client.post("/api/build/plant", json={"type": "bess", "spec": stated("bess", {"plantId": "b1"}), "model": m}).json()
     assert out["change"]["remove"] == {} and out["change"]["fragment"]["sheets"]["storage_units"][0]["plant"] == "b1"
     assert client.post("/api/build/plant", json={"type": "bess", "model": m, "apply": True}).status_code == 400
     merged = registry.apply_change(m, out["change"])
@@ -246,10 +245,11 @@ def test_mcp_add_edit_remove_are_gated_and_write_one_plant(wired: RagnarokClient
     async def go() -> None:
         types = await plants_tools.list_plant_types()
         assert {t["id"] for t in types["types"]} >= {"ccgt", "cofiring_network"}
-        gated = await plants_tools.add_plant("ocgt", {"pNom": 80})
+        gated = await plants_tools.add_plant("ocgt", stated("ocgt", {"pNom": 80}))
         assert gated["status"] == "preview" and _names(client, "links", sid) == set()
-        done = await plants_tools.add_plant("ocgt", {"pNom": 80, "plantId": "peaker"}, confirm=True)
+        done = await plants_tools.add_plant("ocgt", {"pNom": 80, "plantId": "peaker", "gasPrice": 30}, confirm=True)
         assert done["applied"] is True and done["plantId"] == "peaker"
+        await plants_tools.edit_plant("peaker", {"efficiency": 0.41}, confirm=True)
         g2 = await plants_tools.edit_plant("peaker", {"pNom": 120})
         assert g2["status"] == "preview"
         assert next(r for r in _rows(client, "links", sid) if r["name"] == "peaker")["p_nom"] == pytest.approx(80 / 0.41, rel=1e-6)
@@ -283,7 +283,7 @@ def test_extras_apply_edit_and_delete_through_the_session(client: TestClient) ->
     _load(client, grid())
     spec = {"pNom": 58, "committable": True, "minLoadEfficiency": 0.52, "startCostWarm": 120, "startWarmAfterHours": 8, "startCostCold": 200,
             "startColdAfterHours": 48, "startUpMinutes": 30}
-    done = client.post("/api/build/plant", json={"sessionId": SID, "type": "ccgt", "spec": spec, "apply": True}).json()
+    done = client.post("/api/build/plant", json={"sessionId": SID, "type": "ccgt", "spec": stated("ccgt", spec), "apply": True}).json()
     assert done["applied"] is True and done["registry"]["partLoad"]["route"] == "piecewise-link"
     assert next(s for s in done["summary"] if s["sheet"] == "links")["partLoad"]["noLoadFuelMw"] > 0        # derived values in the preview
     assert [r["breakpoint"] for r in _rows(client, "links-efficiency-pw")] == [0, 1, 2]

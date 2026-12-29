@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
 
-from . import growth, on_log
+from . import on_log
 
 store = use("log_app.store")
 
@@ -48,7 +48,7 @@ class DriverForecast(BaseModel):
     Unlike T1's forecast (uniform scale, same shape), this derives a NEW hourly
     shape from drivers: macro growth (population + GDP × elasticity) scales the
     base profile, and electrified heat / EV charging add load following their
-    own seasonal/diurnal templates. Applied to the demand sheet(s); every other
+    stated seasonal and hourly shapes. Applied to the demand sheet(s); every other
     series is re-dated to the target year unchanged.
     """
 
@@ -56,13 +56,13 @@ class DriverForecast(BaseModel):
     toYear: int
     popGrowthPct: float = 0.0
     gdpGrowthPct: float = 0.0
-    gdpElasticity: float = 0.5
+    gdpElasticity: float | None = None  # required while the GDP grows
     heatAddedGWh: float = 0.0
     evAddedGWh: float = 0.0
-    heatPeakMonth: int | None = None  # month the heat season peaks in; blank = January
-    heatMonths: list[float] | None = None  # 12 weights by month, in the place of the season
-    heatProfile: list[float] | None = None  # 24 weights by hour of day
-    evProfile: list[float] | None = None  # 24 weights by hour of day
+    heatPeakMonth: int | None = None  # month the heat season peaks in; this or heatMonths is required with heat
+    heatMonths: list[float] | None = None  # 12 weights by month
+    heatProfile: list[float] | None = None  # 24 weights by hour of day; required with heat
+    evProfile: list[float] | None = None  # 24 weights by hour of day; required with EVs
     snapshotWeight: float = 1.0
     growSheets: list[str] | None = None  # default: loads-p_set
     mode: Literal["replace", "add"] = "replace"  # of the forecast that is applied already; add: on top of it
@@ -99,8 +99,8 @@ class SnapshotForecast(BaseModel):
     fromYear: int
     toYear: int
     growthPct: float = 0.0
-    method: str = "cagr"  # cagr | linear | regression | arima | prophet
-    arimaOrder: list[int] | None = Field(None, min_length=3, max_length=3)  # p, d, q of arima; blank = 1, 1, 0
+    method: Literal["cagr", "linear", "regression", "arima", "prophet"] = "cagr"
+    arimaOrder: list[int] | None = Field(None, min_length=3, max_length=3)  # p, d, q; required for arima
     growSheets: list[str] | None = None  # default: demand (loads-p_set)
     mode: Literal["replace", "add"] = "replace"  # of the forecast that is applied already; add: on top of it
     sessionId: str = "default"
@@ -109,7 +109,6 @@ class SnapshotForecast(BaseModel):
 @router.post("/snapshots/forecast")
 def forecast_snapshots(payload: SnapshotForecast) -> dict:
     """Project the session's series to ``toYear`` with demand growth (T1(b)). The answer has the year it started from and the factor."""
-    method = payload.method if payload.method in ("cagr", "linear", *growth.STAT_METHODS) else "cagr"
     return store.changed(payload.sessionId, f"Forecast of the demand of {payload.toYear}", lambda book: on_log.grow(
-        book, from_year=int(payload.fromYear), to_year=int(payload.toYear), growth_pct=payload.growthPct, method=method, sheets=payload.growSheets or ["loads-p_set"], mode=payload.mode,
+        book, from_year=int(payload.fromYear), to_year=int(payload.toYear), growth_pct=payload.growthPct, method=payload.method, sheets=payload.growSheets or ["loads-p_set"], mode=payload.mode,
         arima_order=payload.arimaOrder))

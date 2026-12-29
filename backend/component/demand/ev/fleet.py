@@ -32,13 +32,10 @@ the workbook holds. Applying again replaces the module's previous rows; an empty
 """
 from __future__ import annotations
 
-import json
 import logging
 import math
 import re
 from datetime import datetime
-from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 _log = logging.getLogger(__name__)
@@ -57,25 +54,20 @@ HOURS_PER_WEEK = 168
 KW_PER_MW = 1000.0
 
 
-@lru_cache(maxsize=1)
-def defaults() -> dict[str, Any]:
-    """The module's default parameters and hour-of-day profiles (``defaults.json``; all flagged as assumptions)."""
-    return json.loads((Path(__file__).with_name("defaults.json")).read_text(encoding="utf-8"))
-
-
-def _default(key: str) -> Any:
-    return defaults()["parameters"][key]["value"]
-
-
 # ── a fleet's spec, validated ────────────────────────────────────────────────────
 
-def _number(spec: dict[str, Any], key: str, fleet: str, *, required: bool = False, high: float | None = None,
+def _missing(fleet: str, key: str, why: str = "") -> ValueError:
+    return ValueError(f"EV fleet {fleet!r}: {key} is required{why}. Enter it for this fleet under EV fleets.")
+
+
+def _number(spec: dict[str, Any], key: str, fleet: str, *, blank: float | None = None, high: float | None = None,
             positive: bool = False) -> float:
+    """The number of a field; ``blank`` is what an empty one means, ``None`` = it is required."""
     raw = spec.get(key)
     if raw in (None, ""):
-        if required:
-            raise ValueError(f"EV fleet {fleet!r}: {key} is required.")
-        raw = _default(key)
+        if blank is None:
+            raise _missing(fleet, key)
+        raw = blank
     try:
         value = float(raw)
     except (TypeError, ValueError) as exc:
@@ -87,8 +79,7 @@ def _number(spec: dict[str, Any], key: str, fleet: str, *, required: bool = Fals
 
 
 def _profile(spec: dict[str, Any], key: str, fleet: str, *, normalise: bool) -> list[float]:
-    raw = spec.get(key)
-    values = defaults()["profiles"][key]["values"] if raw in (None, "", []) else raw
+    values = spec.get(key)
     if not isinstance(values, list) or len(values) not in (HOURS_PER_DAY, HOURS_PER_WEEK):
         raise ValueError(f"EV fleet {fleet!r}: {key} must list {HOURS_PER_DAY} values, one per hour of day, or {HOURS_PER_WEEK}, one per hour of the week from Monday 00:00.")
     try:
@@ -108,12 +99,12 @@ def _profile(spec: dict[str, Any], key: str, fleet: str, *, normalise: bool) -> 
 
 
 def normalise_fleet(spec: dict[str, Any], buses: set[str]) -> dict[str, Any]:
-    """One fleet's spec with every default filled in and every value checked.
+    """One fleet's spec with every value checked.
 
     Args:
-        spec: ``{name, bus, vehicles, batteryKWh, chargerKW, dailyKWh}`` (required) and optionally
-            ``chargeEfficiency, dischargeEfficiency, v2gShare, initialSoc, degradationCost, cyclic, availability[24],
-            driving[24]`` (or 168 values each, by hour of the week).
+        spec: ``{name, bus, vehicles, batteryKWh, chargerKW, dailyKWh, cyclic}`` are required, ``driving`` (24 values, or 168 by hour of the
+            week) where ``dailyKWh`` is above 0 and ``initialSoc`` where the battery is not cyclic. Blank means nothing changes for the others:
+            ``chargeEfficiency`` and ``dischargeEfficiency`` 1, ``v2gShare`` and ``degradationCost`` 0, ``availability`` (24 or 168) always plugged in.
         buses: bus names of the workbook (the fleet's ``bus`` must be one).
 
     Raises:
@@ -127,17 +118,26 @@ def normalise_fleet(spec: dict[str, Any], buses: set[str]) -> dict[str, Any]:
         raise ValueError(f"EV fleet {name!r}: bus {bus!r} is not in the buses sheet.")
     out: dict[str, Any] = {"name": name, "bus": bus}
     for key in ("vehicles", "batteryKWh", "chargerKW"):
-        out[key] = _number(spec, key, name, required=True, positive=True)
-    out["dailyKWh"] = _number(spec, "dailyKWh", name, required=True)
+        out[key] = _number(spec, key, name, positive=True)
+    out["dailyKWh"] = _number(spec, "dailyKWh", name)
     for key in ("chargeEfficiency", "dischargeEfficiency"):
-        out[key] = _number(spec, key, name, high=1.0, positive=True)
-    for key in ("v2gShare", "initialSoc"):
-        out[key] = _number(spec, key, name, high=1.0)
-    out["degradationCost"] = _number(spec, "degradationCost", name)
-    cyclic = spec.get("cyclic")
-    out["cyclic"] = bool(_default("cyclic") if cyclic in (None, "") else cyclic)
-    out["availability"] = _profile(spec, "availability", name, normalise=False)
-    out["driving"] = _profile(spec, "driving", name, normalise=True)
+        out[key] = _number(spec, key, name, blank=1.0, high=1.0, positive=True)
+    out["v2gShare"] = _number(spec, "v2gShare", name, blank=0.0, high=1.0)
+    out["degradationCost"] = _number(spec, "degradationCost", name, blank=0.0)
+
+    def stated(key: str) -> bool:
+        return spec.get(key) not in (None, "", [])
+
+    if not stated("cyclic"):
+        raise _missing(name, "cyclic", " (true: the battery ends where it started; false: it starts at initialSoc)")
+    out["cyclic"] = bool(spec["cyclic"])
+    if not out["cyclic"] and not stated("initialSoc"):
+        raise _missing(name, "initialSoc", " when the battery is not cyclic")
+    out["initialSoc"] = _number(spec, "initialSoc", name, high=1.0) if stated("initialSoc") else None
+    out["availability"] = _profile(spec, "availability", name, normalise=False) if stated("availability") else [1.0] * HOURS_PER_DAY
+    if out["dailyKWh"] > 0 and not stated("driving"):
+        raise _missing(name, "driving", " when dailyKWh is above 0 (24 shares of a day's driving by hour of day, or 168 by hour of the week)")
+    out["driving"] = _profile(spec, "driving", name, normalise=True) if stated("driving") else [0.0] * HOURS_PER_DAY
 
     return out
 
@@ -261,7 +261,7 @@ def fleet_rows(fleet: dict[str, Any], hours: list[list[int]]) -> dict[str, Any]:
         "name": name, "bus": fleet["bus"], "carrier": CARRIER, "p_nom": p_nom, "max_hours": e_nom / p_nom,
         "efficiency_store": fleet["chargeEfficiency"], "efficiency_dispatch": fleet["dischargeEfficiency"],
         "marginal_cost": fleet["degradationCost"], "cyclic_state_of_charge": fleet["cyclic"],
-        "state_of_charge_initial": fleet["initialSoc"] * e_nom,
+        **({} if fleet["initialSoc"] is None else {"state_of_charge_initial": fleet["initialSoc"] * e_nom}),
     }
     series = {
         "storage_units-p_max_pu": [fleet["v2gShare"] * a for a in availability],

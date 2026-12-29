@@ -116,11 +116,11 @@ def a_retirement(part_of_system: str, component: str, name: str, column: str) ->
                   settings={"retirementConfig": {"parts": {part_of_system: {"enabled": True, "units": "all"}}}})
 
 
-FLEET = {"name": "cars", "bus": "grid", "vehicles": 1013, "batteryKWh": 40, "chargerKW": 10, "dailyKWh": 4, "chargeEfficiency": 1.0}
+FLEET = {"name": "cars", "bus": "grid", "vehicles": 1013, "batteryKWh": 40, "chargerKW": 10, "dailyKWh": 4, "cyclic": True, "driving": [1] * 24}
 
 NUMBERS: tuple[Number, ...] = (
     Number("app/session", "capacity of a unit", "set_component", {"component": "Generator", "name": "gas", "attributes": {"p_nom": 211.5}}, 211.5, sheet("generators"), built=(211.5,)),
-    Number("app/composites", "power of a battery plant", "add_plant", {"type": "bess", "spec": {"plantId": "b", "bus": "grid", "pNom": 23.7, "maxHours": 2}}, 23.7,
+    Number("app/composites", "power of a battery plant", "add_plant", {"type": "bess", "spec": {"plantId": "b", "bus": "grid", "pNom": 23.7, "maxHours": 2, "cyclicSoc": True}}, 23.7,
            {"list_plants": {}, "GET /api/build/plants": {}, **sheet("storage_units")}, built=(23.7,)),
     Number("app/expansion", "limit of new capacity", "set_capacity_limit", {"mw": 57.3, "kind": "total"}, 57.3, {"get_capacity_limits": {}, "POST /api/market/capacity-limits": {}}, session=inputs.market),
     Number("app/discounting", "cost of a unit spread over its years", "set_component", {"component": "Generator", "name": "gas", "attributes": {"overnight_cost": 123457.0, "discount_rate": 0.0731}},
@@ -132,7 +132,7 @@ NUMBERS: tuple[Number, ...] = (
            {"get_time_units": {}, "GET /api/time-units": {}, "preview_time_units": {}}, built=(0.0051 * 60 * W * GAS[2],)),
     Number("model/check", "discount rate filled in", "fill_discount_rate", {"discount_rate": 0.0713, "overwrite": True}, 0.0713, sheet("generators"),
            before=lambda part, session: part.tool_with(session, "set_component", component="Generator", name="gas", attributes={"overnight_cost": 123457.0, "lifetime": 20})),
-    Number("network/line_rating", "summer rating of a line", "apply_seasonal_rating", {"ratings": {"tie": {"summer": 0.873 * 25, "winter": 25}}}, 0.873, {"GET /api/session/series/lines-s_max_pu": {}, "get_series_window": {"name": "lines-s_max_pu"}},
+    Number("network/line_rating", "summer rating of a line", "apply_seasonal_rating", {"ratings": {"tie": {"summer": 0.873 * 25, "winter": 25}}, "summer_months": [6]}, 0.873, {"GET /api/session/series/lines-s_max_pu": {}, "get_series_window": {"name": "lines-s_max_pu"}},
            built=(0.873 * 25,)),
     Number("network/reduction", "number of areas", "cluster_network", {"n_clusters": 1}, 1, stored=None),
     Number("network/expansion", "cost of a line that may grow", "set_component", {"component": "Line", "name": "tie", "attributes": {"s_nom_extendable": True, "capital_cost": 1234.5}}, 1234.5, sheet("lines"),
@@ -164,7 +164,7 @@ NUMBERS: tuple[Number, ...] = (
     Number("demand/forecast", "growth of the demand", "forecast_demand", {"from_year": 2030, "to_year": 2031, "growth_pct": 3.7, "method": "cagr"}, 1.037, stored=None),
     Number("demand/flexible", "power of a demand that moves in time", "set_flex_demand", {**inputs.SHIFT, "p_max_mw": 431.7, "energy_mwh": 21.3}, 431.7, {"list_flex_demand": {}, "GET /api/flex-demand": {}}, built=(431.7, 21.3)),
     Number("demand/ev", "vehicles of a fleet", "apply_ev_fleets", {"config": {"fleets": [FLEET]}}, 10.13, sheet("storage_units"), built=(40.52,)),
-    Number("demand/p2x", "power of an electrolyser", "build_p2x_chain", {"spec": {"anchorBus": "grid", "electrolyser": {"tech": "aec", "extendable": False, "applyAvailability": False, "pNom": 41.3}}}, 41.3, sheet("links"), built=(41.3,)),
+    Number("demand/p2x", "power of an electrolyser", "build_p2x_chain", {"spec": {"anchorBus": "grid", "products": ["H2"], "storage": {"type": "none"}, "electrolyser": {"tech": "aec", "extendable": False, "applyAvailability": False, "pNom": 41.3}}}, 41.3, sheet("links"), built=(41.3,)),
     Number("demand/p2x", "share of green hydrogen settings", "set_rfnbo_config", {"config": {"enabled": True, "temporal": "monthly", "additionalityMonths": 1379}}, 1379, {"get_rfnbo_config": {}, "GET /api/p2x/rfnbo/config": {}}),
     Number("market/fuel", "price of a fuel", "set_fuel_price", {"carrier": "gas", "price": 21.7}, 21.7, {"get_fuel_inputs": {}, "GET /api/fuel-costs/inputs": {}}, built=(W * 21.7 / base.EFFICIENCY["gas"],)),
     Number("market/fuel", "variable cost of a unit", "set_vom", {"component": "Generator", "name": "gas", "vom": 3.3}, 3.3, {"get_fuel_inputs": {}, "GET /api/fuel-costs/inputs": {}}, built=(W * 3.3,)),
@@ -441,13 +441,13 @@ SETTING_OF: dict[str, str] = {name: function for function, names in {
     "policy/carbon": "carbonPrice carbonPriceSchedule", "app/discounting": "discountRate", "run/engine": "backend forceLp dryRun solverType solverName crossover solverThreads solveAcceptance objectiveAutoScale "
     "fixedLimitsAsBounds computeInfeasibilities mgaConfig powerFlowConfig limitMgaCarriers", "structure/horizon": "windowStart windowEnd rolling rollingWindowHours rollingOverlapHours rollingTerminalSoc "
     "rollingTerminalSocPenalty rollingWindowMode rollingLookaheadDays pathwayConfig twoStage stochasticConfig riskPreference", "model/time": "samplingConfig",
-    "model/check": "limitMatrixBranches cycleBasisMethod", "network/expansion": "transmissionLosses iterativeExpansion", "network/security": "securityConstrainedConfig contingencyConfig",
+    "model/check": "limitMatrixBranches cycleBasisMethod", "network/expansion": "transmissionLosses iterativeExpansion", "network/security": "securityConstrainedConfig contingencyConfig networkConfig",
     "generation/plants": "linearizedUnitCommitment committableBigM rampConfig cofiringConfig", "model/editor": "piecewiseOptions", "analysis/reliability": "adequacyReadout outageMcConfig correlatedSamplingConfig "
     "elccConfig convergenceConfig", "app/outages": "", "demand/flexible": "flexDemandFixed demandResponseConfig", "market/reserves": "reserveConfig", "structure/day_ahead": "dayAheadConfig",
     "app/retirement": "retirementConfig", "market/capacity": "capacityMarketConfig", "market/rules": "marketSimConfig", "analysis/company": "essConfig assetSwapConfig limitEssSteps ownerColumn",
     "app/finance": "financeConfig limitFinanceYears", "analysis/prices": "lmpDecompositionConfig", "analysis/bidding": "merchantConfig bidStrategyConfig limitBidSteps", "analysis/contracts": "ppaConfig",
     "policy/constraints": "constraints", "run/queue": "queuePollSeconds", "run/scenarios": "loadShedding loadSheddingCost", "app/journal": "limitJournalEntries limitJournalMb limitUndoSteps",
-    "renewables/siting": "limitSitingCandidates limitDatasetSites limitMatrixSites limitStructureSites limitLagHours", "tools/data": "limitDemandYears",
+    "renewables/siting": "limitSitingCandidates limitDatasetSites limitMatrixSites limitStructureSites limitLagHours sitingScreeningConfig", "tools/data": "limitDemandYears",
     "results/analytics": "limitCompareRuns limitResultRows limitStatisticsTimes limitChartSeries limitRunFileMb",
 }.items() for name in names.split()}
 
@@ -457,6 +457,7 @@ SETTING_VALUES: dict[str, Any] = {
     "riskPreference": {"alpha": 0.913, "omega": 0.37}, "iterativeExpansion": {"enabled": True, "maxIterations": 7}, "cofiringConfig": {"enabled": True, "maxShare": 0.317},
     "piecewiseOptions": [{"component": "Generator", "attribute": "marginal_cost", "method": "lp"}],
     "pathwayConfig": {"enabled": True, "planningMode": "pathway", "snapshotMappingMode": "repeat_all_snapshots", "periods": [{"period": 2030, "objectiveWeight": 1, "yearsWeight": 7}]},
+    "networkConfig": {"kmeansSeed": 7, "xTol": 0.00012}, "sitingScreeningConfig": {"lowThreshold": 0.137, "worstN": 73},
     "stochasticConfig": {"enabled": True, "scenarios": [{"name": "a", "weight": 0.37}, {"name": "b", "weight": 0.63}]},
     "retirementConfig": {"enabled": True, "units": "all"}, "capacityMarketConfig": {"enabled": True, "mode": "clearing", "requirement": "mw", "requirementMw": 37.5, "credits": [{"carrier": "coal", "credit": 0.917}, {"carrier": "gas", "credit": 0.813}]},
     "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.7}, "samplingConfig": {"enabled": True, "blockSize": 1, "blockCount": 2, "gapSnapshots": 1},

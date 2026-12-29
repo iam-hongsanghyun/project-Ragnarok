@@ -16,7 +16,7 @@ from backend.mcp.server import _needs_confirm, _preview, get_client, mcp
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Forecast demand growth to a future year (load projection). method: cagr|linear (apply growth_pct) or regression|arima|prophet (fit trend, needs ≥3y history). arima_order = [p, d, q] for arima, default [1, 1, 0]. grow_sheets defaults to demand; a load without a series, with one number in the loads sheet, grows by the same factor. Computed from the original demand: mode 'replace' (default) takes the place of the forecast that is applied already, also one of the other forecast tool, 'add' goes on from it. The answer names the year it started from, the factor and the log entry; remove_log_entry or go_back_in_log takes it back.",
+    description="Forecast demand growth to a future year (load projection). method: cagr|linear (apply growth_pct) or regression|arima|prophet (fit trend, needs ≥3y history). arima_order = [p, d, q] is required for arima. grow_sheets defaults to demand; a load without a series, with one number in the loads sheet, grows by the same factor. Computed from the original demand: mode 'replace' (default) takes the place of the forecast that is applied already, also one of the other forecast tool, 'add' goes on from it. The answer names the year it started from, the factor and the log entry; remove_log_entry or go_back_in_log takes it back.",
 )
 async def forecast_demand(
     from_year: int,
@@ -51,14 +51,14 @@ async def forecast_demand(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Driver-based demand forecast — evolves the hourly SHAPE, not just the level, from population/GDP growth + electrified heat/EV additions. The added heat follows a season that peaks in January and morning and evening hours, the EVs an overnight shape; state heat_peak_month (1-12, 7 for cooling or the southern winter), heat_months (12 weights), heat_profile or ev_profile (24 weights by hour of day) for others. grow_sheets lists the demand series sheets to evolve (default ['loads-p_set'] only — pass more for a multi-sheet demand model). snapshot_weight is hours per snapshot; set it on 3-hourly / typical-day models or the added heat/EV GWh is mis-scaled. A load without a series, with one number in the loads sheet, grows with population and GDP; heat and EV load goes to the loads with a series. Computed from the original demand: mode 'replace' (default) takes the place of the forecast that is applied already, also one of the other forecast tool, 'add' goes on from it. The answer names the year it started from, the factor and the log entry; remove_log_entry or go_back_in_log takes it back.",
+    description="Driver-based demand forecast — evolves the hourly SHAPE, not just the level, from population/GDP growth + electrified heat/EV additions. Nothing is assumed: gdp_growth_pct needs gdp_elasticity; heat_added_gwh needs heat_profile (24 weights by hour of day) and heat_peak_month (1-12, a cosine season around it) or heat_months (12 weights); ev_added_gwh needs ev_profile (24 weights by hour of day). A missing one is an error with its name. grow_sheets lists the demand series sheets to evolve (default ['loads-p_set'] only — pass more for a multi-sheet demand model). snapshot_weight is hours per snapshot; set it on 3-hourly / typical-day models or the added heat/EV GWh is mis-scaled. A load without a series, with one number in the loads sheet, grows with population and GDP; heat and EV load goes to the loads with a series. Computed from the original demand: mode 'replace' (default) takes the place of the forecast that is applied already, also one of the other forecast tool, 'add' goes on from it. The answer names the year it started from, the factor and the log entry; remove_log_entry or go_back_in_log takes it back.",
 )
 async def driver_forecast(
     from_year: int,
     to_year: int,
     pop_growth_pct: float = 0.0,
     gdp_growth_pct: float = 0.0,
-    gdp_elasticity: float = 0.5,
+    gdp_elasticity: float | None = None,
     heat_added_gwh: float = 0.0,
     ev_added_gwh: float = 0.0,
     grow_sheets: list[str] | None = None,

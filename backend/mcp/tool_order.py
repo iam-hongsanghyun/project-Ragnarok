@@ -223,7 +223,6 @@ TOOL_ORDER: tuple[str, ...] = (
     "siting_region_series",
     "siting_region_structure",
     "promote_siting_sites",
-    "list_p2x_technologies",
     "preview_p2x_chain",
     "get_p2x_results",
     "build_p2x_chain",

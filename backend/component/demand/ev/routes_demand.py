@@ -22,18 +22,18 @@ class EvDemand(BaseModel):
     """Body for ``POST /api/session/snapshots/ev-demand`` (M4, minimal cut).
 
     Reshape per-region demand from an EV fleet's movement: home-charging energy
-    lands overnight on each region's home share; workplace charging lands on
-    office hours at the work shares — the energy follows the fleet's location
+    lands on each region's home share by the home profile; workplace charging
+    lands on the work shares by the work profile — the energy follows the fleet's location
     by time of day (the region-to-region shift, without new components).
     """
 
     fleetSize: float
-    kwhPerVehicleDay: float = 7.0
-    homeChargingShare: float = 0.7
+    kwhPerVehicleDay: float | None = None  # required with vehicles
+    homeChargingShare: float | None = None  # required with vehicles
     homeShares: dict[str, float] | None = None
     workShares: dict[str, float] | None = None
-    homeProfile: list[float] | None = None  # 24 weights by hour of day; blank = overnight (22-06)
-    workProfile: list[float] | None = None  # 24 weights by hour of day; blank = office hours (09-17)
+    homeProfile: list[float] | None = None  # 24 weights by hour of day; required while energy is charged at home
+    workProfile: list[float] | None = None  # 24 weights by hour of day; required while energy is charged at work
     snapshotWeight: float = 1.0
     sheet: str = "loads-p_set"
     mode: Literal["replace", "add"] = "replace"  # of the charging load that is applied already; add: on top of it

@@ -7,6 +7,7 @@ import pandas as pd
 
 from backend.app.composites import catalog
 from backend.app.session import fragment_merge
+from backend.tests._technology_values import PLANTS, plant_inputs
 
 Model = dict[str, list[dict[str, Any]]]
 SCENARIO = {"discountRate": 0.05, "carbonPrice": 0.0}
@@ -37,8 +38,40 @@ def with_h2_window(model: Model, available_hours: int = 12, price: float = 10.0)
     return out
 
 
+def file_values() -> dict[str, dict[str, float]]:
+    """``{technology: {parameter: value}}`` of the inputs the tests state, with ``fuels``."""
+    return PLANTS
+
+
+#: The choices the types ask for, as the tests of the plants make them where a case is not about them.
+CHOICES: dict[str, dict[str, Any]] = {
+    "bess": {"cyclicSoc": True, "maxHours": 4}, "cofiring_simple": {"turbine": "ccgt", "h2Share": 0.3, "h2ShareUnit": "vol"},
+    "cofiring_network": {"turbine": "ccgt", "blendUnit": "vol", "blendScope": "hourly"}, "pumped_hydro": {"cyclicSoc": True},
+    "p2x": {"product": "H2", "electrolyserTech": "aec", "storage": "tank", "storageExtendable": True, "co2Source": "dac", "synthesisExtendable": True, "productTank": True,
+            "productTankExtendable": True},
+}
+
+
+def stated(type_id: str, spec: dict[str, Any] | None = None) -> dict[str, Any]:
+    """``spec`` with every input the type takes stated: the values of the test data, the choices above and a discount rate of 5 %; what ``spec`` says wins."""
+    kind = catalog.types.get(type_id)
+    given = {**CHOICES.get(type_id, {}), **(spec or {})}
+    if type_id != "hydro_cascade" and not {"pNom", "extendable", "configurations"} & set(given):
+        given["pNom"] = 100.0
+    if type_id == "generator":
+        given.setdefault("marginalCost", 0.0)
+    loaded = plant_inputs(type_id, given)
+    keys = {f["key"] for f in kind.fields}
+    return catalog.merge_spec({k: v for k, v in {"discountRate": 0.05, **loaded}.items() if k in keys}, given)
+
+
+def build(type_id: str, spec: dict[str, Any], model: Model, **more: Any) -> dict[str, Any]:
+    """:func:`catalog.build_plant` with every input stated (:func:`stated`)."""
+    return catalog.build_plant(type_id, stated(type_id, spec), model, **more)
+
+
 def add_plant(model: Model, type_id: str, spec: dict[str, Any]) -> tuple[Model, dict[str, Any]]:
-    built = catalog.build_plant(type_id, spec, model)
+    built = build(type_id, spec, model)
     return fragment_merge.merge_fragment(model, built["fragment"]), built
 
 

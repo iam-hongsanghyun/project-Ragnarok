@@ -8,12 +8,11 @@ from numpy.testing import assert_allclose
 
 from backend.app.composites import catalog
 from backend.app.composites import results as pr
-from backend.app.composites import technologies as tech
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
-from backend.tests._plants_fixtures import SCENARIO, add_plant, bundle, grid, series
+from backend.tests._plants_fixtures import SCENARIO, add_plant, build, bundle, file_values, grid, series
 
-P = tech.parameter_defaults()
+P = file_values()
 
 
 def test_ccgt_row_from_the_data_file() -> None:
@@ -152,19 +151,19 @@ def test_bess_extendable_cost_restates_the_inverter_at_the_storage_lifetime() ->
 
 def test_unknown_parameter_override_and_bad_inputs_are_refused() -> None:
     with pytest.raises(catalog.PlantError, match="Unknown plant parameter"):
-        catalog.build_plant("ccgt", {"params": {"ccgt.nope": 1}}, grid())
+        build("ccgt", {"params": {"ccgt.nope": 1}}, grid())
     with pytest.raises(catalog.PlantError, match="not found"):
-        catalog.build_plant("ccgt", {"bus": "nowhere"}, grid())
+        build("ccgt", {"bus": "nowhere"}, grid())
     with pytest.raises(catalog.PlantError, match="pNom"):
-        catalog.build_plant("ccgt", {"pNom": 0}, grid())
+        build("ccgt", {"pNom": 0}, grid())
     with pytest.raises(catalog.PlantError, match="efficiency"):
-        catalog.build_plant("ccgt", {"efficiency": 1.4}, grid())
+        build("ccgt", {"efficiency": 1.4}, grid())
 
 
 @pytest.mark.parametrize("kind", ["generator", "bess"])
 def test_an_efficiency_outside_0_to_1_is_refused_and_a_blank_one_is_not(kind: str) -> None:
     for bad in (0, -0.5, 1.4):
         with pytest.raises(catalog.PlantError, match="efficiency must be in"):
-            catalog.build_plant(kind, {"pNom": 10, "efficiency": bad}, grid())
+            build(kind, {"pNom": 10, "efficiency": bad}, grid())
     for blank in (None, ""):
-        catalog.build_plant(kind, {"pNom": 10, "efficiency": blank}, grid())
+        build(kind, {"pNom": 10, "efficiency": blank}, grid())

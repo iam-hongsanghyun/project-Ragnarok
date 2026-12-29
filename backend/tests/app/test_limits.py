@@ -237,7 +237,8 @@ def test_screening(client: TestClient) -> None:
     frame = pd.DataFrame(rng.random((hours, n)), columns=names, index=pd.date_range("2019-06-01", periods=hours, freq="h", name="timestamp"))
     sites = pd.DataFrame({"name": names, "lat": 36.0, "lon": 127.0, "technology": "wind", "region": ["n", "s"] * (n // 2)})
     files = {"file": ("s.csv", frame.to_csv().encode(), "text/csv"), "sitesFile": ("t.csv", sites.to_csv(index=False).encode(), "text/csv")}
-    up = client.post("/api/screening/datasets", files=files)
+    stated = {"timezone": "UTC", "defaultUnit": "cf"}
+    up = client.post("/api/screening/datasets", files=files, data=stated)
     assert up.status_code == 200, up.text
     base = {"datasetId": up.json()["id"], "basis": "hourly"}
     asks = {
@@ -251,9 +252,9 @@ def test_screening(client: TestClient) -> None:
     for key, (route, body) in asks.items():
         r = client.post(f"/api/screening/{route}", json=body)
         assert r.status_code == 422 and key in r.json()["detail"]
-    refused = client.post("/api/screening/datasets", files=files)
+    refused = client.post("/api/screening/datasets", files=files, data=stated)
     assert refused.status_code == 422 and "limitDatasetSites" in refused.json()["detail"]["message"]
-    checked = client.post("/api/screening/validate", files=files).json()
+    checked = client.post("/api/screening/validate", files=files, data=stated).json()
     assert checked["ok"] is False and "limitDatasetSites" in checked["message"]
 
 

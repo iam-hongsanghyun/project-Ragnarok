@@ -56,7 +56,7 @@ async def cluster_network_hac(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Cluster/reduce the network to fewer buses (method: modularity|kmeans) or merge buses sharing a column value (group_by_column, e.g. 'country'). aggregate_components additionally merges one-port components by carrier per merged bus (any of Generator, StorageUnit, Store, Load, ShuntImpedance, Link). When buses/lines in a cluster disagree on an attribute, resolve_conflicts=true (default) merges them using conflict_strategy (mean|max|min|zero|default); set resolve_conflicts=false to fail instead and surface the disagreement. Without confirm=true it returns the counts before and after; nothing is written.",
+    description="Cluster/reduce the network to fewer buses (method: modularity|kmeans|single; n_clusters is needed for modularity and kmeans; the seed of kmeans is the run setting networkConfig.kmeansSeed) or merge buses sharing a column value (group_by_column, e.g. 'country'). aggregate_components additionally merges one-port components by carrier per merged bus (any of Generator, StorageUnit, Store, Load, ShuntImpedance, Link). When buses/lines in a cluster disagree on an attribute, resolve_conflicts=true (default) merges them using conflict_strategy (mean|max|min|zero|default); set resolve_conflicts=false to fail instead and surface the disagreement. Without confirm=true it returns the counts before and after; nothing is written.",
 )
 async def cluster_network(
     n_clusters: int = 0,
