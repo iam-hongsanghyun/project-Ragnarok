@@ -16,7 +16,7 @@ from backend.app.hook_registry.table import use
 from . import limits
 from . import rules as must_run
 from .price import smp
-from .problem import Problem, Values
+from .problem import HUB, Problem, Values
 from .settings import Market, date_of, read
 from .supply import Supply, build, prepare
 from .units import Fleet, fleet, output, storage, switches
@@ -62,6 +62,8 @@ class Day:
     #: Whether the market schedule fitted the grid and the rules as it was.
     market_fits: bool = False
     notes: list[str] = field(default_factory=list)
+    #: Those of ``notes`` that a run says once: what was applied in the place of what is stated.
+    applied: list[str] = field(default_factory=list)
     seconds: dict[str, float] = field(default_factory=dict)
 
 
@@ -325,6 +327,14 @@ def solve_day(tables: Tables, step: Row, *, compare_rules: bool = False, at_cost
         problem.grid(False)
         problem.obligations(rules=False, reserve=market.reserve_in_market)
         planned, cost = problem.solve("market")
+        balance = None
+        if market.price_setting == "balance":
+            nodal = problem.nodal_prices()
+            if nodal is None:
+                raise RuntimeError(f"{window.day[0].date()}: the solver gave no value for the balance of the market")
+            balance = nodal[HUB].reindex(s.sns).to_numpy(dtype=float)
+            if problem.whole:  # its on/off decisions were fixed for the price
+                problem = Problem(s, market, rules, hub=True)
         f = fleet(s, planned)
         without: dict[str, float] | None = None
         if compare_rules and rules:
@@ -336,7 +346,10 @@ def solve_day(tables: Tables, step: Row, *, compare_rules: bool = False, at_cost
         if without is not None:
             rule_cost = _costs(s, f, problem, market, actual, obliged=True)["total"] - without["total"]
         lost = planned["Generator-p"][s.shedding].sum(axis=1).to_numpy() if s.shedding else np.zeros(len(s.sns))
-        value, who = smp(f, output(s, f, planned), switches(s, f, planned, "status"), switches(s, f, planned, "start_up"), lost, window.hours, market)
+        if balance is None:
+            value, who = smp(f, output(s, f, planned), switches(s, f, planned, "status"), switches(s, f, planned, "start_up"), lost, window.hours, market)
+        else:
+            value, who = balance, ["shortage" if x > 1e-5 else "balance" for x in lost]
         prices: list[Row] = [
             {"name": "smp", "snapshot": t, "value": float(_clean(v)), "set_by": by} for t, v, by in zip(window.day_labels, value, who, strict=False)
         ]
@@ -377,6 +390,7 @@ def solve_day(tables: Tables, step: Row, *, compare_rules: bool = False, at_cost
         "state_operation": _state(s, tables, actual),
     }
     costs = {"market": _costs(s, f, problem, market, planned, obliged=not uniform), "actual": _costs(s, f, problem, market, actual, obliged=True)}
+    s.notes.extend(s.applied)
     seconds = {"build": built, **problem.times, "all": time.perf_counter() - begun}
     _log.debug("day %s: %d rows, %d units, %.2f s", window.day[0].date(), len(s.sns), len(f.names), seconds["all"])
-    return Day(out, market.price_rule, window.day_labels, [float(x) for x in window.hours[: window.days]], costs, None if rule_cost is None else round(rule_cost, _DIGITS), flows, fits, s.notes, {k: round(v, 3) for k, v in seconds.items()})
+    return Day(out, market.price_rule, window.day_labels, [float(x) for x in window.hours[: window.days]], costs, None if rule_cost is None else round(rule_cost, _DIGITS), flows, fits, s.notes, s.applied, {k: round(v, 3) for k, v in seconds.items()})

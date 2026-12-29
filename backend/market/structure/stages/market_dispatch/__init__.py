@@ -27,3 +27,13 @@ def run(tables: Tables, step: Row) -> Tables:
         ExchangeError: a value is missing or wrong (table, row and column are named), or the day has no solution.
     """
     return solve_day(tables, step).tables
+
+
+def with_notes(tables: Tables, step: Row) -> tuple[Tables, list[str]]:
+    """:func:`run`, and what was applied in the place of what is stated, as text."""
+    day = solve_day(tables, step)
+    return day.tables, day.applied
+
+
+#: The clock asks a part for its notes by this attribute; a part of the user need not have it.
+run.with_notes = with_notes  # type: ignore[attr-defined]

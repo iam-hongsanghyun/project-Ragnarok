@@ -117,7 +117,8 @@ def test_a_limit_of_one_day_is_held_by_that_day_without_a_plan(solve: str, start
 def test_the_check_tells_which_limits_no_day_holds() -> None:
     tables = tables_of("<=", 1000, 10)
     tables["RAGNAROK_PeriodBudgets"] += [_least("2030-01-11", "2030-01-12"), _least("2025-01-01", "2025-01-02", name="old"), _least("2025-02-01", "2025-02-02", name="old2")]
-    past, open_ended = unheld(tables, years=(2030, 2031))
+    past, open_ended, blank = unheld(tables, years=(2030, 2031))
     assert past.startswith("RAGNAROK_PeriodBudgets: old and 1 more hold nothing in this run, because their dates are outside 2030 to 2031")
     assert "holds 1 limit(s) over a longer time" in open_ended
-    assert unheld(tables, planning=True, years=(2025, 2030)) == []
+    assert "each counts as 1 h" in blank
+    assert unheld(tables, planning=True, years=(2025, 2030)) == [blank]

@@ -128,12 +128,20 @@ The source is [market_names.json](../backend/app/exchange/market_names.json); th
 | Dispatch | `outage_sample` | - |  | Number of the forced outage sample (`RAGNAROK_OutageSamples`). Blank = no forced outage. |
 | Dispatch | `carbon_in_offer` | - |  | Whether the value of free allowances counts in the dispatch cost. Free allowances per MWh lower the cost whatever is chosen here, a yearly amount never does. Needed where `carbon_paid_share` is below 1 and no such free allowances are stated. `full`: yes, every tonne counts at the full price. `paid`: no, only what is paid counts. `share`: the share `carbon_offer_share` of it. |
 | Dispatch | `carbon_offer_share` | 0-1 |  | Share of the value of free allowances that counts in the cost: 0 = only what is paid, 1 = the full price. Needed when `carbon_in_offer` is `share`. |
+| Dispatch | `missing_offer` | - |  | What a generator gives in an hour for which it states no quantity. `full`: all it can give. `none`: nothing. With offer_rule offer this also holds for a generator without any offer. Blank = `full`. |
+| Dispatch | `missing_price` | - |  | A generator without an offered price where offer_rule is offer. `refuse`: the run stops and names it. `at_cost`: it offers its own variable cost. Blank = `refuse`. |
+| Dispatch | `offer_covers` | - |  | What an offered price stands for where offer_rule is offer. `all`: energy, starts and being on: no other cost counts in the dispatch. `energy`: energy only: starts and being on count at cost beside it. Blank = `all`. |
+| Dispatch | `fuel_price_rule` | - |  | The fuel price of a link plant with several supplies on its fuel bus. `dearest_used`: that of the dearest supply in use. `cheapest_used`: that of the cheapest supply in use. `mean_used`: the mean of those in use, by what each gives. Blank = `dearest_used`. |
+| Dispatch | `market_schedule_limits` | - |  | What the schedule without the grid (price_rule uniform) keeps of the grid. `none`: nothing: every bus reaches every other one without limits and losses. `links`: the limits and losses of links between areas; lines and transformers have none. Blank = `none`. |
 | Price | `price_rule` | - | yes | How the price is set. `uniform`: one price for the whole market, set without the limits of the grid. `zonal`: a price for each bus. |
 | Price | `price_cap` | currency/MWh |  | Highest price of an offer or a sold reduction. A price beyond it is not changed: the run stops and names the row. Blank = none. |
 | Price | `price_floor` | currency/MWh |  | Lowest price of an offer or a sold reduction. A price beyond it is handled as with the cap. Blank = none. |
 | Price | `offer_above_cap` | - |  | The offer of a plant whose own cost is above the cap. Needed when there is such an offer. `at_cost`: accepted up to its own cost. `refuse`: the run stops. |
 | Price | `commitment_in_price` | - |  | How start-up and no-load costs enter a `uniform` price. Needed when a plant has such costs. `none`: neither is in it. `no_load`: the no-load cost. `no_load_and_start`: the no-load and the start-up cost. |
 | Price | `price_setters` | - |  | Carriers that may set a `uniform` price. Commas between several. Blank = every generator and every sold reduction. |
+| Price | `price_setting` | - |  | How a uniform price is found. `units`: the dearest unit that runs and could have given less. `dearest`: the dearest unit that runs, also one held up by its minimum load or a ramp. `balance`: what one MWh more of load would cost: storage and shortage set it too, and price_setters has no part in it. Blank = `units`. |
+| Price | `optimised_price` | - |  | The one price of a uniform market in an optimised ST, which finds a price for each bus. `load_mean`: the mean of the buses, weighted by their load. `plain_mean`: the plain mean of the buses. `highest`: the highest price of a bus. `bus`: the price at optimised_price_bus. Blank = load_mean. |
+| Price | `optimised_price_bus` | - |  | Bus whose price is the one price of an optimised ST, where optimised_price is bus. Blank = none; it must be stated for bus. |
 | Price | `shortage_value` | currency/MWh |  | Value of load that is not served. Blank = no shortage is allowed, and the run stops if there is one. |
 | Price | `shortage_sets_price` | - |  | Whether a snapshot with a shortage has that value as its price. `yes`, `no`. Blank = `yes`. |
 | Payments | `constrained_on` | - | yes | What is paid for output above the market plan, given because of the grid. `cost`: the cost of the plant. `price`: the market price. `none`: nothing. |
@@ -167,6 +175,8 @@ The source is [market_names.json](../backend/app/exchange/market_names.json); th
 | Reserve | `reserve.shortfallPrice` | currency/MW/h |  | Value of 1 MW that is missing for 1 hour. Blank = the reserve must be held. |
 | Reserve | `reserve.regionColumn` | - |  | Column of `buses` that holds the region, when each region has its own reserve. Blank = one for the whole system. |
 | Adequacy | `pasa_margin` | 0-1 |  | Margin PASA asks for beyond the load (a share of the load, 0.1 is 10 %). Blank = 0: only whether the load can be served. |
+| Adequacy | `pasa_margin_mw` | MW |  | Margin PASA asks for beyond the load in MW, for the whole system; the loads share it by their size. It is added to pasa_margin. Blank = 0. |
+| Adequacy | `pasa_margin_largest` | - |  | Whether the size of the largest generator that runs is a margin of PASA too, on top of pasa_margin and pasa_margin_mw. `yes`, `no`. Blank = no. |
 | Adequacy | `pasa_region_column` | - |  | Column of `buses` that holds the regions of PASA. Blank = every bus is a region. |
 | Adequacy | `pasa_regions` | - |  | Number of regions to make from the grid. Not together with `pasa_region_column`. One more region doubles the work. |
 | Adequacy | `pasa_reserve` | - |  | Whether PASA keeps the reserve of the market (`reserve.<item>`) free too. `yes`, `no`. Blank = `no`. |
@@ -364,6 +374,12 @@ The two ways that put an optimisation in the place of the actors' decisions (`ma
 | `last_year` | Last year that is solved. Neither way decides anything that would come into service after it |
 | `mip_gap` | Difference from the optimum allowed for decisions that are 0 or 1, such as retirement (0-1). 0 if not stated |
 | `curtailed_carriers` | Carriers whose curtailment is counted, separated by commas. Not counted if not stated |
+| `peak_dates` | Days (`MM-DD`, separated by commas) that are added as periods of one day, whatever their demand. `peak_days` may be left out then |
+| `peak_less_carriers` | Carriers whose available output is taken off the demand when the `peak_days` are ranked, separated by commas (net load). Ranked by demand if not stated |
+| `storage_cycle` | `all`: every storage ends a year or period at the level it began with. `as_stated`: that holds only for a storage that is cyclic in its sheet; another one begins at its stated level and carries its energy into the next year of the same solve (each year `yearly` solves by itself begins at the stated level). Only with `time` = `all`. `all` if not stated |
+| `fuel_of_links` | Price and emissions of the fuel of a link plant in the comparison, where its bus has several supplies: `cheapest`, `dearest` or `mean` of them. `cheapest` if not stated |
+| `foresight_years` | Years that `yearly` solves together each time, from the year of the decision, with what is known in it and with `discount_rate`. What takes that many years or more to be built is not chosen. If not stated, each year in which a decision of today comes into service is solved by itself |
+| `system_cost_parts` | Figures of the comparison that `system_cost` adds up, separated by commas, such as `running_cost, new_plants_cost, consumer_payments`. If not stated: running, start and no-load, old plants, new plants, lines and shortage |
 
 Where `RAGNAROK_SimMarket` has `shortage_value` (currency/MWh), demand can be left unserved at that value; without it all demand must be met. The money saved by a retirement is `fom_cost` of the generator table (the older `retirement_fixed_cost` where that is blank or 0); the ledger books the same cost, and has an entry `retirement_<rule>` when the plant closes (table `retirements`). A generator with `can_retire` false is not retired.
 
@@ -485,6 +501,7 @@ One row: One candidate project that can be built. Key: `project`
 | `debt_energy` | 0-1 |  | Energy sold in the case that sets the size of the loan (such as P90) ÷ expected energy sold. Needed when there is debt |
 | `co2` | t/MWh |  | Emissions of 1 MWh of energy sold. Needed when a `carbon_price` holds for this project. `variable_cost` does not contain that carbon cost |
 | `priority` | - |  | Order when the limit of a policy is shared out by `priority`. A smaller number comes first. Needed when there is such a policy |
+| `technical_like` | - |  | Copies the technical values of this generator and their series: ramps, minimum output, on/off with its times and costs, efficiency, outage rate. Costs of a start and of being on are in proportion to the MW. `variable_cost`, `availability` and `availability_like` count before it. Blank = none of them |
 
 #### `RAGNAROK_SimBuildLimits`
 
@@ -667,6 +684,8 @@ One row: One dispatch rule that must be kept for a reason outside the market. Us
 | `from_date` | - |  | From this day on. Blank = from the start |
 | `to_date` | - |  | To this day. Blank = to the end |
 | `source` | - |  | Source |
+| `weight` | - |  | Column of the generators that says how much each unit counts, such as an inertia constant: the rule is then about the sum of on or output times this value. Blank = 1 each |
+| `include_links` | - |  | Yes = `units` also picks the links that turn a fuel into electricity; their MW are those at the electric bus. Blank = no |
 
 #### `RAGNAROK_SimLines`
 

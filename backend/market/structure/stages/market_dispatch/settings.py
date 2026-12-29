@@ -23,6 +23,7 @@ SHEET = use("exchange.SHEET")
 YES = use("exchange.YES")
 choices = use("exchange.choices")
 entry = use("exchange.entry")
+find_name = use("exchange.find_name")
 limits = use("exchange.limits")
 read_time = use("utils.read_time")
 
@@ -46,6 +47,13 @@ class Market:
         reserve: settings of the reserves module (``reserveConfig``); empty = no reserve.
         reserve_in_market: whether the schedule without the grid holds the reserve too.
         mip_gap: largest relative gap of an on/off problem (0-1); ``None`` = the solver's own.
+        missing_offer: ``full`` or ``none``: what a generator gives in an hour for which it states no quantity.
+        missing_price: ``refuse`` or ``at_cost``: a generator without an offered price under ``offer_rule = offer``.
+        offer_covers: ``all`` (the offered price stands for starts and no-load too) or ``energy`` (they stay beside it, at cost).
+        price_setting: ``units``, ``dearest`` or ``balance``: how a ``uniform`` price is found (:mod:`.price`).
+        market_schedule_limits: ``none`` or ``links``: whether the schedule without the grid keeps the limits and losses of links between areas.
+        fuel_price_rule: ``dearest_used``, ``cheapest_used`` or ``mean_used``: the fuel price of a link with several supplies (:mod:`.units`).
+        optimised_price: ``load_mean``, ``plain_mean``, ``highest`` or ``bus`` (that of ``optimised_price_bus``): the one price of an optimised ST under ``uniform``.
         outage_sample: sample of ``RAGNAROK_OutageSamples`` that happens; ``None`` = none.
     """
 
@@ -64,6 +72,14 @@ class Market:
     reserve_in_market: bool = False
     mip_gap: float | None = None
     outage_sample: int | None = None
+    optimised_price: str = "load_mean"
+    optimised_price_bus: str = ""
+    missing_offer: str = "full"
+    missing_price: str = "refuse"
+    offer_covers: str = "all"
+    price_setting: str = "units"
+    market_schedule_limits: str = "none"
+    fuel_price_rule: str = "dearest_used"
 
 
 def date_of(value: Any, where: str) -> pd.Timestamp:
@@ -151,8 +167,14 @@ def _reserve(stated: dict[str, tuple[Any, str]]) -> dict[str, Any]:
     return out
 
 
+def unknown(rows: list[Row]) -> list[str]:
+    """The names no part of the market reads, in the order of the sheet: a rule that is misspelt does nothing."""
+    names = (str(r.get("name")).strip() for r in rows if not is_blank(r.get("name")))
+    return list(dict.fromkeys(n for n in names if find_name(n) is None))
+
+
 def read(rows: list[Row], day: pd.Timestamp, priced: bool = True) -> Market:
-    """The rules on ``day``. Names of other parts of the simulation (settlement) are left alone.
+    """The rules on ``day``. Names of other parts of the simulation (settlement) are left alone; :func:`unknown` finds those of no part.
 
     ``priced``: prices are made, so ``price_rule`` must be stated. A plan of the outages or of the use of storage makes none.
     """
@@ -184,6 +206,25 @@ def read(rows: list[Row], day: pd.Timestamp, priced: bool = True) -> Market:
         found["shortage_value"] = number(*v, **limits("shortage_value"))
     if v := get("shortage_sets_price"):
         found["shortage_sets_price"] = _yes(*v)
+    if v := get("optimised_price"):
+        found["optimised_price"] = _word(*v, choices("optimised_price"))
+    if v := get("optimised_price_bus"):
+        found["optimised_price_bus"] = str(v[0]).strip()
+    if v := get("missing_offer"):
+        found["missing_offer"] = _word(*v, choices("missing_offer"))
+    if v := get("missing_price"):
+        found["missing_price"] = _word(*v, choices("missing_price"))
+    if v := get("offer_covers"):
+        found["offer_covers"] = _word(*v, choices("offer_covers"))
+    if v := get("price_setting"):
+        found["price_setting"] = _word(*v, choices("price_setting"))
+    if v := get("market_schedule_limits"):
+        found["market_schedule_limits"] = _word(*v, choices("market_schedule_limits"))
+        if found["market_schedule_limits"] == "links" and found.get("price_setting") == "balance":
+            raise ExchangeError(f"{v[1]}: links and price_setting = balance do not go together. With limits between areas the balance of each area has a value of its own, "
+                                "so there is no single one. Use price_rule = zonal for a price per bus")
+    if v := get("fuel_price_rule"):
+        found["fuel_price_rule"] = _word(*v, choices("fuel_price_rule"))
     if v := get("commitment_in_price"):
         found["commitment_in_price"] = _word(*v, choices("commitment_in_price"))
     if v := get("price_setters"):

@@ -88,8 +88,8 @@ def test_the_fleet_is_that_of_the_year_whoever_built_it() -> None:
 def test_an_outage_without_a_place_and_a_need_of_nothing_are_named() -> None:
     with pytest.raises(ExchangeError, match=r"PASA, maintenance of 2030: .*longer than the 4 days.*a \(5 days\)"):
         pasa(_case(need={"maintenance_duration": 120}), STEP)
-    with pytest.raises(ExchangeError, match="Set maintainable to false in generators"):
-        pasa(_case(need={"maintenance_duration": 0}), STEP)
+    out = pasa(_case(need={"maintenance_duration": 0}), STEP)  # nothing to place: said, and the run goes on
+    assert not [r for r in out["decisions"] if r["subject"] == "a"] and "a (generators): maintainable is on, but there is nothing to place" in str(out["state_memory"])
     with pytest.raises(ExchangeError, match="Unknown chain setting 'nothing'"):
         pasa(_case(), STEP, {"nothing": 1})
 

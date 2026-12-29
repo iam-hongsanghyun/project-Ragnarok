@@ -123,10 +123,26 @@ def _fixed_loads(tables: Tables, window: Window) -> dict[str, tuple[str, np.ndar
     return out
 
 
+#: Units of power and energy a decision may be written in, as ``(unit of the tables, factor)``.
+_UNITS = {
+    "kW": ("MW", 1e-3), "GW": ("MW", 1e3), "kWh": ("MWh", 1e-3), "GWh": ("MWh", 1e3), "TWh": ("MWh", 1e6),
+    "kWh/year": ("MWh/year", 1e-3), "GWh/year": ("MWh/year", 1e3), "TWh/year": ("MWh/year", 1e6),
+}
+
+
+def in_mw(row: Row, where: str = "decisions") -> Row:
+    """A decision with its quantity in MW, MWh or MWh/year where it is written in a multiple of them; any other row as it is."""
+    unit, factor = _UNITS.get(str(row.get("unit")).strip(), (None, 1.0))
+    if unit is None or is_blank(row.get("quantity")):
+        return row
+    return {**row, "unit": unit, "quantity": number(row["quantity"], f"{where}: quantity") * factor}
+
+
 def mw_quantity(row: Row, where: str) -> float:
-    """The quantity of a decision that must be in MW."""
+    """The quantity of a decision in MW. It may be written in kW or GW."""
+    row = in_mw(row, where)
     if str(row.get("unit")).strip() != "MW":
-        raise ExchangeError(f"{where}: unit must be MW, got {row.get('unit')!r}")
+        raise ExchangeError(f"{where}: unit must be a power (MW, kW or GW), got {row.get('unit')!r}")
     return number(row["quantity"], f"{where}: quantity", least=0)
 
 

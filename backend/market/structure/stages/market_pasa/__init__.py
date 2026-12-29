@@ -6,13 +6,14 @@ regions, cuts and storage of the chain's PASA (:class:`backend.market.structure.
 Algorithm:
     A cut is a set :math:`A` of regions. What it lacks at snapshot :math:`t`, and the shortage of the system:
 
-    $$ V_{A,t} = \sum_{r \in A} \big((1+m)\,L_{r,t} - G_{r,t} - S_{r,t}\big) - \sum_{a \notin A,\ b \in A} c_{ab,t}, \qquad U_t = \max\big(0,\ \max_A V_{A,t}\big) $$
-    ASCII: V[A,t] = sum_{r in A} ((1+m)*L - G - S) - sum of c[a,b] into A;  U[t] = max(0, max_A V[A,t])
+    $$ V_{A,t} = \sum_{r \in A} \big((1+m)\,L_{r,t} + M\,L_{r,t}/\textstyle\sum_q L_{q,t} - G_{r,t} - S_{r,t}\big) - \sum_{a \notin A,\ b \in A} c_{ab,t}, \qquad U_t = \max\big(0,\ \max_A V_{A,t}\big) $$
+    ASCII: V[A,t] = sum_{r in A} ((1+m)*L + M*L/sum(L) - G - S) - sum of c[a,b] into A;  U[t] = max(0, max_A V[A,t])
 
     $$ G_{r,t} = \sum_{g \in r} P_g\,\bar p_{g,t}\,(1 - o_{g,t}), \qquad u_{r,k} = \max_{t \in k} U_{r,t}, \qquad \sum_r U_{r,t} = U_t $$
     ASCII: G = sum P*pmax*(1-o);  u[r,k] = largest U[r,t] in month k;  U[r,t]: the share of region r in U[t]
 
-    :math:`L`: load (MW), :math:`m`: ``pasa_margin`` (share of the load, 0 when not stated), :math:`P`: size of a plant that runs (MW), :math:`\bar p`: available
+    :math:`L`: load (MW), :math:`m`: ``pasa_margin`` (share of the load, 0 when not stated), :math:`M`: ``pasa_margin_mw`` and,
+    with ``pasa_margin_largest``, the size of the largest generator that runs (MW, shared out over the loads by their size), :math:`P`: size of a plant that runs (MW), :math:`\bar p`: available
     share, :math:`o`: share that is out by decision or schedule, :math:`S`: what storage gives (MW), :math:`c`: what the grid carries (MW), :math:`u`: ``value``.
     With ``pasa_reserve`` = ``yes`` the operating reserve of the market is kept free as well.
 """
@@ -46,7 +47,7 @@ EPS_MW = use("reliability.EPS_MW")
 __all__ = ["NAMES", "Rules", "places", "read", "run"]
 
 #: Names of ``RAGNAROK_SimMarket`` that are read here.
-NAMES = ("pasa_margin", "pasa_region_column", "pasa_regions", "pasa_reserve")
+NAMES = ("pasa_margin", "pasa_region_column", "pasa_regions", "pasa_reserve", "pasa_margin_mw", "pasa_margin_largest")
 _REGION = "_pasa_region"
 #: MW are written to this many digits, as the dispatch does.
 _DIGITS = 6
@@ -60,6 +61,8 @@ class Rules:
     column: str | None = None  # of ``buses``; its values are the regions
     regions: int | None = None  # that many, made from the grid
     reserve: bool = False
+    margin_mw: float = 0.0
+    largest: bool = False  # the largest generator that runs is a margin too
 
 
 def read(tables: Tables, step: Row) -> Rules:
@@ -68,7 +71,7 @@ def read(tables: Tables, step: Row) -> Rules:
         value = market_value(tables, name, step, needed=False)
         return None if is_blank(value) else (str(value).strip(), f"RAGNAROK_SimMarket ({name}): value")
 
-    margin, column, regions, reserve = (get(name) for name in NAMES)
+    margin, column, regions, reserve, margin_mw, largest = (get(name) for name in NAMES)
     if column and regions:
         raise ExchangeError("RAGNAROK_SimMarket: state pasa_region_column or pasa_regions, not both")
     number = None if regions is None else day_rules.number(*regions, **limits("pasa_regions"))
@@ -76,10 +79,12 @@ def read(tables: Tables, step: Row) -> Rules:
         raise ExchangeError(f"{regions[1]}: {regions[0]} is not a whole number")
     if column and not any(not is_blank(b.get(column[0])) for b in tables.get("buses", [])):
         raise ExchangeError(f"{column[1]}: buses has no values in a column {column[0]}")
-    if reserve and reserve[0].lower() not in (*day_rules.YES, *day_rules.NO):
-        raise ExchangeError(f"{reserve[1]}: {reserve[0]!r} is not yes or no")
+    for said in (reserve, largest):
+        if said and said[0].lower() not in (*day_rules.YES, *day_rules.NO):
+            raise ExchangeError(f"{said[1]}: {said[0]!r} is not yes or no")
     return Rules(0.0 if margin is None else day_rules.number(*margin, **limits("pasa_margin")), column[0] if column else None, None if number is None else int(number),
-                 reserve is not None and reserve[0].lower() in day_rules.YES)
+                 reserve is not None and reserve[0].lower() in day_rules.YES,
+                 0.0 if margin_mw is None else day_rules.number(*margin_mw, **limits("pasa_margin_mw")), largest is not None and largest[0].lower() in day_rules.YES)
 
 
 def run(tables: Tables, step: Row) -> list[Row]:
@@ -161,8 +166,14 @@ def _prepare(model: dict[str, Any], tables: Tables, rules: Rules) -> None:
         for row in model.get(sheet) or []:
             if str(row.get("name")) in level:
                 row[column] = level[str(row["name"])]
-    if rules.margin:
-        model["loads-p_set"] = [{k: v if k == "snapshot" else v * (1 + rules.margin) for k, v in r.items()} for r in model["loads-p_set"]]
+    more = rules.margin_mw + (max((float(g["p_nom"]) for g in model.get("generators") or [] if not is_blank(g.get("p_nom"))), default=0.0) if rules.largest else 0.0)
+    if rules.margin or more:
+        rows = []
+        for r in model["loads-p_set"]:
+            total = sum(v for k, v in r.items() if k != "snapshot")
+            factor = 1 + rules.margin + (more / total if total > 0 else 0.0)
+            rows.append({k: v if k == "snapshot" else v * factor for k, v in r.items()})
+        model["loads-p_set"] = rows
     if rules.column is None:
         model["buses"] = [{**b, _REGION: b["name"]} for b in model.get("buses") or []]
 

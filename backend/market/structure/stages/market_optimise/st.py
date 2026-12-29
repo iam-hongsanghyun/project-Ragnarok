@@ -174,12 +174,34 @@ def _collect(out: Tables, s: Supply, problem: Problem, market: day_rules.Market,
     price = nodal.reindex(s.sns)[buses].iloc[:k]
     if market.price_rule == "uniform":
         load = s.n.get_switchable_as_dense("Load", "p_set").loc[s.sns].T.groupby(s.n.loads["bus"]).sum().T.reindex(columns=buses, fill_value=0.0).iloc[:k]
-        total = load.sum(axis=1).to_numpy()
-        one = np.where(total > 0, (load * price).sum(axis=1).to_numpy() / np.where(total > 0, total, 1.0), price.mean(axis=1).to_numpy())
+        one = _one_price(price, load, market)
         out["prices"] += [{"name": "smp", "snapshot": t, "value": float(v)} for t, v in zip(labels, day._clean(one), strict=True)]
     out["prices"] += [{"name": "zone", "place": b, "snapshot": t, "value": float(v)} for b in buses for t, v in zip(labels, day._clean(price[b]), strict=True)]
     for name, _, _, paid in problem.reserve(values, priced=True):
         out["prices"] += [{"name": "reserve", "place": name, "snapshot": t, "value": float(day._clean(paid[at]))} for t, at in zip(labels, s.sns, strict=False) if at in paid]
+
+
+def _one_price(price: pd.DataFrame, load: pd.DataFrame, market: day_rules.Market) -> np.ndarray:
+    r"""The one price of a ``uniform`` market from the prices of the buses, by ``optimised_price``.
+
+    Algorithm:
+        $$ \lambda_t = \frac{\sum_b L_{b,t}\lambda_{b,t}}{\sum_b L_{b,t}} \ (\text{load\_mean}), \quad \frac{1}{|B|}\sum_b \lambda_{b,t} \ (\text{plain\_mean}), \quad
+           \max_b \lambda_{b,t} \ (\text{highest}), \quad \lambda_{b^*,t} \ (\text{bus}) $$
+        ASCII: sum(L*price)/sum(L);  mean(price);  max(price);  price of the bus ``optimised_price_bus``
+
+        :math:`\lambda_{b,t}`: price of a bus (currency/MWh), :math:`L`: its load (MW), :math:`B`: electric buses. An hour without load has the plain mean under ``load_mean``.
+    """
+    rule = market.optimised_price
+    if rule == "highest":
+        return price.max(axis=1).to_numpy()
+    if rule == "bus":
+        if market.optimised_price_bus not in price:
+            raise ExchangeError(f"RAGNAROK_SimMarket (optimised_price_bus): {market.optimised_price_bus or 'blank'} is no electric bus of the market")
+        return price[market.optimised_price_bus].to_numpy()
+    plain, total = price.mean(axis=1).to_numpy(), load.sum(axis=1).to_numpy()
+    if rule == "plain_mean":
+        return plain
+    return np.where(total > 0, (load * price).sum(axis=1).to_numpy() / np.where(total > 0, total, 1.0), plain)
 
 
 def settle(tables: Tables, step: Row) -> Tables:

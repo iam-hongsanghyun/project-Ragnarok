@@ -84,7 +84,7 @@ def mt(tables: Tables, step: Row, lookahead_hours: float, settings: Mapping[str,
         if problem := rolling_cyclic_problem(n):
             raise ExchangeError(f"MT cannot plan for windows like this. {problem}")
         _listed(n, model, state)
-        _levels(n, tables)
+        texts += _levels(n, tables)
         end = paths.end_instants(window.times)[-1]
         parts = [part for b in limits.of_network(n, ctx.model) for part in limits.share(b, n, tables, window, window.day[0], end)]
         n.meta[period_budgets.META_KEY] = [period_budgets.to_meta(p.budget) for p in parts]
@@ -141,13 +141,18 @@ def _listed(n: Any, model: dict[str, Any], state: list[Row]) -> None:
                 raise ExchangeError(f"MT: state_assets has no row for {name} ({sheet})")
 
 
-def _levels(n: Any, tables: Tables) -> None:
-    """Storages start where the run is; a new one starts as its sheet says."""
-    held = levels(tables)
+def _levels(n: Any, tables: Tables) -> list[str]:
+    """Storages start where the run is; a new one starts as its sheet says. Returns a note on those that hold more than they can now."""
+    held, said = levels(tables), []
+    room = {**(n.storage_units["p_nom"] * n.storage_units["max_hours"]).to_dict(), **n.stores["e_nom"].to_dict()}
+    for name, most in room.items():
+        if name in held and held[name] > most + 1e-6 * max(1.0, most):
+            said.append(f"{name} held {held[name]:g} MWh, which is more than it can hold now ({most:g} MWh): the plan begins with it full.")
     for name in n.storage_units.index.intersection(list(held)):
         n.storage_units.at[name, "state_of_charge_initial"] = min(held[name], float(n.storage_units.at[name, "p_nom"] * n.storage_units.at[name, "max_hours"]))
     for name in n.stores.index.intersection(list(held)):
         n.stores.at[name, "e_initial"] = min(held[name], float(n.stores.at[name, "e_nom"]))
+    return said
 
 
 def _rows(made: list[Row], parts: list[limits.Part], asked: paths.Settings) -> list[Row]:

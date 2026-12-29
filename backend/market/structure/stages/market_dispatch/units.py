@@ -81,7 +81,7 @@ def fleet(s: Supply, market: Values) -> Fleet:
 
 
 def _carbon(s: Supply, market: Values, links: list[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The carbon in the cost (currency/MWh) and the emissions (t/MWh) at the electric bus; a link takes both from the supply that sets its fuel price."""
+    """The carbon in the cost (currency/MWh) and the emissions (t/MWh) at the electric bus; a link takes both from its supplies as they count in its fuel price."""
     if s.carbon.columns.empty:
         return pd.DataFrame(index=s.sns), pd.DataFrame(index=s.sns)
     mine = [g for g in s.generators if g in s.carbon]
@@ -91,10 +91,9 @@ def _carbon(s: Supply, market: Values, links: list[str]) -> tuple[pd.DataFrame, 
         here = _supplies(s, link)
         if not any(g in s.carbon for g in here):
             continue
-        used = price[here].where(market["Generator-p"][here] > 1e-6)
-        first = np.where(used.notna().any(axis=1), used.fillna(-np.inf).to_numpy().argmax(axis=1), price[here].to_numpy().argmin(axis=1))
+        parts = _parts(price[here], market["Generator-p"][here], s.fuel_price_rule)
         for frame, x in zip(out, (s.carbon, s.co2), strict=True):
-            frame[link] = pd.Series(x.reindex(columns=here).to_numpy()[np.arange(len(first)), first], index=s.sns) / share[link].where(share[link] > 0)
+            frame[link] = pd.Series(np.where(parts > 0, parts * x.reindex(columns=here).to_numpy(), 0.0).sum(axis=1), index=s.sns) / share[link].where(share[link] > 0)
     return pd.DataFrame(out[0], index=s.sns), pd.DataFrame(out[1], index=s.sns)
 
 
@@ -105,15 +104,36 @@ def _supplies(s: Supply, link: str) -> list[str]:
 
 
 def _fuel_prices(s: Supply, market: Values, links: list[str]) -> pd.DataFrame:
-    """Currency per MWh of fuel at each link: the dearest supply in use on its fuel bus, else the cheapest one there. NaN where nothing is supplied."""
+    """Currency per MWh of fuel at each link, by ``fuel_price_rule`` (:func:`_parts`). NaN where nothing is supplied."""
     out = pd.DataFrame(np.nan, index=s.sns, columns=links)
     cost = s.dense("Generator", "marginal_cost")
     for link in links:
         here = _supplies(s, link)
         if here:
-            used = cost[here].where(market["Generator-p"][here] > 1e-6).max(axis=1)
-            out[link] = used.fillna(cost[here].min(axis=1))
+            out[link] = (_parts(cost[here], market["Generator-p"][here], s.fuel_price_rule) * cost[here].to_numpy()).sum(axis=1)
     return out
+
+
+def _parts(price: pd.DataFrame, use: pd.DataFrame, rule: str) -> np.ndarray:
+    r"""The part of each supply (columns) in the fuel of a link in each row; the parts of a row add up to 1.
+
+    Algorithm:
+        $$ \pi^F_t = \sum_i a_{i,t}\,c_{i,t}, \qquad a_{i,t} = \frac{f_{i,t}}{\sum_j f_{j,t}} \ (\text{mean\_used}), \qquad
+           a_{i,t} = [i = \arg\max_{j:\, f_{j,t} > 0} c_{j,t}] \ (\text{dearest\_used}) $$
+        ASCII: price[t] = sum_i a[i,t]*c[i,t];  mean_used: a = f/sum(f);  dearest_used, cheapest_used: a = 1 for the dearest or cheapest supply in use
+
+        :math:`c`: price of a supply (currency/MWh of fuel), :math:`f`: what it gives (MW). In a row in which none is used the cheapest one counts.
+    """
+    c, f = price.to_numpy(dtype=float), use.to_numpy(dtype=float)
+    used = f > 1e-6
+    some = used.any(axis=1)
+    if rule == "mean_used":
+        given = np.where(used, f, 0.0)
+        mean = given / np.where(some, given.sum(axis=1), 1.0)[:, None]
+    at = np.where(some, np.where(used, c, np.inf).argmin(axis=1) if rule == "cheapest_used" else np.where(used, c, -np.inf).argmax(axis=1), c.argmin(axis=1))
+    one = np.zeros_like(c)
+    one[np.arange(len(c)), at] = 1.0
+    return np.where(some[:, None], mean, one) if rule == "mean_used" else one
 
 
 def output(s: Supply, f: Fleet, values: Values) -> pd.DataFrame:
