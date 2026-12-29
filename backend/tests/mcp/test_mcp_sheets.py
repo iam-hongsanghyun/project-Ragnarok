@@ -163,7 +163,7 @@ def test_transform_preview_shows_the_result_and_writes_nothing() -> None:
 
 def test_add_plant_shows_derived_values_and_the_project_rate(client: RagnarokClient) -> None:
     run(client.set_run_settings({"discountRate": 0.08}))
-    spec = {"plantId": "u1", "bus": "b", "pNom": 40, "committable": True, "minLoadEfficiency": 0.45}
+    spec = {"plantId": "u1", "bus": "b", "pNom": 40, "committable": True, "minLoadEfficiency": 0.45, "efficiency": 0.55, "gasPrice": 30, "params": {"ccgt.min_load": 0.4, "ccgt.start_up_cost": 0}}
     out = run(plants_tools.add_plant("ccgt", spec))["wouldSend"]
     assert out["spec"]["discountRate"] == 0.08
     assert out["derived"]["partLoad"]["etaMin"] == 0.45

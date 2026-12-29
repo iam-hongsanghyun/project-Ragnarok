@@ -25,6 +25,7 @@ import pytest
 
 from backend.tests import _base_model as base
 from backend.tests import _function_check as fc
+from backend.tests._plants_fixtures import stated as with_data
 
 NEAR: dict[str, float] = {"rel": 1e-6, "abs": 1e-4}
 #: The cost breakdown of a run is in whole currency units, one rounding per line.
@@ -126,12 +127,16 @@ class Desk:
         return base.copy(self.part, source or self.source, label)
 
     def add(self, session: str, kind: str, spec: dict[str, Any], **more: Any) -> dict[str, Any]:
-        return self.part.tool_with(session, "add_plant", type=kind, spec=spec, **more)
+        return self.part.tool_with(session, "add_plant", type=kind, spec=with_data(kind, spec), **more)
 
     def post(self, session: str, path: str, **body: Any) -> dict[str, Any]:
+        if {"type", "spec"} <= set(body):
+            body["spec"] = with_data(body["type"], body["spec"])
         return self.part.api("POST", f"/api/build/{path}", {"sessionId": session, **body})
 
     def refused(self, path: str, **body: Any) -> str:
+        if {"type", "spec"} <= set(body):
+            body["spec"] = with_data(body["type"], body["spec"])
         r = self.part.client.post(f"/api/build/{path}", json=body)
         assert r.status_code == 400, r.text
         return str(r.json()["detail"])
@@ -155,9 +160,10 @@ class Desk:
         self.part.api("POST", "/api/project-file", files={"file": ("p.db", file)}, params={"session_id": again})
         return again
 
-    def look(self, kind: str, spec: dict[str, Any], **change: Any) -> dict[str, list[dict[str, Any]]]:
-        """The rows the route would write for the plant with this change; nothing is written. ``{}``: refused."""
-        r = self.part.client.post("/api/build/plant", json={"sessionId": self.source, "type": kind, "spec": spec | change})
+    def look(self, kind: str, spec: dict[str, Any], *, loaded: bool = True, **change: Any) -> dict[str, list[dict[str, Any]]]:
+        """The rows the route would write for the plant with this change; nothing is written. ``{}``: refused. ``loaded``: with the technology data."""
+        spec = with_data(kind, spec | change) if loaded else spec | change
+        r = self.part.client.post("/api/build/plant", json={"sessionId": self.source, "type": kind, "spec": spec})
         assert r.status_code in (200, 400), r.text
         return {s: [filled(x) for x in rows] for s, rows in r.json()["fragment"]["sheets"].items()} if r.status_code == 200 else {}
 
@@ -452,7 +458,7 @@ def test_plants_03(desk: Desk) -> None:
     assert sum(burnt.values()) == near(mwh(run, "generators-p", "cc_gas_supply") + mwh(run, "generators-p", "net_h2_supply"))
     assert {n: named(desk.doors(*TURBINES[n], sheet="links"), n)["efficiency"] for n in ("cc", "net", "oc")} == {"cc": 0.4, "net": 0.5, "oc": 0.25}
     assert desk.look("ccgt", CCGT, efficiency=0) == desk.look("ccgt", CCGT, efficiency=1.01) == {}
-    assert desk.look("ccgt", CCGT, efficiency=None)["links"][0]["efficiency"] == 0.58  # the data file
+    assert desk.look("ccgt", CCGT, efficiency=None)["links"][0]["efficiency"] == 1  # not stated: no loss
     assert desk.look("ccgt", CCGT, efficiency=1)["links"][0]["p_nom"] == 15
 
 
@@ -476,8 +482,8 @@ def test_plants_05(desk: Desk) -> None:
     assert run["cost"] == money(TURBINE_COST)
     supply = desk.doors("cofiring_network", NETWORK, "generators")
     assert {r["name"]: r["marginal_cost"] for r in supply} == {"net_gas_supply": 4, "net_h2_supply": 9}
-    for price, want in ((0, [0, 0]), (None, [28.4158, 100])):
-        assert [r["marginal_cost"] for r in desk.look("cofiring_network", NETWORK, gasPrice=price, h2Price=price)["generators"]] == want
+    assert [r["marginal_cost"] for r in desk.look("cofiring_network", NETWORK, gasPrice=0, h2Price=0)["generators"]] == [0, 0]
+    assert desk.look("cofiring_network", NETWORK, gasPrice=None) == desk.look("cofiring_network", NETWORK, h2Price=None) == {}  # a price has no default
 
 
 def test_plants_06(desk: Desk) -> None:
@@ -485,7 +491,8 @@ def test_plants_06(desk: Desk) -> None:
     assert run["plants"]["mix"]["operatingCost"] == near(MADE["mix"] * 14) == near(MADE["mix"] * ((0.75 * 4 + 0.25 * 10) / 0.5 + 3))
     assert run["cost"] == money(TURBINE_COST)
     assert desk.doors("cofiring_simple", SIMPLE, "generators")[0]["marginal_cost"] == 14
-    assert [desk.look("cofiring_simple", SIMPLE, h2Share=s)["generators"][0]["marginal_cost"] for s in (0, None, 1)] == [11, 11, 23]
+    assert [desk.look("cofiring_simple", SIMPLE, h2Share=s)["generators"][0]["marginal_cost"] for s in (0, 1)] == [11, 23]
+    assert desk.look("cofiring_simple", SIMPLE, h2Share=None) == {}
 
 
 def test_plants_07(desk: Desk) -> None:
@@ -538,7 +545,7 @@ def test_plants_12(desk: Desk) -> None:
     burnt = MADE["cc"] / 0.4 + MADE["oc"] / 0.25 + MADE["net"] / 0.5 * (1 - vol(0.5))
     assert sum(run["tonnes"].values()) == pytest.approx(780 * 0.75 + MADE["gas"] * 0.4 + MADE["mix"] / 0.5 * 0.18 + burnt * 0.2, abs=0.01)  # a table of 0.01 t
     assert named(desk.doors("cofiring_simple", SIMPLE, "carriers"), "mix blend")["co2_emissions"] == near(0.18)
-    assert [named(desk.look("cofiring_simple", SIMPLE, h2Share=s)["carriers"], "mix blend")["co2_emissions"] for s in (0, None, 1)] == near([0.24, 0.24, 0])
+    assert [named(desk.look("cofiring_simple", SIMPLE, h2Share=s)["carriers"], "mix blend")["co2_emissions"] for s in (0, 1)] == near([0.24, 0])
 
 
 def test_plants_13(desk: Desk) -> None:
@@ -618,7 +625,7 @@ def test_plants_20(desk: Desk) -> None:
     found = times(desk.doors("ccgt", RAMP, "RAGNAROK_TimeUnits"))
     assert (found["min_up_time"], found["min_down_time"]) == (6, 2)
     zero, blank = (times(desk.look("ccgt", RAMP, params=params(RAMP, min_up_time=v))["RAGNAROK_TimeUnits"]) for v in (0, None))
-    assert (zero["min_up_time"], blank["min_up_time"]) == (0, parameter(desk, "ccgt", "min_up_time"))
+    assert (zero.get("min_up_time", 0), blank["min_up_time"]) == (0, parameter(desk, "ccgt", "min_up_time"))
 
 
 def test_plants_21(desk: Desk) -> None:
@@ -824,7 +831,7 @@ def test_plants_42(desk: Desk) -> None:
     fuel = turbines(desk)["plants"]["mix"]["fuel"]
     assert (fuel["gasMwhTh"], fuel["h2MwhTh"]) == near((MADE["mix"] / 0.5 * 0.75, MADE["mix"] / 0.5 * 0.25))
     assert fuel["gasMwhTh"] + fuel["h2MwhTh"] == near(fuel["totalMwhTh"])
-    assert [stored(desk.look("cofiring_simple", SIMPLE, h2Share=v)["RAGNAROK_PLANTS"])["blend"]["energyShare"] for v in (0, None, 1)] == [0, 0, 1]
+    assert [stored(desk.look("cofiring_simple", SIMPLE, h2Share=v)["RAGNAROK_PLANTS"])["blend"]["energyShare"] for v in (0, 1)] == [0, 1]
     assert desk.look("cofiring_simple", SIMPLE, h2Share=1.01) == {}
 
 
@@ -934,7 +941,7 @@ def test_plants_54(desk: Desk) -> None:
     spec = {k: v for k, v in CCGT.items() if k != "discountRate"}
 
     def written(**stated: Any) -> float:
-        desk.add(session, "ccgt", spec | stated)
+        desk.part.tool_with(session, "add_plant", type="ccgt", spec=spec | stated)
         rate = desk.row(session, "links", "cc")["discount_rate"]
         desk.part.tool_with(session, "remove_plant", plant_id="cc")
         return rate
@@ -1048,7 +1055,7 @@ def test_plants_70(desk: Desk) -> None:
     assert max(mw(run, "storage_units-state_of_charge", "bat")) == near(18)  # exactly full
     assert run["cost"] == money(base.TOTAL - 14.4 * 50 + 20 * 10 + 2.5 * 20)
     assert desk.doors("bess", BESS, "storage_units")[0]["max_hours"] == 0.75
-    assert desk.look("bess", BESS, maxHours=None)["storage_units"][0]["max_hours"] == parameter(desk, "bess", "max_hours")
+    assert desk.look("bess", BESS, maxHours=None) == {}  # the size of the storage has no default
     zero = desk.look("bess", BESS, maxHours=0)
     assert zero == {} or zero["storage_units"][0]["max_hours"] == 0
 
@@ -1058,8 +1065,8 @@ def test_plants_71(desk: Desk) -> None:
     assert storage["chargeMwh"] == near(16 / 0.8 / 0.9)
     assert pump(desk)["cost"] == money(PUMP_COST)
     assert desk.doors("pumped_hydro", PUMPED, "storage_units")[0]["efficiency_store"] == 0.9
-    assert desk.look("pumped_hydro", PUMPED, pumpEfficiency=1)["storage_units"][0]["efficiency_store"] == 1
-    assert all(desk.look("pumped_hydro", PUMPED, pumpEfficiency=v) == {} for v in (0, None, 1.01))
+    assert all(desk.look("pumped_hydro", PUMPED, pumpEfficiency=v)["storage_units"][0]["efficiency_store"] == 1 for v in (1, None))  # not stated: no loss
+    assert all(desk.look("pumped_hydro", PUMPED, pumpEfficiency=v) == {} for v in (0, 1.01))
 
 
 def test_plants_72(desk: Desk) -> None:
@@ -1068,8 +1075,8 @@ def test_plants_72(desk: Desk) -> None:
     assert levels[1] - levels[2] == near(16 / 0.8)
     assert run["cost"] == money(PUMP_COST)
     assert desk.doors("pumped_hydro", PUMPED, "storage_units")[0]["efficiency_dispatch"] == 0.8
-    assert desk.look("pumped_hydro", PUMPED, turbineEfficiency=1)["storage_units"][0]["max_hours"] == 5
-    assert all(desk.look("pumped_hydro", PUMPED, turbineEfficiency=v) == {} for v in (0, None, 1.01))
+    assert all(desk.look("pumped_hydro", PUMPED, turbineEfficiency=v)["storage_units"][0]["max_hours"] == 5 for v in (1, None))  # not stated: no loss
+    assert all(desk.look("pumped_hydro", PUMPED, turbineEfficiency=v) == {} for v in (0, 1.01))
 
 
 def test_plants_73(desk: Desk) -> None:
@@ -1115,7 +1122,8 @@ def test_plants_77(desk: Desk) -> None:
     assert plant["totalCost"] == near(7 * (PUMP_CAPITAL + PUMP_FIXED) + 14 * 1.5)
     assert desk.doors("pumped_hydro", SIZED_PUMP, "storage_units")[0]["discount_rate"] == 0.06
     assert desk.look("pumped_hydro", SIZED_PUMP, discountRate=0)["storage_units"][0]["discount_rate"] == 0
-    assert desk.look("pumped_hydro", SIZED_PUMP, discountRate=None) == desk.look("pumped_hydro", SIZED_PUMP, discountRate=1) == {}
+    assert desk.look("pumped_hydro", SIZED_PUMP, discountRate=None)["storage_units"][0]["discount_rate"] == 0.05  # that of Settings
+    assert desk.look("pumped_hydro", SIZED_PUMP, discountRate=1) == {}
 
 
 def test_plants_78(desk: Desk) -> None:
@@ -1294,7 +1302,7 @@ def test_plants_91(desk: Desk) -> None:
     assert desk.model(session) == desk.model(by_route) == desk.model(opened) == want
     for wrong in (0, None):
         assert desk.refused("plant/edit", sessionId=session, plantId="cc", spec={"pNom": wrong})
-    assert desk.post(session, "plant/edit", plantId="cc", spec={"efficiency": None})["fragment"]["sheets"]["links"][0]["efficiency"] == 0.58
+    assert desk.post(session, "plant/edit", plantId="cc", spec={"efficiency": None})["fragment"]["sheets"]["links"][0]["efficiency"] == 1  # not stated: no loss
 
 
 def test_plants_92(desk: Desk) -> None:
@@ -1384,7 +1392,7 @@ def test_plants_98(desk: Desk) -> None:
             made = desk.post(desk.source, "conversion", **body)["fragment"]["sheets"]
             spec = {"plantId": "unit", "bus": "grid", "pNom": 44, "extendable": extendable, "discountRate": 0.07, "efficiency": eta, "gasPrice": 25,
                     "params": {f"{template}.{k}": v for k, v in (("capex", capex), ("fom", 0), ("vom", 0), ("lifetime", 30))} | {"fuels.gas_co2": 0.2}}
-            assert {s: [filled(r) for r in rows] for s, rows in made.items()} == desk.look(template, spec)
+            assert {s: [filled(r) for r in rows] for s, rows in made.items()} == desk.look(template, spec, loaded=False)
             assert (made["links"][0]["p_nom"], made["links"][0]["overnight_cost"]) == near((0 if extendable else 44 / eta, capex * 1000 * eta))
     session = desk.copy("conversion")
     desk.part.tool_with(session, "add_conversion", template_id="ccgt", anchor_bus="grid", name="unit", p_nom=44, discount_rate=0.07)

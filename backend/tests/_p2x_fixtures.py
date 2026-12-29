@@ -6,7 +6,8 @@ from typing import Any
 import pandas as pd
 
 from backend.app.session import fragment_merge
-from backend.component.demand.p2x.chains import build_chain
+from backend.component.demand.p2x import technologies
+from backend.component.demand.p2x.chains import PRODUCTS, build_chain
 
 Model = dict[str, list[dict[str, Any]]]
 SCENARIO = {"discountRate": 0.05, "carbonPrice": 0.0}
@@ -35,8 +36,29 @@ def night_gas_network(start: str = "2030-01-01", hours: int = 48, *, build_year:
     }
 
 
+def file_values() -> dict[str, dict[str, float]]:
+    """``{technology: {parameter: value}}`` of the P2X technology file."""
+    return {t: {n: float(p["value"]) for n, p in body["parameters"].items()} for t, body in technologies.load_technologies()["technologies"].items()}
+
+
+def stated(spec: dict[str, Any]) -> dict[str, Any]:
+    """``spec`` with every input of a chain stated: the technology data loaded, 5 %, and the solver sizing every part whose size the spec leaves open."""
+    out = {"discountRate": 0.05, **spec, "params": {**technologies.load_values(None, 1.0), **(spec.get("params") or {})}}
+    out["electrolyser"] = {"tech": "aec", "extendable": True, **(spec.get("electrolyser") or {})}
+    out["storage"] = {"type": "tank", "extendable": True, **(spec.get("storage") or {})}
+    out["co2"] = {"source": "dac", **(spec.get("co2") or {})}
+    for key, on in (("synthesis", {}), ("productStorage", {"enabled": True})):
+        out[key] = {p: {"extendable": True, **on, **((spec.get(key) or {}).get(p) or {})} for p in PRODUCTS}
+    return out
+
+
+def chain(spec: dict[str, Any], model: Model) -> dict[str, Any]:
+    """:func:`build_chain` with every input stated (:func:`stated`)."""
+    return build_chain(stated(spec), model)
+
+
 def with_chain(base: Model, spec: dict[str, Any]) -> tuple[Model, dict[str, Any]]:
-    built = build_chain(spec, base)
+    built = chain(spec, base)
     return fragment_merge.merge_fragment(base, built["fragment"]), built
 
 

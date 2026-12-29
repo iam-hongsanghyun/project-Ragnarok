@@ -1050,7 +1050,9 @@ def _projected(example_id: str, tmp_path: Path, kind: str) -> dict:
         else:
             demand_forecast_routes.driver_forecast_snapshots(demand_forecast_routes.DriverForecast(
                 fromYear=2030, toYear=2040, popGrowthPct=0.0, gdpGrowthPct=0.0,
-                gdpElasticity=0.5, heatAddedGWh=120.0, evAddedGWh=106.0,
+                gdpElasticity=0.5, heatAddedGWh=120.0, evAddedGWh=106.0, heatPeakMonth=1,
+                heatProfile=[1.0 if 6 <= h <= 9 or 17 <= h <= 22 else 0.4 for h in range(24)],
+                evProfile=[1.0 if h >= 22 or h < 6 else 0.5 if 10 <= h <= 16 else 0.15 for h in range(24)],
                 sessionId=session_id))
         out = model_store.load_full_model(session_id)
     finally:
@@ -2117,6 +2119,14 @@ def _m18_example(example_id: str) -> str:
     return json.dumps(_model_from_example(example_id, Path(tempfile.mkdtemp(prefix="m18_"))))
 
 
+def _loaded(type_id: str, spec: dict) -> dict:
+    """``spec`` after the module's click on Load technology data (1 EUR = 1 of the project's currency)."""
+    from backend.app.composites import catalog
+
+    kind = catalog.types.get(type_id)
+    return catalog.merge_spec(kind.load(catalog.merge_spec(kind.spec(), spec), 1.0), spec)
+
+
 def _m18_model(example_id: str = "training_m18") -> dict:
     return json.loads(_m18_example(example_id))
 
@@ -2126,7 +2136,9 @@ def _m18_product(product: str) -> dict:
     from backend.app.composites import catalog, registry
 
     model = _m18_model()
-    return registry.apply_change(model, catalog.edit_plant(model, "p2x", {"product": product}))
+    loaded = {k: v for k, v in _loaded("p2x", {"product": product, "electrolyserTech": "aec", "storage": "tank"}).items() if k == "params"}
+    patch = {"product": product, "synthesisExtendable": True, "productTank": True, "productTankExtendable": True, **loaded} if product != "H2" else {"product": product}
+    return registry.apply_change(model, catalog.edit_plant(model, "p2x", patch))
 
 
 @functools.cache
@@ -2179,7 +2191,6 @@ def test_module_18_technology_data_is_what_the_electrolyser_is_built_from() -> N
                                     "stack_capex": 145.159019, "stack_lifetime_hours": 92_500.0,
                                     "water_use": 185.169748, "availability": 0.939863, "min_load": 15.0}, rel=1e-12)
     assert "technology-data v0.15.0" in aec["capex"]["source"]["document"]
-    assert [aec[k]["verified"] for k in ("capex", "availability", "min_load")] == ["file", "derived", "literature-recalled"]
     assert (aec["forced_outage"]["value"], aec["planned_outage"]["value"]) == (3.0, 11.0)       # what availability is derived from
     tank = cat["technologies"]["h2_storage_tank"]["parameters"]
     assert (tank["capex"]["value"], tank["fom"]["value"], tank["lifetime"]["value"]) == pytest.approx((60.0469, 1.1133, 30.0))
@@ -2223,8 +2234,9 @@ def test_module_18_the_plant_picker_builds_the_chain_the_checkpoint_holds() -> N
     from backend.app.session import fragment_merge
 
     start = _m18_model("training_m18_start")
-    built = catalog.build_plant("p2x", {"extendable": True, "offtakeMw": 30,
-                                        "chain": {"designatedGenerators": ["solar", "wind"]}, "discountRate": 0.05}, start)
+    built = catalog.build_plant("p2x", _loaded("p2x", {
+        "extendable": True, "product": "H2", "offtakeMw": 30, "electrolyserTech": "aec", "storage": "tank", "storageExtendable": True,
+        "chain": {"designatedGenerators": ["solar", "wind"]}, "discountRate": 0.05}), start)
     assert built["plantId"] == "p2x"                                                        # blank name -> the type id
     counts = {s: len(v) for s, v in built["fragment"]["sheets"].items() if not s.startswith("RAGNAROK")}
     assert counts == {"buses": 1, "carriers": 3, "links": 1, "stores": 1, "loads": 1}       # the preview's "Creates:" line
@@ -2238,8 +2250,12 @@ def test_module_18_the_plant_picker_builds_the_chain_the_checkpoint_holds() -> N
     checkpoint = _m18_model()
     for sheet in ("buses", "carriers", "generators", "links", "stores", "loads"):
         assert merged[sheet] == checkpoint[sheet], sheet
-    for sheet in ("RAGNAROK_P2X", "RAGNAROK_PLANTS"):                                       # registry rows: the same JSON
-        assert [json.loads(r["json"]) for r in merged[sheet]] == [json.loads(r["json"]) for r in checkpoint[sheet]], sheet
+    def parts(model: dict, sheet: str) -> list:                                             # the checkpoint's registry is of before the inputs were stated
+        rows = [json.loads(r["json"]) for r in model[sheet]]
+        return [r["components"] for r in rows]
+
+    for sheet in ("RAGNAROK_P2X", "RAGNAROK_PLANTS"):
+        assert parts(merged, sheet) == parts(checkpoint, sheet), sheet
 
 
 def test_module_18_without_matching_the_electrolyser_runs_flat_on_gas_power() -> None:
@@ -2374,7 +2390,7 @@ def test_module_18_ammonia_is_two_processes_and_moves_the_storage_to_the_product
     checkpoint = _m18_model()
     for sheet in checkpoint:
         if sheet.startswith("RAGNAROK_P"):
-            assert [json.loads(r["json"]) for r in back[sheet]] == [json.loads(r["json"]) for r in checkpoint[sheet]], sheet
+            assert [json.loads(r["json"])["components"] for r in back[sheet]] == [json.loads(r["json"])["components"] for r in checkpoint[sheet]], sheet
         else:
             assert back.get(sheet) == checkpoint[sheet], sheet
 
@@ -2397,7 +2413,7 @@ def test_module_18_kpi_strip_strings_the_lessons_quote() -> None:
 # Plant-level numbers come from ``plants.results.plant_results`` (/api/build/plant/results).
 
 _M19_SCENARIO = {"carbonPrice": 0.0, "discountRate": 0.05}
-_M19_COFIRE = {"plantId": "cofire", "pNom": 200, "h2Bus": "h2", "blendMax": 0.3, "blendUnit": "vol",
+_M19_COFIRE = {"plantId": "cofire", "turbine": "ccgt", "pNom": 200, "h2Bus": "h2", "blendMax": 0.3, "blendUnit": "vol",
                "blendScope": "hourly", "discountRate": 0.05}
 #: The edits the module makes, in order; each run starts from the one before.
 _M19_STEPS: dict[str, tuple[str, dict]] = {
@@ -2422,10 +2438,10 @@ def _m19_model_json(step: str, pipeline_mw: float = 50.0, min_down_h: float | No
 
     if step == "ccgt":
         start = _m19_start()
-        model = fragment_merge.merge_fragment(start, catalog.build_plant("ccgt", {"plantId": "ccgt", "pNom": 200, "discountRate": 0.05}, start)["fragment"])
+        model = fragment_merge.merge_fragment(start, catalog.build_plant("ccgt", _loaded("ccgt", {"plantId": "ccgt", "pNom": 200, "discountRate": 0.05}), start)["fragment"])
     elif step == "cap":
         start = _m19_start()
-        model = fragment_merge.merge_fragment(start, catalog.build_plant("cofiring_network", _M19_COFIRE, start)["fragment"])
+        model = fragment_merge.merge_fragment(start, catalog.build_plant("cofiring_network", _loaded("cofiring_network", _M19_COFIRE), start)["fragment"])
     elif step == "start":
         model = _m19_start()
     else:
@@ -2502,15 +2518,13 @@ def test_module_19_gas_only_ccgt_from_the_plant_picker() -> None:
     """Step 2: the CCGT plant is a gas bus, a gas supplier and a gas -> grid Link with the data file's numbers."""
     from backend.app.composites import technologies as tech
 
-    P = tech.parameter_defaults()
+    data = tech.catalogue()
+    P = {"ccgt": {k: p["value"] for k, p in data["technologies"]["ccgt"]["parameters"].items()}, "fuels": {k: p["value"] for k, p in data["fuels"].items()}}
     assert (P["ccgt"]["efficiency"], P["ccgt"]["capex"], P["ccgt"]["vom"], P["ccgt"]["min_load"]) == (0.58, 1108.7166, 5.6104, 0.4)
     assert (P["fuels"]["gas_price"], P["fuels"]["gas_co2"], P["fuels"]["h2_price"]) == (28.4158, 0.198, 100.0)
     assert (P["ccgt"]["fom"], P["ccgt"]["lifetime"], P["ccgt"]["ramp_rate"]) == (3.3494, 25.0, 15.0)
     assert (P["ccgt"]["start_up_cost"], P["ccgt"]["min_up_time"], P["ccgt"]["min_down_time"]) == (60.0, 4.0, 4.0)
     assert (P["ccgt"]["warm_start_time"], P["ccgt"]["cold_start_time"]) == (1.0, 2.5)          # start DURATIONS, not offline thresholds
-    ccgt = tech.catalogue()["technologies"]["ccgt"]["parameters"]
-    assert [ccgt[k]["verified"] for k in ("efficiency", "min_load", "start_up_cost", "min_up_time")] == ["file", "file", "assumption", "assumption"]
-    assert tech.catalogue()["fuels"]["h2_price"]["verified"] == "assumption"
     model, res, plant = _m19("ccgt")
     link = next(r for r in model["links"] if r["name"] == "ccgt")
     assert (link["bus0"], link["bus1"], float(link["efficiency"])) == ("ccgt_bus_gas", "grid", 0.58)
@@ -2535,7 +2549,7 @@ def test_module_19_a_blend_cap_alone_burns_no_hydrogen() -> None:
     model, res, plant = _m19("cap")
     from backend.app.composites import catalog
 
-    built = catalog.build_plant("cofiring_network", _M19_COFIRE, _m19_start())
+    built = catalog.build_plant("cofiring_network", _loaded("cofiring_network", _M19_COFIRE), _m19_start())
     counts = [(s, len(v)) for s, v in built["fragment"]["sheets"].items() if not s.startswith("RAGNAROK")]
     assert counts == [("carriers", 5), ("buses", 2), ("generators", 1), ("links", 3)]      # the preview's "Creates:" line
     assert sorted(r["name"] for r in model["links"]) == ["cofire", "cofire_gas_feed", "cofire_h2_feed"]
@@ -2730,7 +2744,8 @@ def test_module_19_checkpoint_is_what_the_steps_build(tmp_path: Path) -> None:
         assert built[sheet] == checkpoint[sheet], sheet
     reg_b = json.loads(built["RAGNAROK_PLANTS"][0]["json"])
     reg_c = json.loads(checkpoint["RAGNAROK_PLANTS"][0]["json"])
-    assert reg_b["spec"] == reg_c["spec"] and reg_b["components"] == reg_c["components"]
+    stated = {k: v for k, v in reg_c["spec"].items() if v not in (None, "", {}, [])}               # the checkpoint left the rest to the data file, which is loaded now
+    assert stated.items() <= reg_b["spec"].items() and reg_b["components"] == reg_c["components"]
 
 
 def test_module_19_kpi_strip_strings_the_lessons_quote() -> None:

@@ -22,7 +22,7 @@ from numpy.testing import assert_allclose
 from backend.component.demand.p2x import chains
 from backend.component.demand.p2x import results as pr
 from backend.run.engine.results import run_pypsa
-from backend.tests._p2x_fixtures import SCENARIO, night_gas_network, with_chain
+from backend.tests._p2x_fixtures import SCENARIO, night_gas_network, stated, with_chain
 
 RTOL = 1e-9
 ATOL = 1e-7
@@ -130,7 +130,7 @@ def test_a_chain_stored_as_links_in_an_old_session_is_still_read() -> None:
     """Old registry: version 1, no componentType, every component on ``links``; the reader must not need the new keys."""
     model, res = _solve("link")
     reg = json.loads(model["RAGNAROK_P2X"][0]["json"])
-    assert reg["version"] == 2 and reg["componentType"] == "link"
+    assert reg["version"] == 3 and reg["componentType"] == "link"
     legacy = {k: v for k, v in reg.items() if k != "componentType"} | {"version": 1}
     old = {**model, "RAGNAROK_P2X": [{"name": "x", "json": json.dumps(legacy)}]}
     new = pr.p2x_results({"model": old, "result": res, "options": {}, "scenario": {"discountRate": 0.05}})
@@ -140,7 +140,7 @@ def test_a_chain_stored_as_links_in_an_old_session_is_still_read() -> None:
 
 def test_unknown_component_type_is_refused() -> None:
     with pytest.raises(ValueError, match="componentType"):
-        chains.build_chain({**SPEC, "componentType": "generator"}, night_gas_network(hours=4))
+        chains.build_chain({**stated(SPEC), "componentType": "generator"}, night_gas_network(hours=4))
 
 
 def _close(a: Any, b: Any) -> bool:

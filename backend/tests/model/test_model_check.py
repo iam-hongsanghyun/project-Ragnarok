@@ -110,7 +110,7 @@ def test_a_composite_fuel_supplier_is_not_flagged_as_free_expansion() -> None:
     from backend.app.composites import catalog, registry
 
     model = _base()
-    built = catalog.build_plant("ccgt", {"bus": model["buses"][0]["name"], "p_nom": 100}, model)
+    built = catalog.build_plant("ccgt", {"bus": model["buses"][0]["name"], "pNom": 100, "gasPrice": 30}, model)
     model = registry.apply_change(model, {"remove": {}, "release": [], "fragment": built["fragment"]})
     suppliers = [g["name"] for g in model["generators"] if g.get("p_nom_extendable") and not g.get("capital_cost")]
     assert suppliers, "the composite should add an extendable, zero-capex gas supplier"

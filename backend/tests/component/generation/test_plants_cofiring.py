@@ -18,7 +18,7 @@ from backend.app.composites import results as pr
 from backend.app.composites import technologies as tech
 from backend.component.generation.plants import cofiring as cf
 from backend.run.engine.results import run_pypsa
-from backend.tests._plants_fixtures import SCENARIO, add_plant, bundle, grid, series, with_h2_window
+from backend.tests._plants_fixtures import SCENARIO, add_plant, bundle, file_values, grid, series, with_h2_window
 
 RTOL = 1e-9
 ATOL = 1e-7
@@ -54,7 +54,7 @@ def test_constants_carry_a_source_and_a_verified_flag() -> None:
 def test_simple_mode_cost_and_emission_factors_against_a_hand_calculation() -> None:
     model, _built = add_plant(grid(), "cofiring_simple", {"turbine": "ccgt", "pNom": 150, "h2Share": 0.30, "h2ShareUnit": "vol",
                                                            "gasPrice": 30.0, "h2Price": 100.0})
-    P = tech.parameter_defaults()
+    P = file_values()
     eta, vom, ef = P["ccgt"]["efficiency"], P["ccgt"]["vom"], P["fuels"]["gas_co2"]
     s = 0.30 * LH / (0.30 * LH + 0.70 * LG)
     gen = model["generators"][0]
@@ -156,7 +156,7 @@ def test_emissions_avoided_identity_and_agreement_with_the_app_total() -> None:
     res = run_pypsa(model, SCENARIO, {})
     plant = pr.plant_results(bundle(model, res))["plants"][0]
     h, g = _flows(res, built)
-    ef = tech.parameter_defaults()["fuels"]["gas_co2"]
+    ef = file_values()["fuels"]["gas_co2"]
     e = plant["emissions"]
     assert_allclose(e["gasOnlyBaselineT"] - e["actualT"], e["avoidedT"], rtol=1e-12)                     # identity
     assert_allclose(e["avoidedT"], ef * h.sum(), rtol=1e-9)                                              # = e_g x H2 energy (w = 1 h)
@@ -174,7 +174,7 @@ def test_derate_is_off_by_default_and_flagged_as_an_assumption_when_on() -> None
     _model, on = _network_case({"blendMax": 0.3, "blendUnit": "vol", "params": {"fuels.h2_derate_efficiency_per_share": 0.1}})
     d = on["registry"]["derate"]
     assert d["applied"] is True and "assumption" in d["basis"]
-    eta = tech.parameter_defaults()["ccgt"]["efficiency"]
+    eta = file_values()["ccgt"]["efficiency"]
     assert_allclose(on["registry"]["efficiency"], eta - 0.1 * S_MAX, rtol=1e-9)
     assert any("assumption" in w for w in on["warnings"])
 

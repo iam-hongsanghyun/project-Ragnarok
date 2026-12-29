@@ -1,7 +1,7 @@
 """One small model and one plant of every type, for the test that the builder writes the same sheets and results as before it was cut (not collected).
 
 ``fixtures/composites_baseline.json`` holds what :func:`sheets` and :func:`results` gave on 2026-12-24 on the builder from before the types
-were registered by the parts, with ``fom_cost`` per year. Changed since: a run that states no currency is in ``$`` (it was ``EUR``), and cost units say ``currency/...``.
+were registered by the parts, with ``fom_cost`` per year. Since 2026-12-30 a case states its inputs (the technology data loaded); the rows are those of before. Changed since: a run that states no currency is in ``$`` (it was ``EUR``), and cost units say ``currency/...``.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from backend.tests._plants_fixtures import Model, grid
+from backend.tests._plants_fixtures import Model, grid, stated
 
 BASELINE = "composites_baseline.json"
 _DAM = {"turbineMw": 20, "energyPerWaterKwhM3": 1.0}
@@ -31,6 +31,7 @@ CASES: dict[str, tuple[str, str, dict[str, Any]]] = {
     "bess": ("storage", "bess", {"pNom": 30, "maxHours": 2, "cyclicSoc": False, "initialSoc": 0.5}),
     "p2x": ("demand", "p2x", {"pNom": 40, "offtakeMw": 10}),
 }
+CASES = {name: (part, type_id, stated(type_id, spec)) for name, (part, type_id, spec) in CASES.items()}
 EDITS: dict[str, dict[str, Any]] = {"hydro_cascade": {"dams": {"low": {"turbineMw": 25}}}, "ccgt_configured": {"configurations": {"GT": {"maxMw": 65}}}, "ccgt_sized": {"pNomMax": 250}}
 
 

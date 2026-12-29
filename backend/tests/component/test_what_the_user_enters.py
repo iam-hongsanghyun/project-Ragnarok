@@ -35,24 +35,24 @@ def at(*hours: int, of: int = 24) -> tuple[float, ...]:
 # ── demand forecast and electric vehicles ─────────────────────────────────────
 
 def test_added_heat_follows_the_stated_hours_and_months() -> None:
-    """240 MWh in hours 12 and 13 alone, half each: 120 MW. In July the default season is 0, so without a peak month there is no hour for it."""
+    """240 MWh in hours 12 and 13 alone, half each: 120 MW. With the peak in January the season of July is 0, so there is no hour for it."""
     mw = drivers.added_mw(DAY, 240.0, 0.0, 1.0, heat_profile=at(12, 13), heat_peak_month=7)
     assert_allclose(mw, [120.0 if h in (12, 13) else 0.0 for h in range(24)], atol=1e-9)
     with pytest.raises(ValueError, match="no hour to go to"):
-        drivers.added_mw(DAY, 240.0, 0.0, 1.0)
+        drivers.added_mw(DAY, 240.0, 0.0, 1.0, heat_profile=at(12, 13), heat_peak_month=1)
 
 
 def test_month_weights_split_the_energy() -> None:
     """One noon snapshot in January and one in July, weights 1 and 3: 25 and 75 of 100 MWh."""
     months = (1.0, *[0.0] * 5, 3.0, *[0.0] * 5)
-    mw = drivers.added_mw(("2030-01-01T12:00:00", "2030-07-01T12:00:00"), 100.0, 0.0, 1.0, heat_months=months)
+    mw = drivers.added_mw(("2030-01-01T12:00:00", "2030-07-01T12:00:00"), 100.0, 0.0, 1.0, heat_profile=(1.0,) * 24, heat_months=months)
     assert_allclose(mw, [25.0, 75.0], rtol=1e-12)
 
 
-def test_the_default_shape_is_the_one_there_was() -> None:
-    stamp = tuple(f"2030-{m:02d}-01T{h:02d}:00:00" for m in (1, 4, 10) for h in (3, 6, 12, 18))
-    weight = np.array([drivers.heat_shape_weight(int(s[5:7]), int(s[11:13])) for s in stamp])
-    assert_allclose(drivers.added_mw(stamp, 100.0, 0.0, 1.0), 100.0 * weight / weight.sum(), rtol=1e-12)
+def test_the_season_is_a_cosine_around_the_peak_month() -> None:
+    """Weights by hand: January 1, April and October 0.5 with the peak in January."""
+    stamp = tuple(f"2030-{m:02d}-01T12:00:00" for m in (1, 4, 10))
+    assert_allclose(drivers.added_mw(stamp, 100.0, 0.0, 1.0, heat_profile=(1.0,) * 24, heat_peak_month=1), [50.0, 25.0, 25.0], rtol=1e-12)
 
 
 @pytest.mark.parametrize(("plan", "said"), [
@@ -82,7 +82,7 @@ def test_ev_charging_follows_the_stated_hours() -> None:
     assert_allclose([night[2], work[11], night.sum(), work.sum()], [6.0, 4.0, 6.0, 4.0], atol=1e-9)
 
 
-CARS = {"name": "cars", "bus": "b", "vehicles": 1000, "batteryKWh": 40.0, "chargerKW": 10.0, "dailyKWh": 4.0}
+CARS = {"name": "cars", "bus": "b", "vehicles": 1000, "batteryKWh": 40.0, "chargerKW": 10.0, "dailyKWh": 4.0, "cyclic": True, "driving": [1.0] * 24}
 
 
 def test_a_fleet_that_drives_at_weekends_only() -> None:
@@ -121,12 +121,11 @@ def test_a_first_day_there_is_not(per: str) -> None:
 
 # ── power-to-X and co-firing ──────────────────────────────────────────────────
 
-def test_the_eur_costs_are_multiplied_and_an_override_is_not() -> None:
-    base = technologies.parameter_defaults()["electrolyser_aec"]
-    found = technologies.resolve_parameters({"electrolyser_aec.capex": 600}, 1500.0)
-    assert found["electrolyser_aec"]["capex"] == 600
-    assert found["electrolyser_aec"]["lifetime"] == base["lifetime"]
-    assert_allclose(technologies.resolve_parameters(None, 1500.0)["electrolyser_aec"]["capex"], 1500.0 * base["capex"])
+def test_loaded_costs_are_converted_and_a_stated_one_is_not() -> None:
+    one, many = (technologies.load_values(["electrolyser_aec"], rate) for rate in (1.0, 1500.0))
+    found = technologies.resolve_parameters({**many, "electrolyser_aec.capex": 600})["electrolyser_aec"]
+    assert found["capex"] == 600 and found["lifetime"] == one["electrolyser_aec.lifetime"]
+    assert_allclose(many["electrolyser_aec.capex"], 1500.0 * one["electrolyser_aec.capex"])
 
 
 TWO = {"enabled": True, "scenarios": [{"name": "low", "weight": 0.5}, {"name": "high", "weight": 0.5, "overrides": [

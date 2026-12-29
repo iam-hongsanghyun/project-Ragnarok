@@ -72,7 +72,7 @@ def test_electrolyser_creates_hydrogen_bus_without_fuel_supply() -> None:
 
 
 def test_ccgt_has_fuel_supply_and_gas_co2() -> None:
-    s = _frag("ccgt", p_nom=250)
+    s = _frag("ccgt", p_nom=250, discount_rate=0.05)
     gas = s["buses"][0]["name"]
     assert {"name": "gas", "co2_emissions": 0.2}.items() <= next(c for c in s["carriers"] if c["name"] == "gas").items()
     assert {"bus": gas, "carrier": "gas", "p_nom_extendable": True, "capital_cost": 0, "marginal_cost": 25}.items() <= s["generators"][0].items()
@@ -108,7 +108,7 @@ def test_a_plant_that_stands_in_the_model_is_not_rewritten(client) -> None:
     model["generators"] = [{"name": "gas_supply", "bus": "gas", "carrier": "gas", "p_nom_extendable": True, "marginal_cost": 25}]
     model["links"] = [dict(old)]
     _load(client, "t-old", model)
-    r = client.post("/api/build/conversion", json={"sessionId": "t-old", "templateId": "ccgt", "apply": True})
+    r = client.post("/api/build/conversion", json={"sessionId": "t-old", "templateId": "ccgt", "discountRate": 0.05, "apply": True})
     assert r.status_code == 200, r.text
     links = client.get("/api/session/sheet/links", params={"session_id": "t-old"}).json()["rows"]
     assert old.items() <= _by(links, "ccgt").items() and _by(links, "ccgt_2")["bus0"] == "gas"

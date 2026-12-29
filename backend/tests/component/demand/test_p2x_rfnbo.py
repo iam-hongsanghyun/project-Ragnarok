@@ -83,7 +83,7 @@ def test_enabled_matching_without_electrolyser_or_eligible_generator_is_refused(
         run_pypsa(plain, SCENARIO, HOURLY)
     assert exc.value.status_code == 400 and "no electrolyser" in exc.value.detail
     model, _ = with_chain(night_gas_network(build_year=2020), H2_SPEC)   # wind older than 36 months
-    opts = {"rfnboConfig": {"enabled": True, "enforceAdditionality": True}}
+    opts = {"rfnboConfig": {"enabled": True, "temporal": "hourly", "enforceAdditionality": True}}
     with pytest.raises(HTTPException) as exc2:
         run_pypsa(model, SCENARIO, opts)
     assert exc2.value.status_code == 400 and "no designated renewable generator is eligible" in exc2.value.detail
@@ -91,7 +91,7 @@ def test_enabled_matching_without_electrolyser_or_eligible_generator_is_refused(
 
 def test_additionality_is_a_check_and_a_candidate_filter_not_an_lp_constraint() -> None:
     model, _ = with_chain(night_gas_network(build_year=2028), H2_SPEC)
-    cfg = rf.normalise_config({"enabled": True})
+    cfg = rf.normalise_config({"enabled": True, "temporal": "hourly"})
     sets = rf.resolve_sets(model, cfg)
     assert sets["electrolysers"] == ["p2x_electrolyser"] and sets["designated"] == ["wind"]
     [row] = rf.check_additionality(model, cfg, sets)
@@ -100,18 +100,18 @@ def test_additionality_is_a_check_and_a_candidate_filter_not_an_lp_constraint() 
     [bad] = rf.check_additionality(old, cfg, rf.resolve_sets(old, cfg))
     assert bad["status"] == "fail"                                                                      # 48 months before
     # without enforcement the failing generator is still in the matching set (check only)
-    plan = rf.resolve_plan(old, {"enabled": True})
+    plan = rf.resolve_plan(old, {"enabled": True, "temporal": "hourly"})
     assert plan is not None and plan["designated"] == ["wind"]
     # with enforcement it is filtered out
     with pytest.raises(ValueError, match="eligible"):
-        rf.resolve_plan(old, {"enabled": True, "enforceAdditionality": True})
+        rf.resolve_plan(old, {"enabled": True, "temporal": "hourly", "enforceAdditionality": True})
 
 
 def test_extendable_designated_generator_without_build_year_is_new() -> None:
     base = night_gas_network(build_year=None)
     base["generators"][0].update({"p_nom_extendable": True, "p_nom": 0, "capital_cost": 1000.0})
     model, _ = with_chain(base, H2_SPEC)
-    cfg = rf.normalise_config({"enabled": True, "enforceAdditionality": True})
+    cfg = rf.normalise_config({"enabled": True, "temporal": "hourly", "enforceAdditionality": True})
     [row] = rf.check_additionality(model, cfg, rf.resolve_sets(model, cfg))
     assert row["status"] == "pass" and "built in this run" in row["reason"]
     fixed, _ = with_chain(night_gas_network(build_year=None), H2_SPEC)   # fixed, no vintage -> unknown
@@ -125,7 +125,7 @@ def test_geographic_correlation_same_bus_zone_column_or_unknown() -> None:
     base["generators"].append({"name": "wind_dk", "bus": "north", "carrier": "wind", "p_nom": 10, "marginal_cost": 30, "build_year": 2030})
     spec = {**H2_SPEC, "designatedGenerators": ["wind", "wind_dk"]}
     model, _ = with_chain(base, spec)
-    cfg = rf.normalise_config({"enabled": True})
+    cfg = rf.normalise_config({"enabled": True, "temporal": "hourly"})
     rows = {r["generator"]: r for r in rf.check_geography(model, cfg, rf.resolve_sets(model, cfg))}
     assert rows["wind"]["status"] == "pass" and rows["wind_dk"]["status"] == "fail"
     kept, _rep = rf.eligible_generators(model, {**cfg, "enforceGeographic": True}, rf.resolve_sets(model, cfg))
@@ -154,13 +154,13 @@ def test_compliance_table_hand_numbers() -> None:
     assert out["monthly"]["compliantShareOfOperating"] == 1.0
     assert_allclose(out["hourly"]["matchedMwh"], 20.0, rtol=1e-12)
     # Art. 6(3): hours at or below 20 EUR/MWh are compliant whatever the matching
-    out2 = rf.compliance(snaps, ely, des, w, np.array([50.0, 15.0, 15.0, 50.0]), {"enabled": True})
+    out2 = rf.compliance(snaps, ely, des, w, np.array([50.0, 15.0, 15.0, 50.0]), {"enabled": True, "thresholdEurPerMwh": 20.0})
     assert out2["art63"]["operatingPeriodsAtOrBelow"] == 1
     assert_allclose(out2["art63"]["unmatchedMwhHourlyAfterRule"], 0.0, atol=1e-12)
 
 
 def test_grid_alternatives_are_reported_only() -> None:
-    cfg = rf.normalise_config({"enabled": True})
+    cfg = rf.normalise_config({"enabled": True, "temporal": "hourly"})
     out = rf.grid_alternatives(res_energy_mwh=950.0, total_energy_mwh=1000.0, emissions_t=10.0, load_mwh=1000.0, cfg=cfg,
                                electrolyser_hours=7000.0, hours=8760.0)
     assert out["art41"]["pass"] is True
@@ -180,10 +180,16 @@ def test_rfnbo_options_are_documented_for_describe_run_options() -> None:
         assert key in paths
 
 
-def test_an_emptied_number_takes_the_default_of_the_rule() -> None:
+def test_an_emptied_number_takes_that_of_the_regulation_and_a_choice_is_asked_for() -> None:
     from backend.component.demand.p2x import rfnbo
 
     empty = rfnbo.normalise_config({"additionalityMonths": None, "priceRule": {"thresholdEurPerMwh": None}})
-    assert (empty["additionalityMonths"], empty["priceRule"]["thresholdEurPerMwh"]) == (rfnbo.ADDITIONALITY_MONTHS_DEFAULT, rfnbo.PRICE_RULE_EUR_PER_MWH)
+    assert (empty["additionalityMonths"], empty["priceRule"]["thresholdEurPerMwh"]) == (rfnbo.ADDITIONALITY_MONTHS_DEFAULT, None)
+    assert empty["temporal"] is None and empty["priceRule"]["euaFactor"] == 0.36
+    with pytest.raises(ValueError, match="state the matching period"):
+        rfnbo.normalise_config({"enabled": True})
+    with pytest.raises(ValueError, match="state its price threshold"):
+        rfnbo.normalise_config({"priceRule": {"enabled": True}})
+    rfnbo.normalise_config({"enabled": True, "priceRule": {"enabled": True}}, stated=False)      # a finished run is only read
     zero = rfnbo.normalise_config({"additionalityMonths": 0, "priceRule": {"thresholdEurPerMwh": 0}})
     assert (zero["additionalityMonths"], zero["priceRule"]["thresholdEurPerMwh"]) == (0, 0)

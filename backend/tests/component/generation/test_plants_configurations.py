@@ -10,13 +10,12 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from backend.app.composites import catalog
 from backend.app.hook_registry import module_hooks as mh
 from backend.component.generation.plants import configurations as cc
 from backend.component.generation.plants import configurations_solve as cs
 from backend.run.engine.network import build_network
 from backend.tests._configurations_enumeration import OFF, Case, best
-from backend.tests._plants_fixtures import SCENARIO, add_plant, grid, stamps
+from backend.tests._plants_fixtures import SCENARIO, add_plant, build, grid, stamps
 
 QUIET = {"ccgt.min_up_time": 0, "ccgt.min_down_time": 0, "ccgt.vom": 0}
 SMALL = {"min": 20.0, "max": 60.0, "eta": 0.36}
@@ -93,7 +92,7 @@ def test_one_plain_configuration_is_the_plant_of_today() -> None:
 
 
 def test_a_plant_without_configurations_is_stored_as_before() -> None:
-    built = catalog.build_plant("ccgt", {"pNom": 100.0}, grid(4))
+    built = build("ccgt", {"pNom": 100.0}, grid(4))
     assert not set(cc.FIELDS) & set(built["spec"]) and "configurations" not in built["registry"]
 
 
@@ -172,6 +171,9 @@ def test_random_plants_against_all_ways_to_run_them(seed: int) -> None:
                 continue
             moves[a, b] = {"cost": float(rng.uniform(0, 2000)), "hours": float(rng.integers(0, 3)), "fuel": 0.0 if rng.random() < 0.5 else float(rng.uniform(0, 60))}
     size = 6
+    for (a, b), m in moves.items():
+        if m["hours"] and OFF not in (a, b):
+            m["output"] = min(modes[a]["min"], modes[b]["min"])
     # nothing that begins may be cut off by the end: the fuel of a transition is spread over its hours
     for m in moves.values():
         if m["hours"] > 1:

@@ -20,6 +20,7 @@ from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.app import composites as tools
 from backend.paths import BACKEND_DIR, REPO_ROOT
 from backend.tests import _composites_case as case
+from backend.tests._plants_fixtures import build, stated
 
 BEFORE = json.loads((BACKEND_DIR / "tests" / "fixtures" / case.BASELINE).read_text(encoding="utf-8"))
 PARTS = {
@@ -52,27 +53,21 @@ def _close(got: Any, want: Any, at: str = "") -> None:
         assert got == want, at
 
 
-#: Fields added after the baseline was taken. Blank they change no row, which is what the baseline shows.
-ADDED = ("storageFom", "currencyPerEur")
+def _component_rows(answer: dict[str, Any]) -> dict[str, Any]:
+    """``{action: {sheet: rows}}`` of the PyPSA components an answer writes. The registry and the instance sheet hold the inputs, which are stated now and were filled in before."""
+    out: dict[str, Any] = {}
+    for action, body in answer.items():
+        fragment = body.get("fragment") or (body.get("change") or {}).get("fragment") or {}
+        out[action] = {sheet: rows for sheet, rows in (fragment.get("sheets") or {}).items() if sheet not in ("RAGNAROK_PLANTS", "RAGNAROK_Composites", "RAGNAROK_P2X", "RAGNAROK_CompositeTemplates")}
+    return out
 
 
-def _as_before(value: Any) -> Any:
-    """``value`` with stored specs read and the added fields left out where they are blank."""
-    if isinstance(value, str) and value[:1] in ("{", "["):
-        try:
-            return _as_before(json.loads(value))
-        except ValueError:  # a text that only starts like one
-            return value
-    if isinstance(value, dict):
-        return {k: _as_before(v) for k, v in value.items() if not (k in ADDED and v is None)}
-    if isinstance(value, list):
-        return [_as_before(v) for v in value if not (isinstance(v, dict) and v.get("key") in ADDED and v["default"] is None)]
-    return value
-
-
-def test_without_a_part_the_types_are_as_before(client: TestClient) -> None:
+def test_the_types_fill_in_no_number(client: TestClient) -> None:
     got = client.get("/api/build/plant/types").json()
-    assert _as_before([{k: v for k, v in t.items() if k != "part"} for t in got["types"] if t["id"] != "pumped_hydro"]) == BEFORE["types"]  # the one type that is new
+    assert {t["id"] for t in got["types"]} == {t["id"] for t in BEFORE["types"]} | {"pumped_hydro"}
+    for t in got["types"]:
+        numbers = {f["key"]: f["default"] for f in t["fields"] if f["kind"] == "number" and f["default"] is not None}
+        assert numbers == {} and not {"technology", "verified"} & set(t), t["id"]
     assert got["turbines"] == ["ccgt", "ocgt"] and got["parts"] == list(PARTS)
 
 
@@ -84,13 +79,16 @@ def test_a_part_lists_only_its_types(client: TestClient, part: str) -> None:
 @pytest.mark.parametrize("name", case.CASES)
 def test_a_plant_through_its_part_gives_the_sheets_of_before(client: TestClient, name: str) -> None:
     got = case.sheets(client, name, part=case.CASES[name][0])
-    assert _as_before(got) == _as_before(BEFORE["sheets"][name])
+    _close(_component_rows(got), _component_rows(BEFORE["sheets"][name]))
 
 
 @pytest.mark.parametrize("name", case.CASES)
 def test_results_by_plant_are_those_of_before(client: TestClient, name: str) -> None:
     part = case.CASES[name][0]
-    _close(case.results(client, name, lambda bundle: plant_results(bundle, part=part)), BEFORE["results"][name])
+    before = json.loads(json.dumps(BEFORE["results"][name]))
+    for plant in before["plants"]:
+        (plant.get("cofiring") or {}).get("derate", {}).pop("basis", None)  # a label of the value, gone since 2026-12-30
+    _close(case.results(client, name, lambda bundle: plant_results(bundle, part=part)), before)
 
 
 def _model_of_all() -> dict[str, Any]:
@@ -98,7 +96,7 @@ def _model_of_all() -> dict[str, Any]:
 
     model = case.model()
     for type_id, spec in (("ocgt", {"pNom": 10}), ("bess", {"pNom": 10}), ("p2x", {"pNom": 10, "offtakeMw": 2})):
-        model = fragment_merge.merge_fragment(model, catalog.build_plant(type_id, spec, model)["fragment"])
+        model = fragment_merge.merge_fragment(model, build(type_id, spec, model)["fragment"])
         model = fragment_merge.merge_fragment(model, catalog.save_template_change(model, type_id)["fragment"])
     model["generators"].append({"name": "from_file", "bus": "grid", "p_nom": 1, "plant": "imported"})
     return model
@@ -127,7 +125,7 @@ def test_the_lists_of_a_part_and_what_it_refuses(client: TestClient) -> None:
     for source in ({"type": "bess"}, {"fromPlant": "bess"}, {"template": "bess_template"}):
         body = {"sessionId": SID, **source, "buses": ["town"], "prefix": "x"}
         assert client.post("/api/build/plant/place", json={**body, "part": "demand"}).status_code == 400, source
-        assert client.post("/api/build/plant/place", json={**body, "part": "storage"}).json()["plantIds"] == ["x_town"], source
+        assert client.post("/api/build/plant/place", json={**body, "spec": stated("bess") if "type" in source else {}, "part": "storage"}).json()["plantIds"] == ["x_town"], source
 
 
 def test_results_of_a_part_without_plants_are_refused(client: TestClient) -> None:
@@ -136,7 +134,7 @@ def test_results_of_a_part_without_plants_are_refused(client: TestClient) -> Non
     from backend.tests._plants_fixtures import SCENARIO, bundle
 
     model = case.model()
-    model = fragment_merge.merge_fragment(model, catalog.build_plant("bess", {"pNom": 10}, model)["fragment"])
+    model = fragment_merge.merge_fragment(model, build("bess", {"pNom": 10}, model)["fragment"])
     run = bundle(model, run_pypsa(model, SCENARIO, {}))
     assert [p["plantId"] for p in plant_results(run, part="storage")["plants"]] == ["bess"]
     with pytest.raises(PlantResultsError, match="no plant of 'demand'"):
@@ -145,21 +143,26 @@ def test_results_of_a_part_without_plants_are_refused(client: TestClient) -> Non
         plant_results(run, part="network")
 
 
-_PUMPED = {"pNom": 40, "pumpPower": 0.8, "maxHours": 4, "pumpEfficiency": 0.9, "turbineEfficiency": 0.8}
+_PUMPED = {"pNom": 40, "pumpPower": 0.8, "maxHours": 4, "pumpEfficiency": 0.9, "turbineEfficiency": 0.8, "cyclicSoc": True}
 
 
 def test_pumped_hydro_takes_every_number_from_the_user() -> None:
     model = case.model()
     fields = {f["key"]: f["default"] for t in catalog.list_types("storage") if t["id"] == "pumped_hydro" for f in t["fields"]}
-    assert {k for k, v in fields.items() if v not in (None, "")} == {"extendable", "cyclicSoc"}  # two ticks, no number
-    for key in _PUMPED:
-        with pytest.raises(types.PlantError):
+    assert {k for k, v in fields.items() if v not in (None, "")} == {"extendable"}  # a tick, no number
+    for key in ("pNom", "pumpPower", "maxHours", "cyclicSoc"):
+        with pytest.raises(types.PlantError, match=f"State.*{key}"):
             catalog.build_plant("pumped_hydro", {k: v for k, v in _PUMPED.items() if k != key}, model)
-    with pytest.raises(types.PlantError, match=r"overnight cost.*lifetime.*discount rate"):
+    with pytest.raises(types.PlantError, match="overnightCost"):
         catalog.build_plant("pumped_hydro", {**_PUMPED, "extendable": True}, model)
-    row = catalog.build_plant("pumped_hydro", _PUMPED, model)["fragment"]["sheets"]["storage_units"][0]
+    with pytest.raises(types.PlantError, match="discount rate"):
+        catalog.build_plant("pumped_hydro", {**_PUMPED, "extendable": True, "overnightCost": 1000}, model)
+    row = build("pumped_hydro", _PUMPED, model)["fragment"]["sheets"]["storage_units"][0]
     assert (row["p_nom"], row["p_min_pu"], row["max_hours"]) == (40, -0.8, 5.0)  # 4 h of output need 5 h x 40 MW in store
     assert not {"overnight_cost", "fom_cost", "marginal_cost", "lifetime"} & row.keys()
+    lossless = catalog.build_plant("pumped_hydro", {k: v for k, v in _PUMPED.items() if "Efficiency" not in k}, model)
+    row = lossless["fragment"]["sheets"]["storage_units"][0]
+    assert (row["efficiency_store"], row["efficiency_dispatch"]) == (1, 1) and any("no loss" in w for w in lossless["warnings"])
 
 
 def test_pumped_hydro_runs_and_is_read_back() -> None:
@@ -173,7 +176,7 @@ def test_pumped_hydro_runs_and_is_read_back() -> None:
     model["generators-p_max_pu"] = [{"snapshot": s["snapshot"], "cheap": 1.0 if i < 12 else 0.0} for i, s in enumerate(model["snapshots"])]
     sized = {**_PUMPED, "extendable": True, "pNomMax": 40, "overnightCost": 1000, "fixedCost": 10, "lifetime": 50, "discountRate": 0.05}
     for spec in (_PUMPED, sized):
-        built = fragment_merge.merge_fragment(model, catalog.build_plant("pumped_hydro", spec, model)["fragment"])
+        built = fragment_merge.merge_fragment(model, build("pumped_hydro", spec, model)["fragment"])
         found = plant_results(bundle(built, run_pypsa(built, SCENARIO, {})), part="storage")["plants"][0]
         store = found["storage"]
         assert store["dischargeMwh"] == pytest.approx(store["chargeMwh"] * 0.9 * 0.8, rel=1e-6) and store["dischargeMwh"] > 0
@@ -191,8 +194,8 @@ def test_mcp_passes_the_part(client: TestClient, monkeypatch: pytest.MonkeyPatch
     assert [p["plantId"] for p in call(tools.list_plants(part="demand"))["plants"]] == ["p2x"]
     assert [t["name"] for t in call(tools.list_composite_templates(part="generation"))["templates"]] == ["ocgt_template"]
     with pytest.raises(Exception, match="belongs to 'storage'"):
-        call(tools.add_plant("bess", {"plantId": "b2"}, part="generation", confirm=True))
-    assert call(tools.add_plant("bess", {"plantId": "b2"}, part="storage", confirm=True))["applied"] is True
+        call(tools.add_plant("bess", stated("bess", {"plantId": "b2"}), part="generation", confirm=True))
+    assert call(tools.add_plant("bess", stated("bess", {"plantId": "b2"}), part="storage", confirm=True))["applied"] is True
     assert call(tools.place_composite(["town"], from_plant="b2", part="storage", confirm=True))["plantIds"] == ["b2_town"]
 
 
