@@ -15,9 +15,15 @@ import {
   buildConversion,
   fetchConversionTemplates,
   type ConversionList,
+  type ConversionNumber,
   type ConversionOptions,
 } from 'model/build/api/build';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
+
+const NUMBERS: Array<[ConversionNumber, string]> = [
+  ['efficiency', 'Efficiency'], ['efficiency2', 'Efficiency of the second output'], ['capitalCost', 'Capital cost (currency per MW)'], ['fomPct', 'Fixed O&M (% of capital cost a year)'],
+  ['lifetime', 'Lifetime (years)'], ['marginalCost', 'Marginal cost (currency per MWh)'], ['fuelCost', 'Fuel price (currency per MWh of fuel)'], ['co2', 'CO2 of the fuel (t per MWh)'],
+];
 
 interface Props {
   model: WorkbookModel;
@@ -35,6 +41,8 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
   const [name, setName] = useState('');
   const [pNom, setPNom] = useState<number | null>(100);
   const [extendable, setExtendable] = useState(false);
+  const [values, setValues] = useState<ConversionOptions['values']>({});
+  const [carrierBuses, setCarrierBuses] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -54,7 +62,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
   const [resolvedAnchor, setResolvedAnchor] = useState('');
   const anchor = busNames.includes(anchorBus) ? anchorBus : resolvedAnchor;
 
-  const options: ConversionOptions = { anchorBus: anchor, name, pNom: pNom ?? 0, extendable, discountRate };
+  const options: ConversionOptions = { anchorBus: anchor, name, pNom: pNom ?? 0, extendable, discountRate, values, carrierBuses };
 
   /** The capacity is empty and nobody else sets it. */
   const needsCapacity = pNom === null && !extendable;
@@ -64,7 +72,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
     if (!template || busNames.length === 0 || needsCapacity) { setPreview(null); return undefined; }
     let live = true;
     const timer = window.setTimeout(() => {
-      buildConversion(template.id, { anchorBus: busNames.includes(anchorBus) ? anchorBus : undefined, name, pNom: pNom ?? 0, extendable, discountRate }, model)
+      buildConversion(template.id, { anchorBus: busNames.includes(anchorBus) ? anchorBus : undefined, name, pNom: pNom ?? 0, extendable, discountRate, values, carrierBuses }, model)
         .then((built) => {
           if (!live) return;
           setResolvedAnchor(built.anchorBus);
@@ -75,7 +83,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
         .catch((e: unknown) => { if (live) { setPreview(null); setWarnings([]); setLoadError(e instanceof Error ? e.message : 'could not build the conversion'); } });
     }, 150);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [template, anchorBus, busNames, name, pNom, needsCapacity, extendable, model, discountRate]);
+  }, [template, anchorBus, busNames, name, pNom, needsCapacity, extendable, model, discountRate, values, carrierBuses]);
 
   const apply = async () => {
     if (!anchor || !template || busy) return;
@@ -101,6 +109,8 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
     );
   }
 
+  const carriers = [template.input, template.output, template.output2].flatMap((end) => (end?.role === 'carrier' && end.carrier ? [end.carrier] : []));
+
   return (
     <div className="conversion-picker">
       <h4 className="conversion-picker__title">Add conversion technology</h4>
@@ -108,7 +118,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
 
       <label className="conversion-picker__field">
         <span>Technology</span>
-        <select className="ss-input" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+        <select className="ss-input" value={templateId} onChange={(e) => { setTemplateId(e.target.value); setValues({}); setCarrierBuses({}); }}>
           {templates.map((t) => (
             <option key={t.id} value={t.id}>{t.label}</option>
           ))}
@@ -147,6 +157,29 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
           <span>Let the solver size it</span>
         </label>
       </div>
+
+      <details>
+        <summary>Own numbers and buses</summary>
+        <p className="conversion-picker__hint">Blank = the number of the template, an example in no particular currency.</p>
+        {carriers.map((carrier) => (
+          <label key={carrier} className="conversion-picker__field">
+            <span>Bus for {carrier}</span>
+            <select className="ss-input" value={carrierBuses[carrier] ?? ''} onChange={(e) => setCarrierBuses({ ...carrierBuses, [carrier]: e.target.value })}>
+              <option value="">First {carrier} bus, or a new one</option>
+              {busNames.map((b) => <option key={b} value={b}>{b}</option>)}
+            </select>
+          </label>
+        ))}
+        {!template.plantType && NUMBERS.filter(([key]) => (key !== 'efficiency2' || template.output2) && ((key !== 'fuelCost' && key !== 'co2') || template.input.fuel)).map(([key, label]) => (
+          <label key={key} className="conversion-picker__field">
+            <span>{label}</span>
+            <NumberDraftInput
+              className="ss-input" value={values?.[key] ?? null} placeholder={String(template[key] ?? 0)}
+              onCommit={(v) => { const { [key]: _old, ...rest } = values ?? {}; setValues(v === null ? rest : { ...rest, [key]: v }); }}
+            />
+          </label>
+        ))}
+      </details>
 
       {preview && <p className="conversion-picker__preview">Creates: {preview}.</p>}
       {template.plantType && <p className="conversion-picker__hint">Built as a composite plant: edit it in Composites. Plants already in the model keep the numbers they have.</p>}

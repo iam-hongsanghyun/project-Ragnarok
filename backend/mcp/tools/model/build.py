@@ -59,7 +59,8 @@ async def snap_to_buses(sheet: str, buffer_km: float = 50.0, confirm: bool = Fal
         "list_conversions; 'anchor_bus' is the electricity bus (default: first electricity bus); p_nom is MW of ELECTRICITY for CCGT, OCGT and CHP "
         "(the Link gets p_nom / efficiency) and MW of input for the others, unless extendable=true (the solver sizes it: the row carries PyPSA's overnight_cost, "
         "fom_cost, lifetime and discount_rate, capital_cost blank; discount_rate, default the project's). CCGT and OCGT are built as composite plants, the same as add_plant builds from the same inputs: name is then the plant id (letters, digits, underscores), and edit_plant and remove_plant work on them. Only new builds count by electricity: a conversion that is already in a project or template (built per MW of fuel before 2026-12-24) is not rewritten. Without confirm=true "
-        "returns the fragment that would be merged."
+        "returns the fragment that would be merged. 'values' states numbers in the place of the template's (efficiency, efficiency2, capitalCost, lifetime, fuelCost, co2, marginalCost, fomPct; "
+        "the templates' costs are example numbers in no particular currency); 'carrier_buses' {carrier: bus} picks the gas, hydrogen or heat bus."
     ),
 )
 async def add_conversion(
@@ -70,13 +71,15 @@ async def add_conversion(
     extendable: bool = False,
     discount_rate: float | None = None,
     confirm: bool = False,
+    values: dict[str, float] | None = None,
+    carrier_buses: dict[str, str] | None = None,
 ) -> Any:
     gated = _needs_confirm(cheap=False) and not confirm
     if discount_rate is None:
         discount_rate = await project_setting("discountRate")
     res = await get_client().build_conversion(
         templateId=template_id, anchorBus=anchor_bus, name=name, pNom=p_nom,
-        extendable=extendable, discountRate=discount_rate, apply=not gated,
+        extendable=extendable, discountRate=discount_rate, values=values or {}, carrierBuses=carrier_buses or {}, apply=not gated,
     )
     return _gated_preview(res) if gated else res
 

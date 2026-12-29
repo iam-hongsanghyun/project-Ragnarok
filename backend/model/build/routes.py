@@ -95,6 +95,8 @@ class ConversionRequest(BaseModel):
     pNom: float = Field(100.0, description="MW, counted as the template's capacityBasis says: electricity for the gas plants that make power, else the input.")
     extendable: bool = False
     discountRate: float | None = Field(None, description="Written to the new row as discount_rate (PyPSA annuitises overnight_cost with it). Required when extendable; the UI sends Settings -> Discount rate.")
+    values: dict[str, float | None] = Field({}, description="Numbers of the template to use instead of its own: efficiency, efficiency2, capitalCost, lifetime, fuelCost, co2, marginalCost, fomPct.")
+    carrierBuses: dict[str, str] = Field({}, description="Bus to use for a carrier of the template (gas, hydrogen, heat). Blank = the first bus of that carrier, or a new one.")
     model: dict[str, list[dict[str, Any]]] | None = None
     apply: bool = Field(False, description="Merge the fragment into the session model.")
 
@@ -115,7 +117,7 @@ def build_conversion(req: ConversionRequest) -> dict[str, Any]:
     warnings: list[str] = []
     try:
         fragment = conversions.build_conversion_fragment(
-            template, anchor_bus=anchor, p_nom=req.pNom, extendable=req.extendable, name=req.name, model=model,
+            conversions.with_values(template, req.values), anchor_bus=anchor, carrier_buses=req.carrierBuses, p_nom=req.pNom, extendable=req.extendable, name=req.name, model=model,
             discount_rate=req.discountRate, warnings=warnings,
         )
     except ValueError as exc:

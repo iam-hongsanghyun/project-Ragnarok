@@ -36,6 +36,8 @@ export interface ConversionTemplate {
   lifetime?: number;
   fuelCost?: number;
   co2?: number;
+  marginalCost?: number;
+  fomPct?: number;
 }
 
 export interface ConversionList {
@@ -47,9 +49,16 @@ export async function fetchConversionTemplates(): Promise<ConversionList> {
   return readJson<ConversionList>(await fetch(`${API_BASE}/api/build/conversions`));
 }
 
+export type ConversionNumber = 'efficiency' | 'efficiency2' | 'capitalCost' | 'lifetime' | 'fuelCost' | 'co2' | 'marginalCost' | 'fomPct';
+
 /** `anchorBus` is optional: the backend then picks the default electricity bus of `model`.
  *  `discountRate` is written to an extendable row as PyPSA's `discount_rate` (Settings -> Discount rate). */
-export interface ConversionOptions { anchorBus?: string; name?: string; pNom: number; extendable: boolean; discountRate?: number }
+export interface ConversionOptions { anchorBus?: string; name?: string; pNom: number; extendable: boolean; discountRate?: number;
+  /** Numbers to use in the place of the template's. */
+  values?: Partial<Record<ConversionNumber, number>>;
+  /** `{carrier: bus}`; without one the first bus of the carrier, or a new one. */
+  carrierBuses?: Record<string, string>;
+}
 
 export interface ConversionBuild { fragment: WorkbookFragment; anchorBus: string; warnings?: string[] }
 
@@ -61,6 +70,6 @@ export async function buildConversion(
 ): Promise<ConversionBuild> {
   return postJson<ConversionBuild>('/api/build/conversion', {
     templateId, anchorBus: options.anchorBus || undefined, name: options.name, pNom: options.pNom,
-    extendable: options.extendable, discountRate: options.discountRate, model: modelForPlants(model),
+    extendable: options.extendable, discountRate: options.discountRate, values: options.values ?? {}, carrierBuses: options.carrierBuses ?? {}, model: modelForPlants(model),
   });
 }

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Iterable
 from typing import Any
 
 import pandas as pd
@@ -55,11 +56,16 @@ def electricity_flags(network: pypsa.Network) -> dict[str, bool]:
     carriers = network.carriers
     if "electricity" not in carriers.columns:
         return {}
+    return flags_of({"name": i[-1] if isinstance(i, tuple) else i, "electricity": v} for i, v in carriers["electricity"].items())
+
+
+def flags_of(rows: Iterable[dict[str, Any]] | None) -> dict[str, bool]:
+    """:func:`electricity_flags` from the rows of the carriers sheet."""
     out: dict[str, bool] = {}
-    for index, value in carriers["electricity"].items():
-        word = str(value).strip().lower()
-        if word in ("true", "1", "1.0", "yes") or word in ("false", "0", "0.0", "no"):
-            out[str(index[-1] if isinstance(index, tuple) else index)] = word in ("true", "1", "1.0", "yes")
+    for row in rows or ():
+        word = str(row.get("electricity")).strip().lower()
+        if word in ("true", "1", "1.0", "yes", "false", "0", "0.0", "no"):
+            out[str(row.get("name"))] = word in ("true", "1", "1.0", "yes")
     return out
 
 
