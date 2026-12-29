@@ -24,6 +24,7 @@ from backend.market.structure.stages.market_clock import pack
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_dispatch.settings import reserve_items
 from backend.paths import REPO_ROOT
+from backend.tests._market_dispatch_case import WORDS
 from backend.tests._market_example import EXAMPLE, sheets
 
 MARKET = [REPO_ROOT / "backend" / name for name in (
@@ -145,7 +146,7 @@ def test_the_example_chosen_row_by_row_is_the_example(rule: str, monkeypatch: py
     monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
     want = sheets(rule)
     made = {k: v for k, v in want.items() if k not in ("RAGNAROK_SimMarket", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues")}
-    for name, value in (("price_rule", rule), ("constrained_on", "cost"), ("constrained_off", "lost_margin"), ("buyer", "Kepco")):
+    for name, value in (("price_rule", rule), *((k, v) for k, v in WORDS.items() if k != "price_rule"), ("constrained_on", "cost"), ("constrained_off", "lost_margin"), ("buyer", "Kepco")):
         made = choose(made, "market", name=name, value=value)
     for whom, stage, decision, chosen, name, value in (
         ("Compute", "ST", "demand", "go_where_it_was_cheaper", "least_saving", 0),

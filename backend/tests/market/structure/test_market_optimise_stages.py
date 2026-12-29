@@ -12,7 +12,7 @@ from backend.market.market.companies.project_finance import run as finance
 from backend.market.structure.stages import market_dispatch
 from backend.market.structure.stages.market_clock.apply import due, standing
 from backend.market.structure.stages.market_optimise import lt, mt, pasa, settle, st
-from backend.tests._market_dispatch_case import by
+from backend.tests._market_dispatch_case import by, with_words
 from backend.tests.market.structure.test_market_baseline import play, step, system
 
 PATHS = "RAGNAROK_ChainPaths"
@@ -23,12 +23,12 @@ USE = 100 * 8760 / 8784  # MW: the use of a year in the hours of a leap year
 def _days(sheets: Tables, state: Tables, days: int) -> Tables:
     """The tables of days in 2032, in steps of 6 h, with the fleet that the years before left."""
     times = [t.strftime("%Y-%m-%d %H:%M") for t in pd.date_range(FIRST, periods=4 * days, freq="6h")]
-    return {
+    return with_words({
         **sheets, "state_assets": state["state_assets"], "state_accounts": [{"actor": a, "account": "cash", "value": 1e9} for a in ("G", "E", "C", "T")],
         "snapshots": [{"snapshot": t, "objective": 6, "stores": 6, "generators": 6} for t in times],
         "RAGNAROK_SimShapes": [{"snapshot": t, "flat": 1} for t in times],
         "RAGNAROK_SimMarket": [*sheets["RAGNAROK_SimMarket"], {"name": "buyer", "value": "T"}],
-    }
+    })
 
 
 def _step(day: int, days: int = 1, stage: str = "ST") -> Row:

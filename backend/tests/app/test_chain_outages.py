@@ -25,6 +25,7 @@ from backend.app.session import model_store
 from backend.market.structure.stages.chain import figures, report, settings
 from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
+from backend.tests._outage_data import with_outages
 from backend.tests._plants_fixtures import add_plant
 from backend.tests.market.structure.test_chain_paths import SCENARIO, _cost, _energy, _model
 from backend.tests.market.structure.test_chain_report import _solve_again
@@ -61,19 +62,39 @@ def test_a_row_of_several_units_loses_one_unit_at_a_time() -> None:
     assert outages.draw([Unit("generators", "a", 0.0, 24.0)], YEAR, seed=1, sample=1) == []
 
 
-def test_units_come_from_the_columns_then_the_settings() -> None:
+def test_only_a_unit_that_states_outage_data_fails() -> None:
     model = {
         "generators": [
-            {"name": "g", "carrier": "gas", "p_nom": 1000.0, "forced_outage_rate": 0.2, "outage_unit_mw": 250.0}, {"name": "h", "carrier": "gas", "p_nom": 10.0},
+            {"name": "g", "carrier": "gas", "p_nom": 1000.0, "forced_outage_rate": 0.2, "mean_time_to_repair": 9, "outage_unit_mw": 250.0}, {"name": "h", "carrier": "gas", "p_nom": 10.0},
             {"name": "w", "carrier": "onwind", "p_nom": 10.0}, {"name": "x", "carrier": "gas", "p_nom": 10.0, "active": False},
         ],
         "links": [{"name": "dc", "p_nom": 10.0}, {"name": "hv", "p_nom": 10.0, "forced_outage_rate": 0.01, "mean_time_to_repair": 5}],
     }
-    s = settings.to_settings({"defaultOutageRate": 0.03, "defaultRepairHours": 9})
-    assert chain_outages.units(model, s) == [Unit("generators", "g", 0.2, 9.0, 4), Unit("generators", "h", 0.03, 9.0), Unit("links", "hv", 0.01, 5.0)]
+    assert chain_outages.units(model) == [Unit("generators", "g", 0.2, 9.0, 4), Unit("links", "hv", 0.01, 5.0)]
     model["links"][1]["forced_outage_rate"] = 5
     with pytest.raises(HTTPException, match="links hv: forced_outage_rate = 5"):
-        chain_outages.units(model, s)
+        chain_outages.units(model)
+
+
+@pytest.mark.parametrize(("sheet", "columns", "text"), [
+    ("generators", {"forced_outage_rate": 0.1}, "generators u: forced_outage_rate = 0.1 is stated, but mean_time_to_repair is blank"),
+    ("links", {"mean_time_to_repair": 8}, "links u: mean_time_to_repair = 8 is stated, but forced_outage_rate is blank"),
+])
+def test_a_half_stated_unit_is_an_error_that_names_it_and_the_column(sheet: str, columns: dict[str, Any], text: str) -> None:
+    with pytest.raises(HTTPException) as stopped:
+        chain_outages.units({sheet: [{"name": "u", "carrier": "gas", "p_nom": 10.0, **columns}]})
+    assert stopped.value.status_code == 400 and text in stopped.value.detail
+
+
+def test_a_model_without_outage_data_has_no_outage() -> None:
+    model = {"generators": [{"name": "u", "carrier": "gas", "p_nom": 10.0}], "links": [{"name": "l", "p_nom": 10.0}]}
+    assert chain_outages.units(model) == []
+
+
+def test_the_removed_settings_are_dropped_from_a_project_and_refused_when_stated() -> None:
+    assert "defaultOutageRate" not in settings.clean({"defaultOutageRate": 0.05, "outages": "samples"})
+    refused = client.post("/api/chain/settings", json={"values": {"defaultRepairHours": 48}})
+    assert refused.status_code == 400 and "defaultRepairHours" in refused.json()["detail"]
 
 
 def test_the_water_of_a_hydro_cascade_is_no_unit_that_fails(store: Path) -> None:  # noqa: F811
@@ -81,12 +102,13 @@ def test_the_water_of_a_hydro_cascade_is_no_unit_that_fails(store: Path) -> None
     model = _model()
     dam = {"name": "dam", "bus": model["buses"][0]["name"], "turbineMw": 20, "energyPerWaterKwhM3": 1.0, "inflowM3s": 2.0, "reservoirM3": 1e5}
     model = add_plant(model, "hydro_cascade", {"plantId": "c", "dams": [dam]})[0]
-    s = settings.to_settings({"defaultOutageRate": 0.05})
-    assert not [u.name for u in chain_outages.units(model, s) if u.name.startswith("c_")]
-    name = _work(store, model, chainSettings={**ON, "outages": "average", "defaultOutageRate": 0.05})[1]["runName"]
+    with_outages(model, 0.05, 48)
+    next(g for g in model["generators"] if g["name"] == "c_dam_inflow").pop("forced_outage_rate", None)
+    assert not [u.name for u in chain_outages.units(model) if u.name.startswith("c_")]
+    name = _work(store, model, chainSettings={**ON, "outages": "average"})[1]["runName"]
     assert max(float(r["c_dam_inflow"]) for r in run_store.get_run(name)["result"]["outputs"]["series"]["generators-p"]) == pytest.approx(7.2)
-    next(g for g in model["generators"] if g["name"] == "c_dam_inflow")["forced_outage_rate"] = 0.1
-    assert [u.rate for u in chain_outages.units(model, s) if u.name == "c_dam_inflow"] == [0.1]
+    next(g for g in model["generators"] if g["name"] == "c_dam_inflow").update(forced_outage_rate=0.1, mean_time_to_repair=48)
+    assert [u.rate for u in chain_outages.units(model) if u.name == "c_dam_inflow"] == [0.1]
 
 
 # ── a trip under a ramp limit ────────────────────────────────────────────────
@@ -167,12 +189,12 @@ def _system(**diesel: Any) -> dict[str, Any]:
     return model
 
 
-ON = {**STEP4, "outages": "samples", "outageSamples": 3, "outageSeed": 5, "defaultOutageRate": 0.1, "defaultRepairHours": 10}
+ON = {**STEP4, "outages": "samples", "outageSamples": 3, "outageSeed": 5}
 
 
 def test_rate_zero_gives_the_run_without_outages(store: Path) -> None:  # noqa: F811
     plain = _work(store, _model(limit=True))[1]["runName"]
-    zero = _work(store, _model(limit=True), chainSettings={**ON, "defaultOutageRate": 0})[1]["runName"]
+    zero = _work(store, _model(limit=True), chainSettings=ON)[1]["runName"]
     cost = report.compare(plain, settings.to_settings({}))["st"]["cost"]
     seen = report.compare(zero, settings.to_settings({}))
     assert seen["outages"]["spread"]["cost"] == pytest.approx({"mean": cost, "standardError": 0.0, "lowest": cost, "highest": cost}, abs=1e-6 * cost)
@@ -181,7 +203,7 @@ def test_rate_zero_gives_the_run_without_outages(store: Path) -> None:  # noqa: 
 
 
 def test_a_chain_gives_mean_error_and_range_and_keeps_the_sample_nearest_the_mean(store: Path) -> None:  # noqa: F811
-    model = _system()
+    model = with_outages(_system(), 0.1, 10)
     signal, outcome = _work(store, model, chainSettings=ON)
     assert signal == "ok", outcome
     name = outcome["runName"]
@@ -212,13 +234,13 @@ def test_a_chain_gives_mean_error_and_range_and_keeps_the_sample_nearest_the_mea
     # ST again with more samples, on the same plans: the first three come out the same. Anything MT depends on is refused.
     again = report.compare(_solve_again(store, name, outageSamples=4), settings.to_settings({}))
     assert [s["cost"] for s in again["outages"]["samples"]][:3] == pytest.approx(costs) and again["mt"]["run"] == seen["mt"]["run"]
-    for change in ({"outages": "off"}, {"defaultOutageRate": 0.2}):
+    for change in ({"outages": "off"}, {"outageSeed": 6}):
         with pytest.raises(HTTPException, match="Run the chain instead"):
             report.st_again(name, None, change)
 
 
 def test_average_is_one_run_with_smaller_units(store: Path) -> None:  # noqa: F811
-    name = _work(store, _model(limit=True), chainSettings={**ON, "outages": "average"})[1]["runName"]
+    name = _work(store, with_outages(_model(limit=True), 0.1, 10), chainSettings={**ON, "outages": "average"})[1]["runName"]
     seen = report.compare(name, settings.to_settings({}))
     assert seen["outages"]["mode"] == "average" and seen["outages"]["spread"] is None
     assert max(float(r["D"]) for r in run_store.get_run(name)["result"]["outputs"]["series"]["generators-p"]) == pytest.approx(90)
@@ -226,8 +248,8 @@ def test_average_is_one_run_with_smaller_units(store: Path) -> None:  # noqa: F8
 
 def test_a_sample_without_a_solution_gives_no_mean(store: Path) -> None:  # noqa: F811
     """Diesel of 30 MW cannot replace D or C when both are needed. A sample that fails in the first window is recorded like any other."""
-    model = _system(p_nom=30.0)
-    chain = {**ON, "outageSamples": 4, "defaultOutageRate": 0.05}
+    model = with_outages(_system(p_nom=30.0), 0.05, 10)
+    chain = {**ON, "outageSamples": 4}
     seen = report.compare(_work(store, model, chainSettings=chain)[1]["runName"], settings.to_settings({}))
     assert seen["outages"]["failed"] and seen["outages"]["spread"] is None and seen["gapPercent"] is None
     assert any("no mean and no range" in w for w in seen["warnings"])
@@ -239,8 +261,8 @@ def test_a_sample_without_a_solution_gives_no_mean(store: Path) -> None:  # noqa
 
 
 def test_large_units_are_named_once_a_size_is_missing(store: Path) -> None:  # noqa: F811
-    model = _model(limit=True)
-    found = chain_outages.units(model, settings.to_settings(settings.clean(ON)))
+    model = with_outages(_model(limit=True), 0.1, 10)
+    found = chain_outages.units(model)
     large = chain_outages.too_large(model, BASE, found, settings.to_settings({}))
     assert [(u["name"], u["mw"], u["percent"]) for u in large] == [("diesel", 1000.0, 500.0), ("D", 100.0, 50.0), ("C", 100.0, 50.0)]
     assert chain_outages.too_large(model, BASE, [Unit("generators", "D", 0.1, 10.0, 5)], settings.to_settings({})) == []
@@ -255,7 +277,7 @@ def test_settings_preview_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) 
     from backend.mcp import server
     from backend.mcp.tools.structure import chain as chain_tools
 
-    model_store.save_model("default", _model(limit=True), filename="case.xlsx", scenario_name="")
+    model_store.save_model("default", with_outages(_model(limit=True), 0.1, 48), filename="case.xlsx", scenario_name="")
 
     class Direct:
         session_id = "default"
@@ -272,14 +294,14 @@ def test_settings_preview_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) 
 
     async def go() -> None:
         assert (await chain_tools.preview_chain(options=dict(BASE)))["outages"] == {"mode": "off", "samples": 10.0, "pick": "first", "seed": 42.0, "units": []}
-        await chain_tools.set_chain_settings({"outages": "samples", "outageSamples": 2, "defaultOutageRate": 0.1}, confirm=True)
+        await chain_tools.set_chain_settings({"outages": "samples", "outageSamples": 2}, confirm=True)
         shown = {s["key"]: s["value"] for s in (await chain_tools.get_chain_paths())["settings"] if s["group"] == "outages"}
-        assert shown == {"outages": "samples", "outageSamples": 2, "outagePick": "first", "outageRankBy": "unserved", "outageShown": "mean", "outageSeed": 42, "defaultOutageRate": 0.1, "defaultRepairHours": 48, "largeUnitWarnPct": 10}
+        assert shown == {"outages": "samples", "outageSamples": 2, "outagePick": "first", "outageRankBy": "unserved", "outageShown": "mean", "outageSeed": 42, "largeUnitWarnPct": 10}
         seen = (await chain_tools.preview_chain(options=dict(BASE)))["outages"]
         assert seen["samples"] == 2 and seen["units"][0] == {"component": "generators", "name": "D", "rate": 0.1, "repairHours": 48.0, "units": 1}
 
     asyncio.run(go())
     assert client.post("/api/chain/settings", json={"values": {"outageSamples": 2.5}}).status_code == 400
-    run = _work(store, _system(), chainSettings=ON)[1]["runName"]
+    run = _work(store, with_outages(_system(), 0.1, 10), chainSettings=ON)[1]["runName"]
     got = asyncio.run(chain_tools.get_chain_run(run))
     assert got["outages"]["spread"]["cost"]["mean"] > 0

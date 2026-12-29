@@ -14,6 +14,7 @@ from fastapi import HTTPException
 
 from backend.market.structure.stages.chain import adequacy_loop, definition, report, reserve_share, settings
 from backend.results.results.history import run_store
+from backend.tests._outage_data import with_outages
 from backend.tests.market.structure.test_chain_invest import START, _sized
 from backend.tests.market.structure.test_chain_paths import _model
 from backend.tests.market.structure.test_chain_run import STEP4, _chain, _work, store  # noqa: F401 - store is a fixture
@@ -22,7 +23,7 @@ WINDOW = {"snapshotStart": 0, "snapshotCount": 1000}
 
 
 def _settings(**values: Any) -> Any:
-    return settings.to_settings(settings.clean({"loleSamples": 400, "defaultRepairHours": 5, **values}))
+    return settings.to_settings(settings.clean({"loleSamples": 400, **values}))
 
 
 def _two(**sheets: Any) -> dict[str, Any]:
@@ -31,7 +32,7 @@ def _two(**sheets: Any) -> dict[str, Any]:
         "buses": [{"name": "b"}], "carriers": [{"name": c} for c in ("gas", "solar", "battery")],
         "snapshots": [{"snapshot": t.isoformat()} for t in pd.date_range("2030-01-01", periods=1000, freq="h")],
         "loads": [{"name": "L", "bus": "b", "p_set": 100.0}],
-        "generators": [{"name": "a", **unit, "forced_outage_rate": 0.1}, {"name": "c", **unit, "forced_outage_rate": 0.2}], **sheets,
+        "generators": [{"name": "a", **unit, "forced_outage_rate": 0.1, "mean_time_to_repair": 5}, {"name": "c", **unit, "forced_outage_rate": 0.2, "mean_time_to_repair": 5}], **sheets,
     }
 
 
@@ -50,7 +51,7 @@ def test_lole_of_two_units_is_the_hand_formula() -> None:
 
 def test_nothing_is_missing_in_an_adequate_system() -> None:
     model = _two()
-    model["generators"].append({"name": "sure", "bus": "b", "carrier": "gas", "p_nom": 100.0, "forced_outage_rate": 0.0})
+    model["generators"].append({"name": "sure", "bus": "b", "carrier": "gas", "p_nom": 100.0, "forced_outage_rate": 0.0, "mean_time_to_repair": 5})
     system = adequacy_loop.System(model, WINDOW, _settings(loleTarget=0))
     assert system.lole() == (0.0, 0.0) and system.shortfall(0.0) == 0.0
 
@@ -97,8 +98,8 @@ def test_credits() -> None:
         storage_units=[{"name": "bat", "bus": "b", "carrier": "battery", "p_nom": 0.0, "max_hours": 4.0}],
     )
     model["generators"] = [
-        {"name": "sure", "bus": "b", "carrier": "gas", "p_nom": 120.0, "forced_outage_rate": 0.0},
-        {"name": "gas", "bus": "b", "carrier": "gas", "p_nom": 0.0, "forced_outage_rate": 0.1, "p_max_pu": 0.9},
+        {"name": "sure", "bus": "b", "carrier": "gas", "p_nom": 120.0, "forced_outage_rate": 0.0, "mean_time_to_repair": 5},
+        {"name": "gas", "bus": "b", "carrier": "gas", "p_nom": 0.0, "forced_outage_rate": 0.1, "mean_time_to_repair": 5, "p_max_pu": 0.9},
         {"name": "sun", "bus": "b", "carrier": "solar", "p_nom": 0.0, "p_max_pu": 0.5},
     ]
     system = adequacy_loop.System(model, WINDOW, _settings(loleSamples=2))
@@ -113,7 +114,7 @@ def test_fewer_search_steps_give_a_coarser_credit() -> None:
     """Short by 40 MW: sun is worth 0.4 of a 100 MW block. A search of ``n`` halvings is off by at most ``2**-n``."""
     model = _two(loads=[{"name": "L", "bus": "b", "p_set": 160.0}])
     model["generators"] = [
-        {"name": "sure", "bus": "b", "carrier": "gas", "p_nom": 120.0, "forced_outage_rate": 0.0},
+        {"name": "sure", "bus": "b", "carrier": "gas", "p_nom": 120.0, "forced_outage_rate": 0.0, "mean_time_to_repair": 5},
         {"name": "sun", "bus": "b", "carrier": "solar", "p_nom": 0.0, "p_max_pu": 0.5},
     ]
 
@@ -191,7 +192,7 @@ def test_a_fixed_system_is_only_measured() -> None:
 
 # ── in a chain ───────────────────────────────────────────────────────────────
 
-LOOP = {**STEP4, "adequacyLoop": "on", "loleTarget": 100, "loleSamples": 50, "defaultOutageRate": 0.1, "defaultRepairHours": 10}
+LOOP = {**STEP4, "adequacyLoop": "on", "loleTarget": 100, "loleSamples": 50}
 
 
 def _units(mw: float = 20.0) -> dict[str, Any]:
@@ -204,7 +205,7 @@ def _units(mw: float = 20.0) -> dict[str, Any]:
 
 def test_a_chain_builds_until_the_target_is_met(store: Path) -> None:  # noqa: F811
     """Without the loop LT builds the 200 MW of the peak, and any outage at 200 MW is then a shortfall."""
-    signal, outcome = _work(store, _units(), chainSettings=LOOP)
+    signal, outcome = _work(store, with_outages(_units(), 0.1, 10), chainSettings=LOOP)
     assert signal == "ok", outcome
     seen = report.compare(outcome["runName"], START)
     a = seen["adequacy"]
@@ -234,7 +235,7 @@ def test_the_loop_is_off_unless_asked_for(store: Path) -> None:  # noqa: F811
 def test_maintenance_is_placed_again_in_every_pass(store: Path) -> None:  # noqa: F811
     model = _units()
     model["generators"][0] |= {"maintainable": True, "maintenance_duration": 24.0}
-    seen = report.compare(_work(store, model, chainSettings={**LOOP, "loleTarget": 400})[1]["runName"], START)
+    seen = report.compare(_work(store, with_outages(model, 0.1, 10), chainSettings={**LOOP, "loleTarget": 400})[1]["runName"], START)
     assert len(seen["adequacy"]["passes"]) > 1 and seen["adequacy"]["met"]
     (unit,) = seen["maintenance"]["units"]
     assert unit["mw"] == pytest.approx(next(r["value"] for r in seen["lt"]["capacities"] if r["name"] == "base"), abs=1e-3)
@@ -242,7 +243,7 @@ def test_maintenance_is_placed_again_in_every_pass(store: Path) -> None:  # noqa
 
 def test_a_row_that_fails_as_one_block_is_named(store: Path) -> None:  # noqa: F811
     """More MW of the peak unit do not help while it is out: the loop stops at its limit and says why."""
-    seen = report.compare(_work(store, _sized(), chainSettings={**LOOP, "maxRounds": 2})[1]["runName"], START)
+    seen = report.compare(_work(store, with_outages(_sized(), 0.1, 10), chainSettings={**LOOP, "maxRounds": 2})[1]["runName"], START)
     assert seen["adequacy"]["status"] == "rounds" and len(seen["adequacy"]["passes"]) == 3
     assert any("maxRounds" in w for w in seen["warnings"])
     assert any(w.startswith("peak fails as one unit") and "cannot bring LOLE below" in w for w in seen["warnings"])
@@ -252,16 +253,16 @@ def test_a_target_that_cannot_be_reached_is_said(store: Path) -> None:  # noqa: 
     model = _sized()
     for g in model["generators"]:
         g["p_nom_max"] = 110.0
-    signal, outcome = _work(store, model, chainSettings=LOOP)
+    signal, outcome = _work(store, with_outages(model, 0.1, 10), chainSettings=LOOP)
     assert signal == "err" and "cannot be reached: LT has no solution with" in str(outcome)
     # Nothing to build: measured once, and a warning.
-    seen = report.compare(_work(store, _model(), chainSettings={**LOOP, "loleTarget": 0})[1]["runName"], START)
+    seen = report.compare(_work(store, with_outages(_model(), 0.1, 10), chainSettings={**LOOP, "loleTarget": 0})[1]["runName"], START)
     assert seen["adequacy"]["status"] == "fixed" and any("No asset is extendable" in w for w in seen["warnings"])
     without = _chain()
     without["stages"] = [s for s in without["stages"] if s["kind"] != "adequacy"]
     without["links"] = definition.plan_links(without)
     with pytest.raises(HTTPException, match="needs the LT and PASA stages"):
-        _work(store, _sized(), without, chainSettings=LOOP)
+        _work(store, with_outages(_sized(), 0.1, 10), without, chainSettings=LOOP)
 
 
 # ── over investment periods ──────────────────────────────────────────────────

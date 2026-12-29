@@ -485,7 +485,7 @@ def test_every_reader_of_the_charges_gives_the_same_money(charged: Run) -> None:
 
 def plan(rows: dict[str, tuple[Any, str]]) -> dict[str, Rows]:
     policies = [{"policy": "plan", "instrument": k, "applies_to": "all", "value": v, "unit": unit} for k, (v, unit) in rows.items()]
-    return {"RAGNAROK_SimMarket": [{"name": "price_rule", "value": "uniform"}], "RAGNAROK_SimPolicies": policies}
+    return {"RAGNAROK_SimMarket": [{"name": k, "value": v} for k, v in (("price_rule", "uniform"), ("offer_rule", "cost"), ("price_setting", "units"))], "RAGNAROK_SimPolicies": policies}
 
 
 def day(app: App, rows: dict[str, tuple[Any, str]], by_tool: bool = False) -> dict[str, Any]:

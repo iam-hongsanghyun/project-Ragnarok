@@ -35,7 +35,7 @@ def test_as_produced_covers_what_the_buyer_uses_in_the_same_hour() -> None:
     ({"untaken": "buyer"}, 2.64 * (70 - 50)),  # the market income of it goes to the buyer
 ])
 def test_take_or_pay(terms: dict[str, Any], extra: float) -> None:
-    contract = ppa(take_or_pay=0.9, settlement="month", **terms)
+    contract = ppa(quantity_form="as_produced", take_or_pay=0.9, settlement="month", **terms)
     assert _first([contract])["revenue"] == pytest.approx(365 * (6.0 * 70 + 3.6 * 50 + extra))
 
 
@@ -57,7 +57,7 @@ def test_replacement_is_a_swap_with_the_market_and_more_than_the_plant_makes_is_
 
 def test_credit_of_one_year_is_used_in_later_ones() -> None:
     # The year is one period: 90% of 960 are the least, 600 are taken, so credit only grows.
-    row = _first([ppa(take_or_pay=0.9, settlement="year", untaken="carry_over")])
+    row = _first([ppa(quantity_form="as_produced", take_or_pay=0.9, settlement="year", untaken="carry_over")])
     assert row["revenue"] == pytest.approx(365 * (6.0 * 70 + 3.6 * 50 + 2.64 * 70))
 
 

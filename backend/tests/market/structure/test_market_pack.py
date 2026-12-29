@@ -17,6 +17,7 @@ from backend.market.structure.stages.market_clock import pack
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.parts import Parts, resolve
 from backend.market.structure.stages.market_clock.runner import Done, Simulation
+from backend.tests._market_dispatch_case import say
 from backend.tests._market_example import EXAMPLE, dispatch, sheets
 
 _installed, _install_reason = mago_gate.mago_installed()
@@ -76,9 +77,8 @@ def test_the_example_with_the_pack(rule: str) -> None:
 
 
 def _offers(rule: str, published: str | None, **values: Any) -> Tables:
-    tables = sheets("zonal")
-    tables["RAGNAROK_SimMarket"] += [{"name": "offer_rule", "value": "offer"}, {"name": "payment_rule", "value": "as_offered"}]
-    tables["RAGNAROK_SimMarket"] += [] if published is None else [{"name": "offers_published", "value": published}]
+    tables = say(sheets("zonal"), offer_rule="offer", payment_rule="as_offered")
+    tables["RAGNAROK_SimMarket"] += [] if published is None else [{"name": "offers_published", "value": published}, {"name": "offers_published_after_days", "value": 1}]
     tables["RAGNAROK_SimRules"].append({"applies_to": "generator", "stage": "ST", "decision": "offer", "rule": rule})
     units = {"trying": "0-1", "forgetting": "0-1", "looking": "0-1"}
     tables["RAGNAROK_SimRuleValues"] += [{"applies_to": "generator", "decision": "offer", "name": n.replace("_", "/") if n.startswith("markup") else n, "value": v,
@@ -115,7 +115,7 @@ def test_the_check_names_what_the_rules_miss() -> None:
 
 def test_the_check_names_a_wait_that_is_too_long_for_a_rule() -> None:
     tables = _offers("offer_against_rivals", "yes", **MARKUPS, looking=1)
-    tables["RAGNAROK_SimMarket"].append({"name": "offers_published_after_days", "value": 2})
+    next(r for r in tables["RAGNAROK_SimMarket"] if r["name"] == "offers_published_after_days")["value"] = 2
     assert any("offer_against_rivals of GenA" in p and "needs the offers of the day before" in p for p in check_inputs(tables, SETTINGS)["problems"])
 
 
@@ -163,7 +163,7 @@ def test_the_check_names_the_forecast_a_rule_needs() -> None:
     tables = _learns("offer_by_situation", SITUATIONS | {"by_tightness": 1, "tight_share/1": 0.5})
     if not any("needs" in p for p in check_inputs(tables, SETTINGS)["problems"]):
         pytest.skip("the installed power pack does not say what a value needs of other tables")
-    tables["RAGNAROK_SimMarket"].append({"name": "offers_published", "value": "yes"})
+    tables["RAGNAROK_SimMarket"] += [{"name": "offers_published", "value": "yes"}, {"name": "offers_published_after_days", "value": 1}]
     problems = check_inputs(tables, SETTINGS)["problems"]
     assert len(problems) == 1 and problems[0].startswith("RAGNAROK_ForecastLoad, column ") and "(GenA, GenB)" in problems[0]
     # The rules are listed from the sheets without the series, where a forecast can stand that is not seen.

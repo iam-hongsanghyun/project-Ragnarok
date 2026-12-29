@@ -22,7 +22,7 @@ def test_without_terms_only_the_use_of_the_same_hour_is_paid() -> None:
 
 def test_take_or_pay_with_low_use() -> None:
     # Offered 960, taken 600. 90% of 960 is 864, so 264 MWh are paid for and not used.
-    terms = {"take_or_pay": 0.9, "settlement": "month"}
+    terms = {"quantity_form": "as_produced", "take_or_pay": 0.9, "settlement": "month"}
     ledger, state = settle(ONE, [ppa(**terms, untaken="seller")])
     assert paid(ledger, "take_or_pay", "Factory", "2030-01") == pytest.approx(264 * 70)
     assert paid(ledger, "ppa") == 600 * 70
@@ -47,7 +47,7 @@ def test_the_buyer_does_not_pay_for_a_fixed_quantity_that_was_not_offered() -> N
 
 def test_a_period_across_months_and_what_is_carried_over() -> None:
     # January: 264 MWh paid for and not used. In February the factory uses 100 MW and takes all 960; 864 are its least, so 96 of them were paid for already.
-    contract = ppa(take_or_pay=0.9, settlement="month", untaken="carry_over")
+    contract = ppa(quantity_form="as_produced", take_or_pay=0.9, settlement="month", untaken="carry_over")
     days = [("2030-01-10", {}), ("2030-01-20", {}), ("2030-02-05", {"use": 100.0})]
     ledger, state = settle(days, [contract])
     assert paid(ledger, "take_or_pay", time="2030-01") == pytest.approx(2 * 264 * 70)  # charged in February, for January
@@ -62,7 +62,7 @@ def test_a_period_across_months_and_what_is_carried_over() -> None:
 
 
 def test_a_run_that_stops_inside_a_month_keeps_the_open_period() -> None:
-    ledger, state = settle(ONE, [ppa(take_or_pay=0.9, settlement="month", untaken="seller")], close=False)
+    ledger, state = settle(ONE, [ppa(quantity_form="as_produced", take_or_pay=0.9, settlement="month", untaken="seller")], close=False)
     assert paid(ledger, "take_or_pay") == 0
     row = state["state_contract_periods"][0]
     assert (row["period"], row["offered"], row["taken"], row["untaken_value"]) == ("2030-01", 960, 600, 12000)
@@ -95,7 +95,7 @@ def test_missing_supply_is_replaced_from_the_market() -> None:
 
 def test_a_yearly_quantity_is_used_up_by_what_is_taken() -> None:
     # 87600 MWh/year is 10 MW: 240 MWh of the day, all as stated. 80% of them are the least; the works takes 600.
-    contract = ppa(take_or_pay=0.8, settlement="month", untaken="seller", quantity=87600, quantity_unit="MWh/year")
+    contract = ppa(quantity_form="as_produced", take_or_pay=0.8, settlement="month", untaken="seller", quantity=87600, quantity_unit="MWh/year")
     ledger, state = settle(ONE, [contract])
     assert paid(ledger, "take_or_pay") == 0
     assert state["state_balances"][0]["left"] == 87600 - 600
@@ -131,8 +131,8 @@ def test_a_tariff_by_hour() -> None:
 
 
 @pytest.mark.parametrize(("terms", "said"), [
-    ({"take_or_pay": 0.8}, "settlement is blank"),
-    ({"take_or_pay": 0.8, "settlement": "month"}, "untaken is blank"),
+    ({"take_or_pay": 0.8}, "quantity_form is blank"), ({"quantity_form": "as_produced", "take_or_pay": 0.8}, "settlement is blank"),
+    ({"quantity_form": "as_produced", "take_or_pay": 0.8, "settlement": "month"}, "untaken is blank"),
     ({"take_or_pay": 1.2}, "between 0 and 1"),
     ({"min_supply": 0.8}, "quantity is blank"),
     ({"min_supply": 0.8, "quantity": 1, "quantity_unit": "MW"}, "shortfall_rule is blank"),
@@ -141,7 +141,7 @@ def test_a_tariff_by_hour() -> None:
     ({"grid_charge": 5}, "grid_charge_to is blank"), ({"grid_charge": 5, "grid_charge_to": "Nobody"}, "not in RAGNAROK_SimActors"),
     ({"on_site": "nowhere"}, "not in RAGNAROK_SimSites"), ({"quantity_form": "fixed"}, "quantity is blank"),
     ({"min_mw": 5, "quantity": 1, "quantity_unit": "MW"}, "below min_mw"),
-    ({"on_site": "office"}, "pv is at N, not at the site office"), ({"take_or_pay": 1, "settlement": "year", "untaken": "seller", "buyer": "company"}, "must be one actor"),
+    ({"on_site": "office"}, "pv is at N, not at the site office"), ({"quantity_form": "as_produced", "take_or_pay": 1, "settlement": "year", "untaken": "seller", "buyer": "company"}, "must be one actor"),
 ])
 def test_what_is_missing_or_wrong_is_named(terms: dict, said: str) -> None:
     with pytest.raises(ExchangeError, match=said):
@@ -160,7 +160,7 @@ def test_a_bill_is_never_for_more_than_was_offered_or_stated() -> None:
 
 
 def test_payments_add_up_to_nothing_with_every_term() -> None:
-    contract = ppa(take_or_pay=0.9, min_supply=0.9, shortfall_rule="replace", settlement="month", untaken="buyer", curtailment_counts="yes", quantity=100, quantity_unit="MW",
+    contract = ppa(quantity_form="as_produced", take_or_pay=0.9, min_supply=0.9, shortfall_rule="replace", settlement="month", untaken="buyer", curtailment_counts="yes", quantity=100, quantity_unit="MW",
                    grid_charge=5, grid_charge_to="Grid", other_charge=1, other_charge_to="outside", on_site="works")
     ledger, _ = settle([("2030-01-10", {}), ("2030-03-10", {"use": 0.0})], [contract], office=10.0)
     assert {"take_or_pay", "resale", "replacement", "grid_charge", "other_charge"} <= {r["reason"] for r in ledger}

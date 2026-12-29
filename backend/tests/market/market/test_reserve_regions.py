@@ -265,7 +265,7 @@ def test_a_downward_product_by_region() -> None:
 
 def test_storage_holds_for_the_region_it_is_in() -> None:
     battery = {"name": "bat", "bus": "s", "carrier": "battery", "p_nom": 40.0, "max_hours": 10.0, "state_of_charge_initial": 400.0, "marginal_cost": 500.0}
-    res = _run(_model(storage_units=[battery]), **_asks(60, 80), includeStorageUnits=True)
+    res = _run(_model(storage_units=[battery]), **_asks(60, 80), includeStorageUnits=True, reserveDurationHours=1)
     assert _seen(res) == {"north": (60, 60, 0, 0, 40), "south": (80, 80, 0, 0, 0)}
     assert {g["name"] for g in _in(res["reserve"])["south"]["byGenerator"]} == {"as", "bat"}
 
@@ -274,7 +274,7 @@ def test_storage_holds_for_the_region_it_is_in() -> None:
 def test_flexible_demand_holds_for_the_region_of_its_load(load: str, region: str, price: tuple[float, float]) -> None:
     """A load that may drop 30 MW at 600 per MWh holds 30 MW of reserve where it is: that region then has enough."""
     cut = {"name": "cut", "kind": "reduce", "load": load, "p_max_mw": 35, "cost": 600}
-    res = _run(_model(**{flex.SHEET: [cut]}), **_asks(60, 80), includeFlexDemand=True)
+    res = _run(_model(**{flex.SHEET: [cut]}), **_asks(60, 80), includeFlexDemand=True, reserveDurationHours=1)
     assert tuple(_seen(res)[z][-1] for z in ("north", "south")) == pytest.approx(price, abs=1e-6)
     assert [r["name"] for r in _in(res["reserve"])[region]["byGenerator"] if r["carrier"] == "Flexible demand"] == ["cut"]
     assert _seen(res)[region][0] == {"north": 60, "south": 80}[region]
@@ -301,7 +301,7 @@ def test_a_plant_with_configurations_holds_for_the_region_it_feeds() -> None:
 @pytest.mark.parametrize("kind", [{"kind": "serve", "bus": "s", "p_max_mw": 40, "energy_mwh": 80}, {"kind": "shift", "load": "Ls", "p_min_mw": 60, "p_max_mw": 140, "energy_mwh": 100}])
 def test_work_and_shifted_load_count_in_their_region(kind: dict[str, Any]) -> None:
     """The load that a resource moves to a bus of its own still counts in the requirement, and what it can delay holds reserve there."""
-    res = _run(_model(8, **{flex.SHEET: [{"name": "f", **kind}]}), requirementType="fraction", fraction=0.8, includeFlexDemand=True)
+    res = _run(_model(8, **{flex.SHEET: [{"name": "f", **kind}]}), requirementType="fraction", fraction=0.8, includeFlexDemand=True, reserveDurationHours=1)
     assert {z: v[0] for z, v in _seen(res).items()} == {"north": 80, "south": 80}
     south, north = (_in(res["reserve"])[z] for z in ("south", "north"))
     assert "f" in {r["name"] for r in south["byGenerator"]} and "f" not in {r["name"] for r in north["byGenerator"]}

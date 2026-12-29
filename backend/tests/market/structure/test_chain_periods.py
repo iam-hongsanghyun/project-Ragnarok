@@ -22,6 +22,7 @@ from backend.app.session import model_store
 from backend.market.structure.stages.chain import adequacy_loop, paths, pathway, periods, report, settings
 from backend.results.results.history import run_store
 from backend.run.queue.progress import parallel_parts
+from backend.tests._outage_data import with_outages
 from backend.tests.market.structure.test_chain_invest import _sized
 from backend.tests.market.structure.test_chain_paths import SCENARIO, STAMPS, _limit_plan, _model
 from backend.tests.market.structure.test_chain_run import BASE, STEP4, _chain, _work, store  # noqa: F401
@@ -461,7 +462,7 @@ def test_a_single_year_run_does_not_change(store: Path) -> None:  # noqa: F811
 
 # ── the reliability target ───────────────────────────────────────────────────
 
-LOOP = {**STEP4, "adequacyLoop": "on", "loleTarget": 100, "loleSamples": 50, "defaultOutageRate": 0.1, "defaultRepairHours": 10}
+LOOP = {**STEP4, "adequacyLoop": "on", "loleTarget": 100, "loleSamples": 50}
 
 
 def _units(loads: dict[int, float], *more: dict[str, Any]) -> dict[str, Any]:
@@ -481,7 +482,7 @@ def _measured_again(run: str) -> float:
 
 def test_lt_builds_for_the_period_that_misses_the_target(store: Path) -> None:  # noqa: F811
     """2030 has half the load, so what LT builds for 2040 is plenty there. LT builds 200 MW for the 200 MW peak of 2040: any outage is a shortfall."""
-    signal, outcome = _work(store, _units({2030: 0.5, 2040: 1.0}), pathwayConfig=TWO, chainSettings=LOOP)
+    signal, outcome = _work(store, with_outages(_units({2030: 0.5, 2040: 1.0}), 0.1, 10), pathwayConfig=TWO, chainSettings=LOOP)
     assert signal == "ok", outcome
     seen = report.compare(outcome["runName"], START)
     a = seen["adequacy"]
@@ -501,9 +502,9 @@ def test_lt_builds_for_the_period_that_misses_the_target(store: Path) -> None:  
 
 
 def test_one_period_to_a_target_equals_the_loop_of_one_year(store: Path) -> None:  # noqa: F811
-    alone = report.compare(_work(store, _units({2030: 1.0}) | {k: v for k, v in _sized().items() if k in ("snapshots", "loads-p_set")},
+    alone = report.compare(_work(store, with_outages(_units({2030: 1.0}), 0.1, 10) | {k: v for k, v in _sized().items() if k in ("snapshots", "loads-p_set")},
                                  chainSettings=LOOP)[1]["runName"], START)
-    seen = report.compare(_work(store, _units({2030: 1.0}), pathwayConfig=_pathway((2030, 1.0, 1.0)), chainSettings=LOOP)[1]["runName"], START)
+    seen = report.compare(_work(store, with_outages(_units({2030: 1.0}), 0.1, 10), pathwayConfig=_pathway((2030, 1.0, 1.0)), chainSettings=LOOP)[1]["runName"], START)
     one, many = alone["adequacy"], seen["adequacy"]
     assert "periods" not in one and len(one["passes"]) > 1
     for key in ("status", "met", "used", "lole", "target", "samples", "seed", "peakLoadMw"):
@@ -519,7 +520,7 @@ def test_one_period_to_a_target_equals_the_loop_of_one_year(store: Path) -> None
 def test_an_asset_gives_credit_only_where_it_exists(store: Path) -> None:  # noqa: F811
     """``early`` is gone in 2040 and ``late`` is not there in 2030, both at half the price of the peak unit. With the same load, both years miss."""
     model = _units({2030: 1.0, 2040: 1.0}, {"name": "early", "build_year": 2030, "lifetime": 5.0, "capital_cost": 250.0}, {"name": "late", "build_year": 2040, "capital_cost": 250.0})
-    signal, outcome = _work(store, model, pathwayConfig=TWO, chainSettings=LOOP)
+    signal, outcome = _work(store, with_outages(model, 0.1, 10), pathwayConfig=TWO, chainSettings=LOOP)
     assert signal == "ok", outcome
     seen = report.compare(outcome["runName"], START)
     a, built = seen["adequacy"], {r["name"]: r["value"] for r in seen["lt"]["capacities"]}
@@ -538,7 +539,7 @@ def test_maintenance_of_the_loop_is_that_of_each_year(store: Path, together: boo
         _side_by_side(store)
     model = {**_units({2030: 1.0}), **{k: v for k, v in _sized().items() if k in ("snapshots", "loads-p_set")}}
     model["generators"][0] |= {"maintainable": True, "maintenance_duration": 24.0}
-    signal, outcome = _work(store, model, pathwayConfig=_pathway((2030, 1.0, 10.0), (2040, 0.5, 5.0), snapshotMappingMode="shared"), chainSettings={**LOOP, "loleTarget": 400})
+    signal, outcome = _work(store, with_outages(model, 0.1, 10), pathwayConfig=_pathway((2030, 1.0, 10.0), (2040, 0.5, 5.0), snapshotMappingMode="shared"), chainSettings={**LOOP, "loleTarget": 400})
     assert signal == "ok", outcome
     seen = report.compare(outcome["runName"], START)
     assert len(seen["adequacy"]["passes"]) > 1 and seen["adequacy"]["met"]
@@ -560,7 +561,7 @@ def test_an_outage_of_one_period_leaves_the_others_alone() -> None:
 def test_periods_that_miss_the_target_are_named(store: Path) -> None:  # noqa: F811
     """One round is not enough when the peak row fails as one block."""
     model = _years(_sized(), {2030: 0.5, 2040: 1.0})
-    seen = report.compare(_work(store, model, pathwayConfig=TWO, chainSettings={**LOOP, "maxRounds": 1})[1]["runName"], START)
+    seen = report.compare(_work(store, with_outages(model, 0.1, 10), pathwayConfig=TWO, chainSettings={**LOOP, "maxRounds": 1})[1]["runName"], START)
     a = seen["adequacy"]
     assert a["status"] == "rounds" and not a["met"]
     (text,) = [w for w in seen["warnings"] if "reliability target" in w]

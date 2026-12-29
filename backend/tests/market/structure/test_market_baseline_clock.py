@@ -51,7 +51,7 @@ def full(sheets: Tables) -> Tables:
     sheets["snapshots"] = [{"snapshot": t, "objective": 12, "stores": 12, "generators": 12} for t in times]
     sheets["RAGNAROK_SimShapes"] = [{"snapshot": t, "flat": 1} for t in times]
     sheets["RAGNAROK_SimActors"].append({"actor": "Pool", "type": "grid"})
-    sheets["RAGNAROK_SimMarket"] += [{"name": "buyer", "value": "Pool"}, {"name": "offer_rule", "value": "cost"}, {"name": "shortage_value", "value": 3000, "unit": "currency/MWh"}]
+    sheets["RAGNAROK_SimMarket"] += [{"name": "buyer", "value": "Pool"}, {"name": "offer_rule", "value": "cost"}, {"name": "price_setting", "value": "units"}, {"name": "shortage_value", "value": 3000, "unit": "currency/MWh"}]
     sheets["RAGNAROK_SimOutlookValues"] = [{"applies_to": "all", "year": 2029, "price": 100}]  # the year before the run
     sheets["RAGNAROK_Sim_state_accounts"] = [{"actor": a["actor"], "account": "cash", "value": 1e12} for a in sheets["RAGNAROK_SimActors"]]
     return sheets

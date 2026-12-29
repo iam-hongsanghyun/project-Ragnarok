@@ -207,7 +207,7 @@ def test_a_chain_runs_st_with_the_partial_outages(store: Path) -> None:  # noqa:
     # MT sees the mean loss, 0.3 * 0.6.
     mt = run_store.get_run(seen["mt"]["run"])
     assert max(float(r["D"]) for r in mt["result"]["outputs"]["series"]["generators-p"]) == pytest.approx(82, abs=1e-4)
-    assert seen["outages"]["units"] == [{"component": "generators", "name": "D", "rate": 0.0, "repairHours": 10, "units": 1,
+    assert seen["outages"]["units"] == [{"component": "generators", "name": "D", "rate": 0.0, "repairHours": None, "units": 1,
                                          "partialRate": 0.3, "partialCapacity": 0.4, "partialRepairHours": 10}]
 
 
@@ -256,8 +256,10 @@ def test_a_sheet_whose_rows_never_fail_is_refused() -> None:
 
 def test_a_link_with_only_a_partial_rate_is_never_out_in_full() -> None:
     model = {"generators": [], "links": [{"name": "dc", "p_nom": 10.0, **PARTIAL}, {"name": "other", "p_nom": 10.0}]}
-    s = settings.to_settings({"defaultOutageRate": 0.03, "defaultRepairHours": 9})
-    assert chain_outages.units(model, s) == [Unit("links", "dc", 0.0, 9.0, 1, 0.2, 0.5, 9.0)]
+    with pytest.raises(HTTPException, match="partial_outage_repair_hours and mean_time_to_repair are blank"):
+        chain_outages.units(model)
+    model["links"][0]["partial_outage_repair_hours"] = 9.0
+    assert [u for u in chain_outages.units(model) if u.fails] == [Unit("links", "dc", 0.0, 1.0, 1, 0.2, 0.5, 9.0)]
 
 
 # ── screen and MCP ───────────────────────────────────────────────────────────

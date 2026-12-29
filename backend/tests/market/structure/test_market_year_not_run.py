@@ -45,7 +45,7 @@ def tables(use: tuple[float, float], settlement: str = "month") -> Tables:
     out["RAGNAROK_SimMoves"] = []
     out["RAGNAROK_SimContracts"].append({
         "contract": "p", "kind": "ppa", "seller": "GenA", "buyer": "Compute", "subject": "coal", "price": 60, "price_unit": "currency/MWh", "quantity": 100, "quantity_unit": "MW",
-        "take_or_pay": 0.5, "settlement": settlement, "untaken": "carry_over"})
+        "quantity_form": "as_produced", "take_or_pay": 0.5, "settlement": settlement, "untaken": "carry_over"})
     out["RAGNAROK_SimMarket"] += [{"name": "certificate_price_rule", "value": "stated"}, {"name": "certificate_price", "value": 7}]
     out["RAGNAROK_SimObligations"] = [{"obligation": "rps", "applies_to": "Homes", "share": 0.1, "base": "use", "penalty_price": 9, "penalty_to": "outside"}]
     out["RAGNAROK_SimCertificates"] = [{"applies_to": "coal", "weight": 0.2, "valid_years": 1, "under_ppa": "seller"}]

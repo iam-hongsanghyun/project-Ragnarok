@@ -129,7 +129,7 @@ def test_emissions_budget_by_month() -> None:
     m["generators"][0]["p_nom"] = 0  # no hydro: gas or clean only
     m["carriers"].append({"name": "clean", "co2_emissions": 0.0})
     m["generators"].append({"name": "clean", "bus": "b", "carrier": "clean", "p_nom": 1000, "marginal_cost": 500})
-    m["RAGNAROK_PeriodBudgets"] = [{"name": "co2-jan", "measure": "emissions", "period": "2030-01", "value": 1000.0}]
+    m["RAGNAROK_PeriodBudgets"] = [{"name": "co2-jan", "measure": "emissions", "sense": "<=", "period": "2030-01", "value": 1000.0}]
     for rolling in (None, {"horizonSnapshots": 59, "overlapSnapshots": 0}):
         res = _run(m, rolling)
         assert _monthly_energy(res, "gas")["2030-01"] == pytest.approx(2000.0, rel=1e-6)
@@ -137,15 +137,17 @@ def test_emissions_budget_by_month() -> None:
 
 
 @pytest.mark.parametrize("row,fragment", [
-    ({"measure": "energy", "period": "2030-01", "value": 1}, "needs a carrier or a generator"),
-    ({"carrier": "hydro", "period": "2030-13", "value": 1}, "period"),
+    ({"period": "2030-01"}, "needs a carrier or a generator"),
+    ({"carrier": "hydro", "period": "2030-13"}, "period"),
     ({"carrier": "hydro", "period": "2030-01", "value": "lots"}, "not a number"),
-    ({"carrier": "hydro", "period": "2030-01", "value": 1, "sense": "<>"}, "sense"),
-    ({"generator": "nope", "period": "2030-01", "value": 1}, "no generator named nope"),
+    ({"carrier": "hydro", "period": "2030-01", "sense": "<>"}, "sense"),
+    ({"carrier": "hydro", "period": "2030-01", "sense": None}, "sense must be <=, >= or ==, got None"),
+    ({"carrier": "hydro", "period": "2030-01", "measure": None}, "measure must be energy, emissions or dispatch, got None"),
+    ({"generator": "nope", "period": "2030-01"}, "no generator named nope"),
 ])
 def test_a_misread_row_stops_the_run(row: dict[str, Any], fragment: str) -> None:
     with pytest.raises(HTTPException) as ei:
-        _run(_model([row]))
+        _run(_model([{"measure": "energy", "sense": "<=", "value": 1, **row}]))
     assert ei.value.status_code == 400 and fragment in str(ei.value.detail)
 
 

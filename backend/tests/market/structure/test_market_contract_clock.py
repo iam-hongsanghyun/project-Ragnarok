@@ -15,7 +15,7 @@ from backend.tests._market_example import sheets
 from backend.tests.market.structure.test_market_clock import PARTS, SETTINGS, _deciding, _go, _rows
 
 PPA: Row = {"contract": "p", "kind": "ppa", "seller": "GenA", "buyer": "Compute", "subject": "coal", "price": 60, "price_unit": "currency/MWh", "quantity": 100, "quantity_unit": "MW",
-            "take_or_pay": 0.9, "settlement": "month", "untaken": "seller", "grid_charge": 4, "grid_charge_to": "Kepco"}
+            "quantity_form": "as_produced", "take_or_pay": 0.9, "settlement": "month", "untaken": "seller", "grid_charge": 4, "grid_charge_to": "Kepco"}
 
 
 def _tables() -> Tables:

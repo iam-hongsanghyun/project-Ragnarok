@@ -18,6 +18,7 @@ from backend.market.structure.stages.market_clock.calendar import days_of, plan,
 from backend.market.structure.stages.market_clock.parts import TABLE, Parts, resolve, table_actors
 from backend.market.structure.stages.market_clock.runner import Done, Simulation
 from backend.market.structure.stages.market_clock.settings import SettingsError, clean, missing
+from backend.tests._market_dispatch_case import say
 from backend.tests._market_example import EXAMPLE, actors, dispatch, sheets
 
 SETTINGS = {"fromYear": 2030, "toYear": 2030, "days": "all", "seed": 7, "actors": "example"}
@@ -366,9 +367,8 @@ def _offering(asked: list[Tables]) -> Parts:
 
 
 def _offer_market(**rules: str) -> Tables:
-    tables = sheets()
-    tables["RAGNAROK_SimMarket"] += [{"name": k, "value": v} for k, v in {"offer_rule": "offer", "payment_rule": "as_offered", **rules}.items()]
-    return tables
+    public = {"offers_published_after_days": "1"} if rules.get("offers_published") == "yes" else {}
+    return say(sheets(), **{"offer_rule": "offer", "payment_rule": "as_offered", **public, **rules})
 
 
 @pytest.mark.parametrize(("rules", "public"), [

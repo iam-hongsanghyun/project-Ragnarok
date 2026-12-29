@@ -19,6 +19,7 @@ from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.parts import resolve
 from backend.market.structure.stages.market_clock.runner import Done, Simulation
 from backend.market.structure.stages.market_clock.store import RunStore
+from backend.tests._market_dispatch_case import with_words
 
 _installed, _install_reason = mago_gate.mago_installed()
 if not _installed:
@@ -92,6 +93,7 @@ def example(*parts: str) -> Tables:
         "RAGNAROK_SimPolicies": [dict(r) for p in parts for r in PARTS[p][0]],
         "RAGNAROK_SimPolicyRules": [{"policy": "K", "block": b, "applies": "chosen"} for p in parts for b in PARTS[p][1]],
     }
+    with_words(tables)
     if "contract" in parts:
         tables["RAGNAROK_SimContracts"].append({"contract": "auction", "kind": "cfd", "seller": "entrant", "buyer": "State", "price": 70, "price_unit": "currency/MWh", "years": 15})
     if "ppa" in parts:

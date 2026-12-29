@@ -72,9 +72,9 @@ def solve(part: check.Part, session: str, options: dict[str, Any] | None = None,
 def priced(part: check.Part) -> str:
     """Prices and VOM of the table above; one of each by the route, the others by the tool. For oil a row of the carrier stands beside the row of the unit."""
     s = base.copy(part, "base", "priced")
-    part.tool_with(s, "set_fuel_price", carrier="coal", price=PRICE["coal"])
-    part.api("POST", "/api/fuel-costs/price/set", {"sessionId": s, "carrier": "gas", "price": PRICE["gas"]})
-    part.tool_with(s, "set_fuel_price", carrier="oil", price=PRICE["oil"])
+    part.tool_with(s, "set_fuel_price", unit="MWh_th", carrier="coal", price=PRICE["coal"])
+    part.api("POST", "/api/fuel-costs/price/set", {"unit": "MWh_th", "sessionId": s, "carrier": "gas", "price": PRICE["gas"]})
+    part.tool_with(s, "set_fuel_price", unit="MWh_th", carrier="oil", price=PRICE["oil"])
     part.tool_with(s, "set_vom", component="Generator", carrier="coal", vom=VOM["coal"])
     part.api("POST", "/api/fuel-costs/vom/set", {"sessionId": s, "component": "Generator", "name": "gas", "vom": VOM["gas"]})
     part.tool_with(s, "set_vom", component="Generator", carrier="oil", vom=11)
@@ -86,7 +86,7 @@ def priced(part: check.Part) -> str:
 def series(part: check.Part, priced: str) -> str:
     """Gas has another price at every snapshot."""
     s = base.copy(part, priced, "series")
-    part.tool_with(s, "set_fuel_price", carrier="gas", series=points(GAS_SERIES))
+    part.tool_with(s, "set_fuel_price", unit="MWh_th", carrier="gas", series=points(GAS_SERIES))
     return s
 
 
@@ -94,8 +94,8 @@ def series(part: check.Part, priced: str) -> str:
 def short(part: check.Part, priced: str) -> str:
     """Coal has a price at the first and the last snapshot only; the price of gas is 0 at the third."""
     s = base.copy(part, priced, "short")
-    part.tool_with(s, "set_fuel_price", carrier="coal", series=[points([PRICE["coal"]] * 4)[i] for i in (0, 3)])
-    part.tool_with(s, "set_fuel_price", carrier="gas", series=points((9, 9, 0, 9)))
+    part.tool_with(s, "set_fuel_price", unit="MWh_th", carrier="coal", series=[points([PRICE["coal"]] * 4)[i] for i in (0, 3)])
+    part.tool_with(s, "set_fuel_price", unit="MWh_th", carrier="gas", series=points((9, 9, 0, 9)))
     return s
 
 
@@ -234,7 +234,7 @@ def test_fuel_01(part: check.Part, priced: str, run_carbon: dict[str, Any]) -> N
     assert add_up(run_carbon) == approx(total, abs=1)
     assert part.tool(priced, "get_fuel_costs")["units"] == list(preview(part, priced).values())
     assert mean_mc(part, priced) == close(MC)  # coal and oil set by the tool, gas by the route
-    s = edited(part, priced, "constant", ("set_fuel_price", {"carrier": "gas", "price": 0}), ("set_fuel_price", {"carrier": "oil", "remove": True}))
+    s = edited(part, priced, "constant", ("set_fuel_price", {"unit": "MWh_th", "carrier": "gas", "price": 0}), ("set_fuel_price", {"carrier": "oil", "remove": True}))
     assert mean_mc(part, s) == close(MC | {"gas": 0 / 0.5 + 3, "oil": 5})  # 0 is a price; without one a unit with a VOM costs its VOM, as documented
 
 
@@ -260,11 +260,11 @@ def test_fuel_03(part: check.Part, series: str, run_series: dict[str, Any]) -> N
     assert prices(run_series) == close([29, 37, 51, 37])
     assert costs(run_series) == {"Fuel cost": money(total)}  # 400 * 37 + 120 * 21 + 120 * 27 + 60 * 51 + 300 * 29 = 32320
     by_route = base.copy(part, series, "route")
-    part.api("POST", "/api/fuel-costs/price/set", {"sessionId": by_route, "carrier": "gas", "series": points(GAS_SERIES)})
+    part.api("POST", "/api/fuel-costs/price/set", {"unit": "MWh_th", "sessionId": by_route, "carrier": "gas", "series": points(GAS_SERIES)})
     assert inputs(part, by_route) == inputs(part, series)
     late = solve(part, series, {"snapshotStart": 2, "snapshotCount": 2})
     assert (prices(late), costs(late)) == (close([51, 37]), {"Fuel cost": money(by_hand({u: c[2:] for u, c in SERIES.items()})[1])})
-    s = edited(part, series, "one", ("set_fuel_price", {"carrier": "gas", "series": points(GAS_SERIES)[1:2]}))
+    s = edited(part, series, "one", ("set_fuel_price", {"unit": "MWh_th", "carrier": "gas", "series": points(GAS_SERIES)[1:2]}))
     assert mean_mc(part, s)["gas"] == close((20 + 27 + 20 + 20) / 4)  # shorter than the snapshots: the sheet stands where nothing is stated
     blank = {"sessionId": s, "carrier": "gas", "series": points((9, None, 9, 9))}
     assert part.client.post("/api/fuel-costs/price/set", json=blank).status_code == 422
@@ -543,7 +543,7 @@ def market(part: check.Part, series: str) -> str:
     """Three contracts: South sells North 30 MW at 32 for the difference, and the output of oil to the pool at 45; the pool pays 60 MW of coal for being ready."""
     s = base.copy(part, series, "market")
     sheets = {"RAGNAROK_SimActors": [{"actor": a, "type": t} for a, t in (("North", "generator"), ("South", "generator"), ("Pool", "operator"))],
-              "RAGNAROK_SimMarket": [{"name": k, "value": v} for k, v in (("price_rule", "uniform"), ("constrained_on", "cost"), ("constrained_off", "none"), ("buyer", "Pool"))]}
+              "RAGNAROK_SimMarket": [{"name": k, "value": v} for k, v in (("price_rule", "uniform"), ("offer_rule", "cost"), ("price_setting", "units"), ("constrained_on", "cost"), ("constrained_off", "none"), ("buyer", "Pool"))]}
     part.api("POST", "/api/session/merge-fragment", {"sessionId": s, "fragment": {"sheets": sheets}, "apply": True})
     for contract in (
         {"contract": "swap", "kind": "cfd", "seller": "South", "buyer": "North", "price": STRIKE, "price_unit": "currency/MWh", "quantity": SWAP_MW, "quantity_unit": "MW"},

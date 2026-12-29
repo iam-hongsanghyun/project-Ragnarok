@@ -17,6 +17,7 @@ from backend.app.outages import units as chain_outages
 from backend.market.structure.stages.chain import ranking, report, settings
 from backend.results.results.history import run_store
 from backend.run.engine.network.snapshots import run_times
+from backend.tests._outage_data import with_outages
 from backend.tests.app.test_chain_outages import ON, _system
 from backend.tests.market.structure.test_chain_report import _solve_again
 from backend.tests.market.structure.test_chain_run import _work, store  # noqa: F401 - store is a fixture
@@ -33,19 +34,23 @@ def _model(hours: int = 4, **sheets: Any) -> dict[str, Any]:
     }
 
 
+def _failing(*args: Any, **sheets: Any) -> dict[str, Any]:
+    return with_outages(_model(*args, **sheets), 0.1, 5)
+
+
 def _settings(**values: Any) -> Any:
-    return settings.to_settings(settings.clean({"outages": "samples", "defaultOutageRate": 0.1, "defaultRepairHours": 5, **values}))
+    return settings.to_settings(settings.clean({"outages": "samples", **values}))
 
 
 def test_the_ranking_of_a_case_by_hand(monkeypatch: pytest.MonkeyPatch) -> None:
     """MWh short: none out 0; a out 1 h: 20; c out 1 h: 40; a out 2 h: 40. The last two tie, and c out has the smaller margin (-40 < -20)."""
     given = [{}, {A: np.array([0, 1, 0, 0])}, {A: np.array([0, 1, 1, 0])}, {C: np.array([0, 0, 1, 0])}, {}]
     monkeypatch.setattr(outages, "shares_out", lambda *_, sample, **__: given[sample - 1])
-    unserved, margin, *_ = ranking.measure(_model(), {}, _settings(), 5)
+    unserved, margin, *_ = ranking.measure(_failing(), {}, _settings(), 5)
     assert unserved == pytest.approx(np.array([0, 20, 40, 40, 0]) * 8760 / 4)
     assert margin == pytest.approx([40, -20, -20, -40, 40])
     assert list(ranking.order(unserved, margin) + 1) == [4, 3, 2, 1, 5]  # equal samples in the order of their numbers
-    one, ranked, *_ = ranking.choose(_model(), {}, _settings(outagePick="middle", outageSamples=1, loleSamples=5))
+    one, ranked, *_ = ranking.choose(_failing(), {}, _settings(outagePick="middle", outageSamples=1, loleSamples=5))
     assert ranked == 5 and one == [{"sample": 2, "rank": 3, "unservedMwh": pytest.approx(20 * 8760 / 4), "marginMw": pytest.approx(-20), "shortHours": pytest.approx(8760 / 4)}]
 
 
@@ -53,7 +58,7 @@ def test_storage_fills_the_shortfall_but_not_the_margin(monkeypatch: pytest.Monk
     given = [{A: np.array([0, 0, 1, 0])}, {C: np.array([0, 0, 1, 0])}]
     monkeypatch.setattr(outages, "shares_out", lambda *_, sample, **__: given[sample - 1])
     battery = {"name": "s", "bus": "b", "carrier": "battery", "p_nom": 50.0, "max_hours": 4.0, "state_of_charge_initial": 200.0}
-    unserved, margin, *_ = ranking.measure(_model(storage_units=[battery]), {}, _settings(), 2)
+    unserved, margin, *_ = ranking.measure(_failing(storage_units=[battery]), {}, _settings(), 2)
     assert list(unserved) == [0, 0] and margin == pytest.approx([-20, -40])
     assert list(ranking.order(unserved, margin)) == [1, 0]
 
@@ -71,12 +76,12 @@ def test_the_places_of_each_rule() -> None:
 
 def test_first_is_the_first_samples_without_a_ranking(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ranking, "measure", lambda *_: pytest.fail("ranked"))
-    picked, ranked, *_ = ranking.choose(_model(), {}, _settings(outageSamples=3, loleSamples=1))
+    picked, ranked, *_ = ranking.choose(_failing(), {}, _settings(outageSamples=3, loleSamples=1))
     assert [p["sample"] for p in picked] == [1, 2, 3] and ranked == 0 and {p["rank"] for p in picked} == {None}
 
 
 def test_groups_stay_equal_and_too_few_samples_are_refused() -> None:
-    picked, ranked, *_ = ranking.choose(_model(50), {}, _settings(outagePick="groups", outageSamples=3, loleSamples=11))
+    picked, ranked, *_ = ranking.choose(_failing(50), {}, _settings(outagePick="groups", outageSamples=3, loleSamples=11))
     assert ranked == 9 and len({p["sample"] for p in picked}) == 3 and max(p["sample"] for p in picked) <= 9
     with pytest.raises(HTTPException, match="Raise loleSamples"):
         ranking.check(_settings(outagePick="middle", outageSamples=3, loleSamples=2))
@@ -106,7 +111,7 @@ def test_a_chain_solves_the_samples_that_were_ranked(store: Path) -> None:  # no
     # The events in the run are those of the ranked numbers, and ranking them again gives the same places.
     stored = run_store.get_run(name)
     used, numbers = settings.of_run(stored["options"]), [s["sample"] for s in drawn["samples"]]
-    units, times = chain_outages.units(stored["model"], used), run_times(stored["model"], stored["options"])
+    units, times = chain_outages.units(stored["model"]), run_times(stored["model"], stored["options"])
     def key(r):
         return (r["sample"], r["component"], r["name"], r["start"], r["end"])
     assert sorted(map(key, stored["model"][outages.SHEET])) == sorted(key(r) for k in numbers for r in outages.draw(units, times, seed=5, sample=k))

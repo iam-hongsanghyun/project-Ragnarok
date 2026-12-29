@@ -65,7 +65,7 @@ def market(costs: tuple[float, float] = (10, 10), days: int = 1, line: float | N
         "RAGNAROK_SimDemands": [{"demand": "use", "site": "town", "use": "all", "annual_mwh": 100 * 8760, "shape": "flat"}],
         "RAGNAROK_SimShapes": [{"snapshot": t, "flat": 1} for t in times],
         "RAGNAROK_SimMarket": [{"name": k, "value": v} for k, v in ({"price_rule": "uniform", "offer_rule": "offer", "buyer": "Pool", "constrained_on": "cost",
-                                                                     "constrained_off": "none"} | rules).items()],
+                                                                     "constrained_off": "none", "price_setting": "units", "payment_rule": "market_price", "missing_offer": "full"} | rules).items()],
         "RAGNAROK_SimRules": [{"applies_to": "firm", "stage": "ST", "decision": "offer", "rule": "offer_against_rivals"}],
         "RAGNAROK_SimRuleValues": [{"applies_to": "firm", "decision": "offer", "name": n, "value": v, "unit": u} for n, v, u in (
             *((f"markup/{k}", m, MONEY) for k, m in enumerate(markups, start=1)), ("price_cap", 200, MONEY), ("looking", 1, "0-1"))],

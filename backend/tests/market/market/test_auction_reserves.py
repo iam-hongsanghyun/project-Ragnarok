@@ -151,7 +151,7 @@ SEVERAL = {
     "products": [
         {"name": "fast", "direction": "up", "requirementMw": 25, "responseMinutes": 10, "includeStorageUnits": True, "reserveDurationHours": 2, "reserveCost": 1.5, "shortfallPrice": 400},
         {"name": "slow", "direction": "up", "requirementMw": 35, "responseMinutes": 30, "shortfallPrice": 90},
-        {"name": "down", "direction": "down", "requirementMw": 40, "responseMinutes": 15, "includeStorageUnits": True, "shortfallPrice": 120},
+        {"name": "down", "direction": "down", "requirementMw": 40, "responseMinutes": 15, "includeStorageUnits": True, "reserveDurationHours": 1, "shortfallPrice": 120},
         {"name": "down2", "direction": "down", "requirementMw": 15, "spinning": True},
     ],
 }
@@ -205,9 +205,9 @@ def test_reserve_with_unit_commitment_costs_what_the_optimisation_finds(seed: in
     ({}, [{"product": "fast", "unit": "a", "price": 1}], "no reserve product 'fast'. The products are Reserve"),
     ({}, [{"product": "Reserve", "unit": "b", "price": 1}], "b may not hold Reserve"),
     ({}, [{"product": "Reserve", "unit": "x", "price": 1}], "no generator or storage unit 'x'"),
-    ({"includeStorageUnits": True}, [], "storage to 'cleared'"),
+    ({"includeStorageUnits": True, "reserveDurationHours": 1}, [], "storage to 'cleared'"),
     ({"providerSelector": "carrier=peat"}, [], "no generator of this run can hold it"),
-    ({"includeFlexDemand": True, "flexDemandNames": "cut"}, [], "names flexible demand"),
+    ({"includeFlexDemand": True, "reserveDurationHours": 1, "flexDemandNames": "cut"}, [], "names flexible demand"),
     ({"requirementMw": 0}, [], "needs requirementMw"),
 ])
 def test_a_reserve_that_cannot_be_cleared_says_why(rule: dict[str, Any], rows: list[dict[str, Any]], reason: str) -> None:
@@ -224,7 +224,7 @@ SCENARIO = {"carbonPrice": 0.0, "discountRate": 0.0}
 
 def solve(m: dict[str, Any], reserve: dict[str, Any] | None = None, *, scenario: dict[str, Any] | None = None, engine: str = "auction", auction: dict[str, Any] | None = None,
           **options: Any) -> dict[str, Any]:
-    market = {"enabled": True, "engine": engine, "voll": 3000, "auction": auction or {}}
+    market = {"enabled": True, "engine": engine, "voll": 3000, "chargeQuantile": 0.25, "dischargeQuantile": 0.75, "auction": auction or {}}
     return run_pypsa(m, {**SCENARIO, **(scenario or {})}, {"enableLoadShedding": False, "marketSimConfig": market, **({"reserveConfig": reserve} if reserve else {}), **options})
 
 

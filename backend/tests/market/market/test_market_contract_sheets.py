@@ -22,7 +22,7 @@ def project() -> Tables:
     """The factory and the project of ``_contract_example``, with an offer, an obligation, a certificate row and a row that is not complete."""
     tables = match_tables([offer(grid_charge=5, grid_charge_to="Grid")])
     tables = {k: v for k, v in tables.items() if not k.startswith("state_") and v}
-    tables["RAGNAROK_SimContracts"] += [{"contract": "old", "kind": "ppa", "seller": "Sun", "buyer": "Factory", "price": 60, "price_unit": "currency/MWh", "take_or_pay": 0.8}]
+    tables["RAGNAROK_SimContracts"] += [{"contract": "old", "kind": "ppa", "seller": "Sun", "buyer": "Factory", "price": 60, "price_unit": "currency/MWh", "quantity_form": "as_produced", "take_or_pay": 0.8}]
     tables["generators"] = [tables["generators"][0] | {"owner": "Sun"}]
     tables["RAGNAROK_SimObligations"] = [{"obligation": "rps", "applies_to": "Retail", "share": 0.1, "base": "sales", "penalty_price": 40, "penalty_to": "outside"}]
     tables["RAGNAROK_SimCertificates"] = [{"applies_to": "solar", "weight": 1.2, "under_ppa": "nobody"}]

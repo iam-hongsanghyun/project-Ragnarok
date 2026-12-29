@@ -90,7 +90,7 @@ def _with_rows(model: dict[str, Any], options: dict[str, Any], prepare: Any) -> 
 
 def test_a_limit_holds_in_every_scenario() -> None:
     """Coal may give 150 MWh. Demand is 200 MWh in one scenario and 400 in the other, so capture gives 50 and 250."""
-    model = {**two(), period_budgets.SHEET: [{"name": "coal", "carrier": "coal", "value": 150}]}
+    model = {**two(), period_budgets.SHEET: [{"name": "coal", "measure": "energy", "sense": "<=", "carrier": "coal", "value": 150}]}
     n = _with_rows(model, {**OPTIONS, "stochasticConfig": TWO_SCENARIOS}, period_budgets.prepare)
     energy = n.generators_t.p.sum()
     np.testing.assert_allclose([energy["low", "coal"], energy["low", "beccs"], energy["high", "coal"], energy["high", "beccs"]], [150, 50, 150, 250], atol=1e-6)
@@ -121,7 +121,7 @@ def test_a_budget_in_a_plain_pathway() -> None:
     """Two periods of 4 h with 1 year each: the budget of the dates of 2030 binds there and leaves 2040 alone."""
     model = two()
     model["snapshots"] = [{"snapshot": f"{y}-01-01T{h:02d}:00:00", "period": y} for y in (2030, 2040) for h in range(4)]
-    model[period_budgets.SHEET] = [{"name": "coal", "carrier": "coal", "period": "2030", "value": 150}]
+    model[period_budgets.SHEET] = [{"name": "coal", "measure": "energy", "sense": "<=", "carrier": "coal", "period": "2030", "value": 150}]
     options = {"snapshotWeight": 1.0, "pathwayConfig": {
         "enabled": True, "periods": [{"period": y, "objectiveWeight": 1, "yearsWeight": 1} for y in (2030, 2040)], "snapshotMappingMode": "explicit_period_column"}}
     n = _with_rows(model, options, period_budgets.prepare)

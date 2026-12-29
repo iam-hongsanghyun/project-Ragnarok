@@ -203,12 +203,12 @@ def market(app: App) -> str:
         app.add(session, "RAGNAROK_SimFinance", {"finance": "plain", "base_rate": RATE, "spread": 0, "max_debt_share": 0, "dscr": 1.3, "tenor_years": 10, "equity_return": RATE,
                                                  "tax_rate": 0, "terms": "real"})
         app.add(session, "RAGNAROK_SimOutlooks", {"applies_to": "all", "price": "last_year", "sells": "available", "curtailment": "ignored", "building": "ignored"})
-        app.add(session, "RAGNAROK_SimMarket", *({"name": k, "value": v} for k, v in (("price_rule", "uniform"), ("constrained_on", "cost"), ("constrained_off", "none"))))
+        app.add(session, "RAGNAROK_SimMarket", *({"name": k, "value": v} for k, v in (("price_rule", "uniform"), ("offer_rule", "cost"), ("price_setting", "units"), ("constrained_on", "cost"), ("constrained_off", "none"))))
         app.add(session, "RAGNAROK_SimBaseline", *({"name": k, "value": v} for k, v in (
             ("time", "all"), ("series_year", 2030), ("demand", "uses"), ("retirement", "none"), ("project_cost", "policy"), ("discount_rate", RATE), ("last_year", 2034))))
         app.part.api("POST", "/api/market/settings", {"sessionId": session, "settings": {
             "fromYear": 2030, "toYear": 2032, "seriesYear": 2030, "stages": {"LT": "optimise", "PASA": "off", "MT": "off", "ST": "off"}}})
-        for limit in ({"applies_to": "gas", "mw": 75}, {"applies_to": "gas", "mw": 8, "kind": "building"}, {"applies_to": "coal", "mw": 100}, {"applies_to": "oil", "mw": 0},
+        for limit in ({"applies_to": "gas", "mw": 75, "kind": "total"}, {"applies_to": "gas", "mw": 8, "kind": "building"}, {"applies_to": "coal", "mw": 100, "kind": "total"}, {"applies_to": "oil", "mw": 0, "kind": "total"},
                       {"applies_to": "grid", "mw": 14, "kind": "connection"}):
             app.tool(session, "set_capacity_limit", **limit)
         return session
@@ -237,7 +237,7 @@ def of_all_parts(app: App) -> str:
         app.add(session, "carriers", {"name": "battery"})
         app.add(session, "storage_units", {"name": "cells", "bus": "grid", "carrier": "battery", "owner": "East", "p_nom": 6, "p_nom_max": 15, "p_nom_extendable": True, "max_hours": 3})
         for carrier, most, growth in (("wind", 32, 13), ("gas", 75, 17), ("battery", 11, 19), ("all", 500, None)):
-            app.tool(session, "set_capacity_limit", applies_to=carrier, mw=most)
+            app.tool(session, "set_capacity_limit", kind="total", applies_to=carrier, mw=most)
             if growth:
                 app.tool(session, "set_carrier_growth_limit", carrier=carrier, max_growth=growth)
         return session
@@ -485,7 +485,7 @@ def test_expansion_23(app: App) -> None:
     assert tool_listed == listed
     assert listed["rows"] == [{k: v for k, v in r.items() if k != "parts"} for r in room["limits"]]
     session = base.copy(app.part, session, "removed")
-    app.tool(session, "set_capacity_limit", applies_to="gas", mw=None)
+    app.tool(session, "set_capacity_limit", kind="total", applies_to="gas", mw=None)
     assert {r["project"]: r["room"] for r in app.room(session)["projects"]} == {"gas new": 50, "coal new": 0, "oil new": 0, "wind new": 11}
 
 

@@ -13,6 +13,7 @@ from backend.app.exchange import Row, Tables
 from backend.app.exchange.demands import decided_demand
 from backend.app.exchange.lookups import Plants, market_value, window
 from backend.paths import REPO_ROOT
+from backend.tests._market_dispatch_case import with_words
 
 EXAMPLE = json.loads((REPO_ROOT / "docs/market-exchange/two_regions.json").read_text(encoding="utf-8"))
 BLOCKS = {"night": "00:00", "day": "12:00"}
@@ -22,6 +23,7 @@ def sheets(rule: str = "uniform", **more: list[Row]) -> Tables:
     """The project sheets of the example under a price rule, with its opening states; ``more`` replaces or adds sheets."""
     out = copy.deepcopy(EXAMPLE["sheets"])
     out["RAGNAROK_SimMarket"][0]["value"] = rule
+    with_words(out)  # the example leaves them open; a run asks for them
     accounts = copy.deepcopy(EXAMPLE["state"]["state_accounts"])
     accounts[1]["rate"] = 0.1
     out["RAGNAROK_Sim_state_accounts"] = accounts
