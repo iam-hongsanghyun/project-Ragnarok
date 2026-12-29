@@ -176,8 +176,17 @@ Examples: `docs/market-exchange/two_regions.json` (market words missing),
   and `rollingMonthStartDay` have no effect in the stages chain.
 - `backend/run/run_modes.py:125-145` still refuses constraints in stochastic runs.
 
+## Last check before `main`: two real projects
+
+Asked by the owner. The 2025 SMP and CON projects of the OEP work are run as they
+are, on a copy and on a check server with its own data folder (never the owner's
+server or data): no error, and the results equal the stored results of the earlier
+run (objective, dispatch by carrier, prices; `np.testing.assert_allclose` with an
+explicit `rtol`). A difference is explained by name (which removed default the
+project relied on), never tuned away. This is the one check that runs a full year.
+
 ## Order
 
 1a and 1b first (the branch must run), then the five checks written from one table,
-then 1c to 1e, step 2, the five checks again, and only then `main`. Steps 3, 4 and 5
+then 1c to 1e, step 2, the five checks again, the two real projects, and only then `main`. Steps 3, 4 and 5
 after that.
