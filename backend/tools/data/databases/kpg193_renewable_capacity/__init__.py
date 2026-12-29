@@ -13,6 +13,7 @@ from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
     FetchResult,
+    Filter,
     PreviewSummary,
     Region,
     WorkbookFragment,
@@ -44,7 +45,12 @@ class Kpg193RenewableCapacity:
                 "and pump power, round-trip efficiency and energy."
             ),
             targets=["generators", "storage_units", "carriers"],
-            filters=[source.edition_filter],
+            filters=[
+                source.edition_filter,
+                Filter(id="storage_losses", label="Pumped-storage losses", kind="select", default="pump",
+                       options=[{"value": "pump", "label": "All on pumping"}, {"value": "both", "label": "Half each way"}],
+                       description="The source states one round-trip efficiency."),
+            ],
             depends_on=("network",),
         )
 
@@ -52,7 +58,7 @@ class Kpg193RenewableCapacity:
         self, region: Region, filters: dict[str, Any], ctx: ImportContext
     ) -> FetchResult:
         edition = self.source.resolve(filters)
-        fleet = await fetch_fleet(ctx, edition)
+        fleet = await fetch_fleet(ctx, edition, filters)
         by_carrier = Counter(r["carrier"] for r in (*fleet.generators, *fleet.storage_units))
         sheets: dict[str, list[dict[str, Any]]] = {
             "carriers": [{"name": c} for c in sorted(by_carrier)],

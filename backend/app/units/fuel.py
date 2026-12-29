@@ -28,11 +28,11 @@ def native_unit(carrier: str) -> str | None:
     return _FUELS[carrier][0] if carrier in _FUELS else None
 
 
-def to_thermal(carrier: str, value: float, unit: str) -> float:
+def to_thermal(carrier: str, value: float, unit: str, content: float | None = None) -> float:
     """``value`` (currency per ``unit``) as currency/MWh_thermal.
 
     ``unit`` is ``MWh_th`` (no conversion) or the carrier's :func:`native_unit`. Raises ``ValueError`` with the valid
-    choices otherwise.
+    choices otherwise. ``content`` is the energy of one unit of this fuel (MWh_thermal per unit) in place of the constant.
 
     Algorithm:
         $$ p_{th} = p_{native} \\cdot k_c \\quad\\text{or}\\quad p_{th} = p_{native} / e_c $$
@@ -40,6 +40,10 @@ def to_thermal(carrier: str, value: float, unit: str) -> float:
         ASCII: ``p_th = p_native * k`` for gas (k = 3.412142 MMBtu/MWh), ``p_th = p_native / e`` for coal / oil / biomass
         (e = 6.978 MWh/tonne, 1.699 MWh/bbl, 4.900 MWh/tonne). ``p`` in currency per unit, ``p_th`` in currency/MWh_thermal.
     """
+    if content is not None:
+        if not content > 0:
+            raise ValueError(f"The energy content of {carrier} is above 0 MWh per {unit}, not {content:g}.")
+        return float(value) / content
     if unit == "MWh_th":
         return float(value)
     native = native_unit(carrier)

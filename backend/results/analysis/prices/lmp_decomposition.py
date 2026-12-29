@@ -68,7 +68,7 @@ Algorithm:
         flow-limit shadow price x capacity.
 
     A line/link is flagged *congested* in a snapshot when its flow magnitude
-    is at least 99% of its capacity (``s_nom`` for lines, ``p_nom`` for
+    is at least 99% (or ``congestedAt``) of its capacity (``s_nom`` for lines, ``p_nom`` for
     links) — a tolerance band for solver/rounding noise, not a hard binary
     equality test. ``hoursCongested`` sums snapshot weight (hours) over such
     snapshots; ``meanAbsFlow`` / ``utilizationPct`` are simple weighted
@@ -103,12 +103,14 @@ from backend.app.hook_registry.table import use
 
 run_currency = use("utils.currency")
 limits = use("project_settings.limits")
+number = use("utils.number")
 _snapshot_label = use("reliability._snapshot_label")
 
 _log = logging.getLogger("pypsa.solver")
 
 _EPS = 1e-9
 _SPATIAL_SPREAD_EPS = 1e-6
+#: Share of the capacity from which a branch counts as congested, where ``lmpDecompositionConfig.congestedAt`` states none.
 _CONGESTION_UTILIZATION_THRESHOLD = 0.99
 
 _DEFAULT_REFERENCE_MODE = "load-weighted"
@@ -345,8 +347,11 @@ def build_lmp_decomposition(
     labels = [_snapshot_label(s) for s in snapshots]
 
     reference_mode = str(cfg.get("referenceMode", _DEFAULT_REFERENCE_MODE) or _DEFAULT_REFERENCE_MODE).lower()
+    fell_back = ""
     if reference_mode not in _VALID_REFERENCE_MODES:
+        fell_back = f"The reference mode {reference_mode!r} is not one of {', '.join(_VALID_REFERENCE_MODES)}, so {_DEFAULT_REFERENCE_MODE} was used."
         reference_mode = _DEFAULT_REFERENCE_MODE
+    congested_at = number(cfg.get("congestedAt"), _CONGESTION_UTILIZATION_THRESHOLD)
     requested_reference_bus = cfg.get("referenceBus")
     reference_bus_name = str(requested_reference_bus) if requested_reference_bus else None
 
@@ -357,6 +362,7 @@ def build_lmp_decomposition(
         # Requested bus missing/empty — energy_t already fell back internally
         # to load-weighted; echo the mode that was ACTUALLY used, per contract.
         reference_mode = "load-weighted"
+        fell_back = (f"The reference bus {reference_bus_name!r} has no price in this run, so" if reference_bus_name else "No reference bus was chosen, so") + " the load-weighted mean was used."
         reference_bus_name = None
     elif reference_mode == "bus":
         reference_bus_name = resolved_reference_bus
@@ -412,7 +418,7 @@ def build_lmp_decomposition(
         abs_flow = np.abs(flow)
         mean_abs_flow = _weighted_mean(abs_flow, weights)
         if cap > _EPS:
-            congested_mask = abs_flow >= (_CONGESTION_UTILIZATION_THRESHOLD * cap)
+            congested_mask = abs_flow >= (congested_at * cap)
             hours_congested = float(np.dot(congested_mask.astype(float), weights))
             utilization_pct = 100.0 * mean_abs_flow / cap
         else:
@@ -490,7 +496,7 @@ def build_lmp_decomposition(
         {
             "label": "Congested lines",
             "value": str(n_congested_lines),
-            "detail": f"of {len(line_rows)} line(s)/link(s) at >= {_CONGESTION_UTILIZATION_THRESHOLD:.0%} capacity",
+            "detail": f"of {len(line_rows)} line(s)/link(s) at >= {congested_at:.4g} of the capacity",
         },
         {
             "label": "Peak congestion",
@@ -516,6 +522,8 @@ def build_lmp_decomposition(
             "component. " + note
         )
 
+    if fell_back:
+        note = f"{fell_back} {note}"
     if cut_note:
         note = f"{note} {cut_note}"
 

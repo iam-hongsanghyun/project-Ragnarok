@@ -19,13 +19,6 @@ import { isModelled, notModelledReason } from 'results/analysis/climate_risk/log
 import { Libraries, PhysicalRunResult, Portfolio, resultSymbol, Run, Scenario } from 'results/analysis/climate_risk/logic/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
-const RCP_OPTIONS = [
-  { value: 'rcp26', label: 'RCP 2.6 (low emissions)' },
-  { value: 'rcp45', label: 'RCP 4.5 (moderate)' },
-  { value: 'rcp60', label: 'RCP 6.0 (high)' },
-  { value: 'rcp85', label: 'RCP 8.5 (very high)' },
-];
-
 interface Props {
   portfolio: Portfolio | null;
   libraries: Libraries | null;
@@ -61,6 +54,7 @@ function PerilResultCard({ result, currencySymbol }: { result: PhysicalRunResult
               <> · {result.deltaPct >= 0 ? '+' : ''}{result.deltaPct.toFixed(1)}% vs present-day baseline</>
             )}
           </p>
+          {result.note && <p className="sg-setting-hint">{result.note}</p>}
         </div>
       </div>
       <div className="econ-body">
@@ -100,6 +94,9 @@ export function ResultsSection({ portfolio, libraries, run, submitting, onRun, c
 
   const running = run?.status === 'queued' || run?.status === 'running';
   const perilOptions = libraries?.perils.map((p) => ({ value: p.id, label: p.label })) ?? [];
+  const known = libraries?.scenarios?.climate ?? [];
+  // A stored scenario that the library does not list stays visible and selected.
+  const climates = known.some((c) => c.id === scenario.rcp) ? known : [{ id: scenario.rcp, label: scenario.rcp }, ...known];
   const symbol = resultSymbol(run?.result, portfolio, currencySymbol);
 
   return (
@@ -124,20 +121,18 @@ export function ResultsSection({ portfolio, libraries, run, submitting, onRun, c
           />
         </div>
         <div className="sg-setting-row">
-          <label className="sg-setting-label">RCP scenario</label>
+          <label className="sg-setting-label">Climate scenario (RCP / SSP)</label>
           <select
             value={scenario.rcp}
             onChange={(e) => setScenario((s) => ({ ...s, rcp: e.target.value }))}
           >
-            {RCP_OPTIONS.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}
+            {climates.map((c) => (<option key={c.id} value={c.id}>{c.label}</option>))}
           </select>
         </div>
         <div className="sg-setting-row">
           <label className="sg-setting-label">Horizon year</label>
           <NumberDraftInput
             className="sg-number-input"
-            min={2020}
-            max={2100}
             step={5}
             value={scenario.horizon}
             whenEmpty={scenario.horizon}

@@ -489,7 +489,7 @@ def _run_workflow_and_ingest(env: Path, req: BuildRequest, job_id: str) -> dict[
     target = _target_for(iso2, int(req.clusters))
     argv = _snakemake_argv(target, configfile)
     _set(job_id, phase="checking environment",
-         detail=f"Verifying the pypsa-earth conda env… (countries=[{iso2}], clusters={req.clusters})")
+         detail=f"Verifying the pypsa-earth conda env… (countries=[{iso2}], clusters={req.clusters}, cost file {_snap_cost_year(int(req.horizonYear))} for horizon {req.horizonYear})")
     _preflight(env, argv)
 
     _set(job_id, phase="running PyPSA-Earth workflow", progress=0,

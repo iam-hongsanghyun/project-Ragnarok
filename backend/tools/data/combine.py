@@ -22,6 +22,13 @@ def _is_temporal(sheet: str, rows: list[dict[str, Any]]) -> bool:
     return "-" in sheet and any("snapshot" in r for r in rows)
 
 
+def _differs(lost: dict[tuple[str, str, str], list[Any]], sheet: str, name: str, kept: dict[str, Any], other: dict[str, Any]) -> None:
+    """Remember the columns in which a second row of the same name says something else."""
+    for column, value in other.items():
+        if value not in (None, "") and kept.get(column) not in (None, "", value):
+            lost.setdefault((sheet, f"{column} of {name}", "the first"), [kept[column], value])
+
+
 def combine_fragments(
     fragments: list[WorkbookFragment],
     *,
@@ -37,6 +44,7 @@ def combine_fragments(
     """
     out = WorkbookFragment()
     snapshots: set[str] = set()
+    lost: dict[tuple[str, str, str], list[Any]] = {}
 
     for frag in fragments:
         for sheet, rows in frag.sheets.items():
@@ -44,12 +52,14 @@ def combine_fragments(
                 continue
             if sheet == _CARRIERS:
                 existing = out.sheets.setdefault(sheet, [])
-                names = {str(r.get("name")) for r in existing}
+                carriers = {str(r.get("name")): r for r in existing}
                 for r in rows:
                     name = str(r.get("name"))
-                    if name not in names:
-                        existing.append(dict(r))
-                        names.add(name)
+                    if name not in carriers:
+                        carriers[name] = dict(r)
+                        existing.append(carriers[name])
+                    else:
+                        _differs(lost, sheet, name, carriers[name], r)
             elif _is_temporal(sheet, rows):
                 existing = out.sheets.setdefault(sheet, [])
                 by_snap: dict[Any, dict[str, Any]] = {
@@ -58,6 +68,9 @@ def combine_fragments(
                 for r in rows:
                     snap = r.get("snapshot")
                     if snap in by_snap:
+                        for column in r.keys() - {"snapshot"}:
+                            if by_snap[snap].get(column) not in (None, "", r[column]):
+                                lost.setdefault((sheet, column, "the later dataset"), [by_snap[snap][column], r[column]])
                         by_snap[snap].update(
                             {k: v for k, v in r.items() if k != "snapshot"}
                         )
@@ -81,6 +94,7 @@ def combine_fragments(
                         existing.append(dict(r))
                     elif str(name) in by_name:
                         kept = by_name[str(name)]
+                        _differs(lost, sheet, str(name), kept, r)
                         for k, v in r.items():
                             if kept.get(k) in (None, "") and v not in (None, ""):
                                 kept[k] = v
@@ -90,6 +104,9 @@ def combine_fragments(
                         by_name[str(name)] = nr
         for s in frag.snapshots or []:
             snapshots.add(s)
+
+    out.notes = [f"{sheet}: {name} comes from two datasets with different values ({values[0]!r} and {values[1]!r}); {kept} counts."
+                 for (sheet, name, kept), values in list(lost.items())]
 
     if snapshots:
         out.snapshots = sorted(snapshots)
@@ -128,7 +145,7 @@ def combine_previews(
             if (k.startswith("carrier:") or k.startswith("voltage:")) and isinstance(v, (int, float)):
                 counts[k] = counts.get(k, 0) + int(v)
 
-    notes: list[str] = []
+    notes: list[str] = list(fragment.notes)
     samples: dict[str, list[dict[str, Any]]] = {}
     overlay: dict[str, Any] = {}
     for p in previews:

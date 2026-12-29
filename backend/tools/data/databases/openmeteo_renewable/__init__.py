@@ -24,6 +24,7 @@ from shapely.geometry import Point
 
 from backend.app.hook_registry.table import use
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import number, text
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -36,6 +37,8 @@ from backend.tools.data.protocol import (
     WorkbookFragment,
 )
 
+WIND_HEIGHT = use("upstream.WIND_HEIGHT")
+at_hub = use("upstream.at_hub")
 mean_cf = use("upstream.mean_cf")
 solar_cf = use("upstream.solar_cf")
 wind_cf = use("upstream.wind_cf")
@@ -100,6 +103,36 @@ _SOURCES: dict[str, dict[str, Any]] = {
 }
 
 
+#: The turbine: the breaks of the power curve, and how the wind is brought to the hub.
+TURBINE_FILTERS = [
+    Filter(id="hub_height", label="Hub height", kind="number", default=100.0, min=0.0, step=10.0, unit="m",
+           description="The wind of the source is brought to this height with the shear exponent."),
+    Filter(id="wind_shear", label="Wind shear exponent", kind="number", default=None, step=0.01,
+           description="Exponent of the power law of the wind over height. Empty: 1/7."),
+    Filter(id="cut_in", label="Cut-in wind speed", kind="number", default=3.0, min=0.0, step=0.5, unit="m/s",
+           description="Below it the turbine stands still."),
+    Filter(id="rated_speed", label="Rated wind speed", kind="number", default=12.0, min=0.0, step=0.5, unit="m/s",
+           description="From here on the turbine gives its full capacity."),
+    Filter(id="cut_out", label="Cut-out wind speed", kind="number", default=25.0, min=0.0, step=0.5, unit="m/s",
+           description="Above it the turbine is switched off."),
+]
+
+
+def turbine_cf(speeds: list[Any], source: str, turbine: dict[str, Any]) -> list[float]:
+    """Capacity factors of the turbine that ``turbine`` states (the ids of :data:`TURBINE_FILTERS`; what is not there takes its default)."""
+    hub = at_hub(speeds, WIND_HEIGHT[source], number(turbine, "hub_height", 100.0), number(turbine, "wind_shear", 1.0 / 7.0))
+    return wind_cf(hub, number(turbine, "cut_in", 3.0), number(turbine, "rated_speed", 12.0), number(turbine, "cut_out", 25.0))
+
+
+def weather_notes(points: list[dict[str, Any]]) -> list[str]:
+    """What the source said about its weather, and the hours it had no value for."""
+    notes = list(dict.fromkeys(n for p in points for n in p.get("notes") or []))
+    for key, word in (("ghi", "irradiance"), ("wind", "wind")):
+        if gone := sum((p.get("missing") or {}).get(key, 0) for p in points):
+            notes.append(f"The source has no {word} for {gone} hourly value(s); they count as 0.")
+    return notes
+
+
 def _meta_for(source_key: str) -> DatabaseMeta:
     cfg = _SOURCES[source_key]
     return DatabaseMeta(
@@ -124,9 +157,9 @@ def _meta_for(source_key: str) -> DatabaseMeta:
             Filter(id="date_to", label="To", kind="date", default="2019-01-31",
                    description="Weather window end."),
             Filter(id="utc_offset", label="Local UTC offset (hours)", kind="number",
-                   default=0, min=-12, max=14, step=1, unit="h",
+                   default=0, step=0.25, unit="h",
                    description="Shift snapshots from UTC to local time so the diurnal "
-                               "profile lines up with local demand (e.g. 9 for UTC+9). "
+                               "profile lines up with local demand (e.g. 9 for UTC+9, 5.5 for UTC+5:30). "
                                "Weather is always fetched in UTC."),
             Filter(id="technologies", label="Technologies", kind="multiselect",
                    default=["solar", "wind"], options=_TECHS),
@@ -137,7 +170,14 @@ def _meta_for(source_key: str) -> DatabaseMeta:
             Filter(id="capacity_mw", label="Capacity per generator (MW)", kind="number",
                    default=100.0, min=0.0, step=10.0, unit="MW"),
             Filter(id="performance_ratio", label="Solar performance ratio", kind="number",
-                   default=0.9, min=0.1, max=1.0, step=0.05),
+                   default=0.9, min=0.0, step=0.05),
+            *TURBINE_FILTERS,
+            Filter(id="solar_carrier", label="Solar carrier", kind="text", default="solar",
+                   description="Carrier name of the solar generators, and the start of their names."),
+            Filter(id="wind_carrier", label="Wind carrier", kind="text", default="wind",
+                   description="Carrier name of the wind generators, and the start of their names."),
+            Filter(id="site_name", label="Site name", kind="text", default="",
+                   description="Used in the names of buses and generators. Empty: the country code."),
         ],
     )
 
@@ -150,7 +190,7 @@ def _iso(region: Region) -> str:
     return (region.country_iso or "REG").strip().upper() or "REG"
 
 
-def _shift_label(label: str, offset_hours: int) -> str:
+def _shift_label(label: str, offset_hours: float) -> str:
     """Shift an ISO snapshot label (with ``T`` or space) from UTC to local time, formatted with ``T``."""
     dt: datetime | None = None
     for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
@@ -168,8 +208,10 @@ def _techs(filters: dict[str, Any]) -> list[str]:
     raw = filters.get("technologies")
     if isinstance(raw, str):
         raw = [raw]
-    picked = [t for t in (raw or ["solar", "wind"]) if t in ("solar", "wind")]
-    return picked or ["solar", "wind"]
+    unknown = [t for t in raw or [] if t not in ("solar", "wind")]
+    if unknown:
+        raise ValueError(f"This source gives solar and wind, not {', '.join(map(str, unknown))}.")
+    return list(raw or ["solar", "wind"])  # none picked reads "All" on the screen
 
 
 def _sample_points(polygon: Any, n: int) -> list[tuple[float, float]]:
@@ -226,7 +268,7 @@ class OpenMeteoRenewable:
         points = result.payload.get("points") or []
         times = points[0]["time"] if points else []
         techs = _techs(result.filters)
-        pr = float(result.filters.get("performance_ratio") or 0.9)
+        pr = number(result.filters, "performance_ratio", 0.9)
         counts = {"hours": len(times), "sites": len(points), "generators": len(points) * len(techs)}
         notes = [f"{len(points)} site(s), {len(times)} hourly points."]
         if "solar" in techs:
@@ -234,9 +276,10 @@ class OpenMeteoRenewable:
             if allcf:
                 notes.append(f"Solar mean CF ≈ {mean_cf(allcf):.2f}.")
         if "wind" in techs:
-            allcf = [c for pt in points for c in wind_cf(pt.get("wind_ms") or [])]
+            allcf = [c for pt in points for c in turbine_cf(pt.get("wind_ms") or [], self._source, result.filters)]
             if allcf:
                 notes.append(f"Wind mean CF ≈ {mean_cf(allcf):.2f}.")
+        notes += weather_notes(points)
         return PreviewSummary(
             counts=counts,
             samples={"sites": [{"lat": pt["lat"], "lon": pt["lon"]} for pt in points[:8]]},
@@ -246,10 +289,11 @@ class OpenMeteoRenewable:
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:
         points = result.payload.get("points") or []
         techs = _techs(result.filters)
-        iso = _iso(result.region)
-        offset = int(result.filters.get("utc_offset") or 0)
-        pr = float(result.filters.get("performance_ratio") or 0.9)
-        capacity = max(0.0, float(result.filters.get("capacity_mw") or 100.0))
+        iso = text(result.filters, "site_name", _iso(result.region))
+        solar, wind = text(result.filters, "solar_carrier", "solar"), text(result.filters, "wind_carrier", "wind")
+        offset = number(result.filters, "utc_offset", 0.0)
+        pr = number(result.filters, "performance_ratio", 0.9)
+        capacity = number(result.filters, "capacity_mw", 100.0)
         multi = len(points) > 1
 
         times = points[0]["time"] if points else []
@@ -267,15 +311,15 @@ class OpenMeteoRenewable:
             lat, lon = pt["lat"], pt["lon"]
             made = False
             if "solar" in techs and any(pt.get("ghi") or []):
-                gen = f"solar_{iso}{suffix}"
+                gen = f"{solar}_{iso}{suffix}"
                 series_by_gen[gen] = solar_cf(pt["ghi"], pr)
-                gen_rows.append({"name": gen, "bus": bus, "carrier": "solar",
+                gen_rows.append({"name": gen, "bus": bus, "carrier": solar,
                                  "p_nom": capacity, "marginal_cost": 0.0, "x": lon, "y": lat})
                 made = True
             if "wind" in techs and (pt.get("wind_ms") or []):
-                gen = f"wind_{iso}{suffix}"
-                series_by_gen[gen] = wind_cf(pt["wind_ms"])
-                gen_rows.append({"name": gen, "bus": bus, "carrier": "wind",
+                gen = f"{wind}_{iso}{suffix}" if wind != solar else f"{wind}_wind_{iso}{suffix}"
+                series_by_gen[gen] = turbine_cf(pt["wind_ms"], self._source, result.filters)
+                gen_rows.append({"name": gen, "bus": bus, "carrier": wind,
                                  "p_nom": capacity, "marginal_cost": 0.0, "x": lon, "y": lat})
                 made = True
             if made:

@@ -37,6 +37,8 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 
+limits = use("project_settings.limits")
+
 BACKEND_DIR = use("paths.BACKEND_DIR")
 
 logger = logging.getLogger("pypsa_gui.tab_modules")
@@ -261,6 +263,7 @@ def install_from_zip(data: bytes) -> dict[str, Any]:
         raise ModuleError("Not a readable .zip archive.") from exc
 
     total = 0
+    guard, why = limits.unzipped_bytes(MAX_MODULE_UNZIPPED_BYTES)
     entries: dict[str, bytes] = {}
     with zf:
         for info in zf.infolist():
@@ -270,10 +273,9 @@ def install_from_zip(data: bytes) -> dict[str, Any]:
             if name.startswith("/") or ".." in name.split("/"):
                 raise ModuleError(f"Refusing entry with an unsafe path: {info.filename!r}")
             total += info.file_size
-            if MAX_MODULE_UNZIPPED_BYTES and total > MAX_MODULE_UNZIPPED_BYTES:
+            if guard and total > guard:
                 raise ModuleError(
-                    "Module contents exceed the "
-                    f"{MAX_MODULE_UNZIPPED_BYTES // (1024 * 1024)} MB zip-bomb guard (RAGNAROK_MAX_MODULE_UNZIPPED_MB, 0 = off)."
+                    f"Module contents exceed the zip-bomb guard: {why} (RAGNAROK_MAX_MODULE_UNZIPPED_MB, 0 = off)."
                 )
             entries[name] = zf.read(info)
 

@@ -132,11 +132,11 @@ def test_kpg193_split_into_separate_datasets():
     net = by_id["kpg193_network"]
     assert net["category"] == "transmission"
     net_filters = {f["id"] for f in net["filters"]}
-    assert net_filters == {"version", "include_dc_links"}
+    assert net_filters == {"version", "include_dc_links", "cost_factor", "quadratic_costs", "committable", "co2_factors"}
     # Renewable capacity: generation, version (each has one capacity year).
     cap = by_id["kpg193_renewable_capacity"]
     assert cap["category"] == "generation"
-    assert {f["id"] for f in cap["filters"]} == {"version"}
+    assert {f["id"] for f in cap["filters"]} == {"version", "storage_losses"}
     # Demand profile: demand, version + profile window.
     dem = by_id["kpg193_demand_profile"]
     assert dem["category"] == "demand"

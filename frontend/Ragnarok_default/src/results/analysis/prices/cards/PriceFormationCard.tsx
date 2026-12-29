@@ -8,6 +8,7 @@
  * pricier unit on the margin ⇒ higher price.
  */
 import React from 'react';
+import { usePersistedState } from 'app/hooks/usePersistedState';
 import { PriceFormationResult, PriceFormationRow } from 'app/types';
 import { carrierColor } from 'app/utils/helpers';
 
@@ -24,13 +25,15 @@ function sample<T>(arr: T[], max: number): T[] {
 interface ScatterProps {
   rows: PriceFormationRow[];
   xOf: (r: PriceFormationRow) => number;
+  /** Carrier that gives the point its colour. */
+  setBy: (r: PriceFormationRow) => string;
   xLabel: string;
   yLabel: string;
   xIsPct?: boolean;
   currency: string;
 }
 
-function Scatter({ rows, xOf, xLabel, yLabel, xIsPct, currency }: ScatterProps) {
+function Scatter({ rows, xOf, setBy, xLabel, yLabel, xIsPct, currency }: ScatterProps) {
   const W = 360, H = 240, PAD_L = 48, PAD_B = 34, PAD_T = 10, PAD_R = 10;
   const pts = sample(rows, MAX_POINTS);
   const xs = pts.map(xOf);
@@ -63,7 +66,7 @@ function Scatter({ rows, xOf, xLabel, yLabel, xIsPct, currency }: ScatterProps) 
         <text x={12} y={PAD_T + plotH / 2} textAnchor="middle" fontSize={10} fill="var(--text,#111)" transform={`rotate(-90 12 ${PAD_T + plotH / 2})`}>{yLabel} ({currency}/MWh)</text>
         {/* points */}
         {pts.map((r, i) => (
-          <circle key={i} cx={px(xOf(r))} cy={py(r.price)} r={1.6} fill={carrierColor(r.marginalCarrier || 'other')} fillOpacity={0.55} />
+          <circle key={i} cx={px(xOf(r))} cy={py(r.price)} r={1.6} fill={carrierColor(setBy(r))} fillOpacity={0.55} />
         ))}
       </svg>
     </div>
@@ -75,15 +78,25 @@ interface Props {
 }
 
 export function PriceFormationCard({ data }: Props) {
-  const { currency, series, marginalSummary } = data;
+  const { currency, series } = data;
+  const [reading, setReading] = usePersistedState<'cost' | 'limits'>('ui:priceFormation:reading', 'cost');
+  const byLimits = reading === 'limits' && !!data.setterSummary;
+  const summary = byLimits ? data.setterSummary ?? [] : data.marginalSummary;
+  const setBy = (r: PriceFormationRow) => (byLimits ? r.setterCarrier : r.marginalCarrier) || 'other';
   if (!series.length) {
     return <p className="dashboard-cell-missing">No price data for this run.</p>;
   }
   return (
     <div className="econ-card">
+      {data.setterSummary && (
+        <div className="sg-btn-row">
+          <button className={`tb-btn sg-solver-btn${byLimits ? ' tb-btn--muted' : ''}`} onClick={() => setReading('cost')}>Most expensive generator</button>
+          <button className={`tb-btn sg-solver-btn${byLimits ? '' : ' tb-btn--muted'}`} onClick={() => setReading('limits')}>Any unit inside its limits</button>
+        </div>
+      )}
       <div className="econ-body" style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-        <Scatter rows={series} xOf={(r) => r.residualDemand} xLabel="Residual demand (MW)" yLabel="Price" currency={currency} />
-        <Scatter rows={series} xOf={(r) => r.renewableShare} xLabel="Renewable share" yLabel="Price" xIsPct currency={currency} />
+        <Scatter rows={series} xOf={(r) => r.residualDemand} setBy={setBy} xLabel="Residual demand (MW)" yLabel="Price" currency={currency} />
+        <Scatter rows={series} xOf={(r) => r.renewableShare} setBy={setBy} xLabel="Renewable share" yLabel="Price" xIsPct currency={currency} />
       </div>
       {series.length > MAX_POINTS && (
         <p className="econ-note">The charts draw about {MAX_POINTS.toLocaleString()} of {series.length.toLocaleString()} snapshots, evenly spaced. The table counts all of them.</p>
@@ -100,7 +113,7 @@ export function PriceFormationCard({ data }: Props) {
             </tr>
           </thead>
           <tbody>
-            {marginalSummary.map((c) => (
+            {summary.map((c) => (
               <tr key={c.carrier}>
                 <td>
                   <span className="carrier-dot" style={{ backgroundColor: carrierColor(c.carrier) }} />
@@ -116,8 +129,11 @@ export function PriceFormationCard({ data }: Props) {
       </div>
 
       <p className="econ-note">
-        Each point is one snapshot, coloured by the carrier that set the price (the most expensive
-        dispatched unit). Residual demand = demand − variable renewables; as it rises the system climbs
+        Each point is one snapshot, coloured by the carrier that set the price (
+        {byLimits
+          ? 'the unit that runs inside its limits: the generator whose cost is nearest to its price, or else the storage unit, store or link with the most power'
+          : 'the most expensive dispatched generator'}
+        ).{byLimits && data.hoursWithoutSetter ? ` In ${Math.round(data.hoursWithoutSetter).toLocaleString()} h every unit was at a limit, so no unit is named.` : ''} Residual demand = demand − variable renewables; as it rises the system climbs
         the merit order into pricier plant. The table shows how often — and at what average price — each
         carrier was on the margin.
       </p>

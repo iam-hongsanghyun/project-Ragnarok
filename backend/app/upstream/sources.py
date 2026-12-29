@@ -16,10 +16,20 @@ from __future__ import annotations
 
 from typing import Any
 
+from .conversion import HUB_HEIGHT as _HUB_HEIGHT
+from .conversion import WIND_SHEAR as _WIND_ALPHA
 from .conversion import combined_ghi
 
-_HUB_HEIGHT = 100.0
-_WIND_ALPHA = 1.0 / 7.0  # 1/7 power-law shear exponent
+
+def _missing(ghi: list[Any], wind: list[Any]) -> dict[str, int]:
+    """Hours for which the source has no value; they count as 0."""
+    def gone(v: Any) -> bool:
+        try:
+            return v is None or float(v) <= -900  # NASA uses -999
+        except (TypeError, ValueError):
+            return True
+
+    return {"ghi": sum(map(gone, ghi)), "wind": sum(map(gone, wind))}
 
 
 def _extrapolate_wind(speeds: list[Any], from_height: float) -> list[float]:
@@ -47,10 +57,13 @@ async def open_meteo(http: Any, lat: float, lon: float, date_from: str, date_to:
         "hourly": _OM_VARS, "wind_speed_unit": "ms", "timezone": "UTC",
     })
     h = (body or {}).get("hourly") or {}
+    parts = [h.get(k) or [] for k in ("shortwave_radiation", "direct_radiation", "diffuse_radiation")]
+    sun = [next((v for p in parts[:2] if i < len(p) and (v := p[i]) is not None), None) for i in range(max(map(len, parts)))]
     return {
         "time": [f"{s}:00" if len(s) == 16 else s for t in (h.get("time") or []) for s in [str(t).strip().replace(" ", "T")]],
         "ghi": combined_ghi(h.get("shortwave_radiation"), h.get("direct_radiation"), h.get("diffuse_radiation")),
         "wind_ms": [None if v is None else float(v) for v in (h.get("wind_speed_100m") or [])],
+        "missing": _missing(sun, h.get("wind_speed_100m") or []),
     }
 
 
@@ -105,7 +118,10 @@ async def pvgis(http: Any, lat: float, lon: float, date_from: str, date_to: str,
         ghi.append(float(r.get("Gb(i)") or 0.0) + float(r.get("Gd(i)") or 0.0) + float(r.get("Gr(i)") or 0.0))
         wind_raw.append(r.get("WS10m"))
     wind = _extrapolate_wind(wind_raw, from_height=10.0)
-    return _clip_to_range(times, ghi, wind, date_from, date_to)
+    out = _clip_to_range(times, ghi, wind, date_from, date_to)
+    if (f_y0, f_y1) != (req_y0, req_y1):
+        out["notes"] = [f"PVGIS has the weather of {_PVGIS_MIN_YEAR} to {_PVGIS_MAX_YEAR}: {date_from[:4]} to {date_to[:4]} carries that of {f_y0} to {f_y1}."]
+    return out
 
 
 # ── NASA POWER (keyless, global) ──────────────────────────────────────────────
@@ -135,7 +151,7 @@ async def nasa_power(http: Any, lat: float, lon: float, date_from: str, date_to:
     times = [_nasa_time(k) for k in keys]
     ghi = [max(0.0, float(ghi_map[k])) if float(ghi_map[k]) > -900 else 0.0 for k in keys]
     wind = _extrapolate_wind([ws_map.get(k) for k in keys], from_height=50.0)
-    return {"time": times, "ghi": ghi, "wind_ms": wind}
+    return {"time": times, "ghi": ghi, "wind_ms": wind, "missing": _missing([ghi_map[k] for k in keys], [ws_map.get(k) for k in keys])}
 
 
 def _clip_to_range(times: list[str], ghi: list[float], wind: list[float], date_from: str, date_to: str) -> dict[str, Any]:
@@ -160,3 +176,5 @@ SOURCES: dict[str, Any] = {
 }
 SOURCE_SECRET: dict[str, str] = {}  # keyless sources only for now
 DEFAULT_SOURCE = "open-meteo"
+#: Height above ground at which each source has the wind (m).
+WIND_HEIGHT: dict[str, float] = {"open-meteo": 100.0, "pvgis": 10.0, "nasa-power": 50.0}

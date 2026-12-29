@@ -59,8 +59,9 @@ class Recorder:
         self.calls.append(("merge", {"apply": apply}))
         return {"sheets": {"buses": 3}, "applied": apply, "model": {"buses": [1, 2, 3]}}
 
-    async def compare_runs(self, runs: list[str], topics: list[str] | None = None) -> dict:
-        self.calls.append(("compare", {"runs": runs, "topics": topics}))
+    async def compare_runs(self, runs: list[str], topics: list[str] | None = None, metrics: list[str] | None = None,
+                           groupby: str | None = None, max_points: int | None = None) -> dict:
+        self.calls.append(("compare", {"runs": runs, "topics": topics, "metrics": metrics, "groupby": groupby, "max_points": max_points}))
         return {"items": [], "total": 0}
 
 
@@ -102,8 +103,8 @@ def test_auto_autonomy_applies_immediately(monkeypatch) -> None:
 
 def test_compare_runs_forwards_names_and_topics(monkeypatch) -> None:
     rec = _install(monkeypatch)
-    asyncio.run(results_tools.compare_runs(["a", "b"], ["kpi"]))
-    assert rec.calls[-1] == ("compare", {"runs": ["a", "b"], "topics": ["kpi"]})
+    asyncio.run(results_tools.compare_runs(["a", "b"], ["kpi"], ["revenue"], "bus", 0))
+    assert rec.calls[-1] == ("compare", {"runs": ["a", "b"], "topics": ["kpi"], "metrics": ["revenue"], "groupby": "bus", "max_points": 0})
 
 
 def test_client_paths_and_bodies() -> None:

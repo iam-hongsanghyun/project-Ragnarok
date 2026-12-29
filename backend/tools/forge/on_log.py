@@ -21,7 +21,7 @@ from backend.app.log.book import Book
 
 from . import helpers as fh
 from . import resolver as fr
-from .carrier_capacity import scale_carrier_capacity
+from .carrier_capacity import nominal_of, scale_carrier_capacity
 
 kinds = use("log_app.kinds")
 store = use("log_app.store")
@@ -133,7 +133,7 @@ def _words(query: fr.Query) -> str:
 def _plan(book: Book, query: fr.Query, mode: str) -> Plan:
     """The rows by their present values, and the sheet with the values that the operation starts from: without the entries it replaces."""
     sheet = fr.series_sheet_name(query.target, query.attribute) if query.temporal else query.target
-    now = {s: rows for s in [query.target, sheet, *(f.join.component for f in query.filters if f.join)] if (rows := book.rows(s)) is not None}
+    now = {s: rows for s in [query.target, sheet, *(f.join.component for f in query.filters if f.join), *([SNAPSHOTS] if query.temporal else [])] if (rows := book.rows(s)) is not None}
     matched = fr.match_target_names(now, query.target, query.filters)
     kind = query.edit.op if query.edit else ""
     if query.temporal:
@@ -171,8 +171,9 @@ def apply(book: Book, query: fr.Query, mode: str) -> dict[str, Any]:
         amounts = {c.column: float(edit.amount or 0.0) for c in steps.columns}
         if edit.op == "add":
             parameters |= {"unit": edit.unit, "scope": edit.scope, "split": edit.split, "step_hours": steps.dt_hours}
-            amounts = {c.column: c.e_after - c.e_before if edit.unit == "mwh" else c.value for c in steps.columns if c.kind != "none"}
-        answer = {"matched": len(plan.matched), "temporal": True, "seriesSheet": plan.sheet, "changed": len(steps.present)}
+            # The log counts every row as ``step_hours`` long, so an energy is written as the one that gives the same values there.
+            amounts = {c.column: (c.e_after - c.e_before) * steps.even[c.column] if edit.unit == "mwh" else c.value for c in steps.columns if c.kind != "none"}
+        answer = {"matched": len(plan.matched), "temporal": True, "seriesSheet": plan.sheet, "changed": len(steps.present), "warnings": steps.warnings}
     else:
         ops = fr.resolve_static_ops(plan.base, query.target, query.attribute, plan.matched, edit)
         at = {i: n for n, i in book.names(plan.sheet).items()}
@@ -191,42 +192,43 @@ def summary(query: fr.Query) -> str:
 
 # ── /api/transform/scale-carrier-capacity ────────────────────────────────────
 
-_SPLIT = {"proportional": "in proportion to p_nom", "equal": "in equal parts", "custom": "by unit"}
+_SPLIT = {"proportional": "in proportion to the present capacity", "equal": "in equal parts", "custom": "by unit"}
 
 
 def _target_words(p: dict[str, Any]) -> str:
-    return "not above the new p_nom_max" if p.get("lowered") else f"= {p['target_mw']:,.10g} MW in all, {_SPLIT[p['method']]}"
+    return "not above the new limit" if p.get("lowered") else f"= {p['target_mw']:,.10g} MW in all, {_SPLIT[p['method']]}"
 
 
 kinds.register(TARGET, lambda v, a, p: np.minimum(v, a) if p.get("lowered") else np.full_like(v, a), _target_words)
 kinds.register(EXTENDABLE, lambda v, a, _p: np.full_like(v, a), lambda p: "= yes" if p["mode"] == "cap" else "= no", switch=True)
 
 
-def capacity(book: Book, *, carrier: str, target_mw: float, method: str, mode: str, shares: dict[str, float] | None) -> dict[str, Any]:
+def capacity(book: Book, *, carrier: str, target_mw: float, method: str, mode: str, shares: dict[str, float] | None, component: str = "generators") -> dict[str, Any]:
     """Set the capacity of a carrier in place of the target it has: the shares come from the values without that target, also when it was of the other ``mode``.
 
     Returns the answer of :func:`.carrier_capacity.scale_carrier_capacity` without ``model`` (``before``: the present values), and ``log``.
     """
-    sheet = "generators"
+    sheet, size = component, nominal_of(component)
     names = book.names(sheet)
     cells = {name: i for name, i in names.items() if str((book.rows(sheet) or [])[i].get("carrier", "")) == carrier}
-    present = [value if np.isfinite(value := number((book.rows(sheet) or [])[i].get("p_nom"))) else 0.0 for i in cells.values()]
-    for column in ("p_nom", "p_nom_max", "p_nom_extendable"):
+    present = [value if np.isfinite(value := number((book.rows(sheet) or [])[i].get(size))) else 0.0 for i in cells.values()]
+    for column in (size, f"{size}_max", f"{size}_extendable"):
         book.settle(sheet, column)
-    for entry in [e for e in book.entries.values() if e.kind in (TARGET, EXTENDABLE)]:
+    for entry in [e for e in book.entries.values() if e.kind in (TARGET, EXTENDABLE) and e.sheet == sheet]:
         if mine := [n for n in cells if n in entry.names or n in entry.dropped]:
             book.amounts(entry.id, dict.fromkeys(mine))
     base = {n: dict((book.rows(sheet) or [])[i]) for n, i in cells.items()}
     new = {n: dict(row) for n, row in base.items()}
-    result = scale_carrier_capacity({sheet: list(new.values())}, carrier=carrier, target_mw=target_mw, method=method, mode=mode, shares=shares)
+    result = scale_carrier_capacity({sheet: list(new.values())}, carrier=carrier, target_mw=target_mw, method=method, mode=mode, shares=shares, component=component)
 
-    nominal = "p_nom_max" if mode == "cap" else "p_nom"
+    nominal = f"{size}_max" if mode == "cap" else size
     parameters = {"carrier": carrier, "target_mw": tidy(target_mw), "method": method, "mode": mode}
-    lowered = {n: new[n]["p_nom"] for n in cells if mode == "cap" and new[n].get("p_nom") != base[n].get("p_nom")}
-    switched = {n: float(new[n]["p_nom_extendable"]) for n in cells if base[n].get("p_nom_extendable") is not new[n]["p_nom_extendable"]}
+    lowered = {n: new[n][size] for n in cells if mode == "cap" and new[n].get(size) != base[n].get(size)}
+    extendable = f"{size}_extendable"
+    switched = {n: float(new[n][extendable]) for n in cells if base[n].get(extendable) is not new[n][extendable]}
     first: dict[str, int] = {}
     ids: list[int] = []
-    for kind, column, amounts, more in ((TARGET, nominal, {n: new[n][nominal] for n in cells}, {}), (TARGET, "p_nom", lowered, {"lowered": True}), (EXTENDABLE, "p_nom_extendable", switched, {})):
+    for kind, column, amounts, more in ((TARGET, nominal, {n: new[n][nominal] for n in cells}, {}), (TARGET, size, lowered, {"lowered": True}), (EXTENDABLE, extendable, switched, {})):
         ids += _file(book, kind, sheet, column, amounts, {**parameters, **more}, f"{sheet} where carrier = {carrier}", "replace", [], first=first)[0]
     units = [{**unit, "before": before} for unit, before in zip(result["perUnit"], present, strict=True)]
     return {**{k: v for k, v in result.items() if k != "model"}, "before": sum(present), "perUnit": units, "log": book.view(ids=ids)}

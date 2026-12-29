@@ -9,7 +9,7 @@
 
 import type { FreqCurve } from 'app/charts/options';
 
-export type AssetKind = 'generator' | 'storage';
+export type AssetKind = 'generator' | 'storage' | 'store' | 'link' | 'line' | 'transformer';
 
 export interface Asset {
   id: string;
@@ -27,6 +27,8 @@ export interface Portfolio {
   /** ISO code of the project's currency, written by the server. */
   currency: string;
   assets: Asset[];
+  /** How the assets were read from the model: values, units left out. */
+  notes?: string[];
 }
 
 export type RunStatus = 'queued' | 'running' | 'done' | 'error';
@@ -44,6 +46,8 @@ export interface PhysicalRunResult {
   freqCurve: FreqCurve;
   deltaPct: number | null;
   detail?: string | null;
+  /** The hazard data used, and what stood in for what was asked. */
+  note?: string | null;
 }
 
 export interface PhysicalRunOutput {
@@ -72,6 +76,7 @@ export interface LibraryEntry {
 export interface Libraries {
   perils: LibraryEntry[];
   vulnerabilityClasses: LibraryEntry[];
+  scenarios?: { climate: LibraryEntry[] };
 }
 
 /**

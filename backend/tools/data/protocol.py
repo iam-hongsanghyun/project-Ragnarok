@@ -28,7 +28,7 @@ from .context import ImportContext  # noqa: F401  (re-exported for modules)
 
 # Kinds the frontend FilterPanel renders. Adding a kind is one branch on
 # each side.
-FilterKind = str  # "number" | "select" | "multiselect" | "range" | "toggle" | "date"
+FilterKind = str  # "number" | "select" | "multiselect" | "range" | "toggle" | "date" | "text"
 
 
 @dataclass(frozen=True)
@@ -212,6 +212,8 @@ class WorkbookFragment:
     sheets: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     provenance: Provenance | None = None
     snapshots: list[str] | None = None
+    #: What was left out or replaced while the fragment was made; the preview shows it.
+    notes: list[str] = field(default_factory=list)
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"sheets": self.sheets}

@@ -35,6 +35,8 @@ export function ProjectDefaultsSection(props: ProjectDefaultsSectionProps) {
   // overnight_cost with the ROW's rate; nothing is filled in at run time).
   const [fillNote, setFillNote] = useState('');
   const [filling, setFilling] = useState(false);
+  const [ownCode, setOwnCode] = useState('');
+  const [ownSymbol, setOwnSymbol] = useState('');
   const rate = props.discountRate ?? SETTINGS_DEFAULTS.discountRate;
   const runFill = async (overwrite: boolean) => {
     setFilling(true);
@@ -84,12 +86,28 @@ export function ProjectDefaultsSection(props: ProjectDefaultsSectionProps) {
         <SearchableSelect
           className="sg-setting-select"
           value={props.currencyCode}
-          options={currencies.map((c) => ({ value: c.code, label: `${c.symbol} — ${c.name} (${c.code})` }))}
+          options={[
+            ...currencies.map((c) => ({ value: c.code, label: `${c.symbol} — ${c.name} (${c.code})` })),
+            ...(currencies.some((c) => c.code === props.currencyCode) ? [] : [{ value: props.currencyCode, label: `${props.currencySymbol} — ${props.currencyCode} (your own)` }]),
+          ]}
           onChange={(v) => {
             const c = currencies.find((x) => x.code === v);
             if (c) props.onCurrencyChange(c.code, c.symbol);
           }}
         />
+        <div className="sg-carbon-row">
+          <input className="sg-carbon-input" aria-label="Your own currency code" placeholder="Code" value={ownCode} onChange={(e) => setOwnCode(e.target.value)} />
+          <input className="sg-carbon-input" aria-label="Your own currency symbol" placeholder="Symbol" value={ownSymbol} onChange={(e) => setOwnSymbol(e.target.value)} />
+          <button
+            type="button" className="tb-btn sg-solver-btn" disabled={!ownCode.trim()}
+            onClick={() => { props.onCurrencyChange(ownCode.trim(), ownSymbol.trim() || ownCode.trim()); setOwnCode(''); setOwnSymbol(''); }}
+          >
+            Use this currency
+          </button>
+        </div>
+        <p className="sg-setting-hint">
+          A currency that is not in the list, or a unit such as kUSD or real 2020 EUR: type a code and a symbol. It names the money in the workbook; no amount is converted.
+        </p>
       </div>
 
       <div className="sg-setting-divider" />

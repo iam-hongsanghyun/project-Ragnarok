@@ -376,6 +376,18 @@ export interface OutageMcConfig {
   physicalRiskUplift: boolean;
   /** Physical Risk tab session id to source the damage ratios from. */
   physicalRiskSessionId: string;
+  /** Highest damage-ratio uplift of one unit; absent = 0.5. */
+  upliftCap?: number | null;
+  /** Highest own rate plus uplift; absent = 0.95. */
+  maxTotalOutageRate?: number | null;
+  /** For every reliability study: demand and units of the electricity buses only. */
+  electricityOnly?: boolean;
+  /** For every reliability study: hours a window is scaled to; absent = 8760. */
+  hoursPerYear?: number | null;
+  /** Adequacy readout: members, spread of the profiles, seed; absent = 200, 0.15, 11. */
+  readoutMembers?: number | null;
+  readoutVariability?: number | null;
+  readoutSeed?: number | null;
 }
 
 /** Correlated multi-driver Monte-Carlo reliability run — a common weather-driven
@@ -399,6 +411,8 @@ export interface CorrelatedSamplingConfig {
   renewableStd: number | null;
   /** Idiosyncratic (independent) hydro inflow noise, std dev. */
   inflowStd: number | null;
+  /** Generator carriers whose output follows the inflow. */
+  inflowCarriers?: string[];
 }
 
 /** Effective Load-Carrying Capability (ELCC / capacity credit) — the perfectly-
@@ -414,6 +428,8 @@ export interface ElccConfig {
   forcedOutageRate: number | null;
   /** Mean time to repair, hours. */
   mttrHours: number | null;
+  /** Loss of load above the baseline that counts as equal, h/year; absent = 0.05. */
+  toleranceHours?: number | null;
   /** Carriers to evaluate; empty = auto (variable renewables + storage). */
   carriers: string[];
 }
@@ -430,6 +446,8 @@ export interface ConvergenceConfig {
   tolerance: number | null;
   /** Samples drawn per batch. */
   batchSize: number | null;
+  /** No stop before this many samples; absent = 100. */
+  minMembers?: number | null;
   /** Hard cap on total samples even if not converged. */
   maxMembers: number | null;
   seed: number | null;
@@ -454,6 +472,8 @@ export interface LmpDecompositionConfig {
   /** Bus name used as the energy-price reference; only meaningful when
    *  `referenceMode === 'bus'`. */
   referenceBus: string;
+  /** Share of the capacity from which a branch counts as congested; absent = 0.99. */
+  congestedAt?: number | null;
 }
 
 /** Default ramp rate (fraction of p_nom per HOUR) for units without their own. The time-units module writes PyPSA's
@@ -731,6 +751,9 @@ export interface PriceFormationRow {
   renewableShare: number;
   /** Carrier of the price-setting (most expensive dispatched) generator. */
   marginalCarrier: string;
+  /** Carrier of the unit inside its limits that the price follows ('' = none); absent in older runs. */
+  setterCarrier?: string;
+  setterComponent?: string;
 }
 
 /** How often / at what price each carrier set the price. */
@@ -746,6 +769,8 @@ export interface PriceFormationResult {
   currency: string;
   series: PriceFormationRow[];
   marginalSummary: PriceFormationMarginalCarrier[];
+  setterSummary?: PriceFormationMarginalCarrier[];
+  hoursWithoutSetter?: number;
 }
 
 /** Run-length on/off segment of a committable unit's status. */
@@ -882,6 +907,18 @@ export interface PpaConfig {
   volumeType: 'generation' | 'flat';
   flatMW: number | null;
   strikePrice: number | null;
+  /** What the seller is paid; absent = cfd (strike less price). */
+  structure?: 'cfd' | 'floor' | 'cap' | 'collar';
+  capPrice?: number | null;
+  /** Price the contract settles at; absent = own bus of a unit, mean of all buses for a block. */
+  settlement?: 'default' | 'bus' | 'system';
+  settlementBus?: string;
+  includeStorage?: boolean;
+  /** 24 factors on the block by hour of the day; absent = the same all day. */
+  shape?: number[];
+  shapeWeekdaysOnly?: boolean;
+  /** Share of the hours in the peak block of the comparison; absent = 0.25. */
+  peakShare?: number | null;
 }
 
 /** PPA valuation result (PP1) — settlement vs spot, both sides. */
@@ -897,6 +934,9 @@ export interface PpaResult {
   /** CfD settlement to the seller (= contract − spot); buyer is its negative. */
   sellerNet: number;
   buyerNet: number;
+  structure?: PpaConfig['structure'];
+  capPrice?: number;
+  notes?: string[];
 }
 
 /** PPA opportunity explorer (DW4) — candidate contract shapes ranked by capture. */
@@ -1052,6 +1092,14 @@ export interface EssConfig {
   lifetimeYears?: number | null;
   /** Fraction of stored energy lost per hour (0-1). */
   standingLoss?: number | null;
+  /** Efficiency of charging and of discharging; absent = the square root of the round trip. */
+  chargeEfficiency?: number | null;
+  dischargeEfficiency?: number | null;
+  /** Added to the price of energy bought, taken off the price of energy sold (currency per MWh). */
+  buyAdder?: number | null;
+  sellDeduction?: number | null;
+  /** The store ends as full as it starts (absent = true). */
+  cyclic?: boolean | null;
 }
 
 /** One size point of the ESS sweep. */
@@ -1122,6 +1170,14 @@ export interface AssetSwapConfig {
   addStorageMW: number | null;
   addStorageHours: number | null;
   addStorageCapexPerMW: number | null;
+  /** The rest is optional: absent or null keeps what the study does without it. */
+  /** Use the costs entered here also when the carrier is already in the model. */
+  useEnteredCosts?: boolean | null;
+  storageCarrier?: string | null;
+  storageRoundTripEfficiency?: number | null;
+  storageCyclic?: boolean | null;
+  lifetimeYears?: number | null;
+  paybackBasis?: 'operating' | 'margin' | null;
 }
 
 /** One side (before / after / delta) of the asset-swap comparison. */
@@ -1154,6 +1210,8 @@ export interface AssetSwapResult {
   after: AssetSwapSide;
   delta: AssetSwapSide;
   paybackYears: number | null;
+  /** Where costs, profile and lifetime came from. */
+  notes?: string[];
 }
 
 /** Bid-strategy simulator (Tier 2) + optimal-bid finder (Tier 3a). */
@@ -1172,6 +1230,8 @@ export interface BidStrategyConfig {
   maxMarkup: number | null;
   /** Optimal-mode: number of sweep steps. */
   steps: number | null;
+  /** Optimal-mode: lower bound of the sweep (absent = 0); below 0 = offers below cost. */
+  minMarkup?: number | null;
 }
 
 /** One side (baseline / strategic) of the bid-strategy comparison. */
@@ -1301,6 +1361,27 @@ export interface FinanceConfig {
   interestRate: number | null;
   /** Debt tenor (years). */
   tenorYears: number | null;
+  /** The rest is optional: absent or null keeps what the studies do without it. */
+  /** Hours a window total is made yearly with (absent = 8760). */
+  hoursPerYear?: number | null;
+  /** Lifetime of assets that state none (absent = 25). */
+  defaultLifetimeYears?: number | null;
+  taxRate?: number | null;
+  /** Straight-line depreciation (absent = the lifetime). */
+  depreciationYears?: number | null;
+  taxLosses?: 'carry' | 'refund' | 'lost' | null;
+  /** Yearly change of the margin; below 0 = degradation. */
+  marginGrowth?: number | null;
+  salvageShare?: number | null;
+  /** Invest each asset in its build_year instead of all in year 0. */
+  byBuildYear?: boolean | null;
+  repayment?: 'annuity' | 'equal' | 'bullet' | 'sculpted' | null;
+  graceYears?: number | null;
+  balloonShare?: number | null;
+  /** Column of the generators sheet with a contract price per MWh. */
+  priceColumn?: string | null;
+  /** Column of the unit sheets with another yearly income. */
+  incomeColumn?: string | null;
 }
 
 /** One company's project-finance metrics (F2). */
@@ -1338,6 +1419,8 @@ export interface CompanyStatementEntry {
   capacityIncome?: number;
   /** Income for holding reserve; absent in a run without a reserve price. */
   reserveIncome?: number;
+  /** Yearly income stated in a column of the model (`financeConfig.incomeColumn`). */
+  otherIncome?: number;
   /** Other pollutants and abatement equipment; absent in runs stored before they existed. */
   pollutantCost?: number;
   fuelVomCost: number;
@@ -1363,6 +1446,7 @@ export interface AdequacyResult {
   eens: number;
   worstPeriods: { snapshot: number; lolp: number; meanShortfallMW: number }[];
   band: { timestamp: string; load: number; p10: number; p50: number; p90: number }[];
+  notes?: string[];
 }
 
 /** Consolidated per-company annual P&L statement (revenue → … → net margin). */
@@ -1370,6 +1454,9 @@ export interface CompanyStatementResult {
   ownerColumn: string;
   currency: string;
   carbonPrice: number;
+  /** Carbon cost over priced emissions: the price as the emissions met it. */
+  carbonPriceByEmissions?: number | null;
+  notes?: string[];
   companies: CompanyStatementEntry[];
   totals: Omit<CompanyStatementEntry, 'company'>;
   /** Annualised emissions (tCO2e/yr) not attributed to any owner: owners + this = system total. */

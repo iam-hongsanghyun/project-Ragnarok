@@ -27,6 +27,7 @@ const LINES: Line[] = [
   { key: 'revenue', label: 'Revenue', kind: 'revenue' },
   { key: 'capacityIncome', label: 'Capacity market income', kind: 'revenue' },
   { key: 'reserveIncome', label: 'Reserve income', kind: 'revenue' },
+  { key: 'otherIncome', label: 'Other income stated', kind: 'revenue' },
   { key: 'carbonCost', label: 'Carbon cost', kind: 'cost' },
   { key: 'pollutantCost', label: 'Other pollutants and abatement', kind: 'cost' },
   { key: 'fuelVomCost', label: 'Fuel + variable O&M', kind: 'cost' },
@@ -67,7 +68,7 @@ export function CompanyStatementCard({ data, systemEmissionsTonnes = null }: Pro
             </tr>
           </thead>
           <tbody>
-            {LINES.filter((line) => (line.key !== 'pollutantCost' || data.totals.pollutantCost) && ((line.key !== 'capacityIncome' && line.key !== 'reserveIncome') || data.totals[line.key] != null)).map((line) => (
+            {LINES.filter((line) => (line.key !== 'pollutantCost' || data.totals.pollutantCost) && ((line.key !== 'capacityIncome' && line.key !== 'reserveIncome' && line.key !== 'otherIncome') || data.totals[line.key] != null)).map((line) => (
               <tr key={line.key} className={`stmt-${line.kind}`}>
                 <td>{line.label}</td>
                 {companies.map((c) => {
@@ -106,9 +107,10 @@ export function CompanyStatementCard({ data, systemEmissionsTonnes = null }: Pro
       </div>
       <p className="econ-footnote">
         Competitive-benchmark statement from the solved dispatch (revenue = LMP × output).
-        Carbon cost is emissions × the {cur}{Math.round(data.carbonPrice)}/t carbon price, backed
+        Carbon cost is emissions × the {cur}{Math.round(data.carbonPriceByEmissions ?? data.carbonPrice)}/t carbon price (mean over the emissions), backed
         out of dispatch cost so fuel and carbon don't double-count. Capex is the annualised
         capital charge on optimal capacity; interest applies to the debt share if configured.
+        {(data.notes ?? []).map((n) => ` ${n}`)}
       </p>
     </div>
   );

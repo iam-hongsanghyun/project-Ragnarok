@@ -18,17 +18,18 @@ from typing import Any
 
 from physical_risk_worker import catalog
 from physical_risk_worker._dataapi import resilient_get_hazard
+from physical_risk_worker._params import rcp_of, tc_year
 from physical_risk_worker.physical import (
     _TC_REF_YEARS,
     _build_exposures,
-    _nearest,
     _per_asset_iso3,
     _single_country_iso3,
 )
 
 
-def _tc_hazard(iso3: str | None, climate_scenario: str, ref_year: int | None):  # type: ignore[no-untyped-def]
-    """Tropical-cyclone hazard: local catalog first (future only), then Data API."""
+def _tc_hazard(iso3: str | None, climate_scenario: str, ref_year: int | None, notes: list[str] | None = None):  # type: ignore[no-untyped-def]
+    """Tropical-cyclone hazard: local catalog first (future only), then Data API. What was used instead goes to ``notes``."""
+    notes = [] if notes is None else notes
     from climada.util.api_client import Client
 
     if ref_year is not None:
@@ -39,7 +40,7 @@ def _tc_hazard(iso3: str | None, climate_scenario: str, ref_year: int | None):  
     props: dict[str, str] = {
         "event_type": "synthetic",
         "model_name": "random_walk",
-        "climate_scenario": climate_scenario,
+        "climate_scenario": "None" if climate_scenario == "None" else rcp_of(climate_scenario, notes),
     }
     if ref_year is not None:
         props["ref_year"] = str(ref_year)
@@ -50,8 +51,8 @@ def _tc_hazard(iso3: str | None, climate_scenario: str, ref_year: int | None):  
                 "tropical_cyclone",
                 properties={**props, "spatial_coverage": "country", "country_iso3alpha": iso3},
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            notes.append(f"no tropical-cyclone set for {iso3} ({type(exc).__name__}), the global set is used")
     return resilient_get_hazard(
         client, "tropical_cyclone", properties={**props, "spatial_coverage": "global"}
     )
@@ -90,7 +91,11 @@ def compute_cost_benefit(request: dict[str, Any]) -> dict[str, Any]:
     if not measures:
         return {"status": "error", "detail": "no adaptation measures provided", "measures": []}
 
-    ref_year = _nearest(_TC_REF_YEARS, max(anchor_years) if anchor_years else _TC_REF_YEARS[0])
+    notes: list[str] = []
+    if (asked := request.get("peril") or "tropical_cyclone") != "tropical_cyclone":
+        notes.append(f"measures are calculated for tropical cyclone only, not for {asked}")
+    target = max(anchor_years) if anchor_years else _TC_REF_YEARS[0]
+    ref_year = tc_year(target, request.get("options"), notes)
     iso3 = _single_country_iso3(
         _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
     )
@@ -105,8 +110,8 @@ def compute_cost_benefit(request: dict[str, Any]) -> dict[str, Any]:
         assets, "impf_TC", [id_by_v[round(float(a["tc_v_half"]), 1)] for a in assets]
     )
 
-    present = _tc_hazard(iso3, "None", None)
-    future = _tc_hazard(iso3, scenario, ref_year)
+    present = _tc_hazard(iso3, "None", None, notes)
+    future = _tc_hazard(iso3, scenario, ref_year, notes)
 
     measure_set = MeasureSet(measure_list=[_build_measure(m) for m in measures])
     # Year-varying discount rates: a {year: rate} schedule (linearly interpolated over the
@@ -152,5 +157,5 @@ def compute_cost_benefit(request: dict[str, Any]) -> dict[str, Any]:
         "currency": assets[0]["currency"],
         "tot_climate_risk": float(cb.tot_climate_risk),
         "measures": out_measures,
-        "detail": f"{iso3 or 'global'} TC; present vs {ref_year}, discount {discount_rate:.1%}",
+        "detail": "; ".join([f"{iso3 or 'global'} TC; present vs {ref_year}, discount {discount_rate:.1%}", *dict.fromkeys(notes)]),
     }

@@ -134,17 +134,22 @@ async def source_health(sources: str | None = None) -> Any:
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=False, openWorldHint=True
     ),
-    description="Fetch weather-derived capacity-factor profiles for the model's existing solar/wind fleet and attach them, aligning the snapshot axis to the window. source ∈ open-meteo (default) | pvgis | nasa-power — all keyless; re-run with a second source to cross-validate a profile. solar_carriers / wind_carriers are exactly the carriers that get a profile; without them the pick stored in the project (Forge) is used, and without one the names decide: guessedCarriers in the answer lists those, so tell the user. Attached again, the new profiles replace the earlier ones; the series and the snapshots of before are kept and come back when the entry is taken out of the log of renewables (get_function_log, remove_log_entry, go_back_in_log). Applied to the session on confirm.",
+    description="Fetch weather-derived capacity-factor profiles for the model's existing solar/wind fleet and attach them, aligning the snapshot axis to the window. source ∈ open-meteo (default) | pvgis | nasa-power — all keyless; re-run with a second source to cross-validate a profile. The turbine is yours: hub_height (m), wind_shear (exponent, None = 1/7), cut_in, rated_speed and cut_out (m/s). utc_offset may be a fraction (5.5). notes in the answer: hours without weather and years that were replaced. solar_carriers / wind_carriers are exactly the carriers that get a profile; without them the pick stored in the project (Forge) is used, and without one the names decide: guessedCarriers in the answer lists those, so tell the user. Attached again, the new profiles replace the earlier ones; the series and the snapshots of before are kept and come back when the entry is taken out of the log of renewables (get_function_log, remove_log_entry, go_back_in_log). Applied to the session on confirm.",
 )
 async def attach_renewable_profiles(
     date_from: str = "2019-01-01",
     date_to: str = "2019-01-31",
     performance_ratio: float = 0.9,
-    utc_offset: int = 0,
+    utc_offset: float = 0,
     solar_carriers: list[str] | None = None,
     wind_carriers: list[str] | None = None,
     source: str | None = None,
     confirm: bool = False,
+    hub_height: float = 100.0,
+    wind_shear: float | None = None,
+    cut_in: float = 3.0,
+    rated_speed: float = 12.0,
+    cut_out: float = 25.0,
 ) -> Any:
     client = get_client()
     args = {
@@ -155,7 +160,12 @@ async def attach_renewable_profiles(
         "snapshots": "window",
         "solarCarriers": solar_carriers,
         "windCarriers": wind_carriers,
-        "source": source,
+        "source": source or "open-meteo",
+        "hubHeight": hub_height,
+        "windShear": wind_shear,
+        "cutIn": cut_in,
+        "ratedSpeed": rated_speed,
+        "cutOut": cut_out,
     }
     if _needs_confirm(cheap=False) and not confirm:
         return _preview(
@@ -170,6 +180,7 @@ async def attach_renewable_profiles(
         "guessedCarriers": resp.get("guessedCarriers"),
         "sites": resp.get("sites"),
         "failedSites": resp.get("failedSites"),
+        "notes": resp.get("notes"),
         "snapshotCount": len(resp.get("snapshots") or []),
     }
 
@@ -184,7 +195,7 @@ async def attach_hydro_inflow(
     date_from: str = "2019-01-01",
     date_to: str = "2019-12-31",
     target_capacity_factor: float = 0.35,
-    utc_offset: int = 0,
+    utc_offset: float = 0,
     hydro_carriers: list[str] | None = None,
     confirm: bool = False,
 ) -> Any:

@@ -268,7 +268,7 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
     try {
       const r = await onApply(request());
       const where = r.temporal ? r.seriesSheet : r.sheet;
-      onStatus(`Adjusted ${r.changed} ${r.temporal ? 'series column' : 'cell'}${r.changed === 1 ? '' : 's'} in ${where} (${r.matched} matched).`);
+      onStatus(`Adjusted ${r.changed} ${r.temporal ? 'series column' : 'cell'}${r.changed === 1 ? '' : 's'} in ${where} (${r.matched} matched).${(r.warnings ?? []).map((w) => ` ${w}`).join('')}`);
       setPreview(null);
       setApplies((n) => n + 1);
       patch({ mode: 'replace' }); // stacking is a choice for one edit

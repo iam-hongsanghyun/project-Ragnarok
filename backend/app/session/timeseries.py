@@ -160,6 +160,13 @@ def downsample(df: pd.DataFrame, max_points: int, agg: Agg, index_col: str) -> p
     return pd.DataFrame(out_rows)
 
 
+def checked_agg(agg: str) -> str:
+    """``agg`` as given. Raises ``ValueError`` for one that is not known: another way of thinning would give other numbers without a word."""
+    if agg not in VALID_AGG:
+        raise ValueError(f"Aggregation {agg!r} is not known. Choose from: {', '.join(VALID_AGG)}.")
+    return agg
+
+
 def slice_and_reduce(
     df: pd.DataFrame,
     *,
@@ -175,8 +182,7 @@ def slice_and_reduce(
     Column selection (pushdown) is the caller's job — do it at the Parquet read so
     only needed columns are loaded.
     """
-    if agg not in VALID_AGG:
-        agg = "mean"
+    agg = checked_agg(agg)
     max_points = max(1, int(max_points))
     total = len(df)
     start = max(0, int(start))

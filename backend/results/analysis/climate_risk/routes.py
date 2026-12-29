@@ -70,6 +70,14 @@ class SeedRequest(BaseModel):
 
     defaultValuePerMw: float = _DEFAULT_VALUE_PER_MW
     sessionId: str = "default"
+    valueBasis: str = Field(
+        default="auto", description="What an asset is worth: auto (overnight_cost, else capital_cost, else per MW), one of these columns, or per_mw."
+    )
+    classOfCarrier: dict[str, str] | None = Field(default=None, description="Vulnerability class by carrier; the others go by the words in their name.")
+    components: list[str] = Field(
+        default=["generators", "storage_units"], description="Sheets whose rows become assets: also stores, links, lines, transformers."
+    )
+    scenarioOf: str | None = Field(default=None, description="Physical-risk session whose scenario, classes and financial profile are kept.")
 
 
 class RunRequest(BaseModel):
@@ -85,10 +93,10 @@ class RunRequest(BaseModel):
     kind: str = "physical"
     perils: list[str] = []
     scenario: Scenario | None = None
-    nSamples: int = Field(default=50, description="Monte-Carlo samples (at least 10).")
+    nSamples: int = Field(default=50, ge=2, description="Monte-Carlo samples; a variance needs at least 2.")
     measures: list[MeasureSpec] = Field(default_factory=list)
     peril: str | None = Field(default=None, description="Cost-benefit peril override.")
-    discountRate: float | None = Field(default=None, ge=0.0, le=1.0)
+    discountRate: float | None = Field(default=None, gt=-1.0)
     mriotType: str = "WIOD16"
     mriotYear: int = 2010
 
@@ -97,7 +105,7 @@ class TransitionRequest(BaseModel):
     """Optional overrides for ``POST /session/{sid}/transition``."""
 
     scenario: str | None = Field(default=None, description="NGFS scenario id override.")
-    discountRate: float | None = Field(default=None, ge=0.0, le=1.0)
+    discountRate: float | None = Field(default=None, gt=-1.0)
 
 
 class FinanceRequest(BaseModel):
@@ -105,7 +113,7 @@ class FinanceRequest(BaseModel):
 
     runId: str = Field(description="A completed physical run whose AAI stresses the cashflow.")
     transitionCost: float = Field(
-        default=0.0, ge=0.0, description="Annual transition carbon cost to add to the stress."
+        default=0.0, description="Annual transition carbon cost to add to the stress (below 0 = an income)."
     )
 
 
@@ -116,16 +124,27 @@ def seed_from_model(body: SeedRequest | None = None) -> Portfolio:
     model = model_store.load_full_model(req.sessionId, static_only=True)
     if not model:
         raise HTTPException(status_code=400, detail="No working model loaded in this session.")
-    portfolio, _notes = portfolio_from_model(
-        model,
-        default_value_per_mw=req.defaultValuePerMw,
-        currency=project_currency.of_project(req.sessionId).code,
-    )
+    try:
+        portfolio, notes = portfolio_from_model(
+            model,
+            default_value_per_mw=req.defaultValuePerMw,
+            currency=project_currency.of_project(req.sessionId).code,
+            basis=req.valueBasis,
+            of_carrier=req.classOfCarrier,
+            components=req.components,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not portfolio.assets:
         raise HTTPException(
             status_code=400,
-            detail="No placeable generators or storage units (need a bus with x/y coordinates).",
+            detail=" ".join(["No placeable generators or storage units (need a bus with x/y coordinates)."
+                             if req.components == ["generators", "storage_units"]
+                             else f"No placeable {', '.join(req.components)} (need buses with x/y coordinates).", *notes]),
         )
+    before = store.get_session(req.scenarioOf) if req.scenarioOf else None
+    if before is not None:
+        portfolio = portfolio.model_copy(update={"scenario": before.scenario})
     return store.create_session(portfolio)
 
 
@@ -198,7 +217,7 @@ def submit_run(sid: str, body: RunRequest) -> Run:
         rcp=portfolio.scenario.climate, horizon=portfolio.scenario.horizonYear
     )
     options: dict[str, Any] = {
-        "nSamples": max(10, body.nSamples),
+        "nSamples": body.nSamples,
         "measures": body.measures,
         "peril": body.peril,
         "discountRate": (
@@ -259,33 +278,36 @@ def run_finance(sid: str, body: FinanceRequest) -> FinanceResult:
         raise HTTPException(status_code=400, detail=other)
     prof = portfolio.scenario.financialProfile
     is_power = prof is not None and prof.financialModel == "power_gen"
-    if prof is None or not prof.capex:
+    if prof is None or prof.capex is None:
         raise HTTPException(
             status_code=400,
             detail="set a financial profile (CAPEX) on the portfolio scenario first",
         )
     if is_power and not (
-        prof.capacityMw and prof.powerPrice and (prof.capacityFactor or prof.plantFuel)
+        prof.capacityMw is not None and prof.powerPrice is not None and (prof.capacityFactor is not None or prof.plantFuel)
     ):
         raise HTTPException(
             status_code=400,
             detail="power-generation model needs capacity (MW), price (per MWh) and a "
             "capacity factor (or fuel type)",
         )
-    if not is_power and not prof.annualEbitda:
+    if not is_power and prof.annualEbitda is None:
         raise HTTPException(
             status_code=400,
             detail="set a financial profile (CAPEX + annual EBITDA) on the portfolio "
             "scenario first",
         )
     libs = load_libraries()
-    return compute_finance(
-        portfolio,
-        run.result,
-        body.transitionCost,
-        libs["finance_reference"],
-        libs["finance_channels"],
-    )
+    try:
+        return compute_finance(
+            portfolio,
+            run.result,
+            body.transitionCost,
+            libs["finance_reference"],
+            libs["finance_channels"],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/session/{sid}/report")
@@ -298,7 +320,7 @@ def report(sid: str) -> dict[str, Any]:
 
     Transition is recomputed synchronously (as climaterisk's report route does). Finance is
     included when the portfolio carries a CAPEX-bearing financial profile AND a physical run
-    has completed; its transition stress is the transition total at the horizon year.
+    has completed; its transition stress is the carbon cost of the horizon year.
     """
     portfolio = _portfolio(sid)
 
@@ -315,7 +337,7 @@ def report(sid: str) -> dict[str, Any]:
     finance_detail: str | None = None
     prof = portfolio.scenario.financialProfile
     physical = latest.get("physical")
-    if prof is None or not prof.capex:
+    if prof is None or prof.capex is None:
         finance_detail = "Not computed: the portfolio has no financial profile with a CAPEX."
     elif not isinstance(physical, PhysicalRunOutput):
         finance_detail = "Not computed: there is no completed physical run. " + (
@@ -324,18 +346,20 @@ def report(sid: str) -> dict[str, Any]:
     elif other := _other_currency(portfolio, physical):
         finance_detail = f"Not computed: {other}"
     else:
-        horizon = portfolio.scenario.horizonYear
-        transition_cost = 0.0
-        if horizon in transition.years:
-            transition_cost = transition.totalCostByYear[transition.years.index(horizon)]
+        at_horizon = compute_transition_risk(portfolio, only_year=portfolio.scenario.horizonYear)
         libs = load_libraries()
-        finance = compute_finance(
-            portfolio,
-            physical,
-            transition_cost,
-            libs["finance_reference"],
-            libs["finance_channels"],
-        )
+        try:
+            finance = compute_finance(
+                portfolio,
+                physical,
+                at_horizon.totalCostByYear[0] if at_horizon.years else 0.0,
+                libs["finance_reference"],
+                libs["finance_channels"],
+            )
+            if at_horizon.detail:
+                finance.detail = f"{finance.detail} Carbon cost of {portfolio.scenario.horizonYear}: {at_horizon.detail}"
+        except ValueError as exc:
+            finance_detail = f"Not computed: {exc}"
 
     return {
         "sessionId": sid,

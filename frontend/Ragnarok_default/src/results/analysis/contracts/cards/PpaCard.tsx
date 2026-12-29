@@ -25,6 +25,7 @@ interface Props {
 export function PpaCard({ data }: Props) {
   const { currency, strikePrice, avgSpotPrice, energyMWh, spotValue, contractValue, sellerNet, buyerNet, volumeType, owner } = data;
   const sellerWins = sellerNet >= 0; // strike beats spot → seller gains
+  const cfd = (data.structure ?? 'cfd') === 'cfd';
   const volLabel = volumeType === 'generation' ? `${owner || 'owner'} generation` : 'flat block';
 
   return (
@@ -43,14 +44,14 @@ export function PpaCard({ data }: Props) {
           <div className="econ-kpi-unit">{volLabel}</div>
         </div>
         <div className="econ-kpi">
-          <div className="econ-kpi-label">Seller net (CfD)</div>
+          <div className="econ-kpi-label">Seller net</div>
           <div className={`econ-kpi-value ${sellerWins ? 'econ-recovered' : 'econ-shortfall'}`}>
             {sellerNet >= 0 ? '+' : ''}{money(sellerNet, currency)}
           </div>
           <div className="econ-kpi-unit">{sellerWins ? 'floor pays out' : 'floor costs the seller'}</div>
         </div>
         <div className="econ-kpi">
-          <div className="econ-kpi-label">Buyer net (CfD)</div>
+          <div className="econ-kpi-label">Buyer net</div>
           <div className={`econ-kpi-value ${buyerNet >= 0 ? 'econ-recovered' : 'econ-shortfall'}`}>
             {buyerNet >= 0 ? '+' : ''}{money(buyerNet, currency)}
           </div>
@@ -77,12 +78,12 @@ export function PpaCard({ data }: Props) {
                   <td className="num">{money(spotValue, currency)}</td>
                 </tr>
                 <tr>
-                  <td>Contract at strike</td>
-                  <td className="num">{money(strikePrice, currency)}</td>
+                  <td>{cfd ? 'Contract at strike' : `Spot and ${data.structure}`}</td>
+                  <td className="num">{cfd ? money(strikePrice, currency) : '—'}</td>
                   <td className="num">{money(contractValue, currency)}</td>
                 </tr>
                 <tr>
-                  <td><strong>CfD settlement to seller</strong></td>
+                  <td><strong>Settlement to seller</strong></td>
                   <td className="num">—</td>
                   <td className={`num ${sellerWins ? 'econ-recovered' : 'econ-shortfall'}`}>
                     {sellerNet >= 0 ? '+' : ''}{money(sellerNet, currency)}
@@ -96,10 +97,12 @@ export function PpaCard({ data }: Props) {
 
       <p className="econ-note">
         The physical energy clears at spot ({money(spotValue, currency)} at a {money(avgSpotPrice, currency)}/MWh
-        volume-weighted average); the PPA adds a Contract-for-Difference settling{' '}
-        <code>(strike − spot) × volume</code> to the seller ({money(sellerNet, currency)}), so the seller's total is
-        locked at the {money(contractValue, currency)} contract value. The buyer's net is the mirror image. A price-hedge
-        screen against this run's prices — it does not re-optimise dispatch or model contract shape, curtailment risk, or credit.
+        volume-weighted average); {cfd
+          ? <>the PPA adds a Contract-for-Difference settling <code>(strike − spot) × volume</code> to the seller ({money(sellerNet, currency)}), so the seller's total is
+            locked at the {money(contractValue, currency)} contract value.</>
+          : <>the {data.structure} settles {money(sellerNet, currency)} to the seller, hour by hour{data.capPrice != null ? ` (cap ${money(data.capPrice, currency)}/MWh)` : ''}.</>} The buyer's net is the mirror image. A price-hedge
+        screen against this run's prices — it does not re-optimise dispatch or model curtailment risk or credit.
+        {(data.notes ?? []).map((n) => ` ${n}`)}
       </p>
     </div>
   );

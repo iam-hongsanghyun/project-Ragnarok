@@ -23,19 +23,65 @@ from typing import Any
 from physical_risk_worker import catalog
 from physical_risk_worker._dataapi import resilient_get_hazard
 from physical_risk_worker._params import (
-    RF_SCENARIO_MAP as _RF_SCENARIO_MAP,
-)
-from physical_risk_worker._params import (
-    RF_YEAR_RANGES as _RF_YEAR_RANGES,
-)
-from physical_risk_worker._params import (
     TC_REF_YEARS as _TC_REF_YEARS,
 )
-from physical_risk_worker._params import (
-    nearest as _nearest,
-)
+from physical_risk_worker._params import flood_set, loss_curve, rcp_of, return_periods, ssp_of, tc_year
 
-_RETURN_PERIODS = [10, 25, 50, 100, 250]
+
+def _with_notes(detail: str, notes: list[str]) -> str:
+    """``detail`` and what was used in place of what was asked for."""
+    return "; ".join([detail, *notes])
+
+
+def _by_country(iso3s: list[str | None]) -> dict[str, list[int]]:
+    """Asset positions of each country; assets outside every country are left out."""
+    out: dict[str, list[int]] = {}
+    for i, c in enumerate(iso3s):
+        if c is not None:
+            out.setdefault(c, []).append(i)
+    return out
+
+
+def _merge_countries(
+    parts: list[tuple[list[int], Any, list[float]]],
+    assets: list[dict[str, Any]],
+    iso3s: list[str | None],
+    options: dict[str, Any] | None,
+    notes: list[str],
+) -> dict[str, Any]:
+    """One result of the impacts of several countries, whose events are independent of each other.
+
+    Args:
+        parts: For each country its asset positions, its impact and the yearly loss of each of its assets.
+    """
+    import numpy as np
+
+    eai = {i: loss for rows, _, losses in parts for i, loss in zip(rows, losses, strict=True)}
+    periods = return_periods(options)
+    if len(parts) == 1:
+        fc = parts[0][1].calc_freq_curve(periods)
+        curve, years, warn = [float(x) for x in fc.impact], _yearset_summary(parts[0][1]), getattr(parts[0][1], "_warn", None)
+    else:
+        curve = loss_curve(
+            np.concatenate([np.asarray(imp.at_event, dtype=float) for _, imp, _ in parts]),
+            np.concatenate([np.asarray(imp.frequency, dtype=float) for _, imp, _ in parts]),
+            periods,
+        )
+        years = warn = None
+    outside = [str(a.get("name") or a["id"]) for i, a in enumerate(assets) if i not in eai]
+    if outside:
+        notes.append(f"no country at the coordinates, so no hazard and no result for: {', '.join(outside)}")
+    return {
+        "aai_agg": float(sum(imp.aai_agg for _, imp, _ in parts)),
+        "total_value": float(sum(a["value"] for a in assets)),
+        "per_asset": [
+            {"id": a["id"], "lat": a["lat"], "lon": a["lon"], "eai": eai[i], "country": iso3s[i]}
+            for i, a in enumerate(assets) if i in eai
+        ],
+        "yearset": years,
+        "warn_levels": warn,
+        "freq_curve": {"return_periods": periods, "impact": curve},
+    }
 
 
 def climada_available() -> bool:
@@ -125,7 +171,7 @@ def _build_exposures(assets: list[dict[str, Any]], impf_col: str, impf_ids: list
     source_idx: list[int] = []
     for i, a in enumerate(assets):
         geom = a.get("geometry")
-        pts = _footprint_points(geom) if geom else None
+        pts = _footprint_points(geom, float(a.get("footprint_res_deg", 0.02)), int(a.get("footprint_max_points", 64))) if geom else None
         if pts:
             v = float(a["value"]) / len(pts)
             for plat, plon in pts:
@@ -252,7 +298,9 @@ def _run_tropical_cyclone(
     from climada.entity.impact_funcs.trop_cyclone import ImpfTropCyclone
     from climada.util.api_client import Client
 
-    ref_year = _nearest(_TC_REF_YEARS, max(anchor_years) if anchor_years else _TC_REF_YEARS[0])
+    notes: list[str] = []
+    ref_year = tc_year(max(anchor_years) if anchor_years else _TC_REF_YEARS[0], options, notes)
+    rcp = rcp_of(climate_scenario, notes)
     iso3s = _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
     iso3 = _single_country_iso3(iso3s)
 
@@ -282,8 +330,8 @@ def _run_tropical_cyclone(
                     "tropical_cyclone",
                     properties={**props, "spatial_coverage": "country", "country_iso3alpha": iso3},
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                notes.append(f"no {scenario} tropical-cyclone set for {iso3} ({type(exc).__name__}), the global set is used")
         return resilient_get_hazard(
             client, "tropical_cyclone", properties={**props, "spatial_coverage": "global"}
         )
@@ -298,18 +346,16 @@ def _run_tropical_cyclone(
     if cat_haz is not None:
         future_haz, src = cat_haz, "local catalog"
     elif use_knutson:
-        rcp = {"rcp26": "2.6", "rcp45": "4.5", "rcp60": "6.0", "rcp85": "8.5"}.get(
-            climate_scenario, "4.5"
-        )
-        future_haz = present_haz.apply_climate_scenario_knu(scenario=rcp, target_year=ref_year)
-        src = f"Knutson/Jewson scaling (rcp{rcp}, {ref_year})"
+        knu = f"{rcp[3]}.{rcp[4]}"
+        future_haz = present_haz.apply_climate_scenario_knu(scenario=knu, target_year=ref_year)
+        src = f"Knutson/Jewson scaling (rcp{knu}, {ref_year})"
     else:
-        future_haz, src = fetch(climate_scenario, ref_year), f"{iso3 or 'global'} Data API"
+        future_haz, src = fetch(rcp, ref_year), f"{iso3 or 'global'} Data API"
     future = _impact(exp, impf_set, future_haz)
     present = _impact(exp, impf_set, present_haz)
 
     eai = _eai_by_asset(future, src_idx, len(assets))
-    fc = future.calc_freq_curve(_RETURN_PERIODS)
+    fc = future.calc_freq_curve(return_periods(options))
     _ys = _yearset_summary(future)
     _warn = getattr(future, "_warn", None)
     present_aai = float(present.aai_agg)
@@ -334,7 +380,7 @@ def _run_tropical_cyclone(
             "return_periods": [float(x) for x in fc.return_per],
             "impact": [float(x) for x in fc.impact],
         },
-        "detail": f"{src}; Emanuel v_half {v_halves}",
+        "detail": _with_notes(f"{src}; Emanuel v_half {v_halves}", notes),
     }
 
 
@@ -348,11 +394,9 @@ def _run_river_flood(
     from climada.entity import ImpactFunc, ImpactFuncSet
     from climada.util.api_client import Client
 
-    scenario = _RF_SCENARIO_MAP.get(climate_scenario, "rcp60")
+    notes: list[str] = []
     target = max(anchor_years) if anchor_years else 2050
-    year_range = next(
-        (r for r in _RF_YEAR_RANGES if int(r[:4]) <= target <= int(r[5:])), "2030_2050"
-    )
+    scenario, year_range = flood_set(climate_scenario, target, options, notes)
     iso3s = _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
     iso3 = _single_country_iso3(iso3s)
 
@@ -389,8 +433,8 @@ def _run_river_flood(
                     "river_flood",
                     properties={**props, "spatial_coverage": "country", "country_iso3alpha": iso3},
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                notes.append(f"no {scen} river-flood set for {iso3} ({type(exc).__name__}), the global set is used")
         return resilient_get_hazard(
             client, "river_flood", properties={**props, "spatial_coverage": "global"}
         )
@@ -401,7 +445,7 @@ def _run_river_flood(
     src = "local catalog" if cat_haz is not None else f"{iso3 or 'global'} {scenario} {year_range}"
 
     eai = _eai_by_asset(future, src_idx, len(assets))
-    fc = future.calc_freq_curve(_RETURN_PERIODS)
+    fc = future.calc_freq_curve(return_periods(options))
     _ys = _yearset_summary(future)
     _warn = getattr(future, "_warn", None)
     present_aai = float(present.aai_agg)
@@ -426,7 +470,7 @@ def _run_river_flood(
             "return_periods": [float(x) for x in fc.return_per],
             "impact": [float(x) for x in fc.impact],
         },
-        "detail": f"{src} RF set",
+        "detail": f"{src} RF set" if cat_haz is not None else _with_notes(f"{src} RF set", notes),
     }
 
 
@@ -440,16 +484,9 @@ def _run_wildfire(
     from climada.util.api_client import Client
 
     iso3s = _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
-    iso3 = _single_country_iso3(iso3s)
-    if iso3 is None:
-        raise ValueError("wildfire requires a single-country portfolio (global set too large)")
-
-    cat_haz = catalog.load_hazard("wildfire", "historical", iso3, 2020)
-    haz = cat_haz or resilient_get_hazard(
-        Client(), "wildfire", properties={"spatial_coverage": "country", "country_iso3alpha": iso3}
-    )
-    wf_src = "local catalog" if cat_haz is not None else "Data API"
-    htype = haz.haz_type  # "WFseason"; intensity is brightness temperature (K)
+    countries = _by_country(iso3s)
+    if not countries:
+        raise ValueError("the wildfire data is published by country and no asset lies in one")
 
     # CLIMADA's published damage form: a logistic (sigmoid) response in brightness temperature
     # (ImpactFunc.from_sigmoid_impf), one per distinct class max. The per-class wf_max_mdd is the
@@ -458,40 +495,36 @@ def _run_wildfire(
     # constructor rejects the `id` the base classmethod passes — so we use the base sigmoid.)
     maxes = sorted({round(float(a["wf_max_mdd"]), 3) for a in assets})
     id_by = {m: i + 1 for i, m in enumerate(maxes)}
-    impf_set = ImpactFuncSet(
-        [
-            ImpactFunc.from_sigmoid_impf(
-                intensity=(295.0, 500.0, 5.0), L=m, k=0.035, x0=325.0, haz_type=htype, impf_id=fid
-            )
-            for m, fid in id_by.items()
-        ]
-    )
-    impf_ids = [id_by[round(float(a["wf_max_mdd"]), 3)] for a in assets]
-    exp, src_idx = _build_exposures(assets, f"impf_{htype}", impf_ids)
-    imp = _impact(exp, impf_set, haz)
-    eai = _eai_by_asset(imp, src_idx, len(assets))
-    fc = imp.calc_freq_curve(_RETURN_PERIODS)
-    _ys = _yearset_summary(imp)
-    _warn = getattr(imp, "_warn", None)
+    notes: list[str] = []
+    parts = []
+    for iso3, rows in countries.items():
+        cat_haz = catalog.load_hazard("wildfire", "historical", iso3, 2020)
+        haz = cat_haz or resilient_get_hazard(
+            Client(), "wildfire", properties={"spatial_coverage": "country", "country_iso3alpha": iso3}
+        )
+        if cat_haz is not None:
+            notes.append(f"{iso3} from the local catalog")
+        htype = haz.haz_type  # "WFseason"; intensity is brightness temperature (K)
+        impf_set = ImpactFuncSet(
+            [
+                ImpactFunc.from_sigmoid_impf(
+                    intensity=(295.0, 500.0, 5.0), L=m, k=0.035, x0=325.0, haz_type=htype, impf_id=fid
+                )
+                for m, fid in id_by.items()
+            ]
+        )
+        here = [assets[i] for i in rows]
+        exp, src_idx = _build_exposures(here, f"impf_{htype}", [id_by[round(float(a["wf_max_mdd"]), 3)] for a in here])
+        imp = _impact(exp, impf_set, haz)
+        parts.append((rows, imp, _eai_by_asset(imp, src_idx, len(rows))))
     return {
         "peril": "wildfire",
         "status": "ok",
         "target_year": 2020,
-        "aai_agg": float(imp.aai_agg),
         "present_aai_agg": None,  # historical-only: no future wildfire set in CLIMADA
         "delta_pct": None,
-        "total_value": float(sum(a["value"] for a in assets)),
-        "per_asset": [
-            {"id": a["id"], "lat": a["lat"], "lon": a["lon"], "eai": eai[i], "country": iso3s[i]}
-            for i, a in enumerate(assets)
-        ],
-        "yearset": _ys,
-        "warn_levels": _warn,
-        "freq_curve": {
-            "return_periods": [float(x) for x in fc.return_per],
-            "impact": [float(x) for x in fc.impact],
-        },
-        "detail": f"{iso3} wildfire ({wf_src}; historical 2001–2020, no future set)",
+        **_merge_countries(parts, assets, iso3s, options, notes),
+        "detail": _with_notes(f"{', '.join(countries)} wildfire (historical 2001–2020, no future set)", notes),
     }
 
 
@@ -505,9 +538,8 @@ def _run_european_windstorm(
     from climada.entity.impact_funcs.storm_europe import ImpfStormEurope
     from climada.util.api_client import Client
 
-    ssp = {"rcp26": "ssp126", "rcp45": "ssp245", "rcp60": "ssp370", "rcp85": "ssp585"}.get(
-        climate_scenario, "ssp585"
-    )
+    notes: list[str] = []
+    ssp = ssp_of(climate_scenario, notes)
     iso3s = _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
 
     client = Client()
@@ -519,12 +551,20 @@ def _run_european_windstorm(
     )
     if not fut_infos:
         raise ValueError(f"no storm_europe CMIP6 Europe dataset under {ssp}")
-    fut = fut_infos[0]
+    asked = (options or {}).get("windstorm_gcm")
+    models = [i.properties.get("gcm") for i in fut_infos]
+    if asked and asked not in models:
+        raise ValueError(f"no {ssp} windstorm set of the climate model '{asked}'; published: {', '.join(map(str, models))}")
+    fut = fut_infos[models.index(asked) if asked else 0]
     gcm = fut.properties.get("gcm")
+    if not asked and len(models) > 1:
+        notes.append(f"climate model {gcm}, the first of {', '.join(map(str, models))}")
 
     # Calibrated EU windstorm damage function: Schwierz et al. (default) or Welker et al.,
     # both published/calibrated for WISC-style winter storms (haz_type WS, m/s, id 1).
-    which = str((options or {}).get("windstorm_impf", "schwierz")).lower()
+    which = str((options or {}).get("windstorm_impf") or "schwierz").lower()
+    if which not in ("schwierz", "welker"):
+        raise ValueError(f"windstorm damage function '{which}' is not one of schwierz, welker")
     impf = ImpfStormEurope.from_welker() if which == "welker" else ImpfStormEurope.from_schwierz()
     impf_set = ImpactFuncSet([impf])
     exp, src_idx = _build_exposures(assets, "impf_WS", [1] * len(assets))
@@ -537,16 +577,20 @@ def _run_european_windstorm(
         data_type="storm_europe", properties={**base, "climate_scenario": "None"}
     )
     if pre_infos:
+        # The present day of the same climate model where it is published: another model's would mix two climates.
+        same = [i for i in pre_infos if i.properties.get("gcm") == gcm] or pre_infos
+        if same is pre_infos:
+            notes.append(f"present day of the climate model {pre_infos[0].properties.get('gcm')}")
         try:
             present = resilient_get_hazard(
-                client, "storm_europe", properties=pre_infos[0].properties
+                client, "storm_europe", properties=same[0].properties
             )
             present_aai = float(_impact(exp, impf_set, present).aai_agg)
         except Exception:
             present_aai = None
 
     eai = _eai_by_asset(future, src_idx, len(assets))
-    fc = future.calc_freq_curve(_RETURN_PERIODS)
+    fc = future.calc_freq_curve(return_periods(options))
     _ys = _yearset_summary(future)
     _warn = getattr(future, "_warn", None)
     future_aai = float(future.aai_agg)
@@ -573,7 +617,7 @@ def _run_european_windstorm(
             "return_periods": [float(x) for x in fc.return_per],
             "impact": [float(x) for x in fc.impact],
         },
-        "detail": f"Europe storm_europe CMIP6 {gcm} {ssp} ({which} impf; SSP future vs present)",
+        "detail": _with_notes(f"Europe storm_europe CMIP6 {gcm} {ssp} ({which} impf; SSP future vs present)", notes),
     }
 
 
@@ -589,59 +633,48 @@ def _run_earthquake(
     from climada.util.api_client import Client
 
     iso3s = _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
-    iso3 = _single_country_iso3(iso3s)
-    if iso3 is None:
-        raise ValueError("earthquake requires a single-country portfolio (global set too large)")
-
-    cat_haz = catalog.load_hazard("earthquake", "observed", iso3, 2020)
-    eq_props = {"spatial_coverage": "country", "country_iso3alpha": iso3, "event_type": "observed"}
-    haz = cat_haz or resilient_get_hazard(Client(), "earthquake", properties=eq_props)
-    htype = haz.haz_type  # "EQ"; intensity is Modified Mercalli Intensity (MMI)
+    countries = _by_country(iso3s)
+    if not countries:
+        raise ValueError("the earthquake data is published by country and no asset lies in one")
     # Per-class MMI damage function: shared eq_mmi breakpoints, per-asset eq_mdr curve
     # (resolved from the vulnerability class / studio override / EQ preset).
     mmi = np.array(assets[0]["eq_mmi"], dtype=float)
     curve_key = [tuple(round(float(x), 4) for x in a["eq_mdr"]) for a in assets]
     id_by = {c: i + 1 for i, c in enumerate(sorted(set(curve_key)))}
-    impf_set = ImpactFuncSet(
-        [
-            ImpactFunc(
-                haz_type=htype,
-                id=fid,
-                intensity=mmi,
-                mdd=np.array(c, dtype=float),
-                paa=np.ones_like(mmi),
-                intensity_unit="MMI",
-                name=f"earthquake_{fid}",
-            )
-            for c, fid in id_by.items()
-        ]
-    )
-    impf_ids = [id_by[c] for c in curve_key]
-    exp, src_idx = _build_exposures(assets, f"impf_{htype}", impf_ids)
-    imp = _impact(exp, impf_set, haz)
-    eai = _eai_by_asset(imp, src_idx, len(assets))
-    fc = imp.calc_freq_curve(_RETURN_PERIODS)
-    _ys = _yearset_summary(imp)
-    _warn = getattr(imp, "_warn", None)
+    notes: list[str] = []
+    parts = []
+    for iso3, rows in countries.items():
+        cat_haz = catalog.load_hazard("earthquake", "observed", iso3, 2020)
+        eq_props = {"spatial_coverage": "country", "country_iso3alpha": iso3, "event_type": "observed"}
+        haz = cat_haz or resilient_get_hazard(Client(), "earthquake", properties=eq_props)
+        if cat_haz is not None:
+            notes.append(f"{iso3} from the local catalog")
+        htype = haz.haz_type  # "EQ"; intensity is Modified Mercalli Intensity (MMI)
+        impf_set = ImpactFuncSet(
+            [
+                ImpactFunc(
+                    haz_type=htype,
+                    id=fid,
+                    intensity=mmi,
+                    mdd=np.array(c, dtype=float),
+                    paa=np.ones_like(mmi),
+                    intensity_unit="MMI",
+                    name=f"earthquake_{fid}",
+                )
+                for c, fid in id_by.items()
+            ]
+        )
+        exp, src_idx = _build_exposures([assets[i] for i in rows], f"impf_{htype}", [id_by[curve_key[i]] for i in rows])
+        imp = _impact(exp, impf_set, haz)
+        parts.append((rows, imp, _eai_by_asset(imp, src_idx, len(rows))))
     return {
         "peril": "earthquake",
         "status": "ok",
         "target_year": None,
-        "aai_agg": float(imp.aai_agg),
         "present_aai_agg": None,
         "delta_pct": None,
-        "total_value": float(sum(a["value"] for a in assets)),
-        "per_asset": [
-            {"id": a["id"], "lat": a["lat"], "lon": a["lon"], "eai": eai[i], "country": iso3s[i]}
-            for i, a in enumerate(assets)
-        ],
-        "yearset": _ys,
-        "warn_levels": _warn,
-        "freq_curve": {
-            "return_periods": [float(x) for x in fc.return_per],
-            "impact": [float(x) for x in fc.impact],
-        },
-        "detail": f"{iso3} earthquake (observed catalogue; geophysical, no climate scenario)",
+        **_merge_countries(parts, assets, iso3s, options, notes),
+        "detail": _with_notes(f"{', '.join(countries)} earthquake (observed catalogue; geophysical, no climate scenario)", notes),
     }
 
 
@@ -699,7 +732,7 @@ def _run_coastal_flood(
     present_aai = float(_impact(exp, impf_set, present).aai_agg) if present is not None else None
 
     eai = _eai_by_asset(fut, src_idx, len(assets))
-    fc = fut.calc_freq_curve(_RETURN_PERIODS)
+    fc = fut.calc_freq_curve(return_periods(options))
     _ys = _yearset_summary(fut)
     _warn = getattr(fut, "_warn", None)
     future_aai = float(fut.aai_agg)
@@ -762,12 +795,13 @@ def _run_tc_surge(
     from climada_petals.hazard import TCSurgeBathtub
     from physical_risk_worker.cost_benefit import _tc_hazard  # TC wind resolver (catalog-first)
 
-    ref_year = _nearest(_TC_REF_YEARS, max(anchor_years) if anchor_years else _TC_REF_YEARS[0])
+    notes: list[str] = []
+    ref_year = tc_year(max(anchor_years) if anchor_years else _TC_REF_YEARS[0], options, notes)
     iso3s = _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
     iso3 = _single_country_iso3(iso3s)
-    slr = float((options or {}).get("sea_level_rise_m", 0.0))
+    slr = float((options or {}).get("sea_level_rise_m") or 0.0)
 
-    wind = _tc_hazard(iso3, climate_scenario, ref_year)
+    wind = _tc_hazard(iso3, climate_scenario, ref_year, notes)
     surge = TCSurgeBathtub.from_tc_winds(wind, topo_path=dem, add_sea_level_rise=slr)
     htype = surge.haz_type  # surge height (m)
 
@@ -793,7 +827,7 @@ def _run_tc_surge(
     exp, src_idx = _build_exposures(assets, f"impf_{htype}", impf_ids)
     imp = _impact(exp, impf_set, surge)
     eai = _eai_by_asset(imp, src_idx, len(assets))
-    fc = imp.calc_freq_curve(_RETURN_PERIODS)
+    fc = imp.calc_freq_curve(return_periods(options))
     _ys = _yearset_summary(imp)
     _warn = getattr(imp, "_warn", None)
     return {
@@ -814,7 +848,7 @@ def _run_tc_surge(
             "return_periods": [float(x) for x in fc.return_per],
             "impact": [float(x) for x in fc.impact],
         },
-        "detail": f"{iso3 or 'global'} TC surge (TCSurgeBathtub bathtub model, SLR +{slr} m)",
+        "detail": _with_notes(f"{iso3 or 'global'} TC surge (TCSurgeBathtub bathtub model, SLR +{slr} m)", notes),
     }
 
 
@@ -941,7 +975,7 @@ def _run_catalog_peril(
     exp, src_idx = _build_exposures(assets, f"impf_{haz_type}", impf_ids)
     imp = _impact(exp, impf_set, haz)
     eai = _eai_by_asset(imp, src_idx, len(assets))
-    fc = imp.calc_freq_curve(_RETURN_PERIODS)
+    fc = imp.calc_freq_curve(return_periods(options))
     _ys = _yearset_summary(imp)
     _warn = getattr(imp, "_warn", None)
     return {

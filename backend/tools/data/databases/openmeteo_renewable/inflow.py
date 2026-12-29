@@ -107,7 +107,7 @@ def build_inflow_rows(
     discharge_by_key: dict[str, dict[str, Any]],
     *,
     target_cf: float = 0.35,
-    utc_offset: int = 0,
+    utc_offset: float = 0,
 ) -> tuple[list[dict[str, Any]], list[str], list[str], list[str]]:
     """Assemble ``storage_units-inflow`` rows (hourly, MW).
 
@@ -115,7 +115,7 @@ def build_inflow_rows(
     across each day's 24 hours; each unit's series is scaled to a window-mean of
     ``target_cf × p_nom`` (flat fallback when the series is dry).
     """
-    cf = max(0.0, float(target_cf))
+    cf = float(target_cf)
     series: dict[str, list[float]] = {}
     days: list[str] = []
     notes: list[str] = []
@@ -125,6 +125,8 @@ def build_inflow_rows(
             continue
         if not days:
             days = [str(d) for d in pt["time"]]
+        if gone := sum(_num(v) is None for v in pt.get("discharge") or []):
+            notes.append(f"{name}: no discharge for {gone} day(s); they count as 0.")
         d = [max(0.0, _num(v) or 0.0) for v in (pt.get("discharge") or [])]
         mean_d = (sum(d) / len(d)) if d else 0.0
         if mean_d > 1e-9:

@@ -24,6 +24,10 @@ import { Portfolio } from './types';
 // ── scenario config (backend/results/analysis/climate_risk/entities.py::ScenarioConfig) ──
 
 export interface VulnerabilityOverride {
+  /** Name of a class of the user's own. */
+  label?: string | null;
+  /** Library class that gives an own class the curves it does not state. */
+  basedOn?: string | null;
   tcVHalf?: number | null;
   wfMaxMdd?: number | null;
   floodMdr?: number[] | null;
@@ -52,6 +56,29 @@ export interface FinancialProfile {
   outageRate?: number | null;
   capacityDerate?: number | null;
   efficiencyLoss?: number | null;
+  taxRate?: number | null;
+  depreciationYears?: number | null;
+  ebitdaGrowth?: number | null;
+  repayment?: 'annuity' | 'equal' | null;
+  ratingSpreads?: Record<string, number> | null;
+  customRatingThresholds?: { dscrMin: number; rating: string }[] | null;
+}
+
+/** Options of the CLIMADA worker (backend `HazardOptions`); an empty one leaves it to the worker. */
+export interface HazardOptions {
+  returnPeriods?: number[] | null;
+  tcFutureMethod?: string | null;
+  tcRefYear?: number | null;
+  rfScenario?: string | null;
+  rfYearRange?: string | null;
+  windstormImpf?: string | null;
+  windstormGcm?: string | null;
+  seaLevelRiseM?: number | null;
+  lineResolutionDeg?: number | null;
+  linePoints?: number | null;
+  exposureRange?: number | null;
+  vulnerabilityRange?: number | null;
+  frequencyRange?: number | null;
 }
 
 export interface ScenarioConfig {
@@ -64,6 +91,15 @@ export interface ScenarioConfig {
   sector: string;
   vulnerabilityOverrides: Record<string, VulnerabilityOverride>;
   financialProfile?: FinancialProfile | null;
+  /** Units of the project's currency for one USD of the carbon prices and sector factors. */
+  usdRate?: number | null;
+  /** Own carbon-price path: year -> project currency per tCO2. */
+  carbonPrices?: Record<string, number> | null;
+  /** Own emission factors: sector id -> tCO2e per million of the project's currency. */
+  sectorFactors?: Record<string, number> | null;
+  transitionFromYear?: number | null;
+  transitionToYear?: number | null;
+  hazard?: HazardOptions | null;
 }
 
 /** The live Portfolio document — a superset of the checked-in `Portfolio` type. */

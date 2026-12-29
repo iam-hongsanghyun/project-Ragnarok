@@ -60,7 +60,7 @@ export function ElccSection(props: ElccSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label">Monte-Carlo samples</label>
             <NumberDraftInput
-              className="sg-number-input" min={50} step={50} value={cfg.nMembers} whenEmpty={unset.nMembers}
+              className="sg-number-input" min={1} step={50} integer value={cfg.nMembers} whenEmpty={unset.nMembers}
               onCommit={(nMembers) => set({ nMembers })}
             />
             <p className="sg-setting-hint">Number of synthetic years drawn for the outage-inclusive LOLE.</p>
@@ -91,6 +91,15 @@ export function ElccSection(props: ElccSectionProps) {
               onCommit={(mttrHours) => set({ mttrHours })}
             />
             <p className="sg-setting-hint">Average hours a unit stays down once it forces an outage.</p>
+          </div>
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Tolerance (h/year)</label>
+            <NumberDraftInput
+              className="sg-number-input" step={0.01} value={cfg.toleranceHours ?? null} whenEmpty={0.05}
+              onCommit={(toleranceHours) => set({ toleranceHours })}
+            />
+            <p className="sg-setting-hint">Loss of load above the baseline that still counts as the same reliability.</p>
           </div>
 
           <div className="sg-setting-divider" />

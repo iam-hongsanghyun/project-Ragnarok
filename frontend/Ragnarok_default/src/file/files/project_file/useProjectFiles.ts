@@ -266,11 +266,13 @@ export function useProjectFiles({
     resetForNewModel(savedModel, filename, { pushToSession: false });
     await refreshSeriesCounts();
     const undated = Object.values(report.noBuildYear ?? {}).flat();
+    const unread = Object.values(report.unreadActive ?? {}).flat();
     const excluded = Object.values(report.excluded ?? {}).reduce((a, b) => a + b, 0);
     const summary = `Derived working model — ${report.snapshots} snapshots`
       + (report.years?.length ? ` (years ${report.years.join(', ')})` : '')
       + (excluded > 0 ? `, ${excluded} components set inactive` : '')
-      + (undated.length ? ` (${undated.length} of them have a lifetime but no build_year: ${undated.slice(0, 4).join(', ')}${undated.length > 4 ? ', ...' : ''})` : '');
+      + (undated.length ? ` (${undated.length} of them have a lifetime but no build_year: ${undated.slice(0, 4).join(', ')}${undated.length > 4 ? ', ...' : ''})` : '')
+      + (unread.length ? ` (the active cell of ${unread.join(', ')} says neither yes nor no: they count as active)` : '');
     setStatus(summary);
     showToast(summary, 'success');
     setTab('Model');

@@ -814,6 +814,7 @@ def get_series_window(
     entry = _sheet_entry(meta, sheet)
     if entry is None or entry.get("kind") != "series":
         return None
+    timeseries.checked_agg(agg)
     max_points = ss.default_max_points() if max_points is None else max_points
     all_columns = [str(c) for c in entry.get("columns", [])]
     index_col = timeseries.series_index_col(all_columns)
@@ -836,11 +837,11 @@ def get_series_window(
         keep = ([index_col] if index_col in all_columns else []) + wanted
         win_rows = [{k: row.get(k) for k in keep} for row in win_rows]
     df = pd.DataFrame(win_rows)
-    reduced = timeseries.downsample(df, max(1, int(max_points)), agg if agg in timeseries.VALID_AGG else "mean", index_col)
+    reduced = timeseries.downsample(df, max(1, int(max_points)), agg, index_col)
     return {
         "name": sheet, "indexCol": index_col, "total": total,
         "window": {"start": start, "end": end}, "returned": len(reduced),
-        "agg": agg if agg in timeseries.VALID_AGG else "mean",
+        "agg": agg,
         "columns": [str(c) for c in reduced.columns], "rows": timeseries.df_to_records(reduced),
     }
 

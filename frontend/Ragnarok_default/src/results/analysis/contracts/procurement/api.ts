@@ -8,6 +8,19 @@
 import { API_BASE } from 'app/constants';
 import { SESSION_HEADER } from 'app/session/api/session';
 
+/** Any other contract. MW below 0 = sold. */
+export interface OtherInstrument {
+  name: string;
+  kind: 'swap' | 'cap' | 'floor';
+  strike: number;
+  /** Paid for each MWh of the profile. */
+  premium: number;
+  minMw: number;
+  maxMw: number;
+  /** 24 factors by hour of the day, or one for each price; absent = all hours. */
+  profile?: number[];
+}
+
 export interface ProcurementInstruments {
   ppa: { enabled: boolean; strike: number; maxMw: number };
   forward: { enabled: boolean; price: number; maxMw: number };
@@ -16,16 +29,20 @@ export interface ProcurementInstruments {
 
 export interface ProcurementRequest {
   prices: number[];
+  /** Hours that each price stands for; absent = 1. */
+  hours?: number[];
   /** Contract volume — a flat MW or a per-hour profile aligned to `prices`. */
   loadMw: number | number[];
   ppa: ProcurementInstruments['ppa'];
   forward: ProcurementInstruments['forward'];
   retail: ProcurementInstruments['retail'];
+  others?: OtherInstrument[];
   alpha: number;
   cvarBudget?: number | null;
   bootstrap?: number;
   blockHours?: number;
-  stress?: { label: string; multiplier: number }[];
+  seed?: number;
+  stress?: { label: string; multiplier: number; adder?: number }[];
   frontierPoints?: number;
 }
 
@@ -54,6 +71,7 @@ export interface ProcurementResult {
   scenarioCount: number;
   horizonHours: number;
   stressLabels: string[];
+  notes?: string[];
   error?: string;
 }
 

@@ -323,9 +323,9 @@ def test_fuel_08(part: check.Part, priced: str, operation: str, value: float, ga
 
 
 def test_fuel_09(part: check.Part, priced: str) -> None:
-    """The importer writes over the price of the carrier, per MWh of fuel: one MWh is 3.412142 MMBtu. A price of 0 is not imported."""
+    """The importer writes over the price of the carrier, per MWh of fuel: one MWh is 3.412142 MMBtu. At a price of 0 only the variable cost of 5 is left."""
     s = edited(part, priced, "imported", ("import_dataset", {"country_iso": "KOR", "dataset_ids": ["fuel_prices"], "filters": {"gas_price": 9, "oil_price": 0}}))
-    assert mean_mc(part, s) == approx(MC | {"gas": 9 * 3.412142 / 0.5 + 3}, abs=2e-4)  # the price is kept with 4 digits
+    assert mean_mc(part, s) == approx(MC | {"gas": 9 * 3.412142 / 0.5 + 3, "oil": 5}, abs=2e-4)  # the price is kept with 4 digits
     typed = edited(part, priced, "typed", ("set_fuel_price", {"carrier": "gas", "price": 9, "unit": "MMBtu"}))
     assert mean_mc(part, typed) == close(MC | {"gas": 9 * 3.412142 / 0.5 + 3})
 

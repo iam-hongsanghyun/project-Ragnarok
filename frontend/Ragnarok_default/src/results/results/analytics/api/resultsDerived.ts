@@ -62,8 +62,8 @@ export interface ComparisonResponse {
   topics: ComparisonTopicId[];
 }
 
-export const fetchRunComparison = (runs: string[], topics: string[]): Promise<ComparisonResponse> =>
-  getJson(`/api/results/compare?runs=${enc(runs.join(','))}&topics=${enc(topics.join(','))}&session_id=${enc(DEFAULT_SESSION_ID)}`, 'Run comparison');
+export const fetchRunComparison = (runs: string[], topics: string[], maxPoints: number | null = null): Promise<ComparisonResponse> =>
+  getJson(`/api/results/compare?runs=${enc(runs.join(','))}&topics=${enc(topics.join(','))}&session_id=${enc(DEFAULT_SESSION_ID)}${maxPoints === null ? '' : `&maxPoints=${maxPoints}`}`, 'Run comparison');
 
 // ── KPI strip ─────────────────────────────────────────────────────────────────
 

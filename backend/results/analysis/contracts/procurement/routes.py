@@ -12,7 +12,7 @@ surface, not a solve-time option.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from fastapi import APIRouter, HTTPException
@@ -30,11 +30,14 @@ router = APIRouter(prefix="/api/procurement", tags=["procurement"])
 class StressCase(BaseModel):
     label: str = ""
     multiplier: float = 1.0
+    adder: float = 0.0
+    """Added to every price after the multiplier (currency/MWh)."""
 
 
 class PpaInstrument(BaseModel):
     enabled: bool = False
     strike: float = 0.0
+    minMw: float = 0.0
     maxMw: float = 0.0
     """Optional hourly capacity-factor profile (0–1); baseload (all 1s) if absent."""
     profile: list[float] | None = None
@@ -43,6 +46,7 @@ class PpaInstrument(BaseModel):
 class ForwardInstrument(BaseModel):
     enabled: bool = False
     price: float = 0.0
+    minMw: float = 0.0
     maxMw: float = 0.0
 
 
@@ -51,18 +55,43 @@ class RetailInstrument(BaseModel):
     price: float = 0.0
 
 
+class OtherInstrument(BaseModel):
+    """Any other contract: a swap (fixed price, with a profile a peak or shaped forward), a cap or a floor. MW below 0 = sold."""
+
+    name: str = ""
+    kind: Literal["swap", "cap", "floor"] = "swap"
+    strike: float = 0.0
+    premium: float = 0.0
+    """Paid for each MWh of the profile (currency/MWh), exercised or not."""
+    minMw: float = 0.0
+    maxMw: float = 0.0
+    profile: list[float] | None = None
+    """Hourly factors aligned to ``prices``; or 24 factors by hour of the day, repeated; absent = all hours."""
+
+
 class OptimizeRequest(BaseModel):
     prices: list[float] = Field(..., description="Hourly reference price series (currency/MWh).")
+    hours: list[float] | None = Field(None, description="Hours that each price stands for; absent = 1.")
     loadMw: float | list[float] = Field(..., description="Contract volume — a flat MW or an hourly series.")
     ppa: PpaInstrument = PpaInstrument()
     forward: ForwardInstrument = ForwardInstrument()
     retail: RetailInstrument = RetailInstrument()
+    others: list[OtherInstrument] = []
     alpha: float = 0.95
     cvarBudget: float | None = None
     bootstrap: int = 200
     blockHours: int = 24
+    seed: int = 7
     stress: list[StressCase] = []
     frontierPoints: int = 8
+
+
+def _by_hour(profile: list[float] | None, hours: np.ndarray) -> list[float] | None:
+    """24 factors are those of the hours of a day and are repeated; any other length is an hourly series."""
+    if not profile or len(profile) != 24:
+        return profile
+    start = np.concatenate([[0.0], np.cumsum(hours)[:-1]])  # hours since the first price, taken as 0 h of a day
+    return [profile[int(s + 1e-6) % 24] for s in start]
 
 
 @router.post("/optimize")
@@ -71,39 +100,58 @@ def optimize(req: OptimizeRequest) -> dict[str, Any]:
     prices = np.asarray(req.prices, dtype=float)
     if prices.size < 2:
         raise HTTPException(422, "Need a price series of at least two points.")
-    if not (0.5 <= req.alpha < 1.0):
-        raise HTTPException(422, "alpha (CVaR tail level) must be in [0.5, 1).")
+    if not (0.0 <= req.alpha < 1.0):
+        raise HTTPException(422, "alpha (CVaR tail level) must be 0 or above and below 1: it is the share of scenarios outside the tail, and the tail is divided by 1 - alpha.")
 
     T = prices.size
+    notes: list[str] = []
+    hours = np.ones(T) if req.hours is None else np.asarray(req.hours, dtype=float)
+    if hours.size != T or not bool((hours > 0).all()):
+        raise HTTPException(422, f"hours needs one value above 0 for each of the {T} prices.")
+    step = float(hours.mean())
+    if hours.max() - hours.min() > 1e-9:
+        notes.append(f"The prices stand for {hours.min():g} to {hours.max():g} hours: a block of the resampling is counted with the mean of {step:.4g}.")
     if isinstance(req.loadMw, list):
         load = np.asarray(req.loadMw, dtype=float)
+        if load.size == 0:
+            raise HTTPException(422, "loadMw is an empty series: give the contract volume.")
         if load.size < T:  # pad a short load profile with its own mean
-            load = np.pad(load, (0, T - load.size), constant_values=float(load.mean() if load.size else 0.0))
+            notes.append(f"The load has {load.size} hours and the prices {T}: the last {T - load.size} hours have the mean of the load, {load.mean():.4g} MW.")
+            load = np.pad(load, (0, T - load.size), constant_values=float(load.mean()))
+        elif load.size > T:
+            notes.append(f"The load has {load.size} hours and the prices {T}: the hours after the last price are not used.")
         load = load[:T]
     else:
         load = np.full(T, float(req.loadMw))
-    if float(load.sum()) <= 0:
-        raise HTTPException(422, "Contract volume (load) must be positive.")
+    if float(load.sum()) < 0:
+        notes.append("The volume is below 0 over the hours: energy is sold, and a cost below 0 is income.")
 
     scenarios, labels = generate_scenarios(
         prices,
         n_bootstrap=max(0, int(req.bootstrap)),
-        block_hours=max(1, int(req.blockHours)),
+        block_hours=max(1, round(int(req.blockHours) / step)),
         stress=[c.model_dump() for c in req.stress],
+        seed=int(req.seed),
     )
     instruments = {
         "ppa": req.ppa.model_dump(),
         "forward": req.forward.model_dump(),
         "retail": req.retail.model_dump(),
+        "others": [{**o.model_dump(), "profile": _by_hour(o.profile, hours)} for o in req.others],
     }
-    result = optimize_portfolio(
-        scenarios, load, instruments,
-        alpha=float(req.alpha),
-        cvar_budget=req.cvarBudget,
-        frontier_points=max(2, int(req.frontierPoints)),
-    )
+    try:
+        result = optimize_portfolio(
+            scenarios, load, instruments,
+            alpha=float(req.alpha),
+            cvar_budget=req.cvarBudget,
+            frontier_points=max(2, int(req.frontierPoints)),
+            hours=hours,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    result["notes"] = notes
     result["currency"] = project_currency.of_request().symbol
     result["scenarioCount"] = int(scenarios.shape[0])
-    result["horizonHours"] = int(T)
+    result["horizonHours"] = round(float(hours.sum()), 2)
     result["stressLabels"] = [lbl for lbl in labels if lbl not in ("observed",) and not lbl.startswith("bootstrap_")]
     return result

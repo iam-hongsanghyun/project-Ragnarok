@@ -56,16 +56,21 @@ async def physical_risk_libraries() -> Any:
 
 @mcp.tool(
     annotations=_PR_WRITE_ANN,
-    description="Start a physical climate-risk analysis (flood, heatwave, wildfire damage to assets): seed a physical-risk portfolio from the CURRENT working model (one exposure per generator / storage unit with coordinates). Mints a physical-risk session, caches it for the other physical_risk_* tools, and returns the session id, asset count and a few sample assets. Non-destructive to the model.",
+    description="Start a physical climate-risk analysis (flood, heatwave, wildfire damage to assets): seed a physical-risk portfolio from the CURRENT working model (one exposure per generator / storage unit with coordinates; components names other sheets: stores, links, lines, transformers, the last three as the line between their buses). value_basis says what an asset is worth: auto (overnight_cost, else capital_cost, else default_value_per_mw, 1,000,000 when not stated), overnight_cost, capital_cost or per_mw. class_of_carrier {carrier: vulnerability class id} replaces the guess by the carrier name. keep_scenario=true keeps the scenario, own classes and financial profile of the seeded session; otherwise they start at the defaults. The notes say what each value was read from and which units were left out. Mints a physical-risk session, caches it for the other physical_risk_* tools, and returns the session id, asset count and a few sample assets. Non-destructive to the model.",
 )
 async def physical_risk_seed(
-    default_value_per_mw: float | None = None, confirm: bool = False
+    default_value_per_mw: float | None = None, confirm: bool = False, value_basis: str | None = None,
+    class_of_carrier: dict[str, str] | None = None, components: list[str] | None = None, keep_scenario: bool = False,
 ) -> Any:
     if _needs_confirm(cheap=True) and not confirm:
-        return _preview("Start a physical-risk portfolio from the working model.", {"default_value_per_mw": default_value_per_mw})
+        return _preview("Start a physical-risk portfolio from the working model.", {
+            "default_value_per_mw": default_value_per_mw, "value_basis": value_basis, "class_of_carrier": class_of_carrier,
+            "components": components, "keep_scenario": keep_scenario,
+        })
     client = get_client()
     portfolio = await client.physical_risk_seed(
-        default_value_per_mw=default_value_per_mw
+        default_value_per_mw=default_value_per_mw, valueBasis=value_basis, classOfCarrier=class_of_carrier, components=components,
+        scenarioOf=client.physical_risk_session_id if keep_scenario else None,
     )
     assets = portfolio.get("assets", []) if isinstance(portfolio, dict) else []
     return {
@@ -73,6 +78,7 @@ async def physical_risk_seed(
         "assetCount": len(assets),
         "currency": portfolio.get("currency") if isinstance(portfolio, dict) else None,
         "sampleAssets": assets[:5],
+        "portfolioNotes": portfolio.get("notes") if isinstance(portfolio, dict) else None,
         "notes": (
             "This physical-risk session is now the default for the other "
             "physical_risk_* tools. Set a scenario with physical_risk_set_scenario, "
@@ -96,11 +102,17 @@ async def physical_risk_get_portfolio(session_id: str | None = None) -> Any:
     annotations=_PR_WRITE_ANN,
     description=(
         "Update the portfolio's scenario in place: set any of perils (peril ids), climate (RCP/SSP id), horizon_year, sector, "
-        "transition (NGFS scenario id: carbon prices), anchor_years (climate years up to the horizon, passed to the CLIMADA worker), discount_rate (0-1), "
+        "transition (NGFS scenario id: carbon prices), anchor_years (climate years up to the horizon, passed to the CLIMADA worker), discount_rate (a share per year), "
         "vulnerability_overrides {class id: {tcVHalf (m/s), wfMaxMdd (0-1), floodMdr [damage ratio per depth point], eqMdr [per MMI point]}} "
-        "(fields not stated stay as they are; a field or a class set to null goes back to the library curve) and financial_profile (needed by physical_risk_finance; keys are merged, null "
+        "(fields not stated stay as they are; a field or a class set to null goes back to the library curve; an id that is in no library is a class of your own: give label and basedOn, a library class, or every curve), "
+        "usd_rate (project currency for one USD2010 of the carbon prices and USD of the sector factors; not stated = 1), carbon_prices {year: project currency per tCO2} "
+        "(own path in place of the NGFS one), sector_factors {sector id: tCO2e per million of the project currency}, transition_from_year / transition_to_year, "
+        "hazard (options of the CLIMADA worker, merged, null clears one: returnPeriods [years], tcFutureMethod 'data' | 'knutson', tcRefYear 2040 | 2060 | 2080, "
+        "rfScenario rcp26 | rcp60 | rcp85, rfYearRange as 2030_2050, windstormImpf schwierz | welker, windstormGcm, seaLevelRiseM, lineResolutionDeg, linePoints, "
+        "exposureRange / vulnerabilityRange / frequencyRange: shares up and down of the uncertainty run) and financial_profile (needed by physical_risk_finance; keys are merged, null "
         "clears one): capex, annualEbitda, horizonYears, debtFraction, debtTenorYears, riskFreeRate, baselineSpreadBps, baselineEquityRate, "
-        "ratingMethod, ratingMethods, customRatingThresholds [{dscrMin, rating}], financialModel 'generic' | 'power_gen'; for power_gen also "
+        "taxRate, depreciationYears, ebitdaGrowth, repayment 'annuity' | 'equal', ratingMethod, ratingMethods, customRatingThresholds [{dscrMin, rating}] (method 'custom'), ratingSpreads {rating: bps} (needed for a rating the library has no spread for), "
+        " financialModel 'generic' | 'power_gen'; for power_gen also "
         "capacityMw, powerPrice (per MWh), capacityFactor, plantFuel, fixedOpex, opexPerMwh and the stress channels dispatchPenalty, "
         "outageRate, capacityDerate, efficiencyLoss (0-1). Ids and curve points are in physical_risk_libraries. Reads the portfolio, patches "
         "only the provided fields, writes it back, and returns the updated scenario. Defaults to the seeded session."
@@ -118,6 +130,12 @@ async def physical_risk_set_scenario(
     vulnerability_overrides: dict[str, dict[str, Any] | None] | None = None,
     financial_profile: dict[str, Any] | None = None,
     confirm: bool = False,
+    usd_rate: float | None = None,
+    carbon_prices: dict[str, float] | None = None,
+    sector_factors: dict[str, float] | None = None,
+    transition_from_year: int | None = None,
+    transition_to_year: int | None = None,
+    hazard: dict[str, Any] | None = None,
 ) -> Any:
     sid = _pr_session(session_id)
     if not sid:
@@ -147,6 +165,14 @@ async def physical_risk_set_scenario(
             fields = {} if patch is None else {**(merged.get(name) or {}), **patch}
             merged[name] = {k: v for k, v in fields.items() if v is not None}
         scenario["vulnerabilityOverrides"] = {k: v for k, v in merged.items() if v}
+    for name, stated in (
+        ("usdRate", usd_rate), ("carbonPrices", carbon_prices), ("sectorFactors", sector_factors),
+        ("transitionFromYear", transition_from_year), ("transitionToYear", transition_to_year),
+    ):
+        if stated is not None:
+            scenario[name] = stated or None  # an empty table, or 0, goes back to the library
+    if hazard is not None:
+        scenario["hazard"] = _merge_profile(scenario.get("hazard"), hazard)
     if financial_profile is not None:
         scenario["financialProfile"] = _merge_profile(scenario.get("financialProfile"), financial_profile)
     if _needs_confirm(cheap=True) and not confirm:
@@ -164,8 +190,8 @@ async def physical_risk_set_scenario(
     description=(
         "Edit the assets of the physical-risk portfolio (not the model): change, add or remove. 'assets' is a list of objects; one with "
         "the id (or the exact name) of an existing asset changes only the fields given, any other is added and needs name, lat and lon. "
-        "Fields: name, kind 'generator' | 'storage', lat, lon, value (value at risk, in the project's currency), vulnerabilityClass (id from "
-        "physical_risk_libraries), carrier, sector, annualEmissionsTco2e (null = estimated from the sector), financialProfile (the asset's own project "
+        "Fields: name, kind 'generator' | 'storage' | 'store' | 'link' | 'line' | 'transformer', lat, lon, value (value at risk, in the project's currency), vulnerabilityClass (id from "
+        "physical_risk_libraries), carrier, sector, geometry (GeoJSON LineString or Polygon, null = the point), annualEmissionsTco2e (null = estimated from the sector), financialProfile (the asset's own project "
         "economics, same keys as in physical_risk_set_scenario; null = the portfolio's). 'remove' lists asset ids or names. "
         "Without confirm=true returns what would change. Defaults to the seeded session."
     ),
@@ -223,7 +249,7 @@ async def physical_risk_edit_assets(
 
 @mcp.tool(
     annotations=_PR_RUN_ANN,
-    description="Submit a physical-risk analysis (kind: physical (default) | uncertainty | cost-benefit | supply-chain | calibration | forecast) for the seeded portfolio and POLL to completion up to poll_seconds. Uses the portfolio's scenario; perils, climate (RCP/SSP id) and horizon_year state others for this run only. Returns the result when done, else {status:'running', runId, ...} to keep polling with physical_risk_get_run. Computed by the CLIMADA worker: a run it cannot do (not installed, turned off, failed, no forecast published) returns status 'error' with the reason and no numbers; a peril it failed on has aaiAgg null and the reason in its detail, which means unknown damage, not zero. samples (kind 'uncertainty', default 50, at least 10, no upper limit) is the base number of the Sobol design: the run evaluates samples x 5 points, the nSamples of the result. Kind 'cost-benefit' (adaptation) takes measures [{name, cost, damageReduction (0-1), hazardFreqCutoff (events per year), riskTransfAttach (insurance deductible), riskTransfCover (insurance limit)}] (omitted: a typical set priced from the portfolio value), peril (one peril instead of the scenario's) and discount_rate (default the scenario's). Kind 'calibration' compares the tropical-cyclone damage curve with recorded losses of the region; kind 'forecast' reads the storms forecast now. Kind 'supply-chain' takes mriot_type (default WIOD16) and mriot_year (default 2010). A supply-chain run carries the expected yearly direct loss of each asset once through an input-output table, in the asset's own country and sector: every loss in it is in `unit` (currency per year), amplification = totalIndirect / directPropagated, and `assumption` (one unit of damage = one unit of lost final demand) must be told with the numbers. `detail` names assets that could not be placed and what limitResultRows left out of the sector list.",
+    description="Submit a physical-risk analysis (kind: physical (default) | uncertainty | cost-benefit | supply-chain | calibration | forecast) for the seeded portfolio and POLL to completion up to poll_seconds. Uses the portfolio's scenario; perils, climate (RCP/SSP id) and horizon_year state others for this run only. Returns the result when done, else {status:'running', runId, ...} to keep polling with physical_risk_get_run. Computed by the CLIMADA worker: a run it cannot do (not installed, turned off, failed, no forecast published) returns status 'error' with the reason and no numbers; a peril it failed on has aaiAgg null and the reason in its detail, which means unknown damage, not zero. samples (kind 'uncertainty', default 50, at least 2, no upper limit) is the base number of the Sobol design: the run evaluates samples x 5 points, the nSamples of the result. Kind 'cost-benefit' (adaptation) takes measures [{name, cost, damageReduction (0-1), hazardFreqCutoff (events per year), riskTransfAttach (insurance deductible), riskTransfCover (insurance limit)}] (omitted: four built-in examples priced from the portfolio value, named in detail), peril (measures and uncertainty are calculated for tropical cyclone only; detail says so when another is asked) and discount_rate (default the scenario's). Kind 'calibration' compares the tropical-cyclone damage curve with recorded losses of the region; kind 'forecast' reads the storms forecast now. Kind 'supply-chain' takes mriot_type (default WIOD16) and mriot_year (default 2010). A supply-chain run carries the expected yearly direct loss of each asset once through an input-output table, in the asset's own country and sector: every loss in it is in `unit` (currency per year), amplification = totalIndirect / directPropagated, and `assumption` (one unit of damage = one unit of lost final demand) must be told with the numbers. `detail` names assets that could not be placed and what limitResultRows left out of the sector list.",
 )
 async def physical_risk_run(
     kind: str = "physical",

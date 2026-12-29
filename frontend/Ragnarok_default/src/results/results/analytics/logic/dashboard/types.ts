@@ -105,7 +105,7 @@ export type PivotChartType =
   | 'duration'
   | 'daily-profile';
 
-export type PivotFilterOp = 'in' | '>' | '>=' | '<' | '<=' | '=';
+export type PivotFilterOp = 'in' | 'not in' | '>' | '>=' | '<' | '<=' | '=' | '!=';
 
 export interface PivotFilter {
   /** `component` filters which components are included by one of their

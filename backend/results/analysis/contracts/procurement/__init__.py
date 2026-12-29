@@ -22,7 +22,14 @@ retail share ``y``):
         + f * sum_t (F - P_st)                 (forward block at price F)
         + y * sum_t L_t (R - P_st)             (retail tariff at rate R)
 
-Solved with scipy.optimize.linprog (HiGHS) — a tiny LP (3 + S + 1 variables).
+Further instruments (``instruments["others"]``, any number, each ``x`` MW between its bounds; below 0 = sold):
+    $$ c_s \\mathrel{+}= x \\sum_t g_t \\begin{cases} K - P_{st} & \\text{swap} \\\\ m - \\max(P_{st} - K, 0) & \\text{cap}
+       \\\\ m - \\max(K - P_{st}, 0) & \\text{floor} \\end{cases} $$
+    ASCII: swap g*(K-P); cap g*(m - max(P-K,0)); floor g*(m - max(K-P,0)), summed over t, times x
+    with m the premium (currency/MWh of the profile g). A swap with a profile of the peak hours is a peak forward.
+
+Solved with scipy.optimize.linprog (HiGHS) — a small LP (instruments + S + 1 variables).
+Every sum over t is weighted with the hours h_t that the price stands for (1 for an hourly series).
 Symbols: L_t load (MW), P_st scenario price (currency/MWh), g_t PPA capacity
 factor (0–1), K/F/R instrument prices (currency/MWh), alpha CVaR tail level.
 """
@@ -53,7 +60,7 @@ def generate_scenarios(
 ) -> tuple[np.ndarray, list[str]]:
     """Price scenarios (S, T): the observed series first (deterministic case),
     then moving-block bootstrap resamples (preserves intra-day shape), then any
-    user stress cases (multipliers on the observed series).
+    user stress cases (a multiplier on the observed series and an adder in currency/MWh).
     """
     T = len(prices)
     rows: list[np.ndarray] = [prices.astype(float)]
@@ -69,60 +76,90 @@ def generate_scenarios(
             rows.append(sample.astype(float))
             labels.append(f"bootstrap_{b + 1}")
     for case in stress or []:
-        mult = float(case.get("multiplier", 1.0))
-        rows.append(prices.astype(float) * mult)
-        labels.append(str(case.get("label") or f"stress ×{mult:g}"))
+        mult, adder = float(case.get("multiplier", 1.0)), float(case.get("adder") or 0.0)
+        rows.append(prices.astype(float) * mult + adder)
+        labels.append(str(case.get("label") or f"stress ×{mult:g}" + (f" {adder:+g}" if adder else "")))
     return np.vstack(rows), labels
+
+
+KINDS = ("swap", "cap", "floor")
+
+
+def _of_length(values: Any, T: int) -> np.ndarray:
+    """An hourly series of ``T`` values; what is missing at the end is the mean of the rest, one value holds for all hours."""
+    out = np.asarray(values, dtype=float)[:T]
+    return np.pad(out, (0, T - len(out)), constant_values=float(out.mean() if len(out) else 1.0)) if len(out) < T else out
 
 
 def _cost_coefficients(
     scenario_prices: np.ndarray,  # (S, T)
     load: np.ndarray,  # (T,)
     instruments: dict[str, Any],
-) -> tuple[np.ndarray, np.ndarray, list[str], list[float]]:
+    hours: np.ndarray | None = None,  # (T,), h that each price stands for; None = 1
+) -> tuple[np.ndarray, np.ndarray, list[str], list[tuple[float, float]]]:
     """Per-scenario constants (full spot) + linear coefficients per instrument.
 
-    Returns (spot_cost (S,), coeff (S, N), names, upper_bounds) where N is the
-    number of ENABLED instruments in order [ppa, forward, retail].
+    Returns (spot_cost (S,), coeff (S, N), names, bounds) where N is the number
+    of ENABLED instruments in order [ppa, forward, retail, others...].
     """
     S, T = scenario_prices.shape
+    h = np.ones(T) if hours is None else np.asarray(hours, dtype=float)[:T]
+    load = load * h  # MWh from here on, as every profile below
     spot_cost = scenario_prices @ load  # (S,)
     coeffs: list[np.ndarray] = []
     names: list[str] = []
-    uppers: list[float] = []
+    bounds: list[tuple[float, float]] = []
 
     ppa = instruments.get("ppa") or {}
     if ppa.get("enabled"):
-        profile = np.asarray(ppa.get("profile") or np.ones(T), dtype=float)[:T]
-        if len(profile) < T:
-            profile = np.pad(profile, (0, T - len(profile)), constant_values=float(profile.mean() if len(profile) else 1.0))
+        profile = _of_length(ppa.get("profile") or np.ones(T), T)
         strike = float(ppa.get("strike") or 0.0)
-        coeffs.append((strike - scenario_prices) @ profile)  # (S,)
+        coeffs.append((strike - scenario_prices) @ (profile * h))  # (S,)
         names.append("ppa")
-        uppers.append(max(0.0, float(ppa.get("maxMw") or 0.0)))
+        bounds.append((float(ppa.get("minMw") or 0.0), float(ppa.get("maxMw") or 0.0)))
 
     fwd = instruments.get("forward") or {}
     if fwd.get("enabled"):
         price = float(fwd.get("price") or 0.0)
-        coeffs.append(price * T - scenario_prices.sum(axis=1))
+        coeffs.append(price * float(h.sum()) - scenario_prices @ h)
         names.append("forward")
-        uppers.append(max(0.0, float(fwd.get("maxMw") or 0.0)))
+        bounds.append((float(fwd.get("minMw") or 0.0), float(fwd.get("maxMw") or 0.0)))
 
     retail = instruments.get("retail") or {}
     if retail.get("enabled"):
         rate = float(retail.get("price") or 0.0)
         coeffs.append(rate * float(load.sum()) - spot_cost)
         names.append("retail")
-        uppers.append(1.0)  # share of load
+        bounds.append((0.0, 1.0))  # share of load
+
+    for i, other in enumerate(instruments.get("others") or []):
+        profile = _of_length(other.get("profile") or np.ones(T), T)
+        strike, premium, kind = float(other.get("strike") or 0.0), float(other.get("premium") or 0.0), str(other.get("kind") or "swap")
+        if kind not in KINDS:
+            raise ValueError(f"instrument kind {kind!r} is not one of {', '.join(KINDS)}.")
+        if kind == "swap":
+            per_mwh = strike + premium - scenario_prices
+        elif kind == "cap":
+            per_mwh = premium - np.maximum(scenario_prices - strike, 0.0)
+        else:
+            per_mwh = premium - np.maximum(strike - scenario_prices, 0.0)
+        coeffs.append(per_mwh @ (profile * h))
+        name = str(other.get("name") or f"{kind} {i + 1}")
+        names.append(name if name not in names else f"{name} ({i + 1})")
+        bounds.append((float(other.get("minMw") or 0.0), float(other.get("maxMw") or 0.0)))
+
+    crossed = [n for n, (low, high) in zip(names, bounds) if low > high]
+    if crossed:
+        raise ValueError(f"The least MW is above the most MW for: {', '.join(crossed)}.")
 
     coeff = np.column_stack(coeffs) if coeffs else np.zeros((S, 0))
-    return spot_cost, coeff, names, uppers
+    return spot_cost, coeff, names, bounds
 
 
 def _solve(
     spot_cost: np.ndarray,
     coeff: np.ndarray,
-    uppers: list[float],
+    limits: list[tuple[float, float]],
     alpha: float,
     cvar_budget: float | None,
     minimize_cvar: bool = False,
@@ -154,7 +191,7 @@ def _solve(
         a_rows.append(row)
         b_rows.append(float(cvar_budget))
 
-    bounds = [(0.0, u) for u in uppers] + [(None, None)] + [(0.0, None)] * S
+    bounds = list(limits) + [(None, None)] + [(0.0, None)] * S
     res = linprog(c, A_ub=np.vstack(a_rows), b_ub=np.array(b_rows), bounds=bounds, method="highs")
     if not res.success:
         return None
@@ -171,17 +208,18 @@ def optimize_portfolio(
     alpha: float = 0.95,
     cvar_budget: float | None = None,
     frontier_points: int = 8,
+    hours: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Optimal instrument mix + cost-vs-risk efficient frontier.
 
     Returns a JSON-safe dict: the optimal portfolio under ``cvar_budget`` (or
     the unconstrained expected-cost minimum when None), the spot-only baseline,
     and the efficient frontier from the minimum-CVaR portfolio to the
-    unconstrained optimum.
+    unconstrained optimum. ``hours``: what each price stands for (h), 1 when not given.
     """
     _S, T = scenario_prices.shape
     load = np.asarray(load, dtype=float)[:T]
-    spot_cost, coeff, names, uppers = _cost_coefficients(scenario_prices, load, instruments)
+    spot_cost, coeff, names, bounds = _cost_coefficients(scenario_prices, load, instruments, hours)
 
     def portfolio(x: np.ndarray, costs: np.ndarray) -> dict[str, Any]:
         mix = {names[i]: round(float(x[i]), 4) for i in range(len(names))}
@@ -205,8 +243,8 @@ def optimize_portfolio(
                 "error": "No instruments enabled."}
 
     # Anchor points: unconstrained expected-cost minimum and minimum-CVaR.
-    unc = _solve(spot_cost, coeff, uppers, alpha, None)
-    mincv = _solve(spot_cost, coeff, uppers, alpha, None, minimize_cvar=True)
+    unc = _solve(spot_cost, coeff, bounds, alpha, None)
+    mincv = _solve(spot_cost, coeff, bounds, alpha, None, minimize_cvar=True)
     if unc is None or mincv is None:
         return {"baseline": baseline, "optimal": None, "frontier": [],
                 "error": "Portfolio LP infeasible."}
@@ -216,7 +254,7 @@ def optimize_portfolio(
     frontier: list[dict[str, Any]] = []
     if cvar_hi - cvar_lo > 1e-6 and frontier_points > 1:
         for budget in np.linspace(cvar_lo, cvar_hi, frontier_points):
-            sol = _solve(spot_cost, coeff, uppers, alpha, float(budget))
+            sol = _solve(spot_cost, coeff, bounds, alpha, float(budget))
             if sol is None:
                 continue
             frontier.append({"budget": round(float(budget), 2), **portfolio(*sol)})
@@ -224,7 +262,7 @@ def optimize_portfolio(
         frontier.append({"budget": round(cvar_hi, 2), **portfolio(*unc)})
 
     if cvar_budget is not None:
-        chosen = _solve(spot_cost, coeff, uppers, alpha, float(cvar_budget))
+        chosen = _solve(spot_cost, coeff, bounds, alpha, float(cvar_budget))
         optimal = portfolio(*chosen) if chosen is not None else None
         if optimal is None:
             optimal = {**portfolio(*mincv), "note": "Risk budget below the minimum achievable CVaR — showing the minimum-risk portfolio."}

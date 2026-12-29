@@ -9,7 +9,7 @@ from backend.app.hook_registry import module_hooks as mh
 
 from . import units
 from .config import COMPONENTS, OPTION_KEY, chooses, is_on, parse, settled
-from .fixed_cost import unused_note
+from .fixed_cost import replaced_note, unused_note
 
 MODULE = "retirement"
 PAYLOAD_KEY = "retirement"
@@ -66,6 +66,8 @@ def _build(ctx: mh.RunContext) -> None:
     units.apply(n, made)
     if left_out := unused_note(ctx.model or {}, COMPONENTS):
         ctx.notes.append(f"Retirement: {left_out}.")
+    if replaced := replaced_note(ctx.model or {}, COMPONENTS):
+        ctx.notes.append(f"Retirement: {replaced}.")
     mw = sum(u["before"] for u in made["units"])
     ctx.notes.append(
         f"Retirement: {len(made['units'])} unit(s) with {mw:,.6g} MW may retire{' in whole units' if all(u['unitMw'] for u in made['units']) else ''}. They cost their avoidable fixed cost only; "

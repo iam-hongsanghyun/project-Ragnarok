@@ -39,12 +39,15 @@ from backend.mcp.server import _RO, get_client, mcp
         "Compare scenarios: side-by-side comparison (base vs alternative) of two or more stored runs - the Analytics -> Comparison matrix as data. "
         "'topics' picks columns of detail: kpi (summary KPIs with the generator/storage capacity split), "
         "generation-mix, installed-capacity (solved p_nom_opt by carrier), cost, emissions, capacity "
-        "(expansion installed vs optimised), generation-time (carrier dispatch series, strided to <=600 points). "
+        "(expansion installed vs optimised), generation-time (carrier dispatch series; every n-th snapshot so that each has at most max_points, 600 unless stated, 0 = every snapshot), "
+        "statistics (n.statistics of all runs in one call: metrics = optimal_capacity, installed_capacity, expanded_capacity, supply, withdrawal, energy_balance, transmission, "
+        "curtailment, capacity_factor, capex, opex, installed_capex, expanded_capex, revenue, market_value; default optimal_capacity, supply, capex, opex; groupby = carrier, bus_carrier, bus, ...). "
         "Default kpi + generation-mix. Cite these figures rather than recomputing them."
     ),
 )
-async def compare_runs(run_names: list[str], topics: list[str] | None = None) -> Any:
-    return await get_client().compare_runs(run_names, topics)
+async def compare_runs(run_names: list[str], topics: list[str] | None = None, metrics: list[str] | None = None,
+                       groupby: str | None = None, max_points: int | None = None) -> Any:
+    return await get_client().compare_runs(run_names, topics, metrics, groupby, max_points)
 
 
 @mcp.tool(
@@ -187,7 +190,7 @@ async def get_metric_options(
         "duration = values ranked, daily-profile = mean by hour of day, scatter = values[0] against 'scatter_y'. "
         "'timeframe' (hourly by default, daily, weekly, monthly, yearly, aggregated) sets the time step of rows over time; hourly returns every "
         "snapshot. 'filters': [{scope: 'component', field: 'carrier', op: 'in', values: ['wind']}, "
-        "{scope: 'value', op: '>', value: 50}], op one of in > >= < <= =. 'start' / 'end' are snapshot positions, both included; "
+        "{scope: 'value', op: '>', value: 50}], op one of in, not in (with values), > >= < <= = != (with value). 'start' / 'end' are snapshot positions, both included; "
         "'period' picks an investment period of a pathway run (omitted = the rows of every period)."
     ),
 )

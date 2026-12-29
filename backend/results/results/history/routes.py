@@ -69,9 +69,12 @@ def get_backend_run_series(
 ) -> dict[str, Any]:
     """Windowed + downsampled slice of a stored run's output time-series sheet."""
     cols = [c.strip() for c in columns.split(",") if c.strip()] if columns else None
-    window = run_store.run_series_window(
-        name, sheet, start=start, end=end, columns=cols, max_points=max_points, agg=agg
-    )
+    try:
+        window = run_store.run_series_window(
+            name, sheet, start=start, end=end, columns=cols, max_points=max_points, agg=agg
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if window is None:
         raise HTTPException(status_code=404, detail="Run series not found.")
     return window

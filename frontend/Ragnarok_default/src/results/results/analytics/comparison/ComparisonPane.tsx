@@ -104,6 +104,9 @@ export function ComparisonPane({ backendRuns, activeRunName, currencySymbol }: P
   const [selected, setSelected] = usePersistedState<string[]>('ui:comparison:selected-runs', activeRunName ? [activeRunName] : []);
   const [enabled, setEnabled] = usePersistedState<string[]>('ui:comparison:enabled-topics', DEFAULT_TOPICS);
 
+  // Points of each dispatch series; empty = 600, 0 = every snapshot.
+  const [maxPoints, setMaxPoints] = usePersistedState<number | null>('ui:comparison:max-points', null);
+
   useEffect(() => {
     // The run list is empty until the first listing lands; a restored selection must survive that.
     if (backendRuns.length === 0) return;
@@ -116,11 +119,11 @@ export function ComparisonPane({ backendRuns, activeRunName, currencySymbol }: P
   const metaByName = useMemo(() => new Map(backendRuns.map((r) => [r.name, r])), [backendRuns]);
 
   const request = selected.length >= 2 && enabled.length > 0
-    ? `${selected.join(',')}|${[...enabled].sort().join(',')}`
+    ? `${selected.join(',')}|${[...enabled].sort().join(',')}|${maxPoints ?? ''}`
     : null;
   const { data, loading, error } = useAsync<ComparisonResponse>(
     request,
-    () => fetchRunComparison(selected, enabled),
+    () => fetchRunComparison(selected, enabled, maxPoints),
   );
   const status: ComparisonStatus = error
     ? { state: 'error', message: error }
@@ -171,6 +174,8 @@ export function ComparisonPane({ backendRuns, activeRunName, currencySymbol }: P
           enabled={enabled}
           onToggleTopic={toggleTopic}
           onReorder={setSelected}
+          maxPoints={maxPoints}
+          onMaxPoints={setMaxPoints}
         />
       )}
     </div>

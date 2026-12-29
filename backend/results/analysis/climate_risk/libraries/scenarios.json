@@ -7,7 +7,11 @@
     {"id": "rcp26", "label": "RCP2.6 (≈SSP1-2.6, ~1.8°C)", "warming_c": 1.8},
     {"id": "rcp45", "label": "RCP4.5 (≈SSP2-4.5, ~2.7°C)", "warming_c": 2.7},
     {"id": "rcp60", "label": "RCP6.0 (≈SSP4-6.0, ~3.0°C)", "warming_c": 3.0},
-    {"id": "rcp85", "label": "RCP8.5 (≈SSP5-8.5, ~4.4°C)", "warming_c": 4.4}
+    {"id": "rcp85", "label": "RCP8.5 (≈SSP5-8.5, ~4.4°C)", "warming_c": 4.4},
+    {"id": "ssp126", "label": "SSP1-2.6 (hazard sets published by RCP: RCP2.6 is used)", "warming_c": 1.8},
+    {"id": "ssp245", "label": "SSP2-4.5 (hazard sets published by RCP: RCP4.5 is used)", "warming_c": 2.7},
+    {"id": "ssp370", "label": "SSP3-7.0 (hazard sets published by RCP: RCP6.0 is used)", "warming_c": 3.0},
+    {"id": "ssp585", "label": "SSP5-8.5 (hazard sets published by RCP: RCP8.5 is used)", "warming_c": 4.4}
   ],
   "transition": [
     {"id": "net_zero_2050", "label": "Net Zero 2050 (Orderly)", "ngfs_family": "Orderly", "peak_warming_c": 1.5},

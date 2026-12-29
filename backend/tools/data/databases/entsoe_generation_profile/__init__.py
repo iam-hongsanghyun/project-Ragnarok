@@ -29,6 +29,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import RESOLUTION_FILTER, by_step, number, pairs, step_note
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -44,11 +45,11 @@ from backend.tools.data.protocol import (
 from ..entsoe_capacity import _parse_capacity_xml
 from ..entsoe_load import (
     _API_URL,
-    _EIC_BY_ISO,
+    ENTSOE_COVERAGE,
     ENTSOE_SOURCE_ID,
     ENTSOE_SOURCE_LABEL,
     PSRTYPE_CARRIER,
-    _aggregate_hourly,
+    ZONE_FILTER,
     _children,
     _first_reason_text,
     _local,
@@ -57,6 +58,7 @@ from ..entsoe_load import (
     _to_period,
     national_bus_name,
     national_bus_row,
+    zone_of,
 )
 
 # Variable-renewable production types that have a meaningful availability profile.
@@ -112,16 +114,23 @@ META = DatabaseMeta(
         "generators-p_max_pu. Needs a free ENTSO-E API token (Settings → API keys)."
     ),
     targets=["buses", "carriers", "generators", "generators-p_max_pu"],
-    country_coverage=sorted(_EIC_BY_ISO.keys()),
+    country_coverage=ENTSOE_COVERAGE,
     requires_secrets=["entsoe_key"],
     filters=[
         Filter(id="date_from", label="From", kind="date", default="2023-01-01",
-               min="2015-01-01", max="2025-12-31",
                description="Start of the hourly window (inclusive, UTC)."),
         Filter(id="date_to", label="To", kind="date", default="2023-01-07",
-               min="2015-01-01", max="2025-12-31",
                description="End of the hourly window (inclusive, UTC). Keep it short — "
                            "hourly generation is large; ENTSO-E caps a request at one year."),
+        Filter(id="profile_types", label="Production types", kind="multiselect", default=list(_VRE_PSRTYPES),
+               options=[{"value": code, "label": name.replace("_", " ")} for code, name in PSRTYPE_CARRIER.items()],
+               description="The types whose measured generation becomes a profile."),
+        Filter(id="own_capacity", label="Capacity by carrier (MW)", kind="text", default="",
+               description="Carrier = MW, such as onwind = 58000. Without an entry the published capacity of the first year of the window counts, or the peak where none is published."),
+        Filter(id="above_one", label="Keep values above 1", kind="toggle", default=False,
+               description="Generation above the capacity gives a value above 1. Off: it is cut to 1, and the note says how often."),
+        ZONE_FILTER,
+        RESOLUTION_FILTER,
     ],
 )
 
@@ -143,13 +152,8 @@ class EntsoeGenerationProfile:
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
         token = ctx.require_secret("entsoe_key")
-        mapped = _EIC_BY_ISO.get(region.country_iso)
-        if not mapped:
-            raise RuntimeError(
-                f"ENTSO-E: no domain EIC mapped for {region.country_iso}. "
-                f"Covered: {', '.join(sorted(_EIC_BY_ISO))}."
-            )
-        eic, zone_name = mapped
+        eic, zone_name = zone_of(region.country_iso, filters)
+        types = filters.get("profile_types") or (_VRE_PSRTYPES if "profile_types" not in filters else tuple(PSRTYPE_CARRIER))
         date_from = str(filters.get("date_from") or "2023-01-01")
         date_to = str(filters.get("date_to") or "2023-01-07")
         year = int(date_from[:4])
@@ -175,9 +179,9 @@ class EntsoeGenerationProfile:
 
         raw = _parse_generation_xml(gen_xml)
         gen_hourly = {
-            psr: _aggregate_hourly(pts)
+            psr: by_step(pts, filters)
             for psr, pts in raw.items()
-            if psr in _VRE_PSRTYPES and pts
+            if psr in types and pts
         }
         return FetchResult(
             META.id, region, dict(filters),
@@ -191,6 +195,8 @@ class EntsoeGenerationProfile:
         iso = result.payload["iso"]
         bus = national_bus_name(iso)
         capacity = result.payload["capacity"]
+        own = pairs(result.filters, "own_capacity")
+        above = bool(result.filters.get("above_one"))
         gen_hourly: dict[str, list[tuple[str, float]]] = result.payload["gen_hourly"]
 
         snapshots: list[str] = sorted({s for series in gen_hourly.values() for s, _ in series})
@@ -199,21 +205,26 @@ class EntsoeGenerationProfile:
         notes: list[str] = []
         for psr, series in gen_hourly.items():
             carrier = PSRTYPE_CARRIER.get(psr, psr)
-            cap = float(capacity.get(psr) or 0.0)
+            cap = number(own, carrier, float(capacity.get(psr) or 0.0))
             peak = max((mw for _, mw in series), default=0.0)
             denom = cap if cap > 0 else peak
             if denom <= 0:
                 continue
             name = _slug(f"gen_{iso}_{carrier}", f"gen_{iso}_{psr}")
-            cf_by_gen[name] = {s: max(0.0, min(1.0, mw / denom)) for s, mw in series}
+            cf_by_gen[name] = {s: max(0.0, mw / denom if above else min(1.0, mw / denom)) for s, mw in series}
+            over, under = sum(mw > denom for _, mw in series), sum(mw < 0 for _, mw in series)
             gen_rows.append({
                 "name": name, "bus": bus, "carrier": carrier,
                 "p_nom": round(denom, 3), "p_min_pu": 0, "p_max_pu": 1,
                 "source": f"ENTSO-E A75/A68 ({result.payload['date_from']}→{result.payload['date_to']})",
             })
-            basis = "installed capacity" if cap > 0 else "window peak (no A68 capacity)"
+            basis = "the capacity you state" if carrier in own else "installed capacity" if cap > 0 else "window peak (no A68 capacity)"
             mean_cf = sum(cf_by_gen[name].values()) / len(cf_by_gen[name]) if cf_by_gen[name] else 0.0
             notes.append(f"{carrier}: mean CF ≈ {mean_cf:.2f} (÷ {basis}).")
+            if over:
+                notes.append(f"{carrier}: {over} value(s) above the capacity of {denom:g} MW, {'kept above 1' if above else 'cut to 1'}.")
+            if under:
+                notes.append(f"{carrier}: {under} value(s) below 0 count as 0.")
 
         p_max_pu_rows: list[dict] = []
         for snap in snapshots:
@@ -228,12 +239,12 @@ class EntsoeGenerationProfile:
         gen_rows, snapshots, _rows, notes = self._profiles(result)
         head = (
             f"{result.payload['zone_name']} ({result.payload['eic']}): "
-            f"{len(gen_rows)} renewable carrier(s), {len(snapshots)} hourly points (UTC)."
+            f"{len(gen_rows)} renewable carrier(s), {len(snapshots)} points (UTC)."
         )
         return PreviewSummary(
             counts={"generators": len(gen_rows), "hours": len(snapshots)},
             samples={"generators": [{"name": g["name"], "carrier": g["carrier"], "p_nom": g["p_nom"]} for g in gen_rows]},
-            notes=[head, *notes],
+            notes=[head, *notes, *step_note(snapshots)],
         )
 
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:

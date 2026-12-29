@@ -261,7 +261,7 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
               <tr>
                 <td>Emission factors</td>
                 <td>Sector-intensity heuristic</td>
-                <td>Order-of-magnitude proxy (tCO2e per $M asset value); reported Scope-1 preferred when an asset has it.</td>
+                <td>Order-of-magnitude proxy (tCO2e per million USD of asset value; Scenarios takes own factors and the exchange rate); reported Scope-1 preferred when an asset has it.</td>
               </tr>
             </tbody>
           </table>

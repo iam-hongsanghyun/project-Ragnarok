@@ -11,9 +11,6 @@ import {
   ContingencyConfig,
   MerchantConfig,
   PowerFlowConfig,
-  RollingHorizonConfig,
-  SamplingConfig,
-  SecurityConstrainedConfig,
   StochasticConfig,
 } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
@@ -27,10 +24,7 @@ export interface MerchantSectionProps {
   onMerchantConfigChange: (config: MerchantConfig) => void;
   merchantOwners: string[];
   ownerColumn: string;
-  rollingConfig: RollingHorizonConfig;
   stochasticConfig: StochasticConfig;
-  samplingConfig: SamplingConfig;
-  sclopfConfig: SecurityConstrainedConfig;
   powerFlowConfig: PowerFlowConfig;
   contingencyConfig: ContingencyConfig;
 }
@@ -39,10 +33,7 @@ export function MerchantSection(props: MerchantSectionProps) {
   const cfg = props.merchantConfig;
   const owners = props.merchantOwners;
   const blockReason =
-    props.rollingConfig.enabled ? 'rolling horizon' :
     props.stochasticConfig.enabled ? 'stochastic mode' :
-    props.sclopfConfig.enabled ? 'security-constrained (SCLOPF)' :
-    props.samplingConfig.enabled ? 'sampled snapshot blocks' :
     props.powerFlowConfig.enabled ? 'power flow' :
     props.contingencyConfig.enabled ? 'N-1 contingency' : '';
   const blocked = blockReason !== '';

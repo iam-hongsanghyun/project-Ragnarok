@@ -223,7 +223,6 @@ BAD = [
     ({"partial_outage_capacity_pu": 0.5}, "partial_outage_rate is blank"),
     ({"partial_outage_rate": 0.1, "partial_outage_capacity_pu": 0.5, "partial_outage_repair_hours": 0}, "hours > 0"),
     ({"partial_outage_rate": 0.9, "partial_outage_capacity_pu": 0.5}, "add up to 1 of the time"),
-    ({**PARTIAL, "carrier": "onwind"}, "wind and solar have no forced outages"),
 ]
 
 

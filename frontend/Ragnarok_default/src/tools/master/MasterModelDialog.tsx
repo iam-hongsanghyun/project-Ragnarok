@@ -12,6 +12,7 @@
  * way. Uses the RunDialog visual language (modal-card + validation-report).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { usePersistedState } from 'app/hooks/usePersistedState';
 import { useDialog } from 'app/components/Dialog';
 import { SearchableSelect } from 'app/components/SearchableSelect';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
@@ -39,6 +40,8 @@ export interface MasterModelDialogProps {
   showToast: (message: string, kind?: 'success' | 'error' | 'info') => void;
 }
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
 /** Master sheets offered in the filter builder: static component-ish sheets. */
 function filterableSheets(meta: MasterMeta): { name: string; columns: string[] }[] {
   return (meta.sheets ?? [])
@@ -52,6 +55,8 @@ export function MasterModelDialog({ open, onClose, onDerived, showToast }: Maste
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [years, setYears] = useState<number[]>([]);
+  /** Month in which a year starts; 1: calendar years. */
+  const [firstMonth, setFirstMonth] = usePersistedState<number>('ui:master:first-month', 1);
   const [filters, setFilters] = useState<FilterDraft[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -60,16 +65,19 @@ export function MasterModelDialog({ open, onClose, onDerived, showToast }: Maste
   const refreshMeta = useCallback(async () => {
     setLoading(true);
     try {
-      const next = await getMasterMeta();
+      const next = await getMasterMeta(firstMonth);
       setMeta(next);
       setYears(next.years ?? []); // default: every year selected
-      setFilters([]);
     } catch {
       setMeta(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [firstMonth]);
+
+  useEffect(() => {
+    if (open) setFilters([]);
+  }, [open]);
 
   useEffect(() => {
     if (open) void refreshMeta();
@@ -78,7 +86,8 @@ export function MasterModelDialog({ open, onClose, onDerived, showToast }: Maste
   const handleImportFile = async (file: File) => {
     setBusy(`Importing ${file.name}…`);
     try {
-      const next = await importMasterModel(file);
+      await importMasterModel(file);
+      const next = await getMasterMeta(firstMonth);
       setMeta(next);
       setYears(next.years ?? []);
       setFilters([]);
@@ -137,6 +146,7 @@ export function MasterModelDialog({ open, onClose, onDerived, showToast }: Maste
         // Sending no years keeps every year (masters without parseable dates).
         years: allYears.length > 0 ? years : undefined,
         filters: activeFilters.map(({ sheet, column, values }) => ({ sheet, column, values })),
+        firstMonth,
       });
       await onDerived(report, meta.filename);
       onClose();
@@ -224,7 +234,16 @@ export function MasterModelDialog({ open, onClose, onDerived, showToast }: Maste
                       );
                     })}
                   </div>
+                  <div className="master-dialog-row">
+                    <label className="master-dialog-note">
+                      Year starts in{' '}
+                      <select value={firstMonth} onChange={(e) => setFirstMonth(Number(e.target.value))}>
+                        {MONTHS.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
+                      </select>
+                    </label>
+                  </div>
                   <p className="master-dialog-note">
+                    {firstMonth > 1 ? `${MONTHS[firstMonth - 1]} to ${MONTHS[firstMonth - 2]}, named after the year it starts in. ` : ''}
                     Snapshots and every temporal sheet keep only the selected years. Components
                     whose build_year / lifetime window misses every selected year are marked
                     active = false (kept in the tables, skipped by the solve).

@@ -65,6 +65,14 @@ def unused_note(sheets: dict[str, Any], components: Iterable[str]) -> str | None
                                    f"{', '.join(named[:4])}{', ...' if len(named) > 4 else ''}")
 
 
+def replaced_note(sheets: dict[str, Any], components: Iterable[str]) -> str | None:
+    """The units whose ``fom_cost`` is 0 and whose ``retirement_fixed_cost`` is therefore the one that counts, in words; ``None`` when there are none."""
+    named = [f"{r.get('name')} ({cost:g})" for c in components for r in sheets.get(c) or []
+             if isinstance(r, dict) and number(r.get(FOM_COLUMN)) == 0 and cost_column(r) == COST_COLUMN and (cost := number(r.get(COST_COLUMN)))]
+    return None if not named else (f"{len(named)} unit(s) state {FOM_COLUMN} = 0 and another {COST_COLUMN}, which is the cost used (per MW and year), because PyPSA writes 0 for a cell that nobody "
+                                   f"filled: {', '.join(named[:4])}{', ...' if len(named) > 4 else ''}. Empty {COST_COLUMN} where the fixed cost is really 0")
+
+
 def per_year(row: dict[str, Any]) -> float | None:
     """Fixed cost of a unit (currency per MW and year): ``fom_cost``, else ``retirement_fixed_cost`` (:func:`cost_column`); ``None`` when neither states a number."""
     column = cost_column(row)

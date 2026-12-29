@@ -63,7 +63,7 @@ export function AssetSwapCard({ data }: Props) {
         <div className="econ-kpi">
           <div className="econ-kpi-label">Payback</div>
           <div className="econ-kpi-value">{data.paybackYears == null ? '—' : `${data.paybackYears} yr`}</div>
-          <div className="econ-kpi-unit">capex ÷ opex saving</div>
+          <div className="econ-kpi-unit">capex ÷ yearly gain</div>
         </div>
       </div>
 
@@ -117,8 +117,9 @@ export function AssetSwapCard({ data }: Props) {
           ? ' The replacement was extendable, so the capacity above is what the solve built against the ceiling.'
           : ' The replacement was fixed at the ratio above, so the solve only redispatched it.'}
         {data.replacementFirm && ' The replacement carrier has no availability profile in the model, so it is treated as firm — its output may be overstated.'}
-        {' '}Payback = the replacement's overnight capex ÷ annual operating (fuel + carbon) saving; it ignores the
-        retired asset's avoided capex. A repowering screen, not a full project appraisal.
+        {' '}Payback = the replacement's overnight capex ÷ annual operating (fuel + carbon) saving, or ÷ the change of margin where that
+        basis is chosen; it ignores the retired asset's avoided capex. A repowering screen, not a full project appraisal.
+        {(data.notes ?? []).map((n) => ` ${n}`)}
       </p>
     </div>
   );

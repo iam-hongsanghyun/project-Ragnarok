@@ -32,10 +32,17 @@ def test_uranium_passes_through_as_thermal() -> None:
     assert next(r for r in rows if r["name"] == "nuclear")["fuel_cost_thermal"] == pytest.approx(6.0)
 
 
-def test_zero_or_missing_fuels_are_skipped() -> None:
-    rows = convert_fuel_prices({"gas_price": 0.0, "coal_price": 100.0})
-    names = {r["name"] for r in rows}
-    assert names == {"coal"}  # gas at 0 dropped, others absent
+def test_an_empty_price_is_left_out_and_zero_counts() -> None:
+    rows = convert_fuel_prices({"gas_price": 0.0, "coal_price": 100.0, "oil_price": None, "biomass_price": -10.0})
+    assert {r["name"]: r["fuel_cost_thermal"] for r in rows} == {"gas": 0.0, "coal": 14.3308, "biomass": -2.0408}
+
+
+def test_own_energy_content_and_own_fuels() -> None:
+    """100 per t / 5 MWh per t = 20; lignite 28 / 2.8 = 10; hydrogen is stated per MWh."""
+    rows = convert_fuel_prices({"coal_price": 100.0, "coal_content": 5.0, "own_fuels": "lignite: 28 / 2.8, hydrogen: 90"})
+    assert {r["name"]: r["fuel_cost_thermal"] for r in rows} == {"coal": 20.0, "lignite": 10.0, "hydrogen": 90.0}
+    with pytest.raises(ValueError, match="two prices"):
+        convert_fuel_prices({"coal_price": 1.0, "own_fuels": "coal: 2"})
 
 
 def test_registered_and_global() -> None:

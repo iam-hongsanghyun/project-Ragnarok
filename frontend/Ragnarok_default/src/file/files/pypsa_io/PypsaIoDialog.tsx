@@ -37,7 +37,7 @@ const IMPORT_FORMATS: Array<{ kind: PypsaImportKind; label: string; accept: stri
   { kind: 'pandapower', label: 'pandapower net (JSON)', accept: '.json', hint: 'A pandapower net saved with pandapower.to_json.' },
 ];
 
-interface Pending { model: WorkbookModel; filename: string; kind: PypsaImportKind }
+interface Pending { model: WorkbookModel; filename: string; kind: PypsaImportKind; notes?: string[] }
 
 function setupText(caps: PypsaIoCapabilities | null): string | null {
   if (!caps) return null;
@@ -104,7 +104,7 @@ export function PypsaIoDialog({ open, onClose, onImported, onExport, showToast }
           retryTimer.current = window.setTimeout(() => { void attempt(); }, outcome.retryAfterSeconds * 1000);
           return;
         }
-        setPending({ model: outcome.model, filename: file.name, kind });
+        setPending({ model: outcome.model, filename: file.name, kind, notes: outcome.notes });
         setBusy(null);
       } catch (e) {
         if (cancelled.current) return;
@@ -241,6 +241,7 @@ export function PypsaIoDialog({ open, onClose, onImported, onExport, showToast }
                     {summary.map((r) => (<tr key={r.sheet}><td>{r.sheet}</td><td>{r.rows}</td></tr>))}
                   </tbody>
                 </table>
+                {pending.notes?.map((n) => <p key={n} className="sg-setting-hint">{n}</p>)}
                 <p className="sg-setting-hint">
                   Confirming replaces the working model (and its time series) with this one. Nothing has changed yet.
                 </p>

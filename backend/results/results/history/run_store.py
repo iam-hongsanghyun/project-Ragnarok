@@ -55,7 +55,7 @@ RUNS_DIR = data_root() / "runs"
 # characters and anything unprintable — not non-ASCII letters.
 _NAME_BAD = re.compile(r"[\\/\x00-\x1f]")
 _LABEL_SANITISE = re.compile(r"[\\/:*?\"<>|\x00-\x1f\s]+")
-_LABEL_MAX_LEN = 40
+_LABEL_MAX_LEN = 120
 
 # Stem-only file extensions stripped before a filename becomes a run label, so a
 # run is never named ``...ragnarok_case.xlsx`` (which then yields a double
@@ -1159,8 +1159,7 @@ def run_series_window(
     if not _db_path(name).exists():
         return None
     mp = max_points if max_points is not None else 800
-    if agg not in timeseries.VALID_AGG:
-        agg = "mean"
+    timeseries.checked_agg(agg)
 
     with _connect(name) as conn:
         tbl = (_kv_get(conn, "series_tables") or {}).get(sheet)

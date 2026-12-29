@@ -12,7 +12,10 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { SearchableSelect } from 'app/components/SearchableSelect';
+import { usePersistedState } from 'app/hooks/usePersistedState';
+import { FullPortfolio } from 'results/analysis/climate_risk/logic/configViews';
 import { useToast } from 'app/components/Toast';
 import { DEFAULT_PHYSICAL_RISK_SESSION_ID, saveSession, seedFromModel } from 'results/analysis/climate_risk/api';
 import { Asset, Libraries, Portfolio } from 'results/analysis/climate_risk/logic/types';
@@ -21,6 +24,17 @@ import { Asset, Libraries, Portfolio } from 'results/analysis/climate_risk/logic
 // character would flood the server and race out of order. Coalesce edits into a
 // single trailing save.
 const SAVE_DEBOUNCE_MS = 500;
+
+/** How the fleet is read from the model; saved in the project. */
+interface SeedSettings {
+  valueBasis: string;
+  valuePerMw: number | null;
+  components: string[];
+  classOfCarrier: Record<string, string>;
+}
+const SEED_NOT_SET: SeedSettings = { valueBasis: 'auto', valuePerMw: null, components: ['generators', 'storage_units'], classOfCarrier: {} };
+const VALUE_PER_MW_NOT_SET = 1_000_000;
+const COMPONENTS = ['generators', 'storage_units', 'stores', 'links', 'lines', 'transformers'];
 
 interface Props {
   portfolio: Portfolio | null;
@@ -32,12 +46,21 @@ export function AssetsSection({ portfolio, onPortfolioChange, libraries }: Props
   const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [seed, setSeed] = usePersistedState<SeedSettings>('ui:physical-risk:seed', SEED_NOT_SET);
+  const [carrier, setCarrier] = useState('');
 
   const loadFleet = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const p = await seedFromModel({ sessionId: DEFAULT_PHYSICAL_RISK_SESSION_ID });
+      const p = await seedFromModel({
+        sessionId: DEFAULT_PHYSICAL_RISK_SESSION_ID,
+        valueBasis: seed.valueBasis,
+        ...(seed.valuePerMw === null ? {} : { defaultValuePerMw: seed.valuePerMw }),
+        components: seed.components,
+        classOfCarrier: seed.classOfCarrier,
+        scenarioOf: portfolio?.sessionId,
+      });
       onPortfolioChange(p);
       showToast(`Loaded ${p.assets.length} asset(s) from the model`, 'success');
     } catch (err) {
@@ -47,7 +70,7 @@ export function AssetsSection({ portfolio, onPortfolioChange, libraries }: Props
     } finally {
       setLoading(false);
     }
-  }, [onPortfolioChange, showToast]);
+  }, [onPortfolioChange, showToast, seed, portfolio?.sessionId]);
 
   // Latest merged portfolio, updated synchronously on every edit so rapid
   // successive edits build on each other (no stale-closure last-writer-wins),
@@ -91,7 +114,13 @@ export function AssetsSection({ portfolio, onPortfolioChange, libraries }: Props
     [onPortfolioChange, doSave],
   );
 
-  const vclassOptions = libraries?.vulnerabilityClasses.map((v) => ({ value: v.id, label: v.label })) ?? [];
+  const ownClasses = (portfolio as FullPortfolio | null)?.scenario?.vulnerabilityOverrides ?? {};
+  const libraryClasses = libraries?.vulnerabilityClasses ?? [];
+  const vclassOptions = [
+    ...libraryClasses.map((v) => ({ value: v.id, label: v.label })),
+    ...Object.entries(ownClasses).filter(([id]) => !libraryClasses.some((v) => v.id === id)).map(([id, o]) => ({ value: id, label: o.label ?? id })),
+  ];
+  const carriers = Array.from(new Set((portfolio?.assets ?? []).map((a) => a.carrier).filter(Boolean)));
 
   return (
     <div className="pane">
@@ -109,6 +138,64 @@ export function AssetsSection({ portfolio, onPortfolioChange, libraries }: Props
       </div>
 
       {error && <p className="sg-error-text">{error}</p>}
+
+      <div className="chart-card" style={{ marginBottom: 16 }}>
+        <h3>How the fleet is read from the model</h3>
+        <div className="sg-setting-row">
+          <label className="sg-setting-label">Components</label>
+          <SearchableMultiSelect
+            values={seed.components}
+            options={COMPONENTS.map((c) => ({ value: c, label: c.replace('_', ' ') }))}
+            onChange={(components) => setSeed((s) => ({ ...s, components }))}
+            placeholder="Select components"
+          />
+        </div>
+        <div className="sg-setting-row">
+          <label className="sg-setting-label">Value of an asset</label>
+          <select aria-label="Value of an asset" value={seed.valueBasis} onChange={(e) => setSeed((s) => ({ ...s, valueBasis: e.target.value }))}>
+            <option value="auto">overnight_cost, else capital_cost, else per MW</option>
+            <option value="overnight_cost">overnight_cost, else per MW</option>
+            <option value="capital_cost">capital_cost (a yearly cost), else per MW</option>
+            <option value="per_mw">per MW for every asset</option>
+          </select>
+          <NumberDraftInput
+            className="sg-number-input"
+            aria-label="Value per MW"
+            value={seed.valuePerMw}
+            whenEmpty={VALUE_PER_MW_NOT_SET}
+            onCommit={(valuePerMw) => setSeed((s) => ({ ...s, valuePerMw }))}
+          />
+          <p className="sg-setting-hint">per MW (per MWh of a store)</p>
+        </div>
+        <div className="sg-setting-row">
+          <label className="sg-setting-label">Vulnerability class of a carrier</label>
+          <input aria-label="Carrier" list="physical-risk-carriers" placeholder="Carrier" value={carrier} onChange={(e) => setCarrier(e.target.value)} />
+          <datalist id="physical-risk-carriers">{carriers.map((c) => <option key={c} value={c} />)}</datalist>
+          <SearchableSelect
+            value=""
+            options={vclassOptions}
+            onChange={(v) => {
+              if (!carrier.trim() || !v) return;
+              setSeed((s) => ({ ...s, classOfCarrier: { ...s.classOfCarrier, [carrier.trim()]: v } }));
+              setCarrier('');
+            }}
+          />
+          <p className="sg-setting-hint">Type the carrier, then choose its class. A carrier without one goes by the words in its name.</p>
+        </div>
+        {Object.entries(seed.classOfCarrier).map(([c, v]) => (
+          <div className="sg-setting-row" key={c}>
+            <span className="sg-setting-label">{c}: {vclassOptions.find((o) => o.value === v)?.label ?? v}</span>
+            <button
+              className="tb-btn"
+              onClick={() => setSeed((s) => ({ ...s, classOfCarrier: Object.fromEntries(Object.entries(s.classOfCarrier).filter(([k]) => k !== c)) }))}
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+        <p className="sg-setting-hint">Used at the next load of the fleet. The scenario, the classes and the financial profile are kept.</p>
+      </div>
+      {(portfolio?.notes ?? []).map((note) => <p className="sg-setting-hint" key={note}>{note}</p>)}
 
       {!portfolio || portfolio.assets.length === 0 ? (
         <div className="analytics-empty">

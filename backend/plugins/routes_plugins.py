@@ -153,12 +153,13 @@ def _safe_extract_zip(data: bytes, dest_root: Path) -> str:
     # Zip-bomb guard: bound what the archive EXPANDS to before writing a byte.
     # A tiny zip can inflate to gigabytes of zeros without this check.
     unzipped = sum(info.file_size for info in zf.infolist())
-    if plugins.MAX_PLUGIN_UNZIPPED_BYTES > 0 and unzipped > plugins.MAX_PLUGIN_UNZIPPED_BYTES:
+    guard, why = limits.unzipped_bytes(plugins.MAX_PLUGIN_UNZIPPED_BYTES)
+    if guard > 0 and unzipped > guard:
         raise HTTPException(
             status_code=413,
             detail=(
-                f"Plugin .zip expands to {unzipped // (1024 * 1024)} MB — over the "
-                f"{plugins.MAX_PLUGIN_UNZIPPED_BYTES // (1024 * 1024)} MB zip-bomb guard (RAGNAROK_MAX_PLUGIN_UNZIPPED_MB, 0 = off)."
+                f"Plugin .zip expands to {unzipped // (1024 * 1024)} MB, over the zip-bomb guard: {why} "
+                "(RAGNAROK_MAX_PLUGIN_UNZIPPED_MB, 0 = off)."
             ),
         )
 

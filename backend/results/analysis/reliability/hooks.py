@@ -22,22 +22,28 @@ def _adequacy(ctx: mh.RunContext) -> dict[str, Any]:
     to a run note, like the Monte Carlo extras below.
     """
     from .adequacy import build_adequacy
+    from .scope import positive, scope_of
 
     if ctx.options.get("adequacyReadout", True) is False:
         return {"adequacy": None}
+    number = use("utils.number")
+    cfg = ctx.options.get("outageMcConfig") or {}
     try:
-        return {"adequacy": build_adequacy(ctx.network, max_rows=limits.of_run(ctx.options, "limitResultRows"))}
+        return {"adequacy": build_adequacy(
+            ctx.network, max_rows=limits.of_run(ctx.options, "limitResultRows"), scope=scope_of(ctx.network, ctx.options, ctx.model),
+            members=positive(cfg.get("readoutMembers"), 200, "readoutMembers"), variability=number(cfg.get("readoutVariability"), 0.15),
+            seed=int(number(cfg.get("readoutSeed"), 11)),
+        )}
     except Exception as exc:  # noqa: BLE001 - never sink the run over an adequacy extra
         ctx.notes.append(f"Resource adequacy could not be computed: {exc}")
         _log.warning("adequacy failed: %s", exc)
         return {"adequacy": None}
 
 
-def _optional_mc(config_key: str, payload_key: str, builder_name: str, module_name: str, failure_note: str,
-                 *, unit_rates: bool = True):
+def _optional_mc(config_key: str, payload_key: str, builder_name: str, module_name: str, failure_note: str):
     """A Monte Carlo extra that runs only when ``options[config_key].enabled`` and never raises into the solve.
 
-    ``unit_rates``: the builder takes the workbook rows, where the per-unit outage columns are.
+    The builder takes the workbook rows too, where the outage columns of the units and the flags of the carriers are.
     """
 
     def run(ctx: mh.RunContext) -> dict[str, Any]:
@@ -47,7 +53,10 @@ def _optional_mc(config_key: str, payload_key: str, builder_name: str, module_na
 
         builder = getattr(importlib.import_module(f"{__package__}.{module_name}"), builder_name)
         try:
-            return {payload_key: builder(ctx.network, ctx.options, **({"model": ctx.model} if unit_rates else {}))}
+            found = builder(ctx.network, ctx.options, model=ctx.model)
+            if found is None:
+                ctx.notes.append(f"{failure_note} has no result: the study needs a solved run with demand and with units that can fail or have a profile.")
+            return {payload_key: found}
         except Exception as exc:  # noqa: BLE001 - never sink the run over an MC extra
             ctx.notes.append(f"{failure_note} could not be computed: {exc}")
             _log.warning("%s failed: %s", module_name, exc)
@@ -68,7 +77,7 @@ mh.register("study", "elcc", _optional_mc("elccConfig", "elcc", "build_elcc", "e
 # Correlated multi-driver Monte Carlo (one-factor stress on demand, renewable CF, hydro inflow).
 mh.register("study", "correlated-sampling",
             _optional_mc("correlatedSamplingConfig", "correlatedSampling", "build_correlated_sampling",
-                         "correlated_sampling", "Correlated multi-driver Monte Carlo", unit_rates=False),
+                         "correlated_sampling", "Correlated multi-driver Monte Carlo"),
             module=MODULE, order=183, payload_keys=("correlatedSampling",))
 # Convergence-controlled outage Monte Carlo (+ maintenance placement): batches until the relative SE stabilises.
 mh.register("study", "convergence",

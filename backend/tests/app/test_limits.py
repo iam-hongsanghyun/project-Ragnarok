@@ -24,7 +24,7 @@ SID = "default"
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(4)]
 KEYS = ["limitSitingCandidates", "limitEssSteps", "limitBidSteps", "limitFinanceYears", "limitCompareRuns", "limitDemandYears",
         "limitDatasetSites", "limitMatrixSites", "limitStructureSites", "limitLagHours", "limitMatrixBranches",
-        "limitMgaCarriers", "limitResultRows", "limitStatisticsTimes", "limitChartSeries", "limitUploadMb",
+        "limitMgaCarriers", "limitResultRows", "limitStatisticsTimes", "limitChartSeries", "limitUploadMb", "limitUnzippedMb",
         "limitRunFileMb", "limitJournalEntries", "limitJournalMb", "limitUndoSteps"]
 
 
@@ -182,7 +182,7 @@ def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> No
         present_value,
     )
     from backend.results.analysis.company.finance import (
-        _DEFAULT_LIFETIME,
+        DEFAULT_LIFETIME,
         _lifetime,
         project_irr,
     )
@@ -191,7 +191,7 @@ def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> No
     n.add("Bus", "b")
     n.add("Generator", "inf", bus="b")
     n.add("Generator", "long", bus="b", lifetime=10_000.0)
-    assert _lifetime(n.generators, "inf") == _DEFAULT_LIFETIME and _lifetime(pd.DataFrame(index=["x"]), "x") == _DEFAULT_LIFETIME
+    assert _lifetime(n.generators, "inf") == DEFAULT_LIFETIME and _lifetime(pd.DataFrame(index=["x"]), "x") == DEFAULT_LIFETIME
     assert _lifetime(n.generators, "long") == 10_000.0
     flows = [-1000.0] + [150.0] * 10_000  # a perpetuity: NPV = a / r - C, IRR = a / C
     np.testing.assert_allclose(present_value(0.1, flows), 500.0, rtol=1e-9)
@@ -208,7 +208,7 @@ def test_compare_runs(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> No
     from backend.results.results.analytics.stored_run import stored_run
 
     monkeypatch.setattr(stored_run, "_analytics", lambda name: {"result": {}})
-    monkeypatch.setattr(run_comparison, "run_comparison_entry", lambda name, analytics, topics: {"name": name})
+    monkeypatch.setattr(run_comparison, "run_comparison_entry", lambda name, analytics, topics, max_points: {"name": name})
     q = {"runs": ",".join(f"r{i}" for i in range(7))}
     assert client.get("/api/results/compare", params=q).json()["total"] == 7
     _set(client, limitCompareRuns=3)

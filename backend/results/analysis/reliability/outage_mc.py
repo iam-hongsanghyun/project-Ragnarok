@@ -110,14 +110,12 @@ from backend.results.analysis.reliability.adequacy import (
     reservoir_inflow,
     storage_dispatch,
 )
+from backend.results.analysis.reliability.scope import drawn_units, positive, scope_of
 
 maintenance_schedule = use("outages_app.maintenance_schedule")
-partial_outages = use("outages_app.outage_rates_partial_outages")
-unit_counts = use("outages_app.unit_counts")
-unit_outage_rates = use("outages_app.unit_outage_rates")
 sample_outage_masks = use("outages_app.sample_outage_masks")
-is_variable_renewable = use("utils.is_variable_renewable")
 is_shedding = use("utils.is_shedding")
+number = use("utils.number")
 carrier_color = use("engine.carrier_color")
 
 _log = logging.getLogger("pypsa.solver")
@@ -282,15 +280,13 @@ def build_outage_mc(
     if T == 0 or len(network.loads) == 0:
         return None
 
-    n_members = int(cfg.get("nMembers", _DEFAULT_N_MEMBERS) or _DEFAULT_N_MEMBERS)
+    n_members = positive(cfg.get("nMembers"), _DEFAULT_N_MEMBERS, "nMembers")
     seed = int(cfg.get("seed", _DEFAULT_SEED) if cfg.get("seed") is not None else _DEFAULT_SEED)
     for_fallback = float(cfg.get("forcedOutageRate", _DEFAULT_FOR) if cfg.get("forcedOutageRate") is not None else _DEFAULT_FOR)
     mttr_fallback = float(cfg.get("mttrHours", _DEFAULT_MTTR_HOURS) if cfg.get("mttrHours") is not None else _DEFAULT_MTTR_HOURS)
     include_renewable_ensemble = bool(cfg.get("includeRenewableEnsemble", False))
 
-    if n_members <= 0:
-        return None
-
+    scope = scope_of(network, options, model)
     gens = network.generators
     if len(gens) == 0:
         return None
@@ -310,13 +306,13 @@ def build_outage_mc(
     _, not_power = reservoir_inflow(network)
     for g in gens.index:
         name = str(g)
-        if is_shedding(name) or name in not_power:  # water of a reservoir is counted by the storage kernel
+        if is_shedding(name) or name in not_power or scope.leaves_out(name):  # water of a reservoir is counted by the storage kernel
             continue
         carrier = str(gens.at[g, "carrier"]) if "carrier" in gens.columns else ""
         cap = float(gens.at[g, cap_col]) if cap_col in gens.columns else 0.0
         if cap <= 0:
             continue
-        if is_variable_renewable(carrier):
+        if scope.follows_weather(name, carrier):
             if include_renewable_ensemble:
                 renewable_names.append(name)
                 renewable_caps.append(cap)
@@ -328,45 +324,47 @@ def build_outage_mc(
         thermal_cap_list.append(cap)
         thermal_carrier_list.append(carrier)
 
-    if not thermal_names:
+    drawn = drawn_units(scope, thermal_names, thermal_cap_list, thermal_carrier_list, maintenance_available_pmax(network, draws=thermal_names),
+                        default_rate=for_fallback, default_repair_hours=mttr_fallback)
+    if not drawn.names:
         return None
-
-    thermal_cap = np.asarray(thermal_cap_list, dtype=float)
-    for_rates, mttr_hours = unit_outage_rates(
-        network, model, thermal_names, default_rate=for_fallback, default_repair_hours=mttr_fallback
-    )
-    partial = partial_outages(network, model, thermal_names, for_rates, mttr_hours)
+    thermal_names, thermal_carrier_list, thermal_cap, thermal_pmax = drawn.names, drawn.carriers, drawn.capacity, drawn.pmax
+    for_rates, mttr_hours, partial = drawn.rates, drawn.repair_hours, drawn.partial
 
     # Opt-in physical-risk uplift — see module docstring's "Opt-in physical-risk
     # uplift" section. Only generators present in the uplift map (matched by
     # name to a Physical Risk portfolio asset) are affected; report exactly
     # which ones so the provenance is visible in the result payload. Entries
-    # with a non-positive uplift are no-ops and are neither applied nor
+    # of 0 are no-ops and are neither applied nor
     # reported (they would inflate the "N unit(s)" summary count).
     uplift_map = cfg.get("forRateUplift")
     uplift_applied: dict[str, float] = {}
+    capped: list[str] = []
+    max_total = number(cfg.get("maxTotalOutageRate"), _MAX_TOTAL_FOR)
+    if not (0 < max_total < 1):
+        raise ValueError(f"maxTotalOutageRate {max_total:g} must be above 0 and below 1: a unit that is always out has no repair")
     if isinstance(uplift_map, dict) and uplift_map:
         for i, name in enumerate(thermal_names):
             uplift = uplift_map.get(name)
             if uplift is None:
                 continue
             uplift = float(uplift)
-            if uplift <= 0.0:
+            if uplift == 0.0:
                 continue
-            base = for_rates[i]
-            highest = _MAX_TOTAL_FOR if partial is None else max(0.0, _MAX_TOTAL_FOR - partial.rate[i])
-            for_rates[i] = float(np.clip(base + uplift, 0.0, highest))
+            wanted = for_rates[i] + uplift
+            highest = max_total if partial is None else max(0.0, max_total - partial.rate[i])
+            for_rates[i] = float(np.clip(wanted, 0.0, highest))
+            if abs(for_rates[i] - wanted) > _EPS:
+                capped.append(f"{name} ({wanted:.3g} to {for_rates[i]:.3g})")
             uplift_applied[name] = uplift
     for_rate_uplift_note = cfg.get("forRateUpliftNote") if isinstance(cfg.get("forRateUpliftNote"), str) else None
 
     weights = network.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy()
-    load = network.get_switchable_as_dense("Load", "p_set").sum(axis=1).reindex(snapshots).fillna(0.0).to_numpy()
-
-    thermal_pmax = maintenance_available_pmax(network, draws=thermal_names)[thermal_names].to_numpy()  # (T, G)
+    load = scope.load()
 
     mask = sample_outage_masks(
         thermal_names, for_rates, mttr_hours, maintenance_schedule.step_hours(snapshots, weights), n_members=n_members, seed=seed, partial=partial,
-        counts=unit_counts(network, model, thermal_names, thermal_cap),
+        counts=drawn.counts,
     )  # (M, G, T)
 
     # Available thermal generation per member/snapshot: p_nom * p_max_pu * mask,
@@ -383,12 +381,12 @@ def build_outage_mc(
     # Storage serves shortfall through the one shared SOC-limited kernel (power,
     # energy, efficiency, recharge only from surplus) — the same model adequacy,
     # ELCC and the convergence sampler use, so they report one reliability.
-    fleet = extract_storage_fleet(network)
+    fleet = scope.fleet(extract_storage_fleet(network))
     if len(fleet):
         available = available + storage_dispatch(available, load, weights, fleet)
 
     modeled_hours = float(weights.sum())
-    metrics = compute_adequacy(available, load, weights, modeled_hours=modeled_hours)
+    metrics = compute_adequacy(available, load, weights, modeled_hours=modeled_hours, hours_per_year=scope.hours_per_year)
     annual_scale = metrics["annualScale"]
 
     lole_per_member, eue_per_member = _per_member_metrics(
@@ -452,7 +450,11 @@ def build_outage_mc(
             "detail": for_rate_uplift_note or "uplift applied — see forRateUpliftNote.",
         })
 
-    notes: list[str] = []
+    notes: list[str] = list(scope.notes)
+    if drawn.assumed:
+        notes.append(f"{drawn.assumed} generator(s) state no forced_outage_rate: {for_fallback:g} used.")
+    if capped:
+        notes.append(f"Outage rate held at the highest total of {max_total:g}: {', '.join(capped)}.")
     if include_renewable_ensemble and not renewable_names:
         notes.append(
             "includeRenewableEnsemble was set but no variable-renewable generator "

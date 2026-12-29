@@ -3270,3 +3270,99 @@ $$ -E_0(1+r_e) + \sum_t \frac{CFADS_t + T_t - S_t}{(1+r_e)^t} = 0 $$
 ASCII: `-E0 (1 + re) + sum (CFADS + T - S) / (1 + re)^t = 0`
 
 with $E_0$ the equity, $T_t$ the tax, $S_t$ the debt service (currency/MW) and $r_e$ the stated return (1/year).
+
+## Company studies: yearly flows, loan and battery margin
+
+`backend/results/analysis/company/` (`cashflow.py`, `finance.py`, `ess.py`, `asset_swap.py`). The terms are fields of `options.financeConfig`; what is not stated leaves the same margin every year, no tax, all built in
+year 0, nothing left at the end and a level repayment.
+
+$$ M_t = M\,(1+g)^{t-1}, \quad D_t = C/n_d \;(t \le n_d), \quad T_t = \tau\,B_t, \quad CF_0 = -C, \quad CF_t = M_t - T_t + s\,C\,[t = L] $$
+
+ASCII: `M[t] = M*(1+g)^(t-1); D[t] = C/nd for t <= nd; T[t] = tau*B[t]; CF[0] = -C; CF[t] = M[t] - T[t] + s*C at t = L`
+
+$M$: margin of the first year [currency/yr], $g$: its growth [1/yr], $C$: overnight investment [currency], $n_d$: depreciation term [yr], $\tau$: tax rate, $s$: salvage share, $L$: lifetime [yr]. The taxable amount $B_t$ is
+$M_t - D_t$ after the losses of before (`carry`), as it is (`refund`), or not below 0 (`lost`). Interest is not deducted: the flow is that of the project, before finance.
+
+**Window to year.** $M = m \cdot H_y / H_w$ with $m$ the margin of the window, $H_w$ its hours and $H_y$ the stated hours per year (8760 when not stated). ASCII: `M = m * Hy / Hw`
+
+**Loan.** Interest $J_t$ and repayment $R_t$ on the balance $\Lambda_t$, principal $P$, rate $i$, tenor $n$, balloon $P_b$. `annuity`: level payment; `equal`: $R_t = (P - P_b)/n$; `bullet`: all at $n$; `sculpted`: the
+cover ratio $d$ is the same in every year. In the grace years only interest is paid.
+
+$$ J_t = i\,\Lambda_{t-1}, \quad \Lambda_t = \Lambda_{t-1} - R_t, \qquad R_t = \frac{A_t}{d} - J_t, \quad d = \frac{\sum_t A_t (1+i)^{-t}}{P - P_b (1+i)^{-n}} $$
+
+ASCII: `J[t] = i*L[t-1]; L[t] = L[t-1] - R[t]; R[t] = A[t]/d - J[t]; d = sum(A[t]/(1+i)^t) / (P - Pb/(1+i)^n)`
+
+$A_t$: flow of the year. `dscr` is the lowest yearly $A_t/(J_t + R_t)$, `dscrAverage` their mean.
+
+**Battery.** With $\eta_c, \eta_d$ one way (both $\sqrt{\eta}$ when only a round trip is stated), buy adder $a$, sell deduction $b$ and variable cost $v$ [currency/MWh], the margin is
+
+$$ m = \sum_t w_t \left[ (\pi_t - b - v)\,q_t - (\pi_t + a)\,c_t \right], \quad e_t = e_{t-1} + \Delta_t\,(\eta_c c_t - q_t/\eta_d) $$
+
+ASCII: `m = sum w*((p - b - v)*q - (p + a)*c); e[t] = e[t-1] + dt*(eta_c*c - q/eta_d)`
+
+$q, c$: discharge and charge at the grid [MW], $w$: hours the snapshot stands for, $\Delta$: length of the step [h]. The battery is a price taker that knows the prices of the window.
+
+**Payback of a swap.** Investment over the operating cost saved, or (`paybackBasis` = `margin`) over the change of revenue at nodal prices less operating cost of the units taken out and put in.
+
+## Contracts and price setters
+
+`backend/results/analysis/contracts/` and `backend/results/analysis/prices/`.
+
+**PPA.** The payment to the seller over the run, with power $q_t$ [MW], hours $w_t$ [h], settlement price $\pi_t$, strike $K$ and cap $C$ [currency/MWh]:
+
+$$ S = \sum_t w_t\,q_t\,h(\pi_t), \quad h = K - \pi \text{ (cfd)}, \; (K-\pi)^+ \text{ (floor)}, \; -(\pi-C)^+ \text{ (cap)}, \; (K-\pi)^+ - (\pi-C)^+ \text{ (collar)} $$
+
+ASCII: `S = sum w*q*h(p); cfd K-p; floor max(K-p,0); cap -max(p-C,0); collar = floor + cap`
+
+$\pi_t$ is the price at the bus of each unit (or the mean of all buses for a block), at a stated bus, or the load-weighted price of the electricity buses. A block may have 24 factors by hour of the day.
+
+**Procurement.** Besides PPA, forward and retail, any number of contracts of $x$ MW between a least and a most value (below 0 = sold). With profile $g_t$, strike $K$ and premium $m$ [currency/MWh] the cost of scenario $s$ gains
+
+$$ x \sum_t h_t\,g_t\,\{K + m - P_{st} \;(\text{swap}), \;\; m - (P_{st}-K)^+ \;(\text{cap}), \;\; m - (K-P_{st})^+ \;(\text{floor})\} $$
+
+ASCII: `x * sum h*g*(K+m-P | m-max(P-K,0) | m-max(K-P,0))`, with $h_t$ the hours each price stands for. All are linear in $x$, so the mix stays one linear program.
+
+**Who sets the price.** `marginalCarrier` is the most expensive generator that runs. `setterCarrier` is a unit strictly inside its limits, since only such a unit could give one MWh more or less:
+
+$$ I_t = \{u : \underline p_{u,t} < p_{u,t} < \bar p_{u,t},\ p_{u,t} \ne 0\}, \qquad u^*_t = \arg\min_{g \in I_t} |c_{g,t} - \pi_{b(g),t}| $$
+
+ASCII: `I[t] = units with pmin < p < pmax and p != 0; setter = generator of I[t] with cost nearest to its price, else the storage unit, store or link of I[t] with the most power`
+
+An hour in which every unit is at a limit names none.
+
+## What the reliability studies count
+
+Code: `backend/results/analysis/reliability/scope.py`. Settings: Outage Monte Carlo, "For every reliability study" (`options.outageMcConfig`), and the column `weather_driven` of the `carriers` sheet.
+
+A unit of a weather-driven carrier has its profile only. A unit that states an outage rate is drawn, and keeps its profile. With *Electricity only*, demand and generators of other buses are left out, and a link that brings another carrier to an electricity bus is a unit of its own:
+
+$$ A_{m,t} = \sum_{g} P_g\, a_{g,t}\, u_{m,g,t} + \sum_{l} P_l\, a_{l,t}\, u_{m,l,t} \sum_{b \in B^{el}} \eta_{l,b}, \qquad \mathrm{LOLE} = \frac{H}{\sum_t w_t} \sum_t w_t\, \Pr\left(A_{m,t} < D_t\right) $$
+
+ASCII: `A[m,t] = sum_g P[g]*a[g,t]*u[m,g,t] + sum_l P[l]*a[l,t]*u[m,l,t]*sum_b eta[l,b]`; `LOLE = H / sum(w) * sum_t w[t]*Pr(A[m,t] < D[t])`
+
+Symbols: `A` available power (MW), `P` capacity (MW), `a` availability (per unit), `u` share of the unit that is up in member `m` (1 without a stated rate for links), `eta` efficiency to electricity bus `b` (per unit), `D` demand that counts (MW), `w` hours of snapshot `t`, `H` hours of a year (`hoursPerYear`, 8760 when blank).
+
+## Climate risk: carbon cost in the project's currency, tax and loan
+
+Code: `backend/results/analysis/climate_risk/transition.py`, `finance.py`, `backend/physical_risk_worker/_params.py`. Settings: Climate risk, Scenarios and Finance (`scenario.usdRate`, `carbonPrices`, `sectorFactors`, `financialProfile`), MCP `physical_risk_set_scenario`.
+
+$$ C_i(t) = E_i\, p(t)\, x, \quad E_i = \frac{V_i}{x\,10^6} f_s \text{ (not reported)}; \qquad T_t = \tau \max(E_t - D_t, 0), \quad E_t = E (1+g)^{t-1}, \quad \mathrm{DSCR} = \min_{t \le n} \frac{E_t - T_t}{DS_t} $$
+
+ASCII: `C[i,t] = E[i]*p[t]*x; E[i] = V[i]/x/1e6*f[s]`; `T[t] = tau*max(E[t]-D[t],0); E[t] = E*(1+g)^(t-1); DSCR = min over t<=n of (E[t]-T[t])/DS[t]`
+
+Symbols: `C` carbon cost (project currency/yr), `E_i` emissions (tCO2e/yr), `p` price (USD2010/t), `x` project currency per USD (1 when not stated), `V` asset value (project currency), `f_s` sector factor (tCO2e per million USD), `E_t` EBITDA and `T` tax (currency/yr), `tau` tax rate (-), `D` straight-line depreciation (currency/yr), `g` growth (1/yr), `DS` debt service (currency/yr), `n` tenor (yr).
+
+Losses of several countries, whose events are independent, are read from one curve: events sorted by loss, `nu(x) = sum of f[e] with loss >= x`, loss at return period `T` where `1/nu = T`.
+
+
+## Forge energy, weather profiles and imported costs as stated
+
+Code: `backend/tools/forge/resolver.py`, `backend/app/upstream/conversion.py`, `backend/tools/data/databases/openmeteo_renewable`, `openmeteo_demand`, `climatewatch_policy`, `kpg193`. Settings: Tools > Forge (`ui:forge:wind-*`) and the settings of each dataset under Import data; MCP `attach_renewable_profiles`, `import_dataset` filters.
+
+$$ E = \sum_t w_t\, x_t; \qquad v_h = v_{100} \left(\frac{z_0}{100}\right)^{1/7} \left(\frac{h}{z_0}\right)^{\alpha}; \qquad s_t = b + \frac{1}{P} \sum_{j} \left(k_c \max(0, T_{j,t} - T_c) + k_h \max(0, T_c - T_{j,t})\right) $$
+
+$$ C_y = E_b\,10^6 \left(1 - \frac{r_y}{100}\right) \frac{H}{8760}; \qquad K(p) = k\,(c_1 p + c_2 p^2); \qquad \bar{e} = \frac{E_g}{\eta_d \sum_u P_u}, \quad \eta_s = \frac{\eta}{\eta_d} $$
+
+ASCII: `E = sum w[t]*x[t]`; `v_h = v100*(z0/100)^(1/7)*(h/z0)^a`; `s[t] = b + mean over j of (kc*max(0,T-Tc) + kh*max(0,Tc-T))`; `C[y] = Eb*1e6*(1 - r[y]/100)*H/8760`; `K(p) = k*(c1*p + c2*p^2)`; `max_hours = Eg/(eta_d*sum P); eta_s = eta/eta_d`
+
+Symbols: `E` energy an edit in MWh counts, `w` snapshot weighting (h), `x` series (MW); `v_h` wind at the hub (m/s), `v_100` wind the source gives for 100 m, `z0` height of its measurement (m), `h` hub height (m), `a` shear exponent (-); `s` demand before it is scaled to mean 1, `b` base part (-), `k_c`, `k_h` response per degree of cooling and heating (1/K), `T_j` temperature at point `j` of `P` (degC), `T_c` comfort temperature (degC); `C_y` cap of year `y` (t), `E_b` emissions of the baseline year (Mt), `r_y` cut (%), below 0 for growth and above 100 for net removal, `H` hours the snapshots stand for (h); `K` cost of a unit (project currency/h), `k` project currency per unit of the source's currency, `c1`, `c2` cost terms of the case; `E_g` energy a pumped-storage group can generate (MWh), `P` turbine power (MW), `eta` round-trip, `eta_s` storing and `eta_d` generating efficiency (-).

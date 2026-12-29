@@ -24,6 +24,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import text
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -139,11 +140,13 @@ META = DatabaseMeta(
                 "balancing authority."
             ),
         ),
+        Filter(id="own_respondent", label="Another respondent code", kind="text", default="",
+               description="Any respondent of EIA-930 by its code, such as PSCO or AZPS; used in place of the area above."),
         Filter(id="date_from", label="From", kind="date", default="2023-01-01",
-               min="2015-07-01", max="2025-12-31",
+               min="2015-07-01",
                description="Start of the hourly window (inclusive)."),
         Filter(id="date_to", label="To", kind="date", default="2023-01-07",
-               min="2015-07-01", max="2025-12-31",
+               min="2015-07-01",
                description="End of the hourly window (inclusive). Keep it short — hourly data is large."),
     ],
 )
@@ -215,7 +218,7 @@ class EiaDemand:
         api_key = ctx.require_secret("eia_key")
         # Accept the new `respondent` id; fall back to the old
         # `balancing_authority` for any stale client form state.
-        respondent = str(
+        respondent = text(filters, "own_respondent").upper() or str(
             filters.get("respondent")
             or filters.get("balancing_authority")
             or "US48"
@@ -256,7 +259,8 @@ class EiaDemand:
                 for r in rows[:24]
             ]},
             notes=[f"{name} ({respondent}, {level}): {len(rows)} hourly points "
-                   f"{result.payload['date_from']} → {result.payload['date_to']}."],
+                   f"{result.payload['date_from']} → {result.payload['date_to']}.",
+                   *([f"{blank} hour(s) without a value are left out."] if (blank := len(rows) - len(vals)) else [])],
         )
 
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:

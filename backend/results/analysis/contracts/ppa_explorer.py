@@ -9,7 +9,8 @@ most value:
     A weather-driven asset captures the price in the hours it actually runs.
   • Flat block (24/7)         — a constant block, priced at the mean nodal price.
   • Peak block (top hours)    — the same block delivered only in the highest-price
-    quartile, so it captures the peak.
+    hours (a quarter of them unless ``ppaConfig.peakShare`` states another share).
+  • Block by hour of the day  — the block with the 24 factors of ``ppaConfig.shape``, where stated.
 
 The discriminator is the **capture price** (volume-weighted average spot the
 shape earns): a solar generation PPA captures less than a peak block, so its fair
@@ -17,23 +18,24 @@ strike is lower. No new solve — a read on the solved LMP; composes with PP1.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
 import pypsa
 
-from backend.results.analysis.contracts.ppa import build_ppa
+from backend.results.analysis.contracts.ppa import PpaTerms, build_ppa, seller_payment, settlement_price
 
 
 def _peak_block(
-    network: pypsa.Network, flat_mw: float, strike: float, quantile: float = 0.75
+    network: pypsa.Network, flat_mw: float, strike: float, quantile: float = 0.75, terms: PpaTerms | None = None
 ) -> dict[str, Any] | None:
     """A flat block delivered only in the top-``(1-quantile)`` price hours.
 
     "Top hours" is on the represented-hours basis: snapshots are taken in
     descending price order until they cover ``(1-quantile)`` of the total
     snapshot weight, so a weighted (stride/segment) run still delivers into
-    25% of the modeled hours rather than 25% of the snapshot count.
+    that share of the modeled hours rather than of the snapshot count.
 
     Algorithm:
         $$ S^* = \\min k : \\sum_{j \\le k} w_{(j)} \\ge (1 - q) \\sum_t w_t $$
@@ -45,14 +47,19 @@ def _peak_block(
     mp = network.buses_t.marginal_price
     if mp is None or mp.empty:
         return None
-    vol = max(0.0, float(flat_mw or 0.0))
-    if vol <= 0:
+    terms = terms or PpaTerms()
+    vol = float(flat_mw or 0.0)
+    if vol == 0:
         return None
     w = network.snapshot_weightings["objective"].to_numpy(dtype=float)
-    price = mp.mean(axis=1).to_numpy()
+    try:
+        one_price = settlement_price(network, terms)
+    except ValueError:  # build_ppa has said it in the run notes
+        return None
+    price = mp.mean(axis=1).to_numpy() if one_price is None else one_price
     if price.size == 0:
         return None
-    # Weighted quantile: top price hours until 25% of the total weight is covered.
+    # Weighted quantile: top price hours until the share of the total weight is covered.
     order = np.argsort(-price, kind="stable")
     target = (1.0 - float(quantile)) * float(w.sum())
     cum = np.cumsum(w[order])
@@ -60,11 +67,11 @@ def _peak_block(
     mask = np.zeros(price.size)
     mask[order[:k]] = 1.0
     energy = float((vol * w * mask).sum())
-    if energy <= 1e-9:
+    if abs(energy) <= 1e-9:
         return None
     spot_value = float((vol * price * w * mask).sum())
     avg_spot = spot_value / energy
-    seller = strike * energy - spot_value
+    seller = float((vol * seller_payment(price, strike, terms) * w * mask).sum())
     return {
         "energyMWh": round(energy, 2),
         "avgSpotPrice": round(avg_spot, 2),
@@ -82,11 +89,14 @@ def build_ppa_explorer(
     flat_mw: float,
     strike_price: float,
     currency: str,
+    terms: PpaTerms | None = None,
 ) -> dict[str, Any] | None:
     """Value + rank candidate PPA shapes at the given strike. ``None`` if none valuable."""
     if not getattr(network, "is_solved", False):
         return None
     strike = float(strike_price or 0.0)
+    terms = terms or PpaTerms()
+    all_day = replace(terms, shape=(), shape_weekdays=False)
 
     shapes: list[dict[str, Any]] = []
 
@@ -103,14 +113,20 @@ def build_ppa_explorer(
     _add(
         "Generation (as-produced)",
         build_ppa(network, model, owner=owner, owner_column=owner_column,
-                  volume_type="generation", flat_mw=0.0, strike_price=strike, currency=currency),
+                  volume_type="generation", flat_mw=0.0, strike_price=strike, currency=currency, terms=terms),
     )
     _add(
         "Flat block (24/7)",
         build_ppa(network, model, owner=owner, owner_column=owner_column,
-                  volume_type="flat", flat_mw=flat_mw, strike_price=strike, currency=currency),
+                  volume_type="flat", flat_mw=flat_mw, strike_price=strike, currency=currency, terms=all_day),
     )
-    _add("Peak block (top 25% hours)", _peak_block(network, flat_mw, strike))
+    _add(f"Peak block (top {terms.peak_share:.0%} hours)", _peak_block(network, flat_mw, strike, 1.0 - terms.peak_share, terms))
+    if terms.shape or terms.shape_weekdays:
+        _add(
+            "Block by hour of the day",
+            build_ppa(network, model, owner=owner, owner_column=owner_column,
+                      volume_type="flat", flat_mw=flat_mw, strike_price=strike, currency=currency, terms=terms),
+        )
 
     if not shapes:
         return None

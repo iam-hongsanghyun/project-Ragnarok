@@ -53,6 +53,7 @@ export interface ForgeViewProps extends NetworkToolProps {
     method: 'proportional' | 'equal' | 'custom';
     mode: 'cap' | 'fix';
     shares?: Record<string, number>;
+    component?: string;
   }) => Promise<ScaleCarrierCapacityResult>;
   /** Server-side clean-ups read the session workbook: push the working model first, pull the session back after. */
   onSessionSync?: () => Promise<void>;
@@ -67,6 +68,7 @@ export interface ForgeViewProps extends NetworkToolProps {
     utcOffset?: number;
     solarCarriers?: string[];
     windCarriers?: string[];
+    turbine?: TurbineSetting;
   }) => Promise<AttachProfilesResult>;
   /** T1(a) — retarget the snapshot window + reindex all temporal sheets. */
   onRetargetSnapshots?: (opts: {
@@ -92,10 +94,21 @@ export interface ForgeViewProps extends NetworkToolProps {
   }) => Promise<{ attached: string[]; skipped: string[]; sites: number; notes: string[] }>;
 }
 
+/** Hub height (m), shear exponent (null: 1/7) and the breaks of the power curve (m/s). */
+export interface TurbineSetting {
+  hubHeight: number;
+  windShear: number | null;
+  cutIn: number;
+  ratedSpeed: number;
+  cutOut: number;
+}
+
 export interface AttachProfilesResult {
   attached: string[];
   skipped: string[];
   sites: number;
+  /** Hours without weather, years that were replaced. */
+  notes: string[];
 }
 
 const ROUND_OPS: Array<{ value: RoundOp; label: string }> = [
@@ -201,6 +214,11 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   const [renewFrom, setRenewFrom] = usePersistedState('ui:forge:renew-from', '2019-01-01');
   const [renewTo, setRenewTo] = usePersistedState('ui:forge:renew-to', '2019-01-31');
   const [renewPr, renewPrField] = useNumberSetting('ui:forge:renew-pr', 0.9);
+  const [hubHeight, hubHeightField] = useNumberSetting('ui:forge:wind-hub-height', 100);
+  const [windShear, setWindShear] = usePersistedState<number | null>('ui:forge:wind-shear', null);
+  const [cutIn, cutInField] = useNumberSetting('ui:forge:wind-cut-in', 3);
+  const [ratedSpeed, ratedSpeedField] = useNumberSetting('ui:forge:wind-rated', 12);
+  const [cutOut, cutOutField] = useNumberSetting('ui:forge:wind-cut-out', 25);
   // Null = not set: the offset suggested from the fleet applies.
   const [renewOffset, setRenewOffset] = usePersistedState<number | null>('ui:forge:renew-offset', null);
   const [renewBusy, setRenewBusy] = useState(false);
@@ -228,6 +246,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
       const res = await onAttachRenewableProfiles({
         dateFrom: renewFrom, dateTo: renewTo, performanceRatio: renewPr, source: renewSource,
         utcOffset: renewOffset ?? suggestedOffset, solarCarriers, windCarriers,
+        turbine: { hubHeight, windShear, cutIn, ratedSpeed, cutOut },
       });
       setRenewResult(res);
       setStatus(`Attached weather profiles to ${res.attached.length} generator(s) from ${res.sites} site(s).`);
@@ -593,11 +612,8 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
               <label className="sg-setting-label">Local UTC offset (hours)</label>
               <NumberDraftInput
                 className="forge-number"
-                min={-12}
-                max={14}
-                step={1}
+                step={0.25}
                 value={renewOffset}
-                integer
                 whenEmpty={suggestedOffset}
                 onCommit={setRenewOffset}
               />
@@ -611,11 +627,22 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
               <label className="sg-setting-label">Solar performance ratio</label>
               <NumberDraftInput
                 className="forge-number"
-                min={0.1}
-                max={1}
+                step={0.05}
                 {...renewPrField}
               />
               <p className="sg-setting-hint">Flat derate on solar CF (inverter / soiling / temperature).</p>
+            </div>
+
+            <div className="sg-setting-row">
+              <label className="sg-setting-label">Wind turbine</label>
+              <div className="sg-btn-row" style={{ gap: 8 }}>
+                <label className="sg-setting-hint">Hub height (m)<NumberDraftInput className="forge-number" min={0} step={10} {...hubHeightField} /></label>
+                <label className="sg-setting-hint">Shear exponent<NumberDraftInput className="forge-number" step={0.01} value={windShear} whenEmpty={0.1429} onCommit={setWindShear} /></label>
+                <label className="sg-setting-hint">Cut-in (m/s)<NumberDraftInput className="forge-number" min={0} step={0.5} {...cutInField} /></label>
+                <label className="sg-setting-hint">Rated (m/s)<NumberDraftInput className="forge-number" min={0} step={0.5} {...ratedSpeedField} /></label>
+                <label className="sg-setting-hint">Cut-out (m/s)<NumberDraftInput className="forge-number" min={0} step={0.5} {...cutOutField} /></label>
+              </div>
+              <p className="sg-setting-hint">The wind is brought to the hub height; the output rises with its cube from cut-in to rated, and is 0 above cut-out.</p>
             </div>
 
             {carrierNames.length > 0 && (
@@ -662,6 +689,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                     </span>
                   )}
                 </p>
+                {renewResult.notes.map((n) => <p key={n} className="forge-report-line">{n}</p>)}
               </div>
             )}
           </section>
@@ -680,7 +708,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             </div>
             <div className="sg-setting-row">
               <label className="sg-setting-label">Step (hours)</label>
-              <NumberDraftInput className="forge-number" min={1} integer {...tStepField} />
+              <NumberDraftInput className="forge-number" min={0} step={0.25} {...tStepField} />
             </div>
             <div className="sg-setting-row">
               <label className="sg-setting-label">Fill longer windows</label>
@@ -725,8 +753,8 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             <div className="sg-setting-row">
               <label className="sg-setting-label">Target capacity factor · UTC offset (h)</label>
               <div className="sg-btn-row" style={{ gap: 8 }}>
-                <NumberDraftInput className="forge-number" min={0} max={1} step={0.05} {...hiCfField} />
-                <NumberDraftInput className="forge-number" min={-12} max={14} step={1} integer {...hiUtcField} />
+                <NumberDraftInput className="forge-number" min={0} step={0.05} {...hiCfField} />
+                <NumberDraftInput className="forge-number" step={0.25} {...hiUtcField} />
               </div>
               <p className="sg-setting-hint">Hydro CF is typically 0.3–0.5. Daily values repeat across each day's hours.</p>
             </div>
@@ -773,8 +801,8 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             <div className="sg-setting-row">
               <label className="sg-setting-label">From year → to year</label>
               <div className="sg-btn-row" style={{ gap: 8 }}>
-                <NumberDraftInput className="forge-number" min={1900} max={2100} integer {...fFromField} />
-                <NumberDraftInput className="forge-number" min={1900} max={2100} integer {...fToField} />
+                <NumberDraftInput className="forge-number" integer {...fFromField} />
+                <NumberDraftInput className="forge-number" integer {...fToField} />
               </div>
             </div>
             <div className="sg-setting-row">
@@ -782,7 +810,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
               <div className="sg-btn-row" style={{ gap: 8 }}>
                 <NumberDraftInput className="forge-number" step={0.1} {...dPopField} />
                 <NumberDraftInput className="forge-number" step={0.1} {...dGdpField} />
-                <NumberDraftInput className="forge-number" min={0} max={1} step={0.1} {...dElasField} />
+                <NumberDraftInput className="forge-number" step={0.1} {...dElasField} />
               </div>
               <p className="sg-setting-hint">
                 Macro factor ×{(((1 + dPop / 100) ** Math.max(0, fTo - fFrom)) * ((1 + (dElas * dGdp) / 100) ** Math.max(0, fTo - fFrom))).toFixed(3)} by {fTo} (scales the base profile, shape unchanged).
@@ -791,8 +819,8 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             <div className="sg-setting-row">
               <label className="sg-setting-label">Electrified heat · EV charging (GWh/yr added by {fTo})</label>
               <div className="sg-btn-row" style={{ gap: 8 }}>
-                <NumberDraftInput className="forge-number" min={0} step={10} {...dHeatField} />
-                <NumberDraftInput className="forge-number" min={0} step={10} {...dEvField} />
+                <NumberDraftInput className="forge-number" step={10} {...dHeatField} />
+                <NumberDraftInput className="forge-number" step={10} {...dEvField} />
               </div>
               <p className="sg-setting-hint">Heat lands winter-heavy on morning/evening hours; EV lands overnight with a midday work bump — split across loads by their size.</p>
             </div>
@@ -813,8 +841,8 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             <div className="sg-setting-row">
               <label className="sg-setting-label">From year → to year</label>
               <div className="sg-btn-row" style={{ gap: 8 }}>
-                <NumberDraftInput className="forge-number" min={1900} max={2100} integer {...fFromField} />
-                <NumberDraftInput className="forge-number" min={1900} max={2100} integer {...fToField} />
+                <NumberDraftInput className="forge-number" integer {...fFromField} />
+                <NumberDraftInput className="forge-number" integer {...fToField} />
               </div>
               <p className="sg-setting-hint">Snapshots move by {fTo - fFrom} year(s).</p>
             </div>

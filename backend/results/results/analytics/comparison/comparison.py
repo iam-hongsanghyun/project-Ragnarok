@@ -91,10 +91,11 @@ def split_capacity_summary(base: list[dict[str, Any]], info: dict[str, Any] | No
 
 
 COMPARISON_TOPICS = ("kpi", "generation-mix", "installed-capacity", "cost", "emissions", "capacity", "generation-time", "statistics")
-_MAX_TS_POINTS = 600
+#: Points of each dispatch series when the request states none. 0 in the request = every snapshot.
+DEFAULT_TS_POINTS = 600
 
 
-def run_comparison_entry(name: str, analytics: dict[str, Any], topics: list[str]) -> dict[str, Any]:
+def run_comparison_entry(name: str, analytics: dict[str, Any], topics: list[str], max_points: int = DEFAULT_TS_POINTS) -> dict[str, Any]:
     """One scenario column of the comparison matrix, from a run's analytics bundle.
 
     The ``statistics`` topic is not filled here: it needs the rebuilt networks of
@@ -127,7 +128,7 @@ def run_comparison_entry(name: str, analytics: dict[str, Any], topics: list[str]
         ]
     if "generation-time" in topics:
         series = result.get("dispatchSeries") or []
-        stride = max(1, math.ceil(len(series) / _MAX_TS_POINTS))
+        stride = max(1, math.ceil(len(series) / max_points)) if max_points > 0 else 1
         entry["dispatchSeries"] = series[::stride]
         entry["dispatchStride"] = stride
     return entry

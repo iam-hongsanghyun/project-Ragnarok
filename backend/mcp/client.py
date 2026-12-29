@@ -485,9 +485,9 @@ class RagnarokClient:
         )
 
     # ── master model / multi-year pathway ──────────────────────────────────────
-    async def get_master_meta(self) -> Any:
+    async def get_master_meta(self, first_month: int = 1) -> Any:
         return await self._get(
-            "/api/session/master/meta", {"session_id": self.session_id}
+            "/api/session/master/meta", {"session_id": self.session_id, "first_month": first_month}
         )
 
     async def derive_from_master(
@@ -495,6 +495,7 @@ class RagnarokClient:
         years: list[int] | None = None,
         filters: list[dict[str, Any]] | None = None,
         mode: str = "deactivate",
+        first_month: int = 1,
     ) -> Any:
         return await self._post(
             "/api/session/master/derive",
@@ -503,6 +504,7 @@ class RagnarokClient:
                 "years": years,
                 "filters": filters,
                 "mode": mode,
+                "firstMonth": first_month,
             },
         )
 
@@ -836,6 +838,7 @@ class RagnarokClient:
     async def physical_risk_seed(
         self,
         default_value_per_mw: float | None = None,
+        **stated: Any,
     ) -> Any:
         """Seed a physical-risk portfolio from the CURRENT model session.
 
@@ -845,6 +848,7 @@ class RagnarokClient:
         body: dict[str, Any] = {"sessionId": self.session_id}
         if default_value_per_mw is not None:
             body["defaultValuePerMw"] = default_value_per_mw
+        body.update({k: v for k, v in stated.items() if v is not None})
         out = await self._post("/api/physical-risk/seed-from-model", body)
         sid = out.get("sessionId") if isinstance(out, dict) else None
         if sid:
@@ -1267,10 +1271,13 @@ class RagnarokClient:
         return await self._post(f"/api/pypsa-earth/build/{job_id}/stop")
 
     # ── BEGIN analysis block (WA7/WA8): server-side results + Forge/Build helpers ─
-    async def compare_runs(self, runs: list[str], topics: list[str] | None = None) -> Any:
+    async def compare_runs(self, runs: list[str], topics: list[str] | None = None, metrics: list[str] | None = None,
+                           groupby: str | None = None, max_points: int | None = None) -> Any:
         return await self._get(
             "/api/results/compare",
-            {"runs": ",".join(runs), "topics": ",".join(topics) if topics else None, "session_id": self.session_id},
+            {"runs": ",".join(runs), "topics": ",".join(topics) if topics else None, "session_id": self.session_id,
+             **({"metrics": ",".join(metrics)} if metrics else {}), **({"groupby": groupby} if groupby else {}),
+             **({"maxPoints": max_points} if max_points is not None else {})},
         )
 
     async def get_kpis(self, run_name: str, period: int | None = None) -> Any:
@@ -1458,6 +1465,7 @@ class RagnarokClient:
         out = await self._upload(f"/api/import/{kind}", data, filename, params)
         if isinstance(out, dict) and out.get("status") == "setting_up":
             raise RagnarokSettingUp(out)
+        self.last_import_notes: list[str] = list((out or {}).get("notes") or [])
         return (out or {}).get("model") or {}
 
     async def export_pypsa_native(

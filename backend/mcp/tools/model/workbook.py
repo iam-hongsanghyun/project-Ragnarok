@@ -65,7 +65,8 @@ _COLUMN_NOTES: dict[str, dict[str, str]] = {
     "carriers": {"max_growth": "New capacity per investment period (MW); binds only in a pathway run (set_carrier_growth_limit).",
                  "max_relative_growth": "The same as a ratio of the period before.",
                  "renewable": "Ragnarok column. true | false | blank (Not classified): whether this carrier counts as renewable. Never guessed from co2_emissions or carrier name.",
-                 "electricity": "Ragnarok column. true | false | blank: whether buses of this carrier belong to the electric system in the results (dispatch mix, demand, prices). Blank = by name (AC, DC, electricity, elec, power, blank)."},
+                 "electricity": "Ragnarok column. true | false | blank: whether buses of this carrier belong to the electric system in the results (dispatch mix, demand, prices). Blank = by name (AC, DC, electricity, elec, power, blank).",
+                 "weather_driven": "Ragnarok column. true | false | blank: whether the output follows the weather (a profile, no random outages) in the reliability studies. Blank = by the name: solar, pv or wind."},
     "buses": {"load_shedding": "Ragnarok column. true | false | blank: whether load may be shed at this bus when load shedding is on. Blank = yes, but for a water bus (unit m3).",
               "load_shedding_cost": "Ragnarok column. Value of lost load at this bus (currency/MWh). Blank = the run's loadSheddingCost."},
 }

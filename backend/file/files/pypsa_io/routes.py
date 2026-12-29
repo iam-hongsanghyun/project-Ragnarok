@@ -163,11 +163,12 @@ async def _import(builder, data: bytes, label: str) -> Any:
             },
             headers={"Retry-After": str(exc.retry_after_s)},
         )
-    except pypsa_io.PandapowerUnavailable as exc:
+    except pandapower_env.PandapowerUnavailable as exc:
         raise HTTPException(status_code=501, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=400, detail=f"{label} import failed: {exc}") from exc
-    return {"model": model}
+    notes = (getattr(network, "meta", None) or {}).get("ragnarok_import_notes") or []
+    return {"model": model, **({"notes": notes} if notes else {})}
 
 
 @router.post("/api/import/pypsa-excel")

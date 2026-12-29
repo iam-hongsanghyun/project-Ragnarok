@@ -8,6 +8,8 @@
 import React from 'react';
 import { fetchRunKpis, RunKpis } from 'results/results/analytics/api/resultsDerived';
 import { useAsync } from 'app/hooks/useAsync';
+import { useNumberSetting } from 'app/hooks/useNumberSetting';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 interface KpiCardProps {
   label: string;
@@ -34,7 +36,8 @@ interface Props {
   period?: number | null;
 }
 
-export function KpiStrip({ kpis }: { kpis: RunKpis }) {
+/** `greenFrom`: the renewable share (%) from which its tile is green. */
+export function KpiStrip({ kpis, greenFrom = 50 }: { kpis: RunKpis; greenFrom?: number }) {
   const cur = kpis.currencySymbol;
   const weight = kpis.snapshotWeightHours ?? 0;
   return (
@@ -51,7 +54,7 @@ export function KpiStrip({ kpis }: { kpis: RunKpis }) {
         unit={kpis.renewableSharePct !== null && (kpis.notClassifiedSharePct ?? 0) > 0
           ? `${(kpis.notClassifiedSharePct ?? 0).toFixed(1)}% Not classified`
           : ''}
-        green={kpis.renewableSharePct !== null && kpis.renewableSharePct >= 50 && !(kpis.notClassifiedSharePct ?? 0)}
+        green={kpis.renewableSharePct !== null && kpis.renewableSharePct >= greenFrom && !(kpis.notClassifiedSharePct ?? 0)}
       />
       <KpiCard label="Emissions"    value={kpis.emissions ?? '—'} unit="" />
       <KpiCard label="Snapshots"    value={String(kpis.snapshotCount ?? '—')} unit={`× ${Number(weight.toFixed(2))}h`} />
@@ -60,6 +63,7 @@ export function KpiStrip({ kpis }: { kpis: RunKpis }) {
 }
 
 export function KpiStripCard({ currencySymbol, runName, period = null }: Props) {
+  const [greenFrom, greenFromField] = useNumberSetting('ui:kpi:renewable-target', 50);
   const { data, loading, error } = useAsync(
     runName ? `${runName}|${currencySymbol}|${period ?? ''}` : null,
     () => fetchRunKpis(runName as string, period),
@@ -67,5 +71,13 @@ export function KpiStripCard({ currencySymbol, runName, period = null }: Props) 
   if (!runName) return <p className="dashboard-cell-missing">KPIs are read from a stored run; this result has none.</p>;
   if (error) return <p className="dashboard-cell-missing" role="alert">Could not load KPIs: {error}</p>;
   if (loading || !data) return <p className="dashboard-cell-missing" aria-busy="true">Loading KPIs…</p>;
-  return <KpiStrip kpis={data.kpis} />;
+  return (
+    <>
+      <KpiStrip kpis={data.kpis} greenFrom={greenFrom} />
+      <label className="sg-setting-hint">
+        The Renewables tile is green from{' '}
+        <NumberDraftInput className="forge-number" aria-label="Renewable share target (%)" style={{ width: 70 }} {...greenFromField} /> %
+      </label>
+    </>
+  );
 }

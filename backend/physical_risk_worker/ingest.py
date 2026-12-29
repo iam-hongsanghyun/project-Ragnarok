@@ -26,14 +26,9 @@ from typing import Any, NamedTuple
 
 from physical_risk_worker import catalog
 from physical_risk_worker._params import (
-    RF_SCENARIO_MAP as _RF_SCENARIO_MAP,
-)
-from physical_risk_worker._params import (
-    RF_YEAR_RANGES as _RF_YEAR_RANGES,
-)
-from physical_risk_worker._params import (
     TC_REF_YEARS as _TC_REF_YEARS,
 )
+from physical_risk_worker._params import flood_set, rcp_of
 from physical_risk_worker._params import (
     nearest as _nearest,
 )
@@ -99,7 +94,15 @@ def _bbox(
 # --- Aqueduct refiner ----------------------------------------------------------
 
 
-def _aq_river_layers(scenario: str, year: int) -> tuple[str, list[tuple[int, str]]]:
+def _aq_scenario(scenario: str, stated: str | None) -> str:
+    """The Aqueduct emissions scenario: the stated one, else the one this scenario maps to; an unknown one is refused."""
+    used = stated or _AQ_SCENARIO.get(rcp_of(scenario, []))
+    if used not in _AQ_SCENARIO.values():
+        raise ValueError(f"Aqueduct has no scenario '{used}'; use one of {', '.join(sorted(set(_AQ_SCENARIO.values())))}")
+    return used
+
+
+def _aq_river_layers(scenario: str, year: int, aq_scenario: str | None = None, gcm: str | None = None) -> tuple[str, list[tuple[int, str]]]:
     """Return ``(label, [(rp, url), ...])`` for the chosen scenario/year."""
     if scenario == "historical":
         label = "historical (WATCH 1980)"
@@ -108,17 +111,17 @@ def _aq_river_layers(scenario: str, year: int) -> tuple[str, list[tuple[int, str
             for rp in _AQ_RIVER_RPS
         ]
         return label, urls
-    aq_scen = _AQ_SCENARIO.get(scenario, "rcp8p5")
+    aq_scen, model = _aq_scenario(scenario, aq_scenario), gcm or _AQ_GCM
     yr = _nearest(_AQ_FUTURE_YEARS, year)
-    label = f"{aq_scen} {_AQ_GCM} {yr}"
+    label = f"{aq_scen} {model} {yr}"
     urls = [
-        (rp, f"{_AQ_BASE}/inunriver_{aq_scen}_{_AQ_GCM}_{yr}_rp{rp:05d}.tif")
+        (rp, f"{_AQ_BASE}/inunriver_{aq_scen}_{model}_{yr}_rp{rp:05d}.tif")
         for rp in _AQ_RIVER_RPS
     ]
     return label, urls
 
 
-def _aq_coast_layers(scenario: str, year: int) -> tuple[str, list[tuple[int, str]]]:
+def _aq_coast_layers(scenario: str, year: int, aq_scenario: str | None = None, gcm: str | None = None) -> tuple[str, list[tuple[int, str]]]:
     """Return ``(label, [(rp, url), ...])`` for Aqueduct coastal inundation (inuncoast_*)."""
     sub, slr = _AQ_COAST_SUBSIDENCE, _AQ_COAST_SLR
     if scenario == "historical":
@@ -127,7 +130,7 @@ def _aq_coast_layers(scenario: str, year: int) -> tuple[str, list[tuple[int, str
             for rp in _AQ_COAST_RPS
         ]
         return f"historical {sub}", urls
-    aq_scen = _AQ_SCENARIO.get(scenario, "rcp8p5")
+    aq_scen = _aq_scenario(scenario, aq_scenario)  # coastal layers have no climate-model dimension
     yr = _nearest(_AQ_FUTURE_YEARS, year)
     urls = [
         (rp, f"{_AQ_BASE}/inuncoast_{aq_scen}_{sub}_{yr}_rp{rp:04d}_{slr}.tif")
@@ -215,8 +218,10 @@ def ingest_aqueduct(request: dict[str, Any]) -> dict[str, Any]:
     haz_type, layers_fn = _AQ_FLOOD[peril]
 
     region = _region_for_points(points)
-    label, layers = layers_fn(scenario, year)
-    lat, lon, rows, used_rps = _read_aqueduct_rp_layers(layers, _bbox(points, pad, max_span))
+    label, layers = layers_fn(scenario, year, request.get("aqueduct_scenario"), request.get("aqueduct_gcm"))
+    box = _bbox(points, pad, max_span)
+    outside = [p for p in points if not (box[0] <= float(p[1]) <= box[2] and box[1] <= float(p[0]) <= box[3])]
+    lat, lon, rows, used_rps = _read_aqueduct_rp_layers(layers, box)
     if len(used_rps) < 2 or lat is None:
         raise ValueError(f"Aqueduct returned no usable {peril} layers for bbox/{label}")
 
@@ -255,6 +260,7 @@ def ingest_aqueduct(request: dict[str, Any]) -> dict[str, Any]:
         "n_events": int(haz.size),
         "n_centroids": int(haz.centroids.size),
         "source": f"WRI Aqueduct Floods v2 ({peril}, {label}, RPs {rps_sorted})",
+        "points_outside": outside,  # further than max_span allows: they get no hazard
         "license": "CC-BY 4.0",
     }
 
@@ -291,10 +297,7 @@ def _dataapi_plan(peril: str, scenario: str, year: int, region: str) -> _DataApi
         }
         return _DataApiPlan("tropical_cyclone", props, scenario, ref_year, scenario, False)
     if peril == "river_flood":
-        rf_scen = _RF_SCENARIO_MAP.get(scenario, "rcp60")
-        year_range = next(
-            (r for r in _RF_YEAR_RANGES if int(r[:4]) <= year <= int(r[5:])), "2030_2050"
-        )
+        rf_scen, year_range = flood_set(scenario, year, None, [])
         props = {"climate_scenario": rf_scen, "year_range": year_range}
         return _DataApiPlan("river_flood", props, scenario, int(year_range[5:]), rf_scen, False)
     if peril == "wildfire":

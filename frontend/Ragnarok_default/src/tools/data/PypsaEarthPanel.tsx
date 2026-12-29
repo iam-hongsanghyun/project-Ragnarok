@@ -214,7 +214,7 @@ conda env create -f envs/environment.yaml   # ~20-30 min
           <>
             <div className="pe-panel__row">
               <label>Horizon year
-                <NumberDraftInput className="ss-input" min={2020} max={2100} integer {...horizonField}
+                <NumberDraftInput className="ss-input" integer {...horizonField}
                   disabled={active} />
               </label>
               <label>Clusters (buses)
@@ -222,6 +222,9 @@ conda env create -f envs/environment.yaml   # ~20-30 min
                   disabled={active} />
               </label>
             </div>
+            <p className="sg-setting-hint">
+              Technology costs come from the cost file nearest to the horizon: PyPSA-Earth has one for every fifth year from 2020 to 2050. An empty field uses the number in grey.
+            </p>
             <div className="pe-panel__actions">
               <button className="run-button" disabled={!selectedCountry || active} onClick={build}>
                 {active

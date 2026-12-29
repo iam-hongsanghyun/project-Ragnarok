@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import number, pairs, text
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -89,20 +90,21 @@ META = DatabaseMeta(
                         {"value": "total", "label": "Economy-wide (excl. LULUCF)"}],
                description="Which emissions to use as the cap baseline. Electricity/Heat "
                            "matches a power-system model's scope."),
-        Filter(id="base_year", label="Baseline year", kind="number", default=2022,
-               min=1990, max=2023, step=1,
+        Filter(id="other_sector", label="Another sector", kind="text", default="",
+               description="A sector as Climate Watch names it (for example Transportation or Industrial Processes); used in place of the one above."),
+        Filter(id="base_year", label="Baseline year", kind="number", default=2022, step=1,
                description="Year whose emissions set the baseline (nearest available is used)."),
-        Filter(id="target_year", label="Target year", kind="number", default=2050,
-               min=2000, max=2100, step=1,
+        Filter(id="target_year", label="Target year", kind="number", default=2050, step=1,
                description="Year the cap applies to."),
-        Filter(id="window_hours", label="Modelled hours", kind="number", default=8760,
-               min=1, max=8784, step=1, unit="h",
+        Filter(id="window_hours", label="Modelled hours", kind="number", default=8760, step=1, unit="h",
                description="Hours the model's snapshots cover (sum of snapshot weightings). "
                            "The cap is an annual tonnage, so it is scaled by hours/8760; "
                            "leave 8760 only for a full-year model."),
         Filter(id="reduction_pct", label="Reduction vs baseline (%)", kind="number",
-               default=100.0, min=0.0, max=100.0, step=5.0,
-               description="Cut vs the baseline year. 100 = net zero (cap 0)."),
+               default=100.0, step=5.0,
+               description="Cut vs the baseline year. 100 = net zero (cap 0); below 0 lets emissions grow, above 100 asks for net removal."),
+        Filter(id="by_period", label="Reductions by investment period (%)", kind="text", default="",
+               description="Year and cut, such as 2030: 40, 2040: 70, 2050: 100. One cap for each investment period of a pathway run, in place of the one target above."),
     ],
 )
 
@@ -152,18 +154,41 @@ class ClimateWatchPolicy:
         if not iso:
             raise RuntimeError("Climate Watch: no country selected.")
         records = await _fetch_records(ctx, iso)
-        sector_key = str(filters.get("sector") or "electricity")
-        sector_label = _SECTORS.get(sector_key, _SECTORS["electricity"])
+        sector_key = text(filters, "sector", "electricity")
+        sector_label = text(filters, "other_sector", _SECTORS.get(sector_key, sector_key))
         series, gas = _pick_series(records, sector_label)
+        there = sorted({str(r.get("sector")) for r in records if r.get("sector")})
+        if records and sector_label not in there:
+            raise ValueError(f"Climate Watch has no sector {sector_label!r} for {iso}. It has: {', '.join(there)}.")
         return FetchResult(META.id, region, dict(filters),
                            {"iso": iso, "series": series, "gas": gas, "sector_label": sector_label})
 
+    def _caps(self, result: FetchResult) -> list[dict[str, Any]]:
+        """One cap, or one for each year of ``by_period`` with its ``investment_period``."""
+        steps = pairs(result.filters, "by_period", ":")
+        if not steps:
+            return [self._cap(result)]
+        out = []
+        for year in steps:
+            said = {"target_year": year, "reduction_pct": steps[year].rstrip("%")}
+            cap = self._cap(FetchResult(result.database_id, result.region, {**result.filters, **said}, result.payload))
+            out.append({**cap, "investment_period": cap.get("target_year")})
+        return out
+
     def _cap(self, result: FetchResult) -> dict[str, Any]:
+        """The cap of one target year.
+
+        Algorithm:
+            $$ C = E_b \\cdot 10^6 \\left(1 - \\frac{r}{100}\\right) \\frac{H}{8760} $$
+            ASCII: C = E_b * 1e6 * (1 - r/100) * H / 8760
+
+            C: cap (t); E_b: emissions of the baseline year (Mt/yr); r: reduction (%); H: hours the snapshots stand for (h).
+        """
         f = result.filters
         series: dict[int, float] = result.payload["series"]
-        base_year = int(f.get("base_year") or 2022)
-        target_year = int(f.get("target_year") or 2050)
-        reduction = max(0.0, min(100.0, float(f.get("reduction_pct") if f.get("reduction_pct") is not None else 100.0)))
+        base_year = int(number(f, "base_year", 2022))
+        target_year = int(number(f, "target_year", 2050))
+        reduction = number(f, "reduction_pct", 100.0)
         if not series:
             return {"ok": False, "reason": "No CO₂ emissions published for this country/sector."}
         # Nearest available year ≤ base_year, else the closest year overall.
@@ -171,12 +196,9 @@ class ClimateWatchPolicy:
         chosen = max([y for y in years if y <= base_year], default=None) or min(years, key=lambda y: abs(y - base_year))
         baseline_mt = series[chosen]
         annual_t = baseline_mt * _MT_TO_T * (1.0 - reduction / 100.0)
-        try:
-            window_h = float(f.get("window_hours") if f.get("window_hours") not in (None, "") else _HOURS_PER_YEAR)
-        except (TypeError, ValueError):
-            window_h = _HOURS_PER_YEAR
+        window_h = number(f, "window_hours", _HOURS_PER_YEAR)
         if not window_h > 0:
-            window_h = _HOURS_PER_YEAR
+            raise ValueError(f"Modelled hours: {window_h:g} h is no time to emit in; state the hours the snapshots stand for.")
         # PyPSA's primary_energy constant bounds the emissions summed over the
         # modelled (weighted) snapshots, so an annual tonnage must be pro-rated.
         constant_t = round(annual_t * window_h / _HOURS_PER_YEAR, 1)
@@ -187,10 +209,19 @@ class ClimateWatchPolicy:
         }
 
     def preview(self, result: FetchResult) -> PreviewSummary:
-        cap = self._cap(result)
+        caps = self._caps(result)
+        cap = caps[0]
         if not cap["ok"]:
             return PreviewSummary(counts={}, samples={}, notes=[cap["reason"]])
         extra: list[str] = []
+        asked = int(number(result.filters, "base_year", 2022))
+        if cap["base_year_used"] != asked:
+            extra.append(f"No emissions published for {asked}: the baseline is {cap['base_year_used']}.")
+        extra += [f"Cap for {c['target_year']}: {c['constant_t'] / _MT_TO_T:.4f} MtCO₂ ({c['reduction']:g}% below baseline)." for c in caps[1:]]
+        if len(caps) > 1 or "investment_period" in cap:
+            extra.append("Each cap holds in its investment period; the run needs these years as periods.")
+        if any(c["constant_t"] < 0 for c in caps):
+            extra.append("A cap below 0 has a solution only where the model can remove CO₂.")
         if result.payload["gas"] != "CO2":
             extra.append("WARNING: no CO₂-only series published; baseline is All GHG "
                          "(CO₂e), which overstates a CO₂ cap.")
@@ -198,8 +229,8 @@ class ClimateWatchPolicy:
             extra.append("Cap is an annual tonnage (window = 8760 h); set 'Modelled hours' "
                          "if the model covers fewer hours.")
         return PreviewSummary(
-            counts={"global_constraints": 1, "cap_MtCO2": round(cap["constant_t"] / _MT_TO_T, 2)},
-            samples={"constraint": [{"target_year": cap["target_year"], "cap_tCO2": cap["constant_t"]}]},
+            counts={"global_constraints": len(caps), "cap_MtCO2": round(cap["constant_t"] / _MT_TO_T, 2)},
+            samples={"constraint": [{"target_year": c["target_year"], "cap_tCO2": c["constant_t"]} for c in caps]},
             notes=[
                 f"{result.payload['iso']} {result.payload['sector_label']} baseline "
                 f"{cap['baseline_mt']:.1f} MtCO₂ ({cap['base_year_used']}, gas {result.payload['gas']}).",
@@ -211,9 +242,9 @@ class ClimateWatchPolicy:
         )
 
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:
-        cap = self._cap(result)
+        caps = [c for c in self._caps(result) if c["ok"]]
         frag = WorkbookFragment()
-        if cap["ok"]:
+        if caps:
             frag.sheets["global_constraints"] = [{
                 "name": f"co2_limit_{cap['target_year']}",
                 "type": "primary_energy",
@@ -226,7 +257,8 @@ class ClimateWatchPolicy:
                            f"{cap['annual_t']:.0f} t scaled to {cap['window_hours']:.0f} h"
                            + ("" if result.payload["gas"] == "CO2"
                               else "; gas = All GHG (CO2e), not CO2")),
-            }]
+                **({"investment_period": cap["investment_period"]} if "investment_period" in cap else {}),
+            } for cap in caps]
         frag.provenance = Provenance(
             META.id, result.region.country_iso, result.region.country_name,
             json.dumps(result.filters, sort_keys=True, default=str),

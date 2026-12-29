@@ -23,6 +23,7 @@ class ScaleCarrierCapacityRequest(BaseModel):
     method: str = "proportional"  # proportional | equal | custom
     mode: str = "cap"             # cap → p_nom_max (extendable) | fix → p_nom
     shares: dict[str, float] | None = None
+    component: str = "generators"  # or storage_units, links, stores, lines, transformers
 
 
 @router.post("/scale-carrier-capacity")
@@ -31,7 +32,7 @@ async def scale_carrier_capacity_endpoint(req: ScaleCarrierCapacityRequest) -> d
     model = loaded_model(req.sessionId)
     book = store.opened(req.sessionId)
     try:
-        result = on_log.capacity(book, carrier=req.carrier, target_mw=req.targetMw, method=req.method, mode=req.mode, shares=req.shares)
+        result = on_log.capacity(book, carrier=req.carrier, target_mw=req.targetMw, method=req.method, mode=req.mode, shares=req.shares, component=req.component)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"model": {**model, **book.changes()}, **result}
