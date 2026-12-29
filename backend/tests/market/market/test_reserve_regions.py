@@ -389,7 +389,7 @@ def test_lt_mt_and_st_hold_the_reserve_of_each_region(store: Path, most: float, 
         assert _mw(block, "providedMwSeries")[-1] >= 60 - 1e-3
 
 
-def test_pasa_adds_the_regions_up_and_refuses_them_with_transmission() -> None:
+def test_pasa_adds_the_regions_up_also_with_transmission() -> None:
     model = _pasa_model()
     model["buses"] = [{"name": "b", "carrier": "AC", "region": "north"}, {"name": "c", "carrier": "AC", "region": "south"}]
     model["loads"].append({"name": "M", "bus": "c", "p_set": 50.0})
@@ -397,8 +397,8 @@ def test_pasa_adds_the_regions_up_and_refuses_them_with_transmission() -> None:
                                  "regionSharing": [{"to": "south", "mostMw": 25}]}}
     about = adequacy_loop.System(model, options, _set(), [{}]).share.about()
     assert about["peakMw"] == 45 and "added up" in about["note"]
-    with pytest.raises(HTTPException, match=r"requirement by region.*pasaNetwork"):
-        adequacy_loop.System(model, options, _set(pasaNetwork="column", pasaRegionColumn="region"), [{}])
+    grid = adequacy_loop.System(model, options, _set(pasaNetwork="column", pasaRegionColumn="region"), [{}]).share.about()
+    assert grid["peakMw"] == 45 and grid["note"] != about["note"]  # the note says how the regions of the reserve are counted
     with pytest.raises(HTTPException, match="no bus has west"):
         adequacy_loop.System(model, {"reserveConfig": {**options["reserveConfig"], "regions": [{"region": "west"}]}}, _set(), [{}])
 

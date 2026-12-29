@@ -151,31 +151,40 @@ def _dams(model: dict[str, Any]) -> list[tuple[dict[str, Any], list[dict[str, An
     ]
 
 
-def _float(raw: Any) -> float:
+def _float(raw: Any, where: str) -> float:
+    """A number of the workbook; a blank cell is 0, as in PyPSA. Anything else is a 400: read as 0 it would be a drought nobody stated."""
+    if _blank(raw):
+        return 0.0
     try:
         value = float(raw)
     except (TypeError, ValueError):
-        return 0.0
-    return value if math.isfinite(value) else 0.0
+        value = math.nan
+    if not math.isfinite(value):
+        raise _bad(f"{where} must be a number, got {raw!r}.")
+    return value
 
 
 def assets(model: dict[str, Any]) -> dict[str, Asset]:
     """Every storage unit, and every dam of a cascade with an inflow, by the name of its row."""
     out = {str(d["inflow"]): d for _, dams in _dams(model) for d in dams if d.get("inflow")}
     found = {
-        name: Asset(name, INFLOW_SERIES_SHEET, _float(r.get("p_set")), f"{WATER_BUS_UNIT}/h")
+        name: Asset(name, INFLOW_SERIES_SHEET, _float(r.get("p_set"), f"generators, {name}: p_set"), f"{WATER_BUS_UNIT}/h")
         for r in model.get("generators") or [] if (name := str(r.get("name"))) in out
     }
-    return found | {str(r.get("name")): Asset(str(r.get("name")), UNIT_SERIES, _float(r.get("inflow")), "MW") for r in model.get("storage_units") or []}
+    return found | {str(r.get("name")): Asset(str(r.get("name")), UNIT_SERIES, _float(r.get("inflow"), f"storage_units, {r.get('name')}: inflow"), "MW") for r in model.get("storage_units") or []}
 
 
-def _frame(rows: list[dict[str, Any]], columns: list[str]) -> pd.DataFrame:
-    """Columns of a wide sheet, by instant; blank cells are NaN."""
+def _frame(rows: list[dict[str, Any]], columns: list[str], sheet: str) -> pd.DataFrame:
+    """Columns of a wide sheet, by instant; blank cells are NaN. A cell with something else than a number is a 400."""
     held = [c for c in columns if any(c in r for r in rows)]
     if not held:
         return pd.DataFrame(index=pd.DatetimeIndex([]))
     frame = pd.DataFrame({c: [r.get(c) for r in rows] for c in held}, index=parse_snapshot_labels([str(r.get("snapshot")) for r in rows]))
-    return frame.apply(pd.to_numeric, errors="coerce")
+    out = frame.apply(pd.to_numeric, errors="coerce")
+    for c in held:
+        if bad := [(t, v) for t, v, x in zip(frame.index, frame[c], out[c]) if pd.isna(x) and not _blank(v)]:
+            raise _bad(f"{sheet}, column '{c}': {bad[0][1]!r} at {bad[0][0]} is not a number" + (f" ({len(bad)} such cells)" if len(bad) > 1 else "") + ".")
+    return out
 
 
 class Inflows:
@@ -191,9 +200,9 @@ class Inflows:
         self.model, self.run, self.seen_to = model, run, seen_to
         self.assets = assets(model)
         self.sheets = {
-            sheet: _frame(model.get(sheet) or [], [a.name for a in self.assets.values() if a.sheet == sheet]) for sheet in (UNIT_SERIES, INFLOW_SERIES_SHEET)
+            sheet: _frame(model.get(sheet) or [], [a.name for a in self.assets.values() if a.sheet == sheet], sheet) for sheet in (UNIT_SERIES, INFLOW_SERIES_SHEET)
         }
-        self.own = _frame(model.get(SERIES) or [], _columns(model))
+        self.own = _frame(model.get(SERIES) or [], _columns(model), SERIES)
         self.natural = [a.name for a in self.assets.values() if a.sheet == INFLOW_SERIES_SHEET or self._sum(a) > 0]
         named = [c.split(SEPARATOR, 1)[1] for c in _columns(model)]
         gone = sorted(set(named) - self.assets.keys())
@@ -289,13 +298,15 @@ def model_of(model: dict[str, Any], name: str) -> dict[str, Any]:
         old = out.get(sheet) or []
         held = dict(zip(parse_snapshot_labels([str(r.get("snapshot")) for r in old]), old, strict=True)) if old else {}
         out[sheet] = [{**held.get(t, {}), "snapshot": r["snapshot"], **{a: values[a][i] for a in mine}} for i, (t, r) in enumerate(zip(instants, rows, strict=True))]
-    peaks = {a: max((_float(v) for v in values[a]), default=0.0) for a in values if known[a].sheet == INFLOW_SERIES_SHEET}
+    peaks = {a: max((_float(v, f"{SERIES}, {prefix}{a}") for v in values[a]), default=0.0) for a in values if known[a].sheet == INFLOW_SERIES_SHEET}
     return _room(out, peaks) if peaks else out
 
 
 def _room(model: dict[str, Any], peaks: dict[str, float]) -> dict[str, Any]:
     """``peaks``: highest inflow of each inflow generator (thousand m3/h)."""
-    size = {str(r.get("name")): _float(r.get("p_nom")) for r in model.get("generators") or []}
+    sinks = {str((p.get("hydro") or {}).get("outflow")) for p in registry_plants(model) if p.get("type") == TYPE_ID}
+    inflows = {*peaks, *sinks, *(str(d.get("inflow")) for _, dams in _dams(model) for d in dams)}
+    size = {str(r.get("name")): _float(r.get("p_nom"), f"generators, {r.get('name')}: p_nom") for r in model.get("generators") or [] if str(r.get("name")) in inflows}
     larger: dict[str, float] = {}  # added capacity by row name
     rivers: set[str] = set()
     for spec, dams in _dams(model):
@@ -315,21 +326,21 @@ def _room(model: dict[str, Any], peaks: dict[str, float]) -> dict[str, Any]:
             if _blank(row.get("maxReleaseM3s")):
                 larger[str(d["river"])] = extra(d)
                 rivers.add(str(d["river"]))
-    sink = {str((p.get("hydro") or {}).get("outflow")) for p in registry_plants(model) if p.get("type") == TYPE_ID}
     total = sum(max(0.0, peak - size.get(name, 0.0)) for name, peak in peaks.items())
 
     def link(r: dict[str, Any]) -> dict[str, Any]:
-        add, old = larger.get(str(r.get("name")), 0.0), _float(r.get("p_nom"))
+        add, where = larger.get(str(r.get("name")), 0.0), f"links, {r.get('name')}"
         if not add:
             return r
-        keep = {"p_min_pu": _float(r["p_min_pu"]) * old / (old + add)} if str(r.get("name")) in rivers and _float(r.get("p_min_pu")) else {}
+        old, least = _float(r.get("p_nom"), f"{where}: p_nom"), _float(r.get("p_min_pu"), f"{where}: p_min_pu")
+        keep = {"p_min_pu": least * old / (old + add)} if str(r.get("name")) in rivers and least else {}
         return {**r, "p_nom": old + add, **keep}  # the smallest release stays the same amount of water
 
     def generator(r: dict[str, Any]) -> dict[str, Any]:
         name = str(r.get("name"))
         if name in peaks:
             return {**r, "p_nom": max(size[name], peaks[name])}
-        return {**r, "p_nom": size[name] + total} if name in sink and total else r
+        return {**r, "p_nom": size[name] + total} if name in sinks and total else r
 
     return {**model, "links": [link(r) for r in model.get("links") or []], "generators": [generator(r) for r in model.get("generators") or []]}
 

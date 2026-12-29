@@ -48,16 +48,17 @@ SPECS: tuple[Spec, ...] = (
          choices=METHODS),
     Spec("band", "band", "share of the price", "Price band of target",
          "Going past the plan costs price x (1 + band); staying short of it earns price x (1 - band). Wider = closer to the plan. "
-         "A plan may state its own.",
+         "From 1 on, staying short of it costs too, so the run keeps near the plan on both sides. A plan may state its own.",
          "Measured on a 60-day test system, six cases. 0.25: within 0.01 % of the full solve in five cases, but 5 to 9 % dearer, "
-         "with load shed, at the tightest CO2 limit. 0.5: within 0.02 % in all six.",
-         high=1.0),
+         "with load shed, at the tightest CO2 limit. 0.5: within 0.02 % in all six."),
     Spec("priceFloor", "price_floor", "currency per MWh or tCO2", "Price when the plan's price is 0",
          "With target, going past a plan that has no price costs at least this much, so that equal choices follow the plan."),
     Spec("priceCapShare", "price_cap_share", "share", "Highest price, as a share of load shedding",
-         "Prices are capped at this share of what avoided load shedding is worth. Below 1, so that following a plan is never worth "
-         "shedding load.",
-         high=1.0),
+         "Prices are capped at this share of what avoided load shedding is worth. Below 1, following a plan is never worth "
+         "shedding load; from 1 on it can be. Not used when priceCap is stated."),
+    Spec("priceCap", "price_cap", "currency per MWh of power", "Highest price, stated",
+         "The most that keeping to a plan may be worth, per MWh of power. For a CO2 limit it is divided by the highest emission factor of the limit (tCO2 per MWh), for a "
+         "storage multiplied by its discharge efficiency. Replaces priceCapShare, and also holds in a run without load shedding. Blank: priceCapShare."),
     Spec("mtUpdate", "mt_update", "", "Make the plan again during ST",
          "off: ST follows the plan MT made before it. every: MT is solved again for the rest of the run after every few windows, from what is left of the limits, "
          "the storage levels and the units that are out then. deviation: only when ST has left a plan, or when other units are out than the plan assumed. both: "
@@ -83,6 +84,12 @@ SPECS: tuple[Spec, ...] = (
     Spec("minStorageHours", "min_storage_hours", "h at full power", "Smallest storage that gets a level plan",
          "Storage that empties faster is left to the look-ahead of the rolling run. Storage units with natural inflow always get a "
          "plan.", group="mt"),
+    Spec("unusedLimit", "unused_limit", "", "What an MT plan does with an unused part of a limit",
+         "hours: what MT leaves unused of a <= limit is spread evenly over the hours, so ST may use it at any time. use: it is spread in proportion to what MT uses, so most of it "
+         "is there when most is needed. Period budgets, global constraints and e_sum_max of generators.", choices=("hours", "use"), group="mt"),
+    Spec("negativeWaterValues", "negative_water_values", "", "Water that is worth less than nothing",
+         "zero: a value of stored energy below 0 is planned as 0. keep: the plan has the value below 0, so ST is paid for a lower level where water must be spilled at a cost. "
+         "The notes of the MT run say where values below 0 were found.", choices=("zero", "keep"), group="water"),
     Spec("inflowScenarios", "inflow_scenarios", "", "Water values from several inflow scenarios",
          "off: MT is solved once, with the inflow of the model. on: MT is solved for each inflow scenario of the project (sheet RAGNAROK_InflowScenarios), and ST "
          "gets the mean of their plans by probability: the value of stored water, the levels, and the use and price of limits. To let the mean value of water alone "
@@ -158,6 +165,8 @@ SPECS: tuple[Spec, ...] = (
          choices=("off", "column", "auto"), group="network"),
     Spec("pasaRegionColumn", "pasa_region_column", "column of buses", "Column that names the region",
          "Used with column: one region for each value, such as a province or a price zone.", group="network", text=True),
+    Spec("pasaPowerFactor", "pasa_power_factor", "MW per MVA", "Power factor of lines and transformers",
+         "What a line or transformer between regions carries is its rating times this. 1: 1 MVA carries 1 MW.", group="network"),
     Spec("pasaRegions", "pasa_regions", "regions", "Number of regions",
          "Used with auto. Buses are joined, the strongest tie first, until this many regions are left. n regions have 2^n - 1 cuts, and each is worked out for every sample and "
          "snapshot: one more region doubles the time.", low=1.0, group="network", whole=True),
@@ -174,6 +183,12 @@ SPECS: tuple[Spec, ...] = (
          "reserve margin, with the system as one bus or as regions (pasaNetwork), and cuts the ranking into as many equal groups as ST has runs. middle: the sample in the middle "
          "of each group; with one run, the middle of the ranking. groups: one at random from each group, which keeps the mean fair.",
          choices=("first", "middle", "groups"), group="outages"),
+    Spec("outageRankBy", "outage_rank_by", "", "What the ranking of outage samples goes by",
+         "Used by middle and groups. unserved: unserved energy, then the smallest reserve margin. hours: hours with a shortfall, then unserved energy. margin: the smallest reserve "
+         "margin, then unserved energy.", choices=("unserved", "hours", "margin"), group="outages"),
+    Spec("outageShown", "outage_shown", "", "Which outage sample is shown in full",
+         "mean: the sample with cost nearest the mean. median: the one in the middle of the costs. highest, lowest: the dearest or the cheapest one. Mean and range over all "
+         "samples do not depend on it.", choices=("mean", "median", "highest", "lowest"), group="outages"),
     Spec("outageSeed", "outage_seed", "", "Random seed of the outages",
          "The same seed gives the same outages, sample by sample. Another seed gives other samples.", group="outages", whole=True),
     Spec("defaultOutageRate", "default_outage_rate", "share of time", "Outage rate of a generator that states none",
@@ -186,8 +201,13 @@ SPECS: tuple[Spec, ...] = (
          "off: LT builds the cheapest mix, and nothing checks whether it is enough when units fail. on: PASA draws outages on the capacities LT chose and "
          "measures the hours per year without enough power (LOLE). Above the target, LT is solved again and must build more firm capacity.",
          choices=("off", "on"), group="loop"),
+    Spec("reliabilityMeasure", "reliability_measure", "", "What the reliability target measures",
+         "lole: hours per year with too little power (loleTarget). eue: energy per year that is not served (eueTarget). Capacity credits are searched by the same measure.",
+         choices=("lole", "eue"), group="loop"),
+    Spec("eueTarget", "eue_target", "MWh per year", "Reliability target (EUE)",
+         "Used by eue: energy per year that is not served, on average over the outage samples. There is no starting value; state it.", group="loop"),
     Spec("loleTarget", "lole_target", "h per year", "Reliability target (LOLE)",
-         "Hours per year in which load may exceed the available power, on average over the outage samples. Lower = more capacity. In a pathway it holds in every investment period.", high=8760.0, group="loop"),
+         "Used by lole. Hours per year in which load may exceed the available power, on average over the outage samples. Lower = more capacity. In a pathway it holds in every investment period.", high=8760.0, group="loop"),
     Spec("loleSamples", "lole_samples", "samples", "Outage samples of PASA",
          "Samples on which LOLE is measured, and how many PASA ranks for ST (outagePick). No dispatch is solved for them. More samples narrow the standard error.", low=1.0, group="loop", whole=True),
     Spec("loleSeed", "lole_seed", "", "Random seed of these samples",
@@ -201,7 +221,11 @@ SPECS: tuple[Spec, ...] = (
          "The loop also ends when less than this share of the peak load is missing.", high=100.0, group="loop"),
     Spec("creditSteps", "credit_steps", "halvings", "Search steps for one capacity credit",
          "The credit of wind, solar and storage units is searched by halving a range. Each step halves the error and measures LOLE once more: 10 steps "
-         "find the credit to a thousandth.", low=1.0, group="loop", whole=True),
+         "find the credit to a thousandth. An asset with a number in the column capacity_credit has that credit and is not searched.", low=1.0, group="loop", whole=True),
+    Spec("splitLimits", "split_limits", "", "How a limit over all periods is divided",
+         "use: each period gets what LT used in it, and what is left is divided by years. years: each period gets a part by its years, whatever LT used. Holds for "
+         "global_constraints, e_sum_max and e_sum_min; period budgets and custom constraints are divided by use. Without an LT stage always by years.",
+         choices=("use", "years"), group="periods"),
     Spec("carryLimits", "carry_limits", "", "Pass unused limits to later periods",
          "off: what a period leaves unused of its part of a <= limit over all periods is lost. on: it is added to the parts of the later periods, "
          "divided by their years; a period that used more than its part leaves them less. A limit stated for one period is never passed on, "

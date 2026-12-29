@@ -526,17 +526,22 @@ def _st(
         a = chain["adequacy"]
         here = next((p for p in a.get("periods") or [] if p["period"] == (chain.get("period") or {}).get("period")), a)
         notes.append(
-            f"Chain: PASA measured a LOLE of {here['lole']:g} h/yr on these capacities ({a['samples']} outage samples), target {a['target']:g} h/yr, after "
+            f"Chain: PASA measured a LOLE of {here['lole']:g} h/yr" + (f" and an EUE of {here['eue']:g} MWh/yr" if "eue" in here else "")
+            + f" on these capacities ({a['samples']} outage samples), target {a['target']:g} {'MWh/yr of EUE' if a.get('measure') == 'eue' else 'h/yr'}, after "
             f"{len(a['passes'])} pass(es) of LT and PASA. The target is {'met' if here['met'] else 'not met'}."
             + _reserve_said(a) + _reserve_said({"reserve": here.get("network")})
         )
     drawn = data["options"][OPTION_KEY].get("outages") or {}
     if drawn.get("samples"):
         notes.append(
-            f"Chain: ST was solved for {len(drawn['samples'])} outage sample(s). This result is sample {drawn['shown']}, the one with cost nearest the mean. "
+            f"Chain: ST was solved for {len(drawn['samples'])} outage sample(s). This result is sample {drawn['shown']}, {_SHOWN[drawn.get('show') or 'mean']}. "
             "Mean and range over all samples are in Results of Run chain."
         )
     return data["model"], data["options"], result, started
+
+
+#: Which sample is shown, by the setting ``outageShown``.
+_SHOWN = {"mean": "the one with cost nearest the mean", "median": "the one in the middle of the costs", "highest": "the dearest one", "lowest": "the cheapest one"}
 
 
 def _reserve_said(found: dict[str, Any]) -> str:
@@ -554,7 +559,7 @@ def _outage_samples(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Solve ST once for each outage sample, one after the other: ``(run to store, its result)``.
 
-    Only the sample with cost nearest the mean is kept in full, because a mean of dispatches is not a dispatch that can happen. The
+    Only one sample is kept in full, by the setting ``outageShown`` (:func:`.figures.shown`; at first the one with cost nearest the mean), because a mean of dispatches is not a dispatch that can happen. The
     mean is known at the end, so the results wait on disk. The stored run holds the events of every sample and their figures. A sample
     without a solution does not stop the others; the report names it. When none has one, the chain fails.
     """
@@ -586,12 +591,11 @@ def _outage_samples(
         solved = [s for s in seen if not s["failedWindow"]] or [s for s in seen if s["cost"] is not None]
         if not solved:
             raise last or RuntimeError("ST: no outage sample was solved.")
-        mean = sum(s["cost"] for s in solved) / len(solved)
-        shown = min(solved, key=lambda s: abs(s["cost"] - mean))["sample"]
+        shown = figures.shown(solved, settings.outage_shown)
         result = pickle.loads((Path(folder) / str(shown)).read_bytes())  # written above by this process
     data = _with_outages(data, [r for rows in drawn for r in rows], shown)
     data["options"][OPTION_KEY] = {**data["options"][OPTION_KEY], "outages": {
-        "mode": "samples", "seed": seed, "pick": settings.outage_pick, "ranked": ranked, "reserve": reserve, "network": network, "shown": shown, "samples": seen, "units": outages.table(found),
+        "mode": "samples", "seed": seed, "pick": settings.outage_pick, "show": settings.outage_shown, "rankBy": settings.outage_rank_by, "ranked": ranked, "reserve": reserve, "network": network, "shown": shown, "samples": seen, "units": outages.table(found),
         "large": outages.too_large(data["model"], data["options"], found, settings),
     }}
     return data, result

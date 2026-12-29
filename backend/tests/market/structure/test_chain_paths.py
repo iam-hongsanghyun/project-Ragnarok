@@ -201,7 +201,7 @@ def test_a_planned_storage_is_left_out_of_the_end_target() -> None:
     (_limit_plan(20.0, name="nope"), "0 limits are named 'nope'"),
     (_limit_plan(20.0, unit="tCO2"), "in MWh"),
     (_limit_plan(20.0, method="soft"), "method must be one of"),
-    (_limit_plan(20.0, band=1.5), "0 <= band < 1"),
+    (_limit_plan(20.0, band=-0.5), "band"),
     (_limit_plan(None), "needs a price"),
     (_limit_plan(-1.0), "price must be >= 0"),
     (_limit_plan(20.0)[:2], "before the end"),

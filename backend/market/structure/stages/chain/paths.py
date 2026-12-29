@@ -85,7 +85,8 @@ class Settings:
     """The module's settings; a field's default is only the starting value a new project shows.
 
     ``method`` / ``band`` apply to a path that does not state its own. ``price_floor``: cost of leaving a plan whose price
-    is 0 under ``target`` (currency per unit). ``price_cap_share``: highest price, as a share of what avoids load shedding.
+    is 0 under ``target`` (currency per unit). ``price_cap_share``: highest price, as a share of what avoids load shedding; ``price_cap``: the
+    highest price as stated (currency per MWh of power), in its place.
 
     For the plans made by an MT run: ``step_hours`` its time step (h), ``commitment`` (``off`` or ``relaxed``), and
     ``min_storage_hours``, the smallest storage that gets a level plan (h at full power).
@@ -123,6 +124,10 @@ class Settings:
     until the bound has risen by at most ``sddp_tolerance_pct`` % in ``sddp_stable`` iterations and ``sddp_simulations`` simulated paths agree with it at the
     confidence ``sddp_confidence_pct`` (%); ``sddp_seed``; ``sddp_penalty``, price of leaving a state in multiples of the highest cost.
 
+    ``unused_limit`` (``hours`` or ``use``): how a plan spreads what MT leaves unused of a limit. ``negative_water_values`` (``zero`` or ``keep``).
+    ``pasa_power_factor``: MW per MVA of a line between regions. ``outage_rank_by`` and ``outage_shown``: how samples are ranked, and which one is shown.
+    ``reliability_measure`` (``lole`` or ``eue``) and ``eue_target`` (MWh per year). ``split_limits`` (``use`` or ``years``).
+
     For a pathway: ``carry_limits`` and ``carry_storage`` (``off`` or ``on``), what one investment period hands to the next.
     """
 
@@ -130,6 +135,7 @@ class Settings:
     band: float = 0.25
     price_floor: float = PRICE_FLOOR
     price_cap_share: float = PRICE_CAP_SHARE
+    price_cap: float | None = None
     mt_update: str = "off"
     mt_update_windows: float = 4.0
     mt_update_pct: float = 5.0
@@ -137,6 +143,8 @@ class Settings:
     step_hours: float = 3.0
     commitment: str = "off"
     min_storage_hours: float = 48.0
+    unused_limit: str = "hours"
+    negative_water_values: str = "zero"
     lt_step_hours: float = 4.0
     lt_commitment: str = "off"
     gap_warn_pct: float = 2.0
@@ -148,14 +156,19 @@ class Settings:
     pasa_network: str = "off"
     pasa_region_column: str = ""
     pasa_regions: float = 5.0
+    pasa_power_factor: float = 1.0
     outages: str = "off"
     outage_samples: float = 10.0
     outage_pick: str = "first"
+    outage_rank_by: str = "unserved"
+    outage_shown: str = "mean"
     outage_seed: float = 42.0
     default_outage_rate: float = 0.05
     default_repair_hours: float = 48.0
     large_unit_warn_pct: float = 10.0
     adequacy_loop: str = "off"
+    reliability_measure: str = "lole"
+    eue_target: float | None = None
     lole_target: float = 3.0
     lole_samples: float = 200.0
     lole_seed: float = 42.0
@@ -176,6 +189,7 @@ class Settings:
     sddp_confidence_pct: float = 95.0
     sddp_seed: float = 42.0
     sddp_penalty: float = 10.0
+    split_limits: str = "use"
     carry_limits: str = "off"
     carry_storage: str = "off"
 
@@ -252,8 +266,8 @@ def _path(kind: str, name: str, rows: list[dict[str, Any]], settings: Settings) 
     if method not in known:
         raise _bad(f"{where}: method must be one of {', '.join(known)}, got {method!r}.")
     band = _number(single("band", settings.band), f"{where}: band")
-    if not 0.0 <= band < 1.0:
-        raise _bad(f"{where}: band must satisfy 0 <= band < 1.")
+    if band < 0.0:
+        raise _bad(f"{where}: band must be 0 or more: below 0 it would pay for leaving the plan on both sides, which has no solution.")
     try:
         times = [_ns(t) for t in parse_snapshot_labels([str(r["time"]) for r in rows])]
     except (ValueError, TypeError):
@@ -307,13 +321,31 @@ def check_limit(path: Path, *, sense: str, total: float, start: pd.Timestamp, en
 # ── the rule ─────────────────────────────────────────────────────────────────
 
 
+#: Key of ``n.meta``: the setting ``priceCap``. Whoever holds a limit gets it with the network.
+META_PRICE_CAP = "ragnarok_chain_price_cap"
+
+
+def state_price_cap(n: Any, settings: Settings) -> None:
+    """Keep the stated highest price with the network, where :func:`price_cap` reads it."""
+    if settings.price_cap is not None:
+        n.meta[META_PRICE_CAP] = settings.price_cap
+
+
 def price_cap(n: Any, use_per_mwh: float = 1.0, share: float = Settings.price_cap_share) -> float:
     r"""Highest price of a limit that is never worth shedding load.
 
     $$ \bar\lambda = s\,\frac{VOLL - c_{max}}{a} $$
     ASCII: cap = s * (VOLL - dearest operating cost) / a, with s the cap share (setting) and a the limit's use per MWh
     (1 or tCO2/MWh). Infinite without load shedding.
+
+    With the setting ``priceCap`` (:math:`\hat\lambda`, currency per MWh of power; kept with the network by :func:`state_price_cap`):
+
+    $$ \bar\lambda = \hat\lambda / a $$
+    ASCII: cap = stated price / a
     """
+    stated = (getattr(n, "meta", None) or {}).get(META_PRICE_CAP)
+    if stated is not None and use_per_mwh > 0:
+        return float(stated) / use_per_mwh
     dearest, voll = operating_cost_range(n)
     if voll is None or use_per_mwh <= 0:
         return math.inf
