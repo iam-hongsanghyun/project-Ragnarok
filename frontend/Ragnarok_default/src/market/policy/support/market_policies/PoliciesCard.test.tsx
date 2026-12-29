@@ -266,7 +266,7 @@ it('states yearly limits, names what they still need, and edits their own sheet'
   expect(planned()).toEqual([
     { kind: 'rules', policy: 'K0', block: 'investment_subsidy', allocation: 'bids' },
     { kind: 'limit', policy: 'K0', block: 'investment_subsidy', year: null, mw: '100' },
-    { kind: 'limit', policy: 'K0', block: 'investment_subsidy', year: '2031', cost: '', mw: '', mwh: '' },
+    { kind: 'limit', policy: 'K0', block: 'investment_subsidy', year: '2031', cost: '', mw: '', mwh: '', projects: '' },
     { kind: 'limit', policy: 'K0', block: 'investment_subsidy', year: null, remove: true },
   ]);
   expect(sheets.RAGNAROK_SimPolicyLimits[0]).toMatchObject({ cost: 5e6, mw: 100 });
@@ -274,7 +274,7 @@ it('states yearly limits, names what they still need, and edits their own sheet'
 });
 
 it('states what a selected project is paid, only where a bid can be paid', async () => {
-  const limits = [{ year: null, cost: 5e6, mw: null, mwh: null }];
+  const limits = [{ year: null, cost: 5e6, mw: null, mwh: null, projects: null }];
   answer = { ...answer, rules: { ...answer.rules, blocks: answer.rules.blocks.map((b) => (b.block === 'investment_subsidy' ? { ...b, allocation: 'bids', pays: 'last_bid', bid_unit: 'currency/MW' }
     : b.block === 'carbon_price' ? { ...b, allocation: 'bids', limits } : b)) } };
   await show();

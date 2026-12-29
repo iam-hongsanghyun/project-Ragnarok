@@ -11,6 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -37,6 +38,7 @@ from backend.market.policy.support.policy_choice import (
     settle,
 )
 from backend.market.policy.support.policy_choice.allocate import Request, Wish, allocate
+from backend.market.policy.support.policy_choice.outlay import outlay
 from backend.market.policy.support.policy_reach import Certificates, Reach, Subject
 from backend.market.policy.support.policy_rules import blocks_in, rules_of
 from backend.market.structure.stages.market_clock.inputs import check_inputs
@@ -247,6 +249,50 @@ def test_a_request_moves_back_up_where_another_policy_let_the_winner_go() -> Non
 
 # ── the limits of a year ──────────────────────────────────────────────────────
 ENERGY = 0.2 * 8760  # MWh per MW
+
+
+def test_a_policy_that_needs_another_is_only_had_with_it() -> None:
+    """The subsidy needs the interest support, not the other way round."""
+    needs = {PAIRS: [{"policy": "K", "first": SUBSIDY, "second": SUPPORT, "relation": "needs"}]}
+    rules = rules_of(case_of(said(SUBSIDY), said(SUPPORT)) | needs, "K")
+    assert set(rules.combinations([SUBSIDY, SUPPORT])) == {frozenset(), frozenset({SUPPORT}), frozenset({SUBSIDY, SUPPORT})}
+    rules = rules_of(case_of(said(SUBSIDY, "automatic"), said(SUPPORT)) | needs, "K")
+    assert rules.automatic([SUBSIDY, SUPPORT]) == frozenset() and set(rules.combinations([SUBSIDY, SUPPORT])) == {frozenset(), frozenset({SUBSIDY, SUPPORT})}
+    assert rules_of(case_of(said(SUBSIDY)) | needs, "K").automatic([SUBSIDY]) == frozenset()  # the support is mandatory, so the subsidy may be chosen
+    assert frozenset({SUBSIDY}) in rules_of(case_of(said(SUBSIDY)) | needs, "K").combinations([SUBSIDY])
+
+
+def test_a_limit_on_the_number_of_projects() -> None:
+    """Two projects are selected whatever their size: the two lowest bids."""
+    tables = case_of(said(SUBSIDY, **SHARE), limits=(limit(SUBSIDY, projects=2),))
+    built, given = settled(tables, ask("p1", SUBSIDY, 100, price=3), ask("p2", SUBSIDY, 10, price=2), ask("p3", SUBSIDY, 55, price=1))
+    assert built == {"p2": 10, "p3": 55}
+    one = result(given, SUBSIDY)
+    assert (one["projects_limit"], one["selected"], one["limited_by"]) == (2, 2, "projects")
+    assert any("number of projects" in p for p in problems(case_of(said(SUBSIDY, **SHARE | {"allocation": "pro_rata"}), limits=(limit(SUBSIDY, projects=2),)), "K", [2030])[0])
+
+
+def test_a_budget_counts_net_of_what_comes_back() -> None:
+    """A policy loan of 40 % is paid back in full with interest: undiscounted, what goes out less the services is minus the interest."""
+    tables = case_of()
+    f = describe(tables, "p1", 2030, "K")
+    assert f["options"]
+    case = Case(tables, rows_of(tables, "RAGNAROK_SimProjects")[0], "Sun", "generator", 2030, "K", mw=100)
+    finance = options(rules_of(tables, "K"), case, History(tables), "2030-01-01")[0].finance
+    assert finance is not None and finance.at_expected is not None
+    gross, net = outlay(finance, LOANS), outlay(finance, LOANS, net=True)
+    services = finance.at_expected.services["policy"]
+    assert gross and net
+    np.testing.assert_allclose(sum(net.values()), sum(gross.values()) - services.sum(), rtol=1e-12)
+    np.testing.assert_allclose(net[case.start + 3], -services[3], rtol=1e-12)
+    assert outlay(finance, SUBSIDY, net=True) == outlay(finance, SUBSIDY)
+
+
+def test_rows_that_act_on_nothing_are_said() -> None:
+    tables = case_of()
+    tables["RAGNAROK_SimPolicies"] += [rule("K", "investment_subsidie", 5, "currency/MW"), rule("K", "base_rate", 0.02, "0-1", "Nobody")]
+    wrong, notes = problems(tables, "K", [2030])
+    assert not wrong and len(notes) == 2 and "'investment_subsidie'" in notes[0] and "'Nobody' names nothing" in notes[1]
 
 
 @pytest.mark.parametrize("cap, by", [({"mw": 200}, "mw"), ({"cost": 20e6}, "cost"), ({"mwh": 200 * ENERGY}, "mwh"), ({"mw": 300, "cost": 20e6, "mwh": 1e9}, "cost")])
@@ -583,7 +629,7 @@ def test_rules_are_stated_changed_and_cleared_as_edits_of_their_sheets() -> None
     shown = view.policies(tables, "K", 2030)["rules"]
     assert shown["active"] and shown["max_policies"] == 2 and [set(p) for p in shown["forbidden"]] == [{SUBSIDY, LOANS}]
     one = next(b for b in shown["blocks"] if b["block"] == SUBSIDY)
-    assert one["limits"] == [{"year": None, "cost": 5e6, "mw": 10, "mwh": None}, {"year": 2031, "cost": None, "mw": None, "mwh": 7}]
+    assert one["limits"] == [{"year": None, "cost": 5e6, "mw": 10, "mwh": None, "projects": None}, {"year": 2031, "cost": None, "mw": None, "mwh": 7, "projects": None}]
     assert any("allocation, carry_over, budget_counts of investment_subsidy" in p for p in shown["problems"])
     for given in ({"allocation": "bids"}, {"carry_over": "yes"}, {"budget_counts": "spending"}):
         tables = choose(tables, "rules", policy="K", block=SUBSIDY, **given)

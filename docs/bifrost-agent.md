@@ -792,7 +792,7 @@ Recipes:
 | `set_market_rule` | W+confirm | State one rule of the market (such as price_rule = zonal, payment_rule = as_offered, price_cap = 500) in the project (sheet RAGNAROK_SimMar… |
 | `set_market_settings` | W | Change the settings of market runs, saved in the project |
 | `set_market_tariff` | W+confirm | State cells of one row of the sheets of list_market_tariffs |
-| `set_policy_limit` | W+confirm | Yearly limit of an automatic or chosen policy (budget, cap) on any of cost (currency), mw and mwh (energy of the first year of operation) |
+| `set_policy_limit` | W+confirm | Yearly limit of an automatic or chosen policy (budget, cap) on any of cost (currency), mw, mwh (energy of the first year of operation) and… |
 | `set_policy_pair` | W+confirm | Allow or forbid that one project has two policies of a set at the same time (policies used together) |
 | `set_policy_rules` | W+confirm | How a policy of a set applies (mandatory, automatic or chosen), and the most policies one project may have |
 | `set_policy_values` | W+confirm | State instruments of a policy set with their values in RAGNAROK_SimPolicies |

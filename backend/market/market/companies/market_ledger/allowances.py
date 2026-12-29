@@ -8,10 +8,10 @@ Algorithm:
 
     At the end of the year the yearly amount :math:`A` counts, for the simulated part of the year, and unused allotted allowances are sold where someone buys them:
 
-    $$ A' = A\,\frac{H}{8760\text{ or }8784}, \qquad R = (a + u)\,(B_{last} - B), \qquad Y = \sigma\,a\,(N + A' - \max(E, 0))^+ $$
-    ASCII: A' = A*H/hours of the year;  paid back = (a + u)*(B_last - B);  sale = sigma*a*max(N+A'-max(E,0), 0) (when allotted)
+    $$ A' = A\,\frac{H}{8760\text{ or }8784}, \qquad R = (a + u)\,(B_{last} - B), \qquad Y = \sigma\,a_s\,(N + A' - \max(E, 0))^+ $$
+    ASCII: A' = A*H/hours of the year;  paid back = (a + u)*(B_last - B);  sale = sigma*as*max(N+A'-max(E,0), 0) (when allotted)
 
-    :math:`E, N, A, B` in t, :math:`a, u` in currency/t, :math:`H`: simulated hours of the plant with the days a day stands for (h), :math:`\sigma`: 1 with a buyer, else 0.
+    :math:`E, N, A, B` in t, :math:`a, u` in currency/t, :math:`H`: simulated hours of the plant with the days a day stands for (h), :math:`\sigma`: 1 with a buyer, else 0, :math:`a_s`: what the buyer pays (currency/t), :math:`a` unless ``carbon_surplus_price`` states it.
 """
 
 from __future__ import annotations
@@ -108,7 +108,7 @@ class Allowances:
             free = row["free_t"] + terms.yearly(mw) * row["hours"] / hours_in_year(self.year)
             self._settle(row, terms, self._shortfall(terms, row["emissions_t"], free))
             if terms.allotted and terms.buyer is not None and (left := free - max(row["emissions_t"], 0.0)) > 0:
-                self._book.pay(terms.buyer, row["actor"], SOLD, name, left * terms.price, left, "t")
+                self._book.pay(terms.buyer, row["actor"], SOLD, name, left * terms.left_price, left, "t")
         self._rows = {}
 
     @property

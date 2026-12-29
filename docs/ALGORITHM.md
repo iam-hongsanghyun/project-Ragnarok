@@ -3106,3 +3106,31 @@ $$ B = A\, H / H_y $$
 ASCII: `B = A * H / Hy`
 
 with $H_y$ the hours of a year: 8760 when nothing is stated, the hours the user states, or those of the calendar year of each snapshot (`calendar`), so a run of a whole leap year gets $B = A$.
+
+## Policy settings as the user writes them
+
+`backend/market/policy/carbon/carbon.py`, `backend/market/policy/support/policy_reach.py`, `policy_rules.py`, `policy_choice/outlay.py`, `policy_choice/step.py`.
+
+**A ceiling on the price of a tonne.** With the market price $P$, the floor $F$ and the ceiling $K$ (currency/t):
+
+$$ p = \min(\max(P, F), K) $$
+
+ASCII: `p = min(max(P, F), K)`
+
+Where the floor is a charge on top with a receiver of its own, the allowance costs $a = \min(P, K)$ and the charge is $u = \min((F - P)^+, K - a)$. Example: $P$ = 20, $F$ = 30, $K$ = 25 give $a$ = 20 and $u$ = 5.
+
+**What is left of free allowances** is sold at its own price $a_s$ where one is stated, else at $a$.
+
+**Which row holds.** Of the rows of an instrument that reach a project in a year, the one with the smallest `priority` holds, then the narrowest target, then the narrower region. A row without a priority comes after those that have one.
+
+**A policy that needs another.** A set of policies $S$ can be chosen when, for every pair "$a$ needs $b$", $a \in S \Rightarrow b \in S$.
+
+**A budget that counts net.** With `cost_basis` = `net`, the cost of a policy in year $y$ is what is paid out less what comes back in that year:
+
+$$ c_y = o_y - r_y $$
+
+ASCII: `c[y] = o[y] - r[y]`
+
+with $o_y$ the money that goes out and $r_y$ what a contract pays back, a policy loan repays with interest, or a guarantee fee brings in (all currency). `gross` (the default) counts $o_y$ alone.
+
+**A limit on the number of projects.** Each selected project uses 1 of the limit $n$, whatever its size, in the order of the bids. It cannot be combined with `pro_rata`, which cuts every project instead of choosing among them.

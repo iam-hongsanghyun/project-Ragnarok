@@ -68,20 +68,20 @@ async def list_policy_sets(policy: str = "", year: int | None = None, project: s
         "State instruments of a policy set with their values in RAGNAROK_SimPolicies; a new policy name makes the set. values = {instrument: value}, null removes that row; names, units, limits and what works only "
         "together (all of a block in one call): list_policy_sets. units = {instrument: unit}, needed for a new row where there is a choice (currency/MW or 0-1, a share; rates are 0-1, 0.02 = 2 %). applies_to: all, a "
         "carrier, a type, an actor, a project or, for what acts on it (carbon_price and the carbon_ instruments, long_contract, REC income), a plant that stands; the narrowest holds. region: only in these regions of list_policy_sets (list or commas), together with applies_to, such as solar in one region; blank = everywhere. leave_out: projects and plants it does not hold for, [] clears. Several carriers for one value: a row each, move_policy_instrument(also=true). from_year, to_year: years of the decision it holds in; one instrument can have a row per span of years. region and from_year name the row, so leave it blank for the "
-        "row without them. source: where the numbers come from. terms: real or nominal, for rates. What is not given stays, '' clears. long_contract takes the name of a contract of RAGNAROK_SimContracts; ppa that of an offer of RAGNAROK_SimPpaOffers (several with commas), and it must be automatic or chosen (set_policy_rules) and needs ppa_price_rule. "
+        "row without them. source: where the numbers come from. terms: real or nominal, for rates. priority: which row holds where several fit, the smallest number first and before how narrow they are; blank = the narrowest. What is not given stays, '' clears. long_contract takes the name of a contract of RAGNAROK_SimContracts; ppa that of an offer of RAGNAROK_SimPpaOffers (several with commas), and it must be automatic or chosen (set_policy_rules) and needs ppa_price_rule. "
         "equity_return (0-1, any value above -1) sets the required return of equity of the projects it reaches in place of their own; equity_risk_price makes that return follow from risk at this price of one unit of volatility, not both for one project; risk_free_rate is the rate such a return starts from, not the base_rate of the loan, and is not used where the return is stated. "
         "Carbon: carbon_price in currency/t; carbon_floor = lowest price of a tonne, a charge on top paid to carbon_floor_receiver, or without that row a floor of the allowance price; carbon_paid_share = share to be bought; "
-        "carbon_free_benchmark (t/MWh) and carbon_free_amount (t/year, t/MW/year) = free allowances; carbon_receiver is paid (needed with any of them); carbon_surplus_buyer buys what is left, without it that lapses. These hold year by year, so a "
+        "carbon_free_benchmark (t/MWh) and carbon_free_amount (t/year, t/MW/year) = free allowances; carbon_receiver is paid (needed with any of them); carbon_surplus_buyer buys what is left, without it that lapses, at carbon_surplus_price (blank: the allowance price); carbon_ceiling = highest price of a tonne, floor included. These hold year by year, so a "
         "rising share is a row per span of years, and in a year without a carbon_price row a tonne costs nothing. With a share below 1 and no benchmark or amount, RAGNAROK_SimMarket needs carbon_in_offer = full, paid or share (then carbon_offer_share). "
         "Nothing has a default: ask the user for every number. Afterwards list_policy_sets shows what is still missing. Guarded when autonomy=manual."
     ),
 )
 async def set_policy_values(
     policy: str, values: dict[str, float | str | None], applies_to: str = "all", region: list[str] | str = "",
-    leave_out: list[str] | str | None = None, from_year: int | None = None, to_year: int | str | None = None, units: dict[str, str] | None = None, source: str | None = None, terms: str | None = None, confirm: bool = False
+    leave_out: list[str] | str | None = None, from_year: int | None = None, to_year: int | str | None = None, units: dict[str, str] | None = None, source: str | None = None, terms: str | None = None, confirm: bool = False, priority: float | str | None = None
 ) -> Any:
     choice = {"policy": policy, "values": values, "applies_to": applies_to, "region": region or None, "leave_out": leave_out, "from_year": from_year, "to_year": to_year,
-              "units": units, "source": source, "terms": terms}
+              "units": units, "source": source, "terms": terms, "priority": priority}
     return await _choose("values", f"State {', '.join(values)} of the policy set {policy} for {applies_to}{f' in {region}' if region else ''}.", choice, confirm)
 
 
@@ -137,17 +137,18 @@ async def change_policy_set(action: Literal["copy", "rename", "delete"], policy:
         "priority (smallest priority of RAGNAROK_SimProjects first), pro_rata (all cut by one share); budget_counts, for a cost limit: spending (the money paid out in each year) or commitment (all of it in the year of the decision); "
         "carry_over: yes = what is left goes on to the next year. For allocation=bids: pays = what a selected project gets for its whole term: stated (the value of the policy), own_bid (pay as bid) or last_bid (all get the bid of "
         "the last one selected); own_bid and last_bid only for investment_subsidy and public_connection (currency/MW), long_contract and rec_income (currency/MWh), and the bid is then in that unit; highest_bid = a higher bid is "
-        "refused, '' = none. max_policies: a whole number, of automatic and chosen ones, '' = no limit; it needs no block. What is not given stays, '' clears. Nothing has a default: ask the "
+        "refused, '' = none. fallback_worth (currency/MW): what a seller weighing a ppa expects from this policy where a bid pays it, blank = 0. cost_basis: what a cost limit counts: gross (money that goes out) or net (less what a contract pays back, a policy loan repays, and the guarantee fee), blank = gross. max_policies: a whole number, of automatic and chosen ones, '' = no limit; it needs no block. What is not given stays, '' clears. Nothing has a default: ask the "
         "user. Guarded when autonomy=manual."
     ),
 )
 async def set_policy_rules(
     policy: str, block: str | None = None, applies: Literal["mandatory", "automatic", "chosen", ""] | None = None, allocation: Literal["bids", "priority", "pro_rata", ""] | None = None,
     budget_counts: Literal["spending", "commitment", ""] | None = None, carry_over: Literal["yes", "no", ""] | None = None,
-    pays: Literal["stated", "own_bid", "last_bid", ""] | None = None, highest_bid: float | str | None = None, max_policies: int | str | None = None, confirm: bool = False
+    pays: Literal["stated", "own_bid", "last_bid", ""] | None = None, highest_bid: float | str | None = None, max_policies: int | str | None = None, confirm: bool = False,
+    fallback_worth: float | str | None = None, cost_basis: Literal["gross", "net", ""] | None = None
 ) -> Any:
     choice = {"policy": policy, "block": block, "applies": applies, "allocation": allocation, "budget_counts": budget_counts, "carry_over": carry_over, "pays": pays, "highest_bid": highest_bid,
-              "max_policies": max_policies}
+              "max_policies": max_policies, "fallback_worth": fallback_worth, "cost_basis": cost_basis}
     return await _choose("rules", f"State how {block or 'policies'} of the policy set {policy} {'applies' if block else 'apply'}.", choice, confirm)
 
 
@@ -161,9 +162,12 @@ async def order_policies(policy: str, order: list[str], confirm: bool = False) -
 
 @mcp.tool(
     annotations=_EDIT,
-    description="Allow or forbid that one project has two policies of a set at the same time (policies used together). Every pair is allowed until it is forbidden; a mandatory policy goes with all. Guarded when autonomy=manual.",
+    description="Allow or forbid that one project has two policies of a set at the same time (policies used together). Every pair is allowed until it is forbidden; a mandatory policy goes with all. needs (true or false), in place of together: whether first is only had with second. Guarded when autonomy=manual.",
 )
-async def set_policy_pair(policy: str, first: str, second: str, together: bool, confirm: bool = False) -> Any:
+async def set_policy_pair(policy: str, first: str, second: str, together: bool = True, confirm: bool = False, needs: bool | None = None) -> Any:
+    if needs is not None:
+        choice = {"policy": policy, "first": first, "second": second, "needs": "yes" if needs else "no"}
+        return await _choose("pair", f"{first} {'needs' if needs else 'does not need'} {second} in the policy set {policy}.", choice, confirm)
     choice = {"policy": policy, "first": first, "second": second, "together": "yes" if together else "no"}
     return await _choose("pair", f"{'Allow' if together else 'Forbid'} {first} together with {second} in the policy set {policy}.", choice, confirm)
 
@@ -171,14 +175,15 @@ async def set_policy_pair(policy: str, first: str, second: str, together: bool, 
 @mcp.tool(
     annotations=_EDIT,
     description=(
-        "Yearly limit of an automatic or chosen policy (budget, cap) on any of cost (currency), mw and mwh (energy of the first year of operation); the first that is reached stops. year: only that year, not given = every year without a row "
+        "Yearly limit of an automatic or chosen policy (budget, cap) on any of cost (currency), mw, mwh (energy of the first year of operation) and projects (their number); the first that is reached stops. year: only that year, not given = every year without a row "
         "of its own; a year with all blank has no limit. What is not given stays, '' clears, remove=true takes the row away. How it is shared out: set_policy_rules. Guarded when autonomy=manual."
     ),
 )
 async def set_policy_limit(
-    policy: str, block: str, year: int | None = None, cost: float | str | None = None, mw: float | str | None = None, mwh: float | str | None = None, remove: bool = False, confirm: bool = False
+    policy: str, block: str, year: int | None = None, cost: float | str | None = None, mw: float | str | None = None, mwh: float | str | None = None, remove: bool = False, confirm: bool = False,
+    projects: int | str | None = None
 ) -> Any:
-    choice = {"policy": policy, "block": block, "year": year, "cost": cost, "mw": mw, "mwh": mwh, "remove": remove or None}
+    choice = {"policy": policy, "block": block, "year": year, "cost": cost, "mw": mw, "mwh": mwh, "projects": projects, "remove": remove or None}
     return await _choose("limit", f"{'Remove' if remove else 'State'} the limit of {block} of the policy set {policy} for {year or 'every year'}.", choice, confirm)
 
 

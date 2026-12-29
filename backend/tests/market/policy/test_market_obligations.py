@@ -109,7 +109,7 @@ def test_what_the_share_is_taken_of(obligation: dict[str, Any], owed: float) -> 
 
 @pytest.mark.parametrize(("change", "said"), [
     ({"ask": None}, "ask_price is blank"), ({"rule": "stated"}, "no row named certificate_price"), ({"obligation": {"base": "sun"}}, "not one of generation"),
-    ({"obligation": {"applies_to": "Nobody"}}, "applies_to 'Nobody'"), ({"obligation": {"penalty_to": "Nobody"}}, "penalty_to 'Nobody'"), ({"share": 1.5}, "between 0 and 1"),
+    ({"obligation": {"applies_to": "Nobody"}}, "applies_to 'Nobody'"), ({"obligation": {"penalty_to": "Nobody"}}, "penalty_to 'Nobody'"), ({"share": -0.5}, "cannot be below 0"),
 ])
 def test_what_is_missing_or_wrong_is_named(change: dict[str, Any], said: str) -> None:
     with pytest.raises(ExchangeError, match=said):

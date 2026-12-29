@@ -281,7 +281,8 @@ function Part({ part, row, label, said, about, onState, onSwitch }: {
           </select>
         )}
       </td>
-      <td>{row && <Field label={`Source: ${label}`} value={text(row.source)} onCommit={(v) => more({ source: v })} />}</td>
+      <td>{row && <Field label={`Source: ${label}`} value={text(row.source)} onCommit={(v) => more({ source: v })} />}
+        {row && <Field label={`Priority: ${label}`} value={text(row.priority)} placeholder="priority (narrowest first)" className="msim-number" onCommit={(v) => more({ priority: v })} />}</td>
       {onSwitch && <td>{row && <input type="checkbox" aria-label={`On: ${label}`} checked={row.on === true} onChange={(e) => onSwitch(e.target.checked)} />}</td>}
     </tr>
   );

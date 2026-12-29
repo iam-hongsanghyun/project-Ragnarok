@@ -54,6 +54,21 @@ def test_the_higher_of_price_and_floor_is_paid(floor: float, to: str | None, pri
     assert t.cost(100, 80) == max(20, floor) * 80
 
 
+@pytest.mark.parametrize(("floor", "to", "ceiling", "price", "top_up"), [
+    (None, None, 15, 15, 0), (30, None, 25, 25, 0), (30, "Fund", 25, 20, 5), (30, "Fund", 12, 12, 0), (None, None, 50, 20, 0), (None, None, -5, -5, 0)])
+def test_a_ceiling_cuts_price_and_floor(floor: float | None, to: str | None, ceiling: float, price: float, top_up: float) -> None:
+    """The market price is 20; p = min(max(P, F), K), and the charge on top is what is left of it above the allowance."""
+    t = terms(PRICE, TO, ("carbon_ceiling", ceiling, "currency/t"), *([("carbon_floor", floor, "currency/t")] if floor else []), *([("carbon_floor_receiver", to, "actor")] if to else []))
+    assert (t.price, t.top_up) == (price, top_up)
+    assert t.cost(100, 80) == pytest.approx((price + top_up) * 80)
+
+
+def test_what_is_left_can_have_a_price_of_its_own() -> None:
+    """30 t are left of 50 t free. At 8 per tonne they bring 240, and one more MWh gives up 0.3 t of them."""
+    t = terms(PRICE, TO, ("carbon_free_benchmark", 0.5, "t/MWh"), ("carbon_surplus_buyer", "Fund", "actor"), ("carbon_surplus_price", 8, "currency/t"))
+    assert t.cost(100, 20) == pytest.approx(-8 * 30) and t.offered(0.2) == pytest.approx(-8 * 0.3) and t.cost(100, 60) == pytest.approx(20 * 10)
+
+
 @pytest.mark.parametrize(("share", "cost", "full", "paid", "half"), [(0, 0, 18, 0, 9), (0.5, 800, 18, 9, 13.5), (1, 1600, 18, 18, 18)])
 def test_the_share_that_is_paid_and_what_the_offer_holds(share: float, cost: float, full: float, paid: float, half: float) -> None:
     """80 t at 20; a MWh emits 0.9 t, so its full price is 18."""

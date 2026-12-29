@@ -61,8 +61,8 @@ def obligation_of(i: int, r: Row, kinds: dict[str, str]) -> Obligation:
         raise ExchangeError(f"{where}: applies_to {whom!r} is no name and no type in RAGNAROK_SimActors")
     if base not in BASES:
         raise ExchangeError(f"{where}: base is {base!r}, not one of {', '.join(BASES)}")
-    if not 0 <= share <= 1:
-        raise ExchangeError(f"{where}: share is {share:g}, not between 0 and 1")
+    if share < 0:
+        raise ExchangeError(f"{where}: share is {share:g}; certificates per MWh cannot be below 0")
     if penalty < 0:
         raise ExchangeError(f"{where}: penalty_price is below 0")
     if receiver not in kinds and receiver != OUTSIDE:

@@ -19,6 +19,7 @@ OUTSIDE = use("exchange.OUTSIDE")
 is_blank = use("exchange.is_blank")
 name_of = use("exchange.name_of")
 names_in = use("exchange.names_in")
+number = use("exchange.number")
 NO = use("exchange.NO")
 YES = use("exchange.YES")
 only = use("exchange.only")
@@ -114,14 +115,14 @@ def _checked(sheets: Tables, plan: SheetPlan, policy: str) -> dict[str, Any]:
         if first > last:
             raise _refuse(f"{r['instrument']} for {r['applies_to']}: from_year {first:g} is after to_year {last:g}")
         for other, o in after.items():
-            if other == key or str(o.get("policy")) != str(r["policy"]) or any(text(o.get(c)) != text(r.get(c)) for c in ("instrument", "applies_to")):
+            if other == key or str(o.get("policy")) != str(r["policy"]) or any(text(o.get(c)) != text(r.get(c)) for c in ("instrument", "applies_to")) or (text(o.get("priority")) != text(r.get("priority")) and text(o.get("from_year")) != text(r.get("from_year"))):
                 continue
             if not _same_place(reach, r, o):
                 continue
             begins, ends = years(other, o)
             if (moved and begins == first) or (begins <= last and first <= ends and _on(r, key) and _on(o, other)):
                 raise _refuse(f"{r['instrument']} for {r['applies_to']} would have two rows in the same year{' and region' if names_in(r.get('region')) else ''} (the other is row {other}). "
-                              "State another region or other years, or switch one off")
+                              "State another region, other years or a priority, or switch one off")
     return plan.said() | {"policy": policy}
 
 
@@ -164,10 +165,10 @@ def values(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
 
     ``values`` = ``{instrument: value}``, ``None`` removes the row. ``units`` = ``{instrument: unit}``, needed for a new row where the instrument has more than
     one. ``applies_to`` (blank: all), ``region`` (blank: everywhere) and ``from_year`` (blank: no first year) name the rows. ``leave_out`` (projects and plants it does
-    not hold for), ``to_year``, ``source`` and ``terms`` go to every row that is stated; one
+    not hold for), ``to_year``, ``source``, ``terms`` and ``priority`` (which row holds where several fit, the smallest number first) go to every row that is stated; one
     that is not given stays, and a blank text clears it. What the rows have besides is kept.
     """
-    only(given, "policy", "applies_to", "region", "leave_out", "from_year", "to_year", "values", "units", "source", "terms")
+    only(given, "policy", "applies_to", "region", "leave_out", "from_year", "to_year", "values", "units", "source", "terms", "priority")
     policy, rows = _of(sheets, given)
     whom, since = text(given.get("applies_to")) or "all", _year("from_year", given.get("from_year"))
     asked, units, plan = given.get("values") or {}, given.get("units") or {}, _plan(sheets)
@@ -187,6 +188,8 @@ def values(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
         more["to_year"] = _year("to_year", given["to_year"])
     if given.get("source") is not None:
         more["source"] = text(given["source"]) or None
+    if given.get("priority") is not None:
+        more["priority"] = number(POLICIES, 0, given, "priority") if text(given["priority"]) else None
     terms = None if given.get("terms") is None else text(given["terms"])
     if terms not in (None, "", "real", "nominal"):
         raise _refuse(f"terms is {terms!r}; it can be real, nominal")

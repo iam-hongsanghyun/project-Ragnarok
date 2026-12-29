@@ -1114,6 +1114,12 @@
     "unit": "-",
     "need": "no",
     "meaning": "Names of projects and standing plants for which this row does not hold. Commas between several. Blank = none"
+   },
+   {
+    "name": "priority",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Which row holds where several fit: the smallest number first, before how narrow the rows are. Blank = after every row with a number, and among those the narrowest holds"
    }
   ]
  },
@@ -3101,6 +3107,18 @@
     "unit": "-",
     "need": "no",
     "meaning": "Most policies one project can have. Only in the row where `block` is `all`. Mandatory policies are not counted. Blank = no limit"
+   },
+   {
+    "name": "fallback_worth",
+    "unit": "currency/MW",
+    "need": "no",
+    "meaning": "What a seller who weighs a `ppa` expects from this policy where it is paid by a bid, as worth of the equity on the start-up day: the way out it gives up by signing. Blank = 0"
+   },
+   {
+    "name": "cost_basis",
+    "unit": "-",
+    "need": "no",
+    "meaning": "What a limit on cost counts of what the policy pays: `gross` (money that goes out; what comes back is not taken off) or `net` (less what a contract pays back, what a policy loan repays with interest, and the guarantee fee). Blank = `gross`"
    }
   ]
  },
@@ -3131,6 +3149,12 @@
     "unit": "-",
     "need": "yes",
     "meaning": "Another policy"
+   },
+   {
+    "name": "relation",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`apart`: the two do not go together. `needs`: `first` is only had together with `second`. Blank = `apart`"
    }
   ]
  },
@@ -3179,6 +3203,12 @@
     "unit": "MWh",
     "need": "no",
     "meaning": "Energy in a year that this policy covers, from the plants newly selected in that year (as in their first year of operation). Blank = none"
+   },
+   {
+    "name": "projects",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Number of projects newly selected in that year. Blank = none"
    }
   ]
  },
@@ -4063,6 +4093,12 @@
     "unit": "-",
     "need": "no",
     "meaning": "Limit that stopped or reduced requests. For cost, its year too. Blank = nothing was stopped"
+   },
+   {
+    "name": "projects_limit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Limit on the number of projects of the year, with what was carried over"
    }
   ]
  },
