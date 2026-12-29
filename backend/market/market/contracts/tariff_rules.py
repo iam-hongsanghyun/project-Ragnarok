@@ -176,6 +176,8 @@ def lacking(tables: Tables, policy: Any) -> tuple[list[str], list[str]]:
             between(RULES, i, r, "follow")
             if not is_blank(r.get("recover_years")) and (number(RULES, i, r, "recover_years") < 1 or number(RULES, i, r, "recover_years") % 1):
                 raise ExchangeError(f"{RULES}, row {i}: recover_years is {r['recover_years']}, not a whole number from 1 up; blank = not recovered")
+            if is_blank(r.get("recover_years")):
+                notes.append(f"{RULES}, row {i}: recover_years is blank, so what a year's income of {seller} falls short of its costs is not in the tariff of any later year")
             if not is_blank(r.get("most_change")) and number(RULES, i, r, "most_change") < 0:
                 raise ExchangeError(f"{RULES}, row {i}: most_change is below 0")
             groups = Groups(tables)

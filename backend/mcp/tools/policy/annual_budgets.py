@@ -37,9 +37,9 @@ async def get_annual_budgets(pathway_config: dict[str, Any] | None = None, run_n
 
 @mcp.tool(annotations=_EDIT, description=(
     "Cap or floor the annual energy (MWh) of one generator, or change the annual limit of a row of the global_constraints sheet, such as a CO2 cap (tCO2) (annual budget). For a whole carrier or a month use the sheet RAGNAROK_PeriodBudgets (edit_sheet) or set_run_settings(constraints). Add or replace one annual budget: component generators | global_constraints, name, attribute e_sum_max | e_sum_min | constant, annual (per year, in the "
-    "attribute's unit). The horizon value reaches PyPSA at run time; apply_annual_budgets writes it into the workbook rows."))
-async def set_annual_budget(component: str, name: str, attribute: str, annual: float, confirm: bool = False) -> Any:
-    body = {"component": component, "name": name, "attribute": attribute, "annual": annual}
+    "attribute's unit). year_hours: hours of the year the value is for, a number or 'calendar' (8784 in a leap year); '' = 8760, and without it the row keeps what it states. The horizon value reaches PyPSA at run time; apply_annual_budgets writes it into the workbook rows."))
+async def set_annual_budget(component: str, name: str, attribute: str, annual: float, confirm: bool = False, year_hours: float | str | None = None) -> Any:
+    body = {"component": component, "name": name, "attribute": attribute, "annual": annual, **({} if year_hours is None else {"yearHours": year_hours})}
     if _needs_confirm(cheap=True) and not confirm:
         return _preview(f"Set the annual budget {component}.{name}.{attribute} = {annual:g}/yr.", body)
     return await _post("/api/annual-budgets/set", body)

@@ -7,7 +7,7 @@ The contracts are the model sheet ``RAGNAROK_FuelContracts``, saved with the pro
 ``carrier``        the fuel. It needs a market price (``RAGNAROK_FuelPrices`` or ``carriers.fuel_cost_thermal``)
 ``from_year``      first calendar year it holds in; blank = always before ``to_year``
 ``to_year``        last calendar year it holds in; blank = no end
-``price``          currency per MWh of fuel
+``price``          currency per MWh of fuel; below 0 = the buyer is paid for taking it
 ``transport``      currency per MWh of fuel taken, on top of ``price``; blank = none
 ``quantity``       the most it delivers, MWh of fuel per year; blank = no maximum
 ``take_or_pay``    paid for even when it is not used, MWh of fuel per year; blank = no such duty
@@ -43,6 +43,7 @@ SHEET = "RAGNAROK_FuelContracts"
 #: What identifies a row, and its number columns.
 KEY = ("name", "from_year")
 _NUMBERS = ("price", "transport", "quantity", "take_or_pay", "unused_price")
+_SIGNED = ("price", "transport", "unused_price")  # an amount of money may be below 0, a quantity of fuel not
 SPOT, NONE = "spot", "none"
 _BURNS = (ROLE_GENERATOR, ROLE_SUPPLIER, ROLE_LINK_DIRECT)  # a supplied Link burns what its supply generator already counts
 
@@ -112,9 +113,9 @@ def read(model: dict[str, Any] | None) -> list[Contract]:
             value = math.nan if isinstance(row[column], bool) else float(row[column])
         except (TypeError, ValueError):
             value = math.nan
-        if math.isfinite(value) and value >= 0:
+        if math.isfinite(value) and (value >= 0 or column in _SIGNED):
             return value
-        problems.append(f"{where}: {column} {row[column]!r} is not a number 0 or more")
+        problems.append(f"{where}: {column} {row[column]!r} is not a number{'' if column in _SIGNED else ' 0 or more'}")
         return None
 
     def year(where: str, row: dict[str, Any], column: str) -> int | None:
@@ -147,6 +148,10 @@ def read(model: dict[str, Any] | None) -> list[Contract]:
             problems.append(f"{where}: take_or_pay {duty:g} is above quantity {most:g}")
         if values["unused_price"] is not None and not duty:
             problems.append(f"{where}: unused_price needs a take_or_pay quantity")
+        paid = values["price"] if values["unused_price"] is None else values["unused_price"]
+        if duty and paid is not None and paid < 0:
+            problems.append(f"{where}: {'price' if values['unused_price'] is None else 'unused_price'} {paid:g} would pay for fuel that is not taken, and a payment "
+                            "for the part below take_or_pay has no linear form when it is below 0. State unused_price 0 or more, or leave take_or_pay blank")
         beyond = SPOT if _blank(row.get("beyond")) else str(row["beyond"]).strip().lower()
         if beyond not in (SPOT, NONE):
             problems.append(f"{where}: beyond must be {SPOT} or {NONE}, got {row.get('beyond')!r}")

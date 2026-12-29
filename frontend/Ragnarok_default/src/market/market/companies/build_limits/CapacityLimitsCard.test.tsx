@@ -38,7 +38,7 @@ it('shows what is used and left, a later year, a yearly limit and a wrong row', 
   expect(lines[1]).toContain('Region north');
   expect(lines[1]).toContain('6,000 (2035)');
   expect(lines[2]).toContain('Begins in one yearwind');
-  expect(lines[2]).toContain('----');
+  expect(lines[2]).toContain('----Remove');
   expect(lines[4]).toBe('bus X is not in buses');
   expect(root.textContent).toContain('a note');
 });
@@ -72,4 +72,11 @@ it('says why the server refuses a row', async () => {
   await settle();
   expect(root.textContent).toContain('from_year is after to_year');
   expect(edit).not.toHaveBeenCalled();
+});
+
+it('states the queue of a yearly limit', async () => {
+  const { edit, at } = await show();
+  const select = at('Limit 3: queue') as unknown as HTMLSelectElement;
+  act(() => { select.value = 'next_that_fits'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(edit).toHaveBeenLastCalledWith(LIMITS, [{ op: 'set', row: 2, column: 'queue', value: 'next_that_fits' }]);
 });

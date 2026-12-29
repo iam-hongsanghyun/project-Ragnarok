@@ -41,6 +41,9 @@ The Link convention (one home for it):
   (``v = mc / eta``, reported as source ``workbook``): its fuel is on the supplier, so that value is non-fuel cost
   (the plants catalogue writes ``vom x eta`` there). A Generator has no such fallback: its static value may hold fuel.
 * A Generator on a fuel (non-electricity) bus is a SUPPLIER: priced per MWh_th, efficiency 1 when blank.
+* ``carriers.is_electricity`` (true / false) says it for a carrier whose name does not; blank = by the names above.
+* A StorageUnit has no fuel: a VOM row is its ``marginal_cost``, which PyPSA charges on discharge.
+* An efficiency below 0 is used as stated, with a note. At 0 a Generator has no cost per MWh (fuel / 0); a Link has one, per MWh of its input.
 """
 from __future__ import annotations
 
@@ -58,6 +61,7 @@ from backend.app.hook_registry.table import use
 from .inputs import (
     PriceSet,
     VomTable,
+    electric_carriers,
     price_set,
     priced_carriers,
     read_price_scenarios,
@@ -70,7 +74,9 @@ limits = use("project_settings.limits")
 
 #: Bus carriers that mean electricity (mirrors ``backend/component/generation/plants/thermal._AC``).
 ELECTRIC_BUS_CARRIERS = frozenset({"", "ac", "dc", "electricity", "elec", "power"})
-GENERATOR, LINK = "Generator", "Link"
+GENERATOR, LINK, STORAGE = "Generator", "Link", "StorageUnit"
+#: Component -> its list in the network.
+LISTS = {GENERATOR: "generators", LINK: "links", STORAGE: "storage_units"}
 #: Roles of a unit.
 ROLE_GENERATOR, ROLE_SUPPLIER = "generator", "supplier"
 ROLE_LINK_SUPPLIED, ROLE_LINK_DIRECT, ROLE_VOM_ONLY = "link-supplied", "link-direct", "vom-only"
@@ -94,7 +100,10 @@ def _text(value: Any) -> str:
     return "" if value is None or (isinstance(value, float) and math.isnan(value)) else str(value).strip()
 
 
-def is_electric_bus_carrier(carrier: str) -> bool:
+def is_electric_bus_carrier(carrier: str, stated: dict[str, bool] | None = None) -> bool:
+    """Whether a bus of ``carrier`` is electricity: as ``stated`` (:func:`.inputs.electric_carriers`), else by its name."""
+    if stated and carrier in stated:
+        return stated[carrier]
     return carrier.strip().lower() in ELECTRIC_BUS_CARRIERS
 
 
@@ -102,13 +111,13 @@ def is_electric_bus_carrier(carrier: str) -> bool:
 class UnitSpec:
     """One unit the module prices, from the workbook rows (no network needed)."""
 
-    component: str            # "Generator" | "Link"
+    component: str            # "Generator" | "Link" | "StorageUnit"
     name: str
     carrier: str              # the unit's own carrier
     role: str
     fuel_carrier: str | None  # the carrier whose price applies
     suppliers: tuple[str, ...]  # link-supplied: the supply Generators priced for it
-    needs_eta: bool           # a positive efficiency must be stated
+    needs_eta: bool           # an efficiency must be stated
     eta_problem: str | None   # why the stated efficiency is unusable (None = fine)
     vom: float                # currency/MWh_el (0 when no row)
     vom_source: str           # "name" | "carrier" | "workbook" | "none"
@@ -145,8 +154,10 @@ def resolve_units(model: dict[str, Any], vom: VomTable | None = None, priced: se
     pw_gen = _curve_names(model, "generators-marginal_cost-pw")
     pw_link = _curve_names(model, "links-marginal_cost-pw") | _curve_names(model, "links-efficiency-pw")
 
+    electric = electric_carriers(model)
+
     def is_fuel_bus(bus: str) -> bool:
-        return not is_electric_bus_carrier(bus_carrier.get(bus, ""))
+        return not is_electric_bus_carrier(bus_carrier.get(bus, ""), electric)
 
     gens = _rows(model, "generators")
     suppliers_at: dict[str, list[tuple[str, str]]] = {}
@@ -155,16 +166,16 @@ def resolve_units(model: dict[str, Any], vom: VomTable | None = None, priced: se
         if carrier in priced and is_fuel_bus(bus):
             suppliers_at.setdefault(bus, []).append((str(g["name"]), carrier))
 
-    def eta_check(row: dict[str, Any], series: set[str], *, blank_ok: bool) -> tuple[bool, str | None]:
-        """``(needs_eta, problem)``: a stated efficiency must be > 0; blank is a problem unless a series or ``blank_ok``."""
+    def eta_check(row: dict[str, Any], series: set[str], *, blank_ok: bool, divides: bool = True) -> tuple[bool, str | None]:
+        """``(needs_eta, problem)``: blank is a problem unless a series or ``blank_ok``, and 0 where the fuel price is divided by it."""
         name = str(row["name"])
         if name in series:
             return True, None
         eta = _num(row.get("efficiency"))
         if eta is None:
             return (not blank_ok), (None if blank_ok else "efficiency is blank (PyPSA would silently use 1)")
-        if eta <= 0:
-            return True, f"efficiency {eta:g} is not > 0"
+        if eta == 0 and divides:
+            return True, "efficiency is 0, and fuel price / 0 is no number the solver can take as a cost"
         return True, None
 
     out: list[UnitSpec] = []
@@ -221,22 +232,48 @@ def resolve_units(model: dict[str, Any], vom: VomTable | None = None, priced: se
             skip = "piecewise efficiency / marginal_cost curve (its own cost curve is kept)"
         elif skip is None and (_num(ln.get("stand_by_cost")) or 0.0) > 0:
             skip = "part-load link (stand_by_cost: its fuel price is inside its curve)"
-        needs, problem = eta_check(ln, link_eta_series, blank_ok=False)
+        needs, problem = eta_check(ln, link_eta_series, blank_ok=False, divides=False)
         if v is None and role == ROLE_LINK_SUPPLIED:
             # The fuel is on the supplier, so the Link's own static marginal_cost is its non-fuel cost per MWh_th
             # (the plants catalogue writes vom x eta there): keep it as the VOM rather than dropping it to 0.
             mc0, eta0 = _num(ln.get("marginal_cost")), _num(ln.get("efficiency"))
-            if mc0 and eta0 and eta0 > 0:
+            if mc0 and eta0:
                 v, vsrc = mc0 / eta0, "workbook"
+            elif mc0 and eta0 == 0 and skip is None:
+                skip = "its efficiency is 0, so its marginal cost cannot be stated per MWh of output (its own is kept)"
         out.append(UnitSpec(LINK, name, carrier, role, fuel_carrier, suppliers, needs, problem, float(v or 0.0), vsrc, skip))
+
+    pw_storage = _curve_names(model, "storage_units-marginal_cost-pw")
+    for su in _rows(model, "storage_units"):
+        name, carrier = str(su["name"]), _text(su.get("carrier"))
+        v, vsrc = vom.lookup(STORAGE, name, carrier)
+        if v is not None:
+            skip = "piecewise marginal_cost curve (its own cost curve is kept)" if name in pw_storage else None
+            out.append(UnitSpec(STORAGE, name, carrier, ROLE_VOM_ONLY, None, (), False, None, float(v), vsrc, skip))
     return out
+
+
+def bus_notes(model: dict[str, Any], specs: list[UnitSpec]) -> list[str]:
+    """Bus carriers that are read as a fuel though no fuel of a unit there has their name: the user may mean electricity."""
+    from .inputs import ELECTRIC_COLUMN
+
+    stated = electric_carriers(model)
+    carrier_of = {str(b["name"]): _text(b.get("carrier")) for b in _rows(model, "buses")}
+    bus_of = {str(g["name"]): _text(g.get("bus")) for g in _rows(model, "generators")}
+    found: dict[str, list[str]] = {}
+    for s in specs:
+        here = carrier_of.get(bus_of.get(s.name, ""), "") if s.role == ROLE_SUPPLIER else ""
+        if here and here not in stated and here != s.carrier:
+            found.setdefault(here, []).append(s.name)
+    return [f"Fuel costs: a bus of carrier '{c}' is read as a fuel, not as electricity, so {', '.join(names)} there supplies fuel (priced per MWh of fuel, efficiency 1 when "
+            f"blank). If it is electricity, set carriers.{ELECTRIC_COLUMN} of '{c}' to true; false keeps it so without this note." for c, names in found.items()]
 
 
 def efficiency_problems(units: list[UnitSpec]) -> list[str]:
     """Human-readable lines for every unit that is priced (or carries a VOM) with an unusable efficiency.
 
     Skipped units are not priced, so they are not a problem. A priced Generator, and every Link, needs a stated
-    efficiency > 0: dividing the fuel price by a silent 1 understates the fuel cost.
+    efficiency: dividing the fuel price by a silent 1 understates the fuel cost. Dividing it by 0 gives no cost.
     """
     return [f"{u.component} {u.name}: {u.eta_problem}" for u in units if u.eta_problem and u.skip is None]
 
@@ -249,7 +286,7 @@ def raise_on_efficiency_problems(units: list[UnitSpec]) -> None:
             status_code=400,
             detail=(
                 f"Fuel costs: {shown}. A priced unit's marginal cost is fuel price / efficiency + VOM, so it needs a stated "
-                "efficiency > 0 (Generator / Link `efficiency`, or a `<list>-efficiency` series). Fix the rows, or turn the "
+                "efficiency (Generator / Link `efficiency`, or a `<list>-efficiency` series). Fix the rows, or turn the "
                 "module off with options.fuelCosts.enabled = false."
             ),
         )
@@ -305,6 +342,13 @@ def _dense(network: pypsa.Network, component: str, attr: str) -> pd.DataFrame:
     return network.get_switchable_as_dense(component, attr).astype(float)
 
 
+def _dense_inputs(network: pypsa.Network) -> tuple[dict[str, pd.DataFrame], dict[str, pd.DataFrame]]:
+    """``(efficiency, marginal cost)`` by component and unit on the snapshots. A StorageUnit has no efficiency here: 1."""
+    mc = {c: _dense(network, c, "marginal_cost") for c in LISTS}
+    eta = {c: _dense(network, c, "efficiency") for c in (GENERATOR, LINK)}
+    return eta | {STORAGE: pd.DataFrame(1.0, index=mc[STORAGE].index, columns=mc[STORAGE].columns)}, mc
+
+
 def _apply_specs(
     specs: list[UnitSpec],
     snaps: pd.Index,
@@ -327,8 +371,9 @@ def _apply_specs(
         if s.skip is not None:
             units.append(AppliedUnit(s, eta, fuel, mc_old, mc_old.copy(), "skipped", s.skip))
             continue
-        if s.needs_eta and not bool(((eta > 0) & np.isfinite(eta)).all()):
-            problems.append(f"{s.component} {s.name}: efficiency is <= 0 or blank on a modelled snapshot{where}")
+        divides = s.role in (ROLE_GENERATOR, ROLE_SUPPLIER)
+        if s.needs_eta and not bool((np.isfinite(eta) & ((eta != 0) | (not divides))).all()):
+            problems.append(f"{s.component} {s.name}: efficiency is {'0 or ' if divides else ''}blank on a modelled snapshot{where}" + (" (fuel price / 0 is no cost)" if divides else ""))
             continue
         if s.role != ROLE_VOM_ONLY and (fuel is None or fuel.notna().sum() == 0):
             why = f"no price for carrier '{s.fuel_carrier}' on any modelled snapshot" if s.fuel_carrier else "no fuel carrier"
@@ -342,7 +387,7 @@ def _apply_specs(
         elif s.role == ROLE_LINK_DIRECT:
             assert fuel is not None
             mc_new = fuel.add(eta * s.vom).where(fuel.notna(), mc_old)
-        elif s.component == GENERATOR:                # VOM only: marginal cost = VOM
+        elif s.component != LINK:                     # VOM only: marginal cost = VOM
             mc_new = pd.Series(s.vom, index=snaps, dtype=float)
         else:                                         # VOM only on a Link: per MW of p0
             mc_new = eta * s.vom
@@ -373,15 +418,14 @@ def build_plan(network: pypsa.Network, model: dict[str, Any], currency: str, max
     specs = resolve_units(model, vom, priced)
     raise_on_efficiency_problems(specs)
 
-    eta_dense = {GENERATOR: _dense(network, GENERATOR, "efficiency"), LINK: _dense(network, LINK, "efficiency")}
-    mc_dense = {GENERATOR: _dense(network, GENERATOR, "marginal_cost"), LINK: _dense(network, LINK, "marginal_cost")}
-    present = {GENERATOR: set(network.generators.index), LINK: set(network.links.index)}
+    eta_dense, mc_dense = _dense_inputs(network)
+    present = {c: set(getattr(network, attr).index) for c, attr in LISTS.items()}
     units, problems = _apply_specs(specs, snaps, prices.frame, eta_dense, mc_dense, present)
     if problems:
         raise HTTPException(status_code=400, detail="Fuel costs: " + "; ".join(problems))
 
     plan = FuelPlan(units, prices)
-    plan.notes = describe(plan, currency, max_rows=max_rows)
+    plan.notes = describe(plan, currency, max_rows=max_rows) + bus_notes(model, specs)
     return plan
 
 
@@ -403,9 +447,8 @@ def build_stochastic_plans(network: pypsa.Network, model: dict[str, Any], config
     raise_on_efficiency_problems(specs)
     raise_on_marginal_cost_overrides(config, specs)
     changes = read_price_scenarios(model) + stochastic_price_changes(config)
-    eta_all = {GENERATOR: _dense(network, GENERATOR, "efficiency"), LINK: _dense(network, LINK, "efficiency")}
-    mc_all = {GENERATOR: _dense(network, GENERATOR, "marginal_cost"), LINK: _dense(network, LINK, "marginal_cost")}
-    present = {GENERATOR: {str(n[-1]) for n in network.generators.index}, LINK: {str(n[-1]) for n in network.links.index}}
+    eta_all, mc_all = _dense_inputs(network)
+    present = {c: {str(n[-1]) for n in getattr(network, attr).index} for c, attr in LISTS.items()}
 
     def of_scenario(frames: dict[str, pd.DataFrame], name: str) -> dict[str, pd.DataFrame]:
         # a component with no rows (a model without Links) comes back as an empty frame that has no scenario to select
@@ -421,7 +464,7 @@ def build_stochastic_plans(network: pypsa.Network, model: dict[str, Any], config
         problems += probs
         plan = FuelPlan(units, PriceSet(frame, source))
         notes = describe(plan, currency, label=sc.name, max_rows=max_rows)
-        plan.notes = notes if k == 0 else [n for n in notes if "overrode marginal_cost" in n]
+        plan.notes = notes + bus_notes(model, specs) if k == 0 else [n for n in notes if "overrode marginal_cost" in n]
         plans[sc.name] = plan
     if problems:
         raise HTTPException(status_code=400, detail="Fuel costs: " + "; ".join(problems))
@@ -433,7 +476,7 @@ def marginal_cost_overrides(config: Any, specs: list[UnitSpec]) -> list[str]:
     hits: list[str] = []
     if config is None or not getattr(config, "enabled", False):
         return hits
-    kind = {"generators": GENERATOR, "links": LINK}
+    kind = {attr: c for c, attr in LISTS.items()}
     for sc in config.scenarios:
         for ov in sc.overrides:
             comp = kind.get(ov.sheet)
@@ -470,7 +513,7 @@ def apply_plan(network: pypsa.Network, plan: FuelPlan) -> int:
     for u in plan.units:
         if not u.changed:
             continue
-        frame = network.generators_t.marginal_cost if u.spec.component == GENERATOR else network.links_t.marginal_cost
+        frame = getattr(network, LISTS[u.spec.component] + "_t").marginal_cost
         frame[u.spec.name] = u.mc_new.to_numpy(dtype=float)
         n += 1
     return n
@@ -483,7 +526,7 @@ def apply_stochastic_plans(network: pypsa.Network, plans: dict[str, FuelPlan]) -
         for u in plan.units:
             if not u.changed:
                 continue
-            frame = network.generators_t.marginal_cost if u.spec.component == GENERATOR else network.links_t.marginal_cost
+            frame = getattr(network, LISTS[u.spec.component] + "_t").marginal_cost
             frame[(scenario, u.spec.name)] = u.mc_new.to_numpy(dtype=float)
             n += 1
     return n
@@ -521,6 +564,9 @@ def describe(plan: FuelPlan, currency: str, label: str = "", max_rows: int | Non
                 f"{tag}Fuel costs: {u.spec.component} {u.spec.name}: no price for '{u.spec.fuel_carrier}' on "
                 f"{u.unpriced_snapshots} of {len(u.mc_new)} snapshot(s); the workbook's marginal cost stands there."
             )
+    odd = [f"{u.spec.component} {u.spec.name}" for u in applied if u.spec.needs_eta and bool((u.eta <= 0).any())]
+    if odd:
+        notes.append(f"{tag}Fuel costs: the efficiency of {', '.join(odd)} is 0 or below on some snapshots. It is used as entered, so the cost there can be below 0.")
     no_vom = [u.spec.name for u in applied if u.spec.vom_source == "none" and u.spec.role not in (ROLE_VOM_ONLY, ROLE_SUPPLIER)]
     if no_vom:
         names, cut = limits.head(no_vom, max_rows, "limitResultRows", "Units")

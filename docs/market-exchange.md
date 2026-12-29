@@ -253,6 +253,8 @@ There is one list, `backend/market/policy/support/policy_instruments.json`. "Goe
 | Running cost | `carbon_free_amount` | `t/year` or `t/MW/year` | `carbon_price` | Free allowances of a year, for each plant or each MW. They do not depend on the output, so the marginal cost stays. Settled at the end of the year |
 | Running cost | `carbon_receiver` | `actor` | `carbon_price` | Who is paid for allowances; `outside` = not in the model. Needed with any other carbon instrument |
 | Running cost | `carbon_surplus_buyer` | `actor` | `carbon_price` | Who buys the allowances left at the end of the year, at the allowance price; `outside` = not in the model |
+| Running cost | `carbon_ceiling` | `currency/t` | `carbon_price` | Highest price of a tonne of CO2. What is paid is the higher of `carbon_price` and `carbon_floor`, and this at most |
+| Running cost | `carbon_surplus_price` | `currency/t` | `carbon_price` | What `carbon_surplus_buyer` pays for an allowance that is left. Without it the allowance price |
 | Money for the grid | `grid_grant_share` | `0-1` | `grid_grant_payer` | Share of the investment cost of lines granted by the public, by the year in which the line is begun. `applies_to` is a line, an owner, a type or `all`; for a region it is enough that one end is in it |
 | Money for the grid | `grid_grant_payer` | `actor` | `grid_grant_share` | Actor that pays the grant. `outside` = outside the model |
 | Money for the grid | `grid_loan_share` | `0-1` | `grid_loan_rate`, `grid_loan_tenor`, `grid_loan_lender` | Share of the investment cost of lines lent by the public, by the year in which the line is begun |
@@ -517,6 +519,7 @@ One row: One limit on capacity: how much can begin to be built in a year, or the
 | `from_year` | year |  | Begin. Blank = from the start |
 | `to_year` | year |  | Last year. Blank = to the end |
 | `source` | - |  | Source |
+| `queue` | - |  | Only for `building` and `connection`: who goes when the first that waits does not fit in what is left of the year. `in_order`: nobody behind it begins before it. `next_that_fits`: the next one that fits begins, and the first keeps its place. Blank = `in_order` |
 
 #### `RAGNAROK_SimFinance`
 
@@ -535,7 +538,7 @@ One row: One set of finance terms. Key: `finance`
 | `terms` | - | yes | `real` or `nominal` |
 | `contract_spread` | 0-1 |  | Spread of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract |
 | `contract_dscr` | - |  | DSCR of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract. Blank with `from_risk` = the same as `dscr` |
-| `return_basis` | - |  | Basis of `equity_return`. Only `after_tax` (after corporate tax) is accepted. Needed when the tax rate is above 0 |
+| `return_basis` | - |  | Basis of `equity_return`: `after_tax` (after corporate tax) or `before_tax` (on the cash flow of the equity before it). Needed when the tax rate is above 0 |
 | `depreciation_years` | year |  | Years of straight-line depreciation for tax. If the life is shorter, all that is left is written off in the last year. Needed when the tax rate is above 0 |
 | `tax_losses` | - |  | Tax in a year with a loss. `carry`: taken off the profits of later years. `refund`: taken off other profit of that year, so the tax comes back. `none`: lost. Needed when the tax rate is above 0 |
 | `inflation` | 0-1/year |  | Inflation rate. Needed with `nominal`, blank with `real` |
@@ -634,6 +637,9 @@ One row: One contract. Key: `contract`
 | `other_charge` | currency/MWh |  | Other charges the buyer pays, for all energy it receives. Blank = none |
 | `other_charge_to` | - |  | Actor that gets these charges, or `outside`. Needed when there is an `other_charge` |
 | `on_site` | - |  | For an on-site PPA, the site (`RAGNAROK_SimSites`) where the plant is. That site uses the energy first and pays no grid charge; only the rest goes to the grid. Blank = not on site |
+| `escalation` | 0-1 |  | Yearly rise of the price as a share (0.02 = 2 % a year, below 0 = it falls). The price of year y is `price` x (1 + escalation)^(y - price_year). Not for a tariff with rows in `RAGNAROK_SimTariffs`. Blank = the same price every year |
+| `price_year` | year |  | The year `price` is stated for. Needed with `escalation` when `from_year` is blank. Blank = `from_year` |
+| `priority` | - |  | Turn in the settlement of a day, the smallest number first. What an earlier contract covers is not there for a later one. Blank = 2 for a ppa, 3 for a reduction, 4 for a tariff, 5 for a cfd, 6 for a capacity contract; equal numbers go in the order of the table. The part of an on-site ppa that its site uses always comes first |
 
 #### `RAGNAROK_SimPolicies`
 
@@ -653,6 +659,7 @@ One row: One instrument of a policy set. Key: `policy`, `instrument`, `applies_t
 | `active` | - |  | Off = the value stays and does nothing, and a contract that the row opens is closed too. Blank = on |
 | `region` | - |  | Region that must fit together with `applies_to`. Commas between several. Blank = anywhere. With the same `applies_to`, a row with a region wins |
 | `leave_out` | - |  | Names of projects and standing plants for which this row does not hold. Commas between several. Blank = none |
+| `priority` | - |  | Which row holds where several fit: the smallest number first, before how narrow the rows are. Blank = after every row with a number, and among those the narrowest holds |
 
 #### `RAGNAROK_SimMarket`
 
@@ -851,6 +858,8 @@ One row: How one policy of a policy set is applied. Without this table all are m
 | `pays` | - |  | What a project selected by bids receives: `stated` (the value in the policy), `own_bid` (its own bid), `last_bid` (the last bid selected, the same for all). Blank = `stated`. `own_bid` and `last_bid` need a limit whose allocation is `bids`, and are only for policies whose value is money (`investment_subsidy`, `public_connection`, `long_contract`, `rec_income`) |
 | `highest_bid` | unit of the bid |  | Highest bid allowed. A higher bid is refused. Blank = none |
 | `max_policies` | - |  | Most policies one project can have. Only in the row where `block` is `all`. Mandatory policies are not counted. Blank = no limit |
+| `fallback_worth` | currency/MW |  | What a seller who weighs a `ppa` expects from this policy where it is paid by a bid, as worth of the equity on the start-up day: the way out it gives up by signing. Blank = 0 |
+| `cost_basis` | - |  | What a limit on cost counts of what the policy pays: `gross` (money that goes out; what comes back is not taken off) or `net` (less what a contract pays back, what a policy loan repays with interest, and the guarantee fee). Blank = `gross` |
 
 #### `RAGNAROK_SimPolicyPairs`
 
@@ -861,6 +870,7 @@ One row: One pair of policies that cannot be used together. A pair without a row
 | `policy` | - | yes | Name of the policy set |
 | `first` | - | yes | Policy |
 | `second` | - | yes | Another policy |
+| `relation` | - |  | `apart`: the two do not go together. `needs`: `first` is only had together with `second`. Blank = `apart` |
 
 #### `RAGNAROK_SimPolicyLimits`
 
@@ -874,6 +884,7 @@ One row: Limit of one policy in one year. With several, it stops at the one reac
 | `cost` | currency |  | Cost. Blank = no limit on cost |
 | `mw` | MW |  | Capacity newly selected in that year. Blank = none |
 | `mwh` | MWh |  | Energy in a year that this policy covers, from the plants newly selected in that year (as in their first year of operation). Blank = none |
+| `projects` | - |  | Number of projects newly selected in that year. Blank = none |
 
 #### `RAGNAROK_SimTariffRules`
 
@@ -1628,6 +1639,7 @@ One row: Result of one policy in one year. Key: `year`, `block`
 | `mw_limit` | MW |  | Limit, with what was carried over |
 | `mwh_limit` | MWh |  | Limit, with what was carried over |
 | `limited_by` | - |  | Limit that stopped or reduced requests. For cost, its year too. Blank = nothing was stopped |
+| `projects_limit` | - |  | Limit on the number of projects of the year, with what was carried over |
 
 <!-- tables:end -->
 

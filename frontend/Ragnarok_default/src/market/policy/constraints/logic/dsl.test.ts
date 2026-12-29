@@ -56,6 +56,14 @@ describe('constraintDsl parser (mirrors backend)', () => {
     expect(parseConstraintDsl('load_shed(x) <= 1')[0].error).toMatch(/not a valid term/);
   });
 
+  it('reads a term on any component, and conditions that all have to hold', () => {
+    expect(dslToSpecs('link.p(carrier=dc|ac & region=north) <= 0.5 * load.p_set')[0]).toMatchObject({
+      lhs: [{ coef: 1, kind: 'of', component: 'link', attribute: 'p', where: [{ column: 'carrier', values: ['dc', 'ac'] }, { column: 'region', values: ['north'] }] }],
+      rhs: [{ coef: 0.5, kind: 'of', component: 'load', attribute: 'p_set' }],
+    });
+    expect(dslToSpecs('gen(carrier=solar & region=north) <= 1')[0].lhs[0]).toMatchObject({ kind: 'gen', where: [{ column: 'carrier', values: ['solar'] }, { column: 'region', values: ['north'] }] });
+  });
+
   it('skips comments/blank lines and reports errors per line', () => {
     expect(dslToSpecs('gen(coal) <= 1000\n# comment\n\nload_shed <= 5')).toHaveLength(2);
     const results = parseConstraintDsl('gen(coal) 1000\nfoo(x) <= 1');

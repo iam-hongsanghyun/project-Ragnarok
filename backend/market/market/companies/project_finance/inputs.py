@@ -25,6 +25,8 @@ BLOCK = use("carbon.BLOCK")
 FLOOR = use("carbon.FLOOR")
 PRICE = use("carbon.PRICE")
 TO = use("carbon.TO")
+price_in = use("contracts_market.price_in")
+rank = use("contracts_market.rank")
 terms_of = use("contracts_market.read")
 acting = use("support.acting")
 blocks = use("support.blocks")
@@ -290,8 +292,8 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
     buyers: list[str] = []
     by_hour: list[dict[str, Any]] | None = None
     contracts, hourly = rows_of(case.tables, CONTRACTS), _any_terms(case, named, opened)
-    if hourly:  # a ppa takes its output before a contract for difference does, as in the ledger
-        contracts.sort(key=lambda c: c.row["kind"] != "ppa")
+    if hourly or any(c.has("priority") for c in contracts):  # their turns in a day, as in the ledger
+        contracts.sort(key=lambda c: rank(c.row, c.number))
     for c in contracts:
         kind, name = str(c.row["kind"]), str(c.row["contract"])
         if kind not in ("ppa", "cfd", "capacity") or (name in opened and name != named) or c.row.get("status") == "offered":
@@ -299,7 +301,7 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
         if str(c.row["seller"]) not in (case.actor, case.actor_type, "all") or (c.has("subject") and str(c.row["subject"]) != case.name):
             continue
         same_terms(c, terms)
-        per, unit = c.number_in("price"), unit_of(c.text("price_unit"))
+        stated, unit = c.number_in("price"), unit_of(c.text("price_unit"))
         wanted = "currency/MW/year" if kind == "capacity" else "currency/MWh"
         if unit != wanted:
             raise c.stop(f"price_unit of a {kind} is {c.row['price_unit']!r}; it must be {wanted}")
@@ -330,6 +332,7 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
             last = min(last, case.start + c.whole("years", 1) - 1)
         active = [t for t in range(life) if first <= case.start + t <= last]
         for t in active:
+            per = price_in(c.row, c.number, stated, case.start + t)
             if kind == "capacity":
                 capacity[t] += per * (1 if size is None else min(size, 1))
             else:
@@ -352,6 +355,13 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
                                 "in the market. The finance of a plant that is short in the market is not worked out: state a smaller quantity or min_supply")
     return Sale(tuple(used), tuple(m / energy if energy else 0.0 for m in mwh), tuple(v / m if m else 0.0 for v, m in zip(money, mwh)), tuple(capacity),
                 tuple(cfd), tuple(v / m if m else 0.0 for v, m in zip(cfd_money, cfd)), tuple(dict.fromkeys(buyers)), tuple(by_ppa))
+
+
+def not_counted(case: Case) -> list[str]:
+    """Contracts the project sells under whose payments its finance leaves out, each with its kind."""
+    return [f"{c.row['contract']} ({c.row['kind']})" for c in rows_of(case.tables, CONTRACTS)
+            if str(c.row["kind"]) not in ("ppa", "cfd", "capacity") and c.row.get("status") != "offered" and c.has("subject") and str(c.row["subject"]) == case.name
+            and str(c.row["seller"]) in (case.actor, case.actor_type, "all")]
 
 
 def _any_terms(case: Case, named: str | None, opened: set[str]) -> bool:
@@ -666,6 +676,8 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
     connection -= public
     subsidy = _subsidy(rows, capex + connection)
     sale = contracts_of(case, energy, life, terms, rows, held)
+    if left_out := not_counted(case):
+        notes.append(f"{', '.join(left_out)}: only a ppa, a cfd and a capacity contract count as income of the project here; what these pay is in the accounts of the company alone.")
     share = f.number_in("max_debt_share", 0, 1)
     chosen = rows.get("long_contract")
     if chosen is not None and find(case.tables, CONTRACTS, "contract", chosen.row["value"], POLICIES).row.get("status") == "offered":
@@ -721,8 +733,10 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
             spread = covered_share * (min(theirs, spread) if "guarantee" in rows else theirs) + (1 - covered_share) * spread
     if share > 0:
         rate = Rate(base, support, fee, foreign_share, foreign_rate).of(spread)
-        if risk is None and (rate <= -1 or (support and rate < 0)):  # a spread that follows from risk is judged once it is known
-            raise rows["interest_support"].stop(f"value takes the loan rate below 0: {base:g} + {spread:g} - {support:g}") if support else f.stop("the loan rate is -100% or less")
+        if risk is None and rate <= -1:  # a spread that follows from risk is judged once it is known
+            raise f.stop(f"the loan rate is {rate:g} (-100% or less), and a debt that is gone after a year has no service")
+        if risk is None and rate < 0:
+            notes.append(f"The loan rate is {rate:g}, below 0: the lender pays the project for the loan.")
         loans = (Loan("market", 1 - policy_share, rate, tenor),)
         if policy_share:
             years, policy_rate = rows["policy_loan_tenor"], value_of(rows, "policy_loan_rate", terms)
@@ -736,13 +750,15 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
         notes.append("max_debt_share is 0, so loan policies change nothing.")
 
     tax = f.number_in("tax_rate", 0, 1)
-    wear, losses = 1, "none"
+    wear, losses, before_tax = 1, "none", False
     if tax > 0:
         why = "tax_rate is above 0"
-        f.text("return_basis", ("after_tax",), why)
+        before_tax = f.text("return_basis", ("after_tax", "before_tax"), why) == "before_tax"
         wear = f.whole("depreciation_years", 1, why)
         losses = f.text("tax_losses", ("carry", "refund", "none"), why)
     equity_risk = _equity_risk(f, rows, sale.covered, terms)
+    if before_tax and equity_risk is not None:
+        raise f.stop("return_basis is before_tax, but equity_return_rule is from_risk: the return that follows from the volatility of the equity is one after tax")
     policy_return, own_return = value_of(rows, "equity_return", terms), None
     if equity_risk is None:
         own_return = own_equity_return(f)
@@ -758,7 +774,7 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
         energy=energy, life=life, building_years=building, equity_return=in_force, tax_rate=tax,
         max_debt_share=share, debt_energy=debt_energy, dscr=dscr, contract_dscr=contract_dscr, loans=loans, covered=sale.covered, capacity_income=sale.capacity,
         depreciation_years=wear, tax_losses=losses, inflation=inflation, years_to_start=case.start - money_year if money_year is not None else 0,
-        carbon=carbon, co2=co2,
+        carbon=carbon, co2=co2, before_tax=before_tax,
     )
     carbon_mean = float(result.carbon_cost(energy).mean()) / energy if carbon and energy > 0 else 0.0
     weight = covered_share if share > 0 else sum(sale.covered) / life

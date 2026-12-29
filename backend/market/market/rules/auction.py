@@ -18,8 +18,9 @@ from backend.app.hook_registry.table import use
 from . import auction_engine as engine
 from . import auction_inputs as sheets
 from . import auction_reserves
+from . import settings as shared
 from .auction_engine import AuctionError
-from .simulation import DEFAULT_VOLL, _as_series, _storage_schedule, _time_mean
+from .simulation import DEFAULT_VOLL, _as_series, _time_mean, storage_rule
 
 emission_charges = use("emission_charges.package")
 LINK_PREFIX = use("flexible.LINK_PREFIX")
@@ -202,7 +203,7 @@ def _offers(rows: list[sheets.OfferRow], blocks: list[sheets.PlacedBlock], names
         t = sheets.covered(r, times)
         stated[t, g] = True
         if r.quantity > 0:
-            parts.append((np.full(len(t), g), t, r.price + (cost[t, g] if r.on_cost else np.zeros(len(t))), np.full(len(t), r.quantity)))
+            parts.append((np.full(len(t), g), t, r.of(cost[t, g]), np.full(len(t), r.quantity)))
     in_blocks = np.zeros((T, G))
     groups: dict[tuple[str, int], np.ndarray] = {}
     for b in blocks:
@@ -269,8 +270,8 @@ def _storages(network: pypsa.Network, of_bus: dict[str, int], whole_run: bool, n
             notes.append(f"Storage {name}: the run is cleared in several auctions, so its level does not return to the start. It starts at "
                          f"{level:g} MWh. Clear the whole run at once (hours 0) to keep the cycle.")
         out.append(engine.Storage(
-            str(name), of_bus[str(s["bus"])], charge[:, i], discharge[:, i], energy, float(eta_in[0, i]), float(eta_out[0, i]),
-            float(loss[0, i]), inflow[:, i], cost[:, i], level, cyclic and whole_run,
+            str(name), of_bus[str(s["bus"])], charge[:, i], discharge[:, i], energy, eta_in[:, i], eta_out[:, i],
+            loss[:, i], inflow[:, i], cost[:, i], level, cyclic and whole_run,
         ))
     return out
 
@@ -294,7 +295,7 @@ def _part(whole: engine.Auction, h: np.ndarray, blocks: list[engine.Block]) -> t
         edges=[engine.Edge(e.name, e.start, [(z, eff[h]) for z, eff in e.ends], e.low[h], e.high[h], None if e.cost is None else e.cost[h], e.reactance)
                for e in whole.edges],
         commitments=[cut(c, ("minimum",)) for c in whole.commitments], ramps=[cut(r, ("up", "down")) for r in whole.ramps],
-        storages=[cut(s, ("charge", "discharge", "inflow", "cost")) for s in whole.storages],
+        storages=[cut(s, ("charge", "discharge", "inflow", "cost", "eta_store", "eta_dispatch", "standing_loss")) for s in whole.storages],
         must_run=None if whole.must_run is None else whole.must_run[h],
         reserves=[engine.Reserve(k.name, k.up, k.required[h], k.holder[i], k.hour[i] - first, k.price[i], k.mw[i], k.penalty, k.spinning, k.hours)
                   for k, i in zip(whole.reserves, held, strict=True)],
@@ -302,8 +303,9 @@ def _part(whole: engine.Auction, h: np.ndarray, blocks: list[engine.Block]) -> t
     ), offers, demand, held
 
 
-def _carry(whole: engine.Auction, cleared: engine.Cleared, output: np.ndarray, next_hours: float) -> None:
-    """The state at the end of one auction is the state before the next, whose first snapshot stands for ``next_hours``."""
+def _carry(whole: engine.Auction, cleared: engine.Cleared, output: np.ndarray, following: int) -> None:
+    """The state at the end of one auction is the state before the next, whose first snapshot is ``following``."""
+    more = following < len(whole.energy_hours)
     for j, c in enumerate(whole.commitments):
         status = cleared.status[:, j]
         on = bool(status[-1] > 0.5)
@@ -317,7 +319,7 @@ def _carry(whole: engine.Auction, cleared: engine.Cleared, output: np.ndarray, n
     for r in whole.ramps:
         r.before = float(output[-1, r.unit])
     for i, s in enumerate(whole.storages):
-        s.level = float(np.clip(cleared.level[-1, i], 0.0, s.energy)) * (1.0 - s.standing_loss) ** next_hours
+        s.level = float(np.clip(cleared.level[-1, i], 0.0, s.energy)) * ((1.0 - s.standing_loss[following]) ** whole.energy_hours[following] if more else 1.0)
 
 
 @dataclass
@@ -386,7 +388,7 @@ def _clear_all(whole: engine.Auction, parts: list[np.ndarray], blocks: list[shee
         out.welfare += c.welfare
         out.gap, out.solves = max(out.gap, c.gap), out.solves + c.solves
         out.dropped += tuple(inside[k] for k in c.dropped)
-        _carry(whole, c, output, float(whole.energy_hours[h[-1] + 1]) if h[-1] + 1 < T else 0.0)
+        _carry(whole, c, output, int(h[-1]) + 1)
     for c, (on, since) in zip(whole.commitments, start_state[0], strict=True):
         c.on, c.since = on, since
     for r, before in zip(whole.ramps, start_state[1], strict=True):
@@ -396,25 +398,14 @@ def _clear_all(whole: engine.Auction, parts: list[np.ndarray], blocks: list[shee
     return out
 
 
-def _demand_steps(config: dict[str, Any], voll: float) -> list[tuple[float, float]]:
-    """``(share of load, willingness to pay)`` per elastic step, as the stack reads them."""
-    if str(config.get("clearingModel") or "singleSided") != "twoSided":
-        return []
-    steps = [(config.get("demandElasticFraction"), coerce_number(config.get("demandWtp"), voll))] + [(s.get("fraction"), s.get("wtp") or 0.0) for s in config.get("demandBids") or []]
-    out = [(min(1.0, max(0.0, float(f or 0.0))), float(v)) for f, v in steps]
-    out = [s for s in out if s[0] > 1e-9]
-    if sum(f for f, _ in out) > 1.0 + 1e-9:
-        raise AuctionError(f"The elastic demand steps add up to {sum(f for f, _ in out):g} of the load. The most is 1")
-    return out
-
-
 def _refuse_moving_demand(network: pypsa.Network) -> None:
     if moved := [str(x)[len(LINK_PREFIX):] for x in network.links.index if str(x).startswith(LINK_PREFIX)]:
         raise AuctionError(f"Demand that can be moved in time ({', '.join(moved)}) is not in the auction: it would be cleared in the hour it is stated for, "
                            "as if it could not move. Remove the demand response rows, or set the option flexDemandFixed to clear it as fixed demand")
 
 
-def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str, Any] | None = None, reserve_cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str, Any] | None = None, reserve_cfg: dict[str, Any] | None = None,
+                currency: str = "") -> dict[str, Any]:
     """Clear the run as auctions and settle them. ``config`` is ``marketSimConfig``, ``reserve_cfg`` is ``reserveConfig``.
 
     Raises ``ValueError`` with what to change."""
@@ -437,13 +428,15 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
     cost = emission_charges.add_adder(network, _as_series(network, network.generators_t, "marginal_cost", names, gens["marginal_cost"])).to_numpy(dtype=float)
     default = cost.copy()
     for i, n in enumerate(names):
-        if n in (config.get("markups") or {}):
+        if (config.get("markups") or {}).get(n) is not None:
             default[:, i] = cost[:, i] + float(config["markups"][n])
-        elif n in (config.get("bids") or {}):
+        elif (config.get("bids") or {}).get(n) is not None:
             default[:, i] = float(config["bids"][n])
     p_nom = gens["p_nom"].to_numpy(dtype=float)
-    withheld = np.array([float((config.get("withheldMw") or {}).get(n, 0.0)) for n in names])
-    available = np.clip(_dense(network, "Generator", "p_max_pu", names) * p_nom - withheld, 0.0, None)
+    withheld = np.array([float((config.get("withheldMw") or {}).get(n) or 0.0) for n in names])
+    rated = _dense(network, "Generator", "p_max_pu", names) * p_nom
+    available = np.clip(rated - withheld, 0.0, None)
+    notes += shared.notes(config, names, rated) + _not_held(network, settings) + _not_offered(rows, names)
     unit_zone = np.array([grid.of_bus[str(b)] for b in gens["bus"]], dtype=int)
 
     load = np.zeros((T, Z))
@@ -451,9 +444,13 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
         dense = network.get_switchable_as_dense("Load", "p_set")
         for name in dense.columns:
             load[:, grid.of_bus[str(network.loads.at[name, "bus"])]] += dense[name].fillna(0.0).to_numpy(dtype=float)
-    steps = _demand_steps(config, voll)
-    elastic = np.clip(load, 0.0, None)
-    firm = load - elastic * sum(f for f, _ in steps)
+    steps = shared.demand_steps(config, voll)
+    elastic, share = np.clip(load, 0.0, None), sum(f for f, _ in steps)
+    if share > 1.0:  # no demand is firm, and the steps are more demand than the load
+        firm = np.clip(load, None, 0.0)
+        load = firm + elastic * share
+    else:
+        firm = load - elastic * share
     hour, zone = (x.ravel() for x in np.indices((T, Z)))
     parts_of_demand = [(zone, hour, np.full(T * Z, wtp), elastic.ravel() * f) for f, wtp in steps]
     demand_zone, demand_hour, demand_price, demand_mw = (
@@ -486,7 +483,8 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
     if settings.storage == "cleared":
         schedule = run.discharge - run.charge
     elif len(network.storage_units) and T:
-        schedule = _rule_schedule(network, run.price[:, storage_zone], weights, config)
+        schedule, said = storage_rule(network, run.price[:, storage_zone], weights, network.storage_units["p_nom"].to_numpy(dtype=float), config)
+        notes += said
         if schedule.any():
             whole.load = firm.copy()
             for i, z in enumerate(storage_zone):
@@ -500,24 +498,25 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
         notes.append("Piecewise cost curves are not read by the auction. State them as steps in the offers.")
     result = _settle(network, config, settings, whole, run, blocks, grid, names, cost, load, weights, schedule, storage_zone, p_nom, notes, steps, reserve)
     result["reserve"] = auction_reserves.standard_result(network, reserve_cfg or {}, model, reserve, whole, run.reserve, run.reserve_price, run.reserve_missing,
-                                                        result["auction"]["reserves"])
+                                                        result["auction"]["reserves"], currency)
     return result
 
 
-def _rule_schedule(network: pypsa.Network, price: np.ndarray, weights: np.ndarray, config: dict[str, Any]) -> np.ndarray:
-    """The price-quantile rule of the stack, on the price of each unit's own zone. (T, S) MW, positive = discharge."""
-    su = network.storage_units
-    out = np.zeros((len(price), len(su)))
-    for i, s in enumerate(su.index):
-        raw_sto = su.at[s, "efficiency_store"] if "efficiency_store" in su.columns else None
-        raw_dis = su.at[s, "efficiency_dispatch"] if "efficiency_dispatch" in su.columns else None
-        eta_sto = 1.0 if pd.isna(raw_sto) else float(raw_sto)
-        eta_dis = 1.0 if pd.isna(raw_dis) else float(raw_dis)
-        eta = eta_sto * eta_dis
-        power = float(su.at[s, "p_nom"])
-        out[:, i] = _storage_schedule(price[:, i], power, power * float(su.at[s, "max_hours"]), eta, float(config.get("chargeQuantile") or 0.25),
-                                      float(config.get("dischargeQuantile") or 0.75), weights)
+def _not_held(network: pypsa.Network, settings: AuctionSettings) -> list[str]:
+    """Unit limits in the model that the settings leave out of the clearing."""
+    g, series, out = network.generators, network.generators_t, []
+    if not settings.commitment and ((g["p_min_pu"] > 0).any() or (series.p_min_pu > 0).any(axis=None) or g["committable"].astype(bool).any()):
+        out.append("Minimum output, start-up costs and minimum times of the generators are not in the clearing. Switch auction.unitCommitment on to use them.")
+    limits = g[["ramp_limit_up", "ramp_limit_down"]].notna().any(axis=None) or len(series.ramp_limit_up.columns) or len(series.ramp_limit_down.columns)
+    if not settings.ramps and limits:
+        out.append("Ramp limits of the generators are not in the clearing. Switch auction.ramps on to use them.")
     return out
+
+
+def _not_offered(rows: sheets.AuctionSheets, names: list[str]) -> list[str]:
+    """Rows of generators that are in the model but not in this run (switched off, or outside its bus carriers)."""
+    away = sorted({r.generator for r in (*rows.offers, *rows.blocks)} - set(names))
+    return [f"Offers and blocks of {', '.join(away)} are not used: these generators are not in the run."] if away else []
 
 
 def _settle(network: pypsa.Network, config: dict[str, Any], settings: AuctionSettings, a: engine.Auction, run: _Run, blocks: list[sheets.PlacedBlock],

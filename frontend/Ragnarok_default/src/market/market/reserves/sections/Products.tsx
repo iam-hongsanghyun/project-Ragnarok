@@ -7,6 +7,42 @@ import { ReserveRegions } from './Regions';
 
 type Patch = Partial<ReserveProduct>;
 
+/** Fields of a product that the shared types do not list yet: the forecast error of any carrier, and how often the largest unit counts. */
+export interface MoreReserve {
+  carrierErrors?: Record<string, number | null>;
+  largestUnitCount?: number | null;
+}
+
+/** The two fields of `MoreReserve`, for product 1 and for the others. */
+export function MoreRequirement({ value, unit, of = (l) => l, onChange }: { value: MoreReserve; unit: boolean; of?: (label: string) => string; onChange: (patch: MoreReserve) => void }) {
+  const [carrier, setCarrier] = React.useState('');
+  const errors = value.carrierErrors ?? {};
+  const name = carrier.trim();
+  return (
+    <>
+      {unit && (
+        <OptionalNumber label={of('Largest unit counts (times)')} value={value.largestUnitCount} placeholder="1" hint="2 = two units of the largest size are lost at once (N-2). Blank = 1."
+          onChange={(largestUnitCount) => onChange({ largestUnitCount })} />
+      )}
+      {Object.entries(errors).map(([key, share]) => (
+        <div key={key}>
+          <OptionalNumber label={of(`Forecast error of ${key} (%)`)} percent value={share} onChange={(next) => onChange({ carrierErrors: { ...errors, [key]: next } })} />
+          <button type="button" className="tb-btn" aria-label={of(`Remove the forecast error of ${key}`)}
+            onClick={() => onChange({ carrierErrors: Object.fromEntries(Object.entries(errors).filter(([k]) => k !== key)) })}>Remove</button>
+        </div>
+      ))}
+      <div className="sg-setting-row">
+        <label className="sg-setting-label">{of('Forecast error of another carrier')}
+          <input type="text" className="sg-text-input" aria-label={of('Forecast error of another carrier')} placeholder="carrier" value={carrier} onChange={(e) => setCarrier(e.target.value)} />
+        </label>
+        <button type="button" className="tb-btn" aria-label={of('Add the forecast error of this carrier')}
+          onClick={() => { if (name && !(name in errors)) { onChange({ carrierErrors: { ...errors, [name]: null } }); setCarrier(''); } }}>Add</button>
+        <p className="sg-setting-hint">Wind and solar are found by the carrier name. A carrier stated here has its own share, whatever its name.</p>
+      </div>
+    </>
+  );
+}
+
 /** A number field; blank is null. `percent` shows a share as %. */
 export function OptionalNumber({ label, value, hint, placeholder = 'none', percent = false, onChange }: {
   label: string;
@@ -62,18 +98,19 @@ function ProductFields({ product, at, buses, onChange, onRemove }: { product: Re
         <button type="button" className="tb-btn" aria-label={`Remove product ${at}`} onClick={onRemove}>Remove</button>
       </div>
       <Choice label={of('Direction')} value={product.direction} options={[['up', 'Up: more output on call'], ['down', 'Down: less output on call']]}
-        onChange={(direction) => onChange({ direction, ...(direction === 'down' && type !== 'fraction' ? { requirementType: 'fixed' } : {}) })} />
+        onChange={(direction) => onChange({ direction })} />
       <Choice label={of('Requirement')} value={type}
         options={[['fixed', 'Fixed MW'], ['fraction', 'Fraction of demand'],
-          ...(product.direction === 'up' ? [['largestUnit', 'Largest unit'], ['both', 'Fraction and largest unit']] as [typeof type, string][] : [])]}
-        onChange={(requirementType) => onChange({ requirementType, ...(requirementType === 'fraction' || requirementType === 'both' ? { fraction: product.fraction ?? 0.05 } : {}) })} />
+          ['largestUnit', 'Largest unit'], ['both', 'Fraction and largest unit']]}
+        onChange={(requirementType) => onChange({ requirementType })} />
       <OptionalNumber label={of('MW')} value={product.requirementMw} hint="At every snapshot; added to the other terms." onChange={(requirementMw) => onChange({ requirementMw })} />
       {(type === 'fraction' || type === 'both') && (
-        <OptionalNumber label={of('Fraction of demand (%)')} percent value={product.fraction} onChange={(fraction) => onChange({ fraction })} />
+        <OptionalNumber label={of('Fraction of demand (%)')} percent value={product.fraction} placeholder="needed" onChange={(fraction) => onChange({ fraction })} />
       )}
       <OptionalNumber label={of('Wind forecast error (%)')} percent value={product.windError} hint="Share of the available wind output, added to the requirement."
         onChange={(windError) => onChange({ windError })} />
       <OptionalNumber label={of('Solar forecast error (%)')} percent value={product.solarError} onChange={(solarError) => onChange({ solarError })} />
+      <MoreRequirement value={product as MoreReserve} unit={type === 'largestUnit' || type === 'both'} of={of} onChange={(patch) => onChange(patch as Patch)} />
       <OptionalNumber label={of('Response time (min)')} value={product.responseMinutes} placeholder="no ramp limit"
         hint="A generator holds at most what it ramps in this time. Products with the same or a shorter time share one ramp."
         onChange={(responseMinutes) => onChange({ responseMinutes })} />

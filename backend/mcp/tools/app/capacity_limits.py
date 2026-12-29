@@ -27,15 +27,16 @@ async def get_capacity_limits(year: int | None = None) -> Any:
     description=(
         "State, change or remove (mw=null) a limit on new capacity in RAGNAROK_SimBuildLimits. kind=total (default): greatest total MW that may stand, be built and wait together, for applies_to (a carrier or all) at a bus, "
         "in region (list or commas, counted together) or everywhere (neither). kind=building: MW of a carrier, kind=connection: MW at a bus (in applies_to) that may begin in one year. All rows that fit are kept at once. "
-        "kind, applies_to, bus, region and from_year name the row; to_year and source stay when not given, '' clears. Nothing has a default: ask the user for the MW. Names and room: get_capacity_limits. Guarded when autonomy=manual."
+        "kind, applies_to, bus, region and from_year name the row; to_year, source and queue stay when not given, '' clears. queue (building, connection): what happens behind a plant that does not fit in the year: in_order (blank) = nobody passes it, next_that_fits = the next that fits begins. Nothing has a default: ask the user for the MW. Names and room: get_capacity_limits. Guarded when autonomy=manual."
     ),
 )
 async def set_capacity_limit(
     mw: float | None, applies_to: str = "all", bus: str | None = None, region: list[str] | str | None = None, from_year: int | None = None, to_year: int | str | None = None,
-    source: str | None = None, kind: Literal["total", "building", "connection"] = "total", confirm: bool = False
+    source: str | None = None, kind: Literal["total", "building", "connection"] = "total", confirm: bool = False,
+    queue: Literal["in_order", "next_that_fits", ""] | None = None
 ) -> Any:
     client = get_client()
-    choice = {k: v for k, v in {"kind": kind, "applies_to": applies_to, "bus": bus, "region": region, "from_year": from_year, "to_year": to_year, "source": source}.items() if v is not None}
+    choice = {k: v for k, v in {"kind": kind, "applies_to": applies_to, "bus": bus, "region": region, "from_year": from_year, "to_year": to_year, "source": source, "queue": queue}.items() if v is not None}
     plan = await client.plan_capacity_limit(choice | {"mw": mw})
     if not plan["ops"]:
         return {"status": "unchanged", "sheet": plan["sheet"], "notes": plan["notes"]}

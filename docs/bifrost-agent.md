@@ -596,7 +596,7 @@ Recipes:
 | `set_fuel_contracts` | W+confirm | Set fuel contracts: a yearly quantity at a contract price, and a quantity that is paid for even when it is not used |
 | `set_fuel_price` | W+confirm | Set (or remove) a carrier's fuel price (one value or a time series |
 | `set_fuel_price_scenario` | W+confirm | Set (or remove) how a STOCHASTIC scenario changes a carrier's fuel price (high / low gas), one row of RAGNAROK_FuelPriceScenarios: scenario… |
-| `set_vom` | W+confirm | Set (or remove) one variable O&M row (VOM, currency per MWh of ELECTRIC output, >= 0) of the fuel-costs module, sheet RAGNAROK_VariableOM.… |
+| `set_vom` | W+confirm | Set (or remove) one variable O&M row (VOM, currency per MWh of ELECTRIC output, of a StorageUnit per MWh discharged |
 
 Recipes:
 
@@ -792,7 +792,7 @@ Recipes:
 | `set_market_rule` | W+confirm | State one rule of the market (such as price_rule = zonal, payment_rule = as_offered, price_cap = 500) in the project (sheet RAGNAROK_SimMar… |
 | `set_market_settings` | W | Change the settings of market runs, saved in the project |
 | `set_market_tariff` | W+confirm | State cells of one row of the sheets of list_market_tariffs |
-| `set_policy_limit` | W+confirm | Yearly limit of an automatic or chosen policy (budget, cap) on any of cost (currency), mw and mwh (energy of the first year of operation) |
+| `set_policy_limit` | W+confirm | Yearly limit of an automatic or chosen policy (budget, cap) on any of cost (currency), mw, mwh (energy of the first year of operation) and… |
 | `set_policy_pair` | W+confirm | Allow or forbid that one project has two policies of a set at the same time (policies used together) |
 | `set_policy_rules` | W+confirm | How a policy of a set applies (mandatory, automatic or chosen), and the most policies one project may have |
 | `set_policy_values` | W+confirm | State instruments of a policy set with their values in RAGNAROK_SimPolicies |

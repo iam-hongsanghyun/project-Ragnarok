@@ -130,7 +130,7 @@ class FuelPriceSet(BaseModel):
     carrier: str
     price: float | None = None          # a constant, in `unit`
     series: list[PricePoint] | None = None  # or one price per snapshot, in `unit`
-    unit: str = "MWh_th"                # MWh_th, or the fuel's native unit (gas MMBtu, coal / biomass tonne, oil bbl)
+    unit: str = "MWh_th"                # MWh_th, carriers.fuel_unit of the carrier, or its native unit (gas MMBtu, coal / biomass tonne, oil bbl)
     merge: bool = False                 # series only: overwrite just the given snapshots instead of replacing the column
 
 
@@ -158,7 +158,7 @@ def fuel_price_set(body: FuelPriceSet) -> dict[str, Any]:
         model_store.merge_series_sheets(body.sessionId, {fuel_costs.SHEET_PRICES: rows})
         return {"carrier": carrier, "kind": "series", "unit": body.unit, "sheet": fuel_costs.SHEET_PRICES, **info,
                 "note": "A series supersedes the carrier's flat fuel_cost_thermal (kept, unused)."}
-    thermal = fuel_edit.convert_price(carrier, body.price, body.unit)
+    thermal = fuel_edit.convert_price(carrier, body.price, body.unit, model)
     carriers_rows = fuel_edit.set_flat_price(model, prices, carrier, thermal)
     _write_static(body.sessionId, "carriers", carriers_rows)
     return {"carrier": carrier, "kind": "constant", "unit": body.unit, "thermalPrice": thermal, "priceUnit": "currency/MWh_thermal",
@@ -180,10 +180,10 @@ def fuel_price_remove(body: FuelPriceRemove) -> dict[str, Any]:
 
 class VomSet(BaseModel):
     sessionId: str = "default"
-    component: str                      # Generator | Link
+    component: str                      # Generator | Link | StorageUnit
     name: str | None = None             # one unit ...
     carrier: str | None = None          # ... or every unit of a carrier
-    vom: float                          # currency per MWh of electric output, >= 0
+    vom: float                          # currency per MWh of electric output (a StorageUnit: of discharge)
 
 
 class VomRemove(BaseModel):
@@ -213,7 +213,7 @@ class ScenarioPriceSet(BaseModel):
     carrier: str
     snapshot: str | None = None         # blank = every snapshot
     price: float | None = None          # replaces the price, in `unit`
-    multiplier: float | None = None     # scales the price (>= 0); price is applied first
+    multiplier: float | None = None     # scales the price; price is applied first
     unit: str = "MWh_th"
 
 

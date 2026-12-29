@@ -179,9 +179,8 @@ def test_the_output_cap_and_the_budgets_refuse_the_same_modes() -> None:
     on = SimpleNamespace(enabled=True)
     assert carrier_output_cap.refused_modes is period_budgets.refused_modes
     assert period_budgets.refused_modes(_context()) == []
-    assert period_budgets.refused_modes(_context(pathway=on, stochastic=on, pf_enabled=True, contingency_enabled=True)) == [
-        "multi-investment-period pathway", "stochastic", "power-flow", "contingency"]
-    assert period_budgets.refused_modes(_context(pathway=on, options={"chainStage": {"kind": "invest"}})) == []
+    assert period_budgets.refused_modes(_context(pathway=on, stochastic=on, pf_enabled=True, contingency_enabled=True)) == ["power-flow", "contingency"]
+    assert period_budgets.refused_modes(_context(pathway=on, stochastic=on)) == []
 
 
 # ── what carries over between windows ────────────────────────────────────────

@@ -62,6 +62,12 @@ function niceCeil(value: number): number {
   return nf * exp;
 }
 
+/** A price read from the chart, to a hundredth of the shown range (0-120: whole numbers, 0-5: 0.01). A typed price is kept as typed. */
+export const readPrice = (value: number, range: number): number => {
+  const digits = Math.max(0, 2 - Math.floor(Math.log10(range > 0 ? range : 1)));
+  return Number(value.toFixed(Math.min(digits, 12)));
+};
+
 export function CarbonScheduleChart({ schedule, onChange, currencySymbol, scalarPrice, overlays, compareMode = false }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -142,7 +148,7 @@ export function CarbonScheduleChart({ schedule, onChange, currencySymbol, scalar
     if (dragYear === null) return;
     const max = dragMaxRef.current ?? yMax;
     const { y } = pointerVB(e);
-    const price = clamp(Math.round(yMin + (max - yMin) * (1 - (y - T) / PLOT_H)), yMin, max);
+    const price = clamp(readPrice(yMin + (max - yMin) * (1 - (y - T) / PLOT_H), max - yMin), yMin, max);
     updateByYear(dragYear, { price });
   };
   const endDrag = () => {
@@ -155,7 +161,7 @@ export function CarbonScheduleChart({ schedule, onChange, currencySymbol, scalar
     if (x < L || x > width - R || y < T || y > PLOT_BOTTOM) return;
     const year = clamp(yearFromX(x), xMin, xMax);
     if (points.some((p) => p.year === year)) return; // one point per year
-    emit([...points, { year, price: Math.round(priceFromY(y)) }]);
+    emit([...points, { year, price: readPrice(priceFromY(y), yMax - yMin) }]);
     setSelectedYear(year);
   };
 

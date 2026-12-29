@@ -17,6 +17,8 @@ ExchangeError = use("exchange.ExchangeError")
 is_blank = use("exchange.is_blank")
 name_of = use("exchange.name_of")
 NONE = use("contracts_market.NONE")
+price_in = use("contracts_market.price_in")
+rank = use("contracts_market.rank")
 terms_of = use("contracts_market.read")
 hours_in_year = use("exchange.hours_in_year")
 is_named = use("exchange.is_named")
@@ -65,6 +67,17 @@ class Contract:
     terms: Terms = NONE
     #: The stated quantity as a power: MW, or MWh/year over the hours of the year.
     stated_mw: float = 0.0
+    #: Its turn in a day, and the year it is read for with its row (for the price of another year).
+    turn: float = 0.0
+    year: int = 0
+    row: Row | None = None
+
+    def price_of(self, year: int, price: float | None = None) -> float:
+        """The price of another year than the one it is read for, from ``price`` (blank = its own) of that one."""
+        price = self.price if price is None else price
+        if self.row is None or is_blank(self.row.get("escalation")) or year == self.year:
+            return price
+        return price * price_in(self.row, self.index, 1.0, year) / price_in(self.row, self.index, 1.0, self.year)
 
     def buys(self, actor: str, kinds: dict[str, str]) -> bool:
         return is_named(self.buyer, actor, kinds)
@@ -132,7 +145,8 @@ def in_force(tables: Tables, year: int, policy: object = None) -> list[Contract]
             raise ExchangeError(f"{TABLE}, row {i}: a price per MW and year needs a quantity in MW")
         years = None if is_blank(r.get("years")) else int(number(TABLE, i, r, "years"))
         one = Contract(i, r["contract"], r["kind"], r["seller"], r["buyer"], None if is_blank(r.get("subject")) else r["subject"],
-                       number(TABLE, i, r, "price"), price_unit == "MW/year", cap, yearly, years, str(r["contract"]) in offered, _terms(r, i, kinds, sites), stated)
+                       price_in(r, i, number(TABLE, i, r, "price"), year), price_unit == "MW/year", cap, yearly, years, str(r["contract"]) in offered, _terms(r, i, kinds, sites), stated,
+                       rank(r, i), year, dict(r))
         sellers = [r["seller"]] if r["seller"] in kinds or r["seller"] == OUTSIDE else [a for a, t in kinds.items() if r["seller"] in (t, "all")]
         if not sellers:
             raise ExchangeError(f"{TABLE}, row {i}: seller {r['seller']!r} is neither an actor nor a type")
@@ -190,7 +204,8 @@ class Covered:
 
     def paid(self, c: Contract, plant: str) -> float | None:
         """The price a plant was selected at by its bid, for a contract that a policy opens; ``None`` = the price of the contract."""
-        return self._reach.paid(self._policy, plant, "long_contract") if c.by_policy else None
+        bid = self._reach.paid(self._policy, plant, "long_contract") if c.by_policy else None
+        return bid if bid is None or c.row is None else price_in(c.row, c.index, bid, self.year)  # a bid is a price of the same year as that of the contract
 
     def runs(self, c: Contract, plant: str) -> bool:
         """Whether a contract is still, or already, in its ``years`` for a plant."""

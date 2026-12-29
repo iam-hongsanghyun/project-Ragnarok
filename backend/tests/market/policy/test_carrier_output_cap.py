@@ -108,14 +108,13 @@ def test_rolling_horizon_reads_each_windows_own_slice() -> None:
     np.testing.assert_allclose(coal, [150.0, CAP_MW, 150.0, 130.0], atol=1e-6)
 
 
-def test_refused_in_pathway_and_stochastic_modes() -> None:
-    ctx = module_hooks.RunContext(model=_model(CAP), pathway=type("P", (), {"enabled": True})())
+def test_refused_only_where_the_run_has_no_rows_for_it() -> None:
+    on = type("P", (), {"enabled": True})()
+    module_hooks.run_guards(module_hooks.RunContext(model=_model(CAP), pathway=on))
+    ctx = module_hooks.RunContext(model=_model(CAP), pf_enabled=True)
     with pytest.raises(HTTPException) as err:
         module_hooks.run_guards(ctx)
-    assert err.value.status_code == 400 and "pathway" in err.value.detail
-    ctx = module_hooks.RunContext(model=_model(CAP), pf_enabled=True)
-    with pytest.raises(HTTPException):
-        module_hooks.run_guards(ctx)
+    assert err.value.status_code == 400 and "power-flow" in err.value.detail
     # An empty sheet is not a cap: nothing to refuse.
     module_hooks.run_guards(module_hooks.RunContext(model=_model([None] * HOURS), pf_enabled=True))
 

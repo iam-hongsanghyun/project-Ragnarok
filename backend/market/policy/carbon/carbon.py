@@ -10,15 +10,18 @@ Algorithm:
     $$ p = \max(P, F), \qquad (a, u) = \begin{cases} (P,\ (F - P)^+) & \text{the floor is a charge on top, paid to its receiver} \\ (\max(P, F),\ 0) & \text{the floor is that of the allowance price} \end{cases} \qquad p = a + u $$
     ASCII: p = max(P, F);  a = P, u = max(F - P, 0) where the floor has a receiver of its own;  else a = max(P, F), u = 0
 
+    A ceiling :math:`K` cuts both: :math:`a \le K` and :math:`u \le K - a`, so :math:`p = \min(\max(P, F), K)`.
+    ASCII: p = min(max(P, F), K)
+
     Over a year, with emissions :math:`E` (t), output :math:`Q` (MWh), the share to be bought :math:`\beta`, a benchmark :math:`b` (t/MWh) and a yearly amount :math:`A` (t):
 
-    $$ N = \begin{cases} (1-\beta)\,(b\,Q + A) & \text{a benchmark or an amount is stated} \\ (1-\beta)\,E & \text{else} \end{cases}, \qquad C = p\,(E - N)^+ - \sigma\,a\,(N - E)^+ $$
-    ASCII: N = (1-beta)*(b*Q + A), or (1-beta)*E without them;  C = p*max(E-N,0) - sigma*a*max(N-E,0)     sigma = 1 where someone buys what is left, else 0
+    $$ N = \begin{cases} (1-\beta)\,(b\,Q + A) & \text{a benchmark or an amount is stated} \\ (1-\beta)\,E & \text{else} \end{cases}, \qquad C = p\,(E - N)^+ - \sigma\,a_s\,(N - E)^+ $$
+    ASCII: N = (1-beta)*(b*Q + A), or (1-beta)*E without them;  C = p*max(E-N,0) - sigma*as*max(N-E,0)     sigma = 1 where someone buys what is left, else 0; as = what is paid for it, the price a unless stated
 
     What a MWh adds to the offered cost (currency/MWh), with emissions :math:`r` (t/MWh) and the counted share :math:`s` of the value of free allowances:
 
-    $$ c = \begin{cases} p\,(r - (1-\beta)\,b)\ \text{ if } r \ge (1-\beta)\,b,\ \text{ else } -\sigma\,a\,((1-\beta)\,b - r) & \text{a benchmark or an amount is stated} \\ p\,r\,(\beta + s\,(1-\beta)) & \text{else} \end{cases} $$
-    ASCII: c = p*(r-(1-beta)*b), or -sigma*a*((1-beta)*b-r) where that is below 0;  without benchmark and amount c = p*r*(beta + s*(1-beta))
+    $$ c = \begin{cases} p\,(r - (1-\beta)\,b)\ \text{ if } r \ge (1-\beta)\,b,\ \text{ else } -\sigma\,a_s\,((1-\beta)\,b - r) & \text{a benchmark or an amount is stated} \\ p\,r\,(\beta + s\,(1-\beta)) & \text{else} \end{cases} $$
+    ASCII: c = p*(r-(1-beta)*b), or -sigma*as*((1-beta)*b-r) where that is below 0;  without benchmark and amount c = p*r*(beta + s*(1-beta))
 
     A benchmark comes with every MWh, so it lowers the cost of one more MWh. A yearly amount :math:`A` does not depend on the output and is not in :math:`c`.
     :math:`s` = 1 is the full price (what the allowance is worth when it is not used), 0 is only what is paid.
@@ -56,8 +59,9 @@ MANDATORY = use("support.MANDATORY")
 BLOCK = PRICE = "carbon_price"
 FLOOR, FLOOR_TO, SHARE, BENCHMARK, AMOUNT, TO, BUYER = (
     "carbon_floor", "carbon_floor_receiver", "carbon_paid_share", "carbon_free_benchmark", "carbon_free_amount", "carbon_receiver", "carbon_surplus_buyer")
+CEILING, SELL = "carbon_ceiling", "carbon_surplus_price"
 #: The instruments read here by these names.
-READ = (PRICE, FLOOR, FLOOR_TO, SHARE, BENCHMARK, AMOUNT, TO, BUYER)
+READ = (PRICE, FLOOR, FLOOR_TO, SHARE, BENCHMARK, AMOUNT, TO, BUYER, CEILING, SELL)
 #: Market rules: whether free allowances count in the offered cost, and the share that does.
 IN_OFFER, OFFER_SHARE = "carbon_in_offer", "carbon_offer_share"
 PER_MW = "t/MW/year"
@@ -80,11 +84,18 @@ class Terms:
     buyer: str | None = None  # of allowances that are left; None: they lapse
     market: float = 0.0  # stated market price (currency/t)
     floor: float | None = None  # stated floor (currency/t)
+    ceiling: float | None = None  # stated ceiling (currency/t)
+    sells_at: float | None = None  # stated price of an allowance that is left (currency/t); None: that of an allowance
 
     @property
     def paid(self) -> float:
         """What a tonne costs that has no free allowance (currency/t)."""
         return self.price + self.top_up
+
+    @property
+    def left_price(self) -> float:
+        """What an allowance that is left brings (currency/t); 0 where nobody buys it."""
+        return 0.0 if self.buyer is None else self.price if self.sells_at is None else self.sells_at
 
     @property
     def free_per_mwh(self) -> float:
@@ -109,14 +120,14 @@ class Terms:
             return self.paid * short
         removal = self.paid * min(emissions, 0.0)
         surplus = free - max(emissions, 0.0)
-        return removal - (self.price * surplus if self.buyer is not None else 0.0)
+        return removal - self.left_price * surplus
 
     def edge(self, output: float, rate: float) -> float:
         """What one more MWh costs a plant with this output of a year (MWh) and emissions of ``rate`` (t/MWh); the yearly amount decides whether it buys or sells."""
         if not self.allotted:
             return self.paid * self.share * rate
         short = rate * output - self.free(output, rate * output)
-        return (self.paid if short >= 0 else self.price if self.buyer is not None else 0.0) * (rate - self.free_per_mwh)
+        return (self.paid if short >= 0 else self.left_price) * (rate - self.free_per_mwh)
 
     def per_mw(self, mw: float) -> Terms:
         """The same for one MW of a plant of ``mw``: its yearly amount is shared over its size."""
@@ -127,7 +138,7 @@ class Terms:
         if not self.allotted:
             return self.paid * self.share * rate
         short = rate - self.free_per_mwh
-        return np.where(short >= 0, self.paid * short, (self.price if self.buyer is not None else 0.0) * short)
+        return np.where(short >= 0, self.paid * short, self.left_price * short)
 
     def offered(self, rate: Any) -> Any:
         """What the offered cost holds for carbon (currency/MWh)."""
@@ -234,6 +245,10 @@ class Carbon:
             return Terms()
         price, floor = float(said[PRICE]), None if FLOOR not in said else float(said[FLOOR])
         gap = 0.0 if floor is None else max(floor - price, 0.0)
+        stated, ceiling = price, None if CEILING not in said else float(said[CEILING])
+        if ceiling is not None:
+            price = min(price, ceiling)
+            gap = min(gap, ceiling - price)
         on_top = FLOOR_TO in said
         allotted = BENCHMARK in said or AMOUNT in said
         share = float(said.get(SHARE, 0.0 if allotted else 1.0))
@@ -243,7 +258,8 @@ class Carbon:
             raise ExchangeError(f"{SHEET}: no row of {TO} holds for {s} in {year}. State who receives what allowances cost: an actor, or {OUTSIDE}")
         counted = self._offer_share(year, day) if share < 1 and not allotted else 1.0
         return Terms(price + (0.0 if on_top else gap), gap if on_top else 0.0, share, float(said.get(BENCHMARK, 0.0)), 0.0 if per_mw else amount, amount if per_mw else 0.0,
-                     allotted, counted, str(said[TO]), str(said.get(FLOOR_TO, OUTSIDE)), said.get(BUYER), price, floor)
+                     allotted, counted, str(said[TO]), str(said.get(FLOOR_TO, OUTSIDE)), said.get(BUYER), stated, floor, ceiling,
+                     None if SELL not in said else float(said[SELL]))
 
 
 def subject_of(tables: Tables, name: str, carrier: Any, bus: Any, held: Row | None, project: str = "") -> Subject:

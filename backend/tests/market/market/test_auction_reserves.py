@@ -205,7 +205,6 @@ def test_reserve_with_unit_commitment_costs_what_the_optimisation_finds(seed: in
     ({}, [{"product": "fast", "unit": "a", "price": 1}], "no reserve product 'fast'. The products are Reserve"),
     ({}, [{"product": "Reserve", "unit": "b", "price": 1}], "b may not hold Reserve"),
     ({}, [{"product": "Reserve", "unit": "x", "price": 1}], "no generator or storage unit 'x'"),
-    ({}, [{"product": "Reserve", "unit": "a", "price": -1}], "0 or more"),
     ({"includeStorageUnits": True}, [], "storage to 'cleared'"),
     ({"providerSelector": "carrier=peat"}, [], "no generator of this run can hold it"),
     ({"includeFlexDemand": True, "flexDemandNames": "cut"}, [], "names flexible demand"),
@@ -333,7 +332,7 @@ def test_reserve_offers_are_changed_one_by_one_and_saved_in_the_project(tmp_path
     row = {"product": "Reserve", "unit": "a", "price": 5}
     assert post(reserves=[row, {**row, "unit": "b", "price": 60, "quantity": 10}]).status_code == 200
     assert post(reserves=[{**row, "quantity": 15}]).json()["reserves"][0] == {**row, "quantity": 15}  # same key: the row is changed
-    for wrong, reason in (({**row, "unit": "peat"}, "peat"), ({**row, "price": -1}, "0 or more"), ({"unit": "a", "price": 1}, "product")):
+    for wrong, reason in (({**row, "unit": "peat"}, "peat"), ({**row, "quantity": -1}, "0 or more"), ({"unit": "a", "price": 1}, "product")):
         refused = post(reserves=[wrong])
         assert refused.status_code == 400 and reason in refused.json()["detail"]
     saved = client.get("/api/project-file", params={"session_id": sid})

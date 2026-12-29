@@ -92,6 +92,7 @@ def start_building(tables: Tables, assets: list[Row], year: int, held: Collectio
 
     One that no total leaves room for waits while a known retirement or the end of the limit will make room, and holds up nobody behind it. Where nothing will,
     the decision ends: its row becomes ``retired`` without an ``online_year``, with the reason in ``note``. It is never cut to fit.
+    A yearly limit with ``queue`` = ``next_that_fits`` lets one behind begin where the first does not fit.
     ``held``: the ``id`` of rows that a debt limit holds back. They keep their place in the totals, and the next in a yearly queue may go.
     """
     limits = [c for c in total_limits.yearly_rows(tables) if in_years(c, year)]
@@ -132,7 +133,8 @@ def start_building(tables: Tables, assets: list[Row], year: int, held: Collectio
                 if mw > most > 0:
                     raise limits[k].stop(f"mw is {most:g}, less than {a['asset']} with {mw:g} MW, which could never begin")
         if full or closed & set(mine):
-            closed |= set(full)  # nobody behind it in the same queue goes first
+            # nobody behind it in the same queue goes first, unless the limit lets the next that fits begin
+            closed |= {k for k in full if not limits[k].has("queue") or limits[k].text("queue") == total_limits.IN_ORDER}
             continue
         for k in mine:
             used[k] += mw

@@ -106,9 +106,9 @@ class Storage:
     charge: np.ndarray  # most, MW
     discharge: np.ndarray
     energy: float  # MWh
-    eta_store: float
-    eta_dispatch: float
-    standing_loss: float
+    eta_store: float | np.ndarray  # one, or per snapshot
+    eta_dispatch: float | np.ndarray
+    standing_loss: float | np.ndarray
     inflow: np.ndarray
     cost: np.ndarray
     level: float = 0.0
@@ -447,14 +447,14 @@ def _reserves(p: _Problem, a: Auction, unit_output: np.ndarray, running: dict[in
             missing[:, k] = p.cols(T, w * x.penalty)
             p.add(need[:, k], missing[:, k])
 
-    def bind(products: list[int], holders: list[int], limit: Any, factor: Any = lambda k, g: 1.0) -> np.ndarray:
+    def bind(products: list[int], holders: list[int], limit: Any, factor: Any = lambda k, g, t: 1.0) -> np.ndarray:
         """Rows ``sum over products of factor * r <= limit`` (T, len(holders)) for the caller to add energy to; no row for a holder that offers none."""
         rows = np.full((T, G + S), -1)
         rows[:, holders] = p.rows(T * len(holders), hi=np.broadcast_to(limit, (T, len(holders))).ravel()).reshape(T, len(holders))
         for k in products:
             x = a.reserves[k]
             mine = rows[x.hour, x.holder] >= 0
-            p.add(rows[x.hour[mine], x.holder[mine]], held[k][mine], factor(k, x.holder[mine]))
+            p.add(rows[x.hour[mine], x.holder[mine]], held[k][mine], factor(k, x.holder[mine], x.hour[mine]))
         return rows[:, holders]
 
     def holders(products: list[int], start: int, end: int) -> list[int]:
@@ -480,26 +480,27 @@ def _reserves(p: _Problem, a: Auction, unit_output: np.ndarray, running: dict[in
         m = np.zeros(G + S)
         if a.stable_load is not None:
             m[:G] = np.nan_to_num(a.stable_load)
-        rows = bind(spinning, free, 0.0, lambda k, g: m[g] if a.reserves[k].up else 1.0)
+        rows = bind(spinning, free, 0.0, lambda k, g, t: m[g] if a.reserves[k].up else 1.0)
         p.add(rows, unit_output[:, free], -(1.0 - m[free]))
     for cap in a.reserve_caps:
         bind(list(cap.products), [cap.unit], cap.most[:, None])
 
     def store(name: str) -> np.ndarray:
-        return np.array([getattr(s, name) for s in a.storages], dtype=float)
+        """(T, S)"""
+        return np.column_stack([np.broadcast_to(np.asarray(getattr(s, name), dtype=float), (T,)) for s in a.storages])
 
     if some := holders(up, G, G + S):
         i = [h - G for h in some]
         p.add(bind(up, some, np.column_stack([a.storages[s].discharge for s in i])), discharge[:, i])
-        eta = np.append(np.ones(G), store("eta_dispatch"))
-        p.add(bind(up, some, 0.0, lambda k, h: a.reserves[k].hours / eta[h]), level[:, i], -1.0)
+        eta = np.hstack([np.ones((T, G)), store("eta_dispatch")])
+        p.add(bind(up, some, 0.0, lambda k, h, t: a.reserves[k].hours / eta[t, h]), level[:, i], -1.0)
     if some := holders(down, G, G + S):
         i = [h - G for h in some]
         rows = bind(down, some, np.column_stack([a.storages[s].charge for s in i]))
         p.add(rows, discharge[:, i], -1.0)
         p.add(rows, charge[:, i])
-        eta = store("eta_store")[i]
-        rows = bind(down, some, store("energy")[i] / eta, lambda k, h: a.reserves[k].hours)
+        eta = store("eta_store")[:, i]
+        rows = bind(down, some, store("energy")[:, i] / eta, lambda k, h, t: a.reserves[k].hours)
         p.add(rows, level[:, i], 1.0 / eta)
         for j, h in enumerate(some):  # less discharge needs no room in the store
             p.add(rows[:, j], discharge[:, i[j]], -min(a.reserves[k].hours for k in down if h in a.reserves[k].holder))

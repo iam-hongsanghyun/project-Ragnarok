@@ -33,7 +33,7 @@ router = APIRouter(tags=["control-panel"])
 register_options([
     RunOption(f"options.{cp.OPTION_KEY}", "array", "Control-panel switch rules for this run only, replacing the project's "
               "(ragnarok:control-panel:rules). Each {id, component, attributes, column, values, on}; a rule with on=false sets "
-              "the attributes of the matched rows to PyPSA's default in the run's copy of the model.", None, None, None,
+              "the attributes of the matched rows to PyPSA's default, or to offValues {attribute: value}, in the run's copy of the model.", None, None, None,
               "backend/market/policy/constraints/control_panel/__init__.py", "api", "control-panel"),
     RunOption(f"options.{cp.APPLIED_KEY}", "array", "Written by the control-panel submit hook: what each switched-off rule "
               "changed (matched names, cells, series columns, time-unit rows). Kept with the run; read into its notes.",
@@ -67,10 +67,14 @@ def _stored_rules(session_id: str) -> list[dict[str, Any]]:
         return []
     try:
         value = json.loads(raw)
-    except ValueError:
-        return []
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"The stored control-panel rules ({cp.STATE_KEY}) cannot be read: {exc}. Set them again.") from exc
     rules = value.get("rules") if isinstance(value, dict) else value
-    return [r for r in rules if isinstance(r, dict)] if isinstance(rules, list) else []
+    if rules is None:
+        return []
+    if not isinstance(rules, list):
+        raise HTTPException(status_code=400, detail=f"The stored control-panel rules ({cp.STATE_KEY}) are not a list. Set them again.")
+    return rules
 
 
 def _parse(rules: list[dict[str, Any]]) -> list[cp.Rule]:
@@ -105,8 +109,9 @@ def _components(model: dict[str, Any]) -> list[dict[str, Any]]:
 @router.get("/api/control-panel")
 def control_panel_get(session_id: str = "default") -> dict[str, Any]:
     model = _model(session_id)
-    rules = _stored_rules(session_id)
+    rules: list[dict[str, Any]] = []
     try:
+        rules = _stored_rules(session_id)
         prev = preview(model, rules)
     except HTTPException as exc:
         prev = {"rules": [], "offCount": 0, "notes": [], "error": exc.detail}

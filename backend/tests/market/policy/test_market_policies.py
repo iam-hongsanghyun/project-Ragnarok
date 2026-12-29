@@ -23,7 +23,8 @@ from backend.market.market.companies.project_finance.inputs import Case, policy_
 from backend.market.policy.carbon import carbon
 from backend.market.policy.support import policy_instruments as listed
 from backend.market.policy.support.market_policies import edit, view
-from backend.market.policy.support.policy_reach import Reach, standing
+from backend.market.policy.support.policy_instruments import cell
+from backend.market.policy.support.policy_reach import Reach, Subject, standing
 from backend.market.structure.stages.market_baseline.costs import project_cost
 from backend.market.structure.stages.market_baseline.system import charge_of, policy_charge
 from backend.market.structure.stages.market_baseline.ways import decide_year
@@ -466,7 +467,7 @@ def test_a_set_is_made_changed_and_a_row_removed() -> None:
 
 @pytest.mark.parametrize(("given", "said"), [
     ({"values": {"guarantee": 80}}, "must be 0 or more and 1 or less"),
-    ({"values": {"guarantee_dscr": 0.9}}, "must be 1 or more"),
+    ({"values": {"guarantee_dscr": 0}}, "must be above 0"),
     ({"values": {"policy_loan_tenor": 12.5}}, "not a whole number"),
     ({"values": {"investment_subsidy": 5}}, "state its unit in units, one of currency/MW, 0-1"),
     ({"values": {"base_rate": 2}, "units": {"base_rate": "%"}}, "it can be 0-1"),
@@ -675,6 +676,20 @@ def test_the_tools_ask_first_and_make_the_same_edits_as_the_screen(monkeypatch: 
 def test_the_sheet_has_the_column() -> None:
     column = next(c for c in definitions()[SHEET]["columns"] if c["name"] == "active")
     assert column["need"] == "no"
+
+
+def test_a_priority_goes_before_the_narrower_row_and_settles_a_tie() -> None:
+    tables = with_policies()
+    tables[SHEET] = [rule("K0", "base_rate", 0.02, "0-1", priority=2), rule("K0", "base_rate", 0.03, "0-1", "pv"), rule("K0", "base_rate", 0.04, "0-1", from_year=2030, priority=1)]
+    reach, s = Reach(tables), Subject("", "pv", "Sun", "generator", "solar", "A")
+    rows = [(i, r) for i, r in enumerate(tables[SHEET], start=1)]
+    assert [reach.first(rows, s, y).number for y in (2029, 2030)] == [1, 3]
+    assert reach.first(rows[1:], s, 2029).number == 2
+
+
+@pytest.mark.parametrize("name, value, unit", [("policy_loan_rate", -0.005, "0-1"), ("interest_support", -0.01, "0-1"), ("guarantee_dscr", 0.9, "-"), ("rec_price", -3, "currency/MWh")])
+def test_a_rate_or_a_price_may_be_below_zero(name: str, value: float, unit: str) -> None:
+    assert cell(name, value, unit) == value
 
 
 # ── what the tests of the card are given ──────────────────────────────────────

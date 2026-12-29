@@ -288,8 +288,8 @@ def test_a_chain_plan_can_name_the_quantities() -> None:
 
 @pytest.mark.parametrize(("rows", "reason"), [
     ([{"price": None}], "no price"),
-    ([{"price": "cheap"}], "price 'cheap' is not a number 0 or more"),
-    ([{"price": -1}], "price -1 is not a number"),
+    ([{"price": "cheap"}], "price 'cheap' is not a number"),
+    ([{"price": 1, "quantity": -1}], "quantity -1 is not a number"),
     ([{"price": 1, "quantity": 5, "take_or_pay": 6}], "take_or_pay 6 is above quantity 5"),
     ([{"price": 1, "unused_price": 6}], "unused_price needs a take_or_pay"),
     ([{"price": 1, "beyond": "maybe"}], "beyond must be spot or none"),

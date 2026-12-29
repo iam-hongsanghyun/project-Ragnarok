@@ -73,7 +73,7 @@ def build(network: pypsa.Network, cfg: dict[str, Any], model: dict[str, Any], ro
         holder = {n: i for i, n in enumerate(names) if n in set(can)} | {n: G + i for i, n in enumerate(units) if n in set(stores)}
         auction.reserves.append(engine.Reserve(
             p.name, p.up, reserves.requirement_of_network(network, p.cfg, network.snapshots, model).to_numpy(dtype=float),
-            *_steps(offered.get(k, []), holder, times, most_up if p.up else most_down, cost, p.name), penalty=penalty, spinning=p.spinning, hours=p.hours))
+            *_steps(offered.get(k, []), holder, times, most_up if p.up else most_down, cost, p.name, notes), penalty=penalty, spinning=p.spinning, hours=p.hours))
         out.generators.append(can)
         out.holding_cost.append(cost)
     committed = {names[c.unit] for c in auction.commitments}
@@ -86,7 +86,7 @@ def build(network: pypsa.Network, cfg: dict[str, Any], model: dict[str, Any], ro
 
 
 def _steps(rows: list[sheets.ReserveRow], holder: dict[str, int], times: pd.DatetimeIndex, most: np.ndarray, cost: float,
-           product: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+           product: str, notes: list[str]) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """``(holder, hour, price, MW)``, one entry per step and snapshot. ``most``: MW a holder could give at best."""
     stated = np.zeros(most.shape, bool)
     parts = []
@@ -95,6 +95,10 @@ def _steps(rows: list[sheets.ReserveRow], holder: dict[str, int], times: pd.Date
             raise AuctionError(f"{sheets.RESERVES}: {r.unit} may not hold {product}. Its providers are set in the reserve settings")
         h, t = holder[r.unit], sheets.covered(r, times)
         stated[t, h] = True
+        if np.isfinite(r.quantity) and len(t) and r.quantity > most[t, h].min() + 1e-6:
+            notes.append(f"{sheets.RESERVES}: {r.unit} offers {r.quantity:g} MW of {product} and can give {most[t, h].min():g} MW in some hours. It offers what it can give.")
+        if r.price < 0:
+            notes.append(f"{sheets.RESERVES}: {r.unit} offers {product} below 0, so all of it is accepted, also above the requirement.")
         parts.append((np.full(len(t), h), t, np.full(len(t), r.price), np.minimum(r.quantity, most[t, h])))
     free = np.zeros(most.shape, bool)
     free[:, sorted(holder.values())] = True
@@ -176,7 +180,7 @@ def per_product(a: engine.Auction, accepted: list[np.ndarray], price: np.ndarray
 
 
 def standard_result(network: pypsa.Network, cfg: dict[str, Any], model: dict[str, Any], market: ReserveMarket, a: engine.Auction, accepted: list[np.ndarray],
-                    price: np.ndarray, missing: np.ndarray, settled: list[dict[str, Any]]) -> dict[str, Any] | None:
+                    price: np.ndarray, missing: np.ndarray, settled: list[dict[str, Any]], currency: str = "") -> dict[str, Any] | None:
     """The ``reserve`` block of an optimised run, from the auction: hourly requirement, reserve held, price and shortfall. ``None`` without reserve.
 
     ``settled`` is the result of :func:`per_product`. What each holder earned comes from there: with pay as bid it is not price times reserve.
@@ -192,7 +196,7 @@ def standard_result(network: pypsa.Network, cfg: dict[str, Any], model: dict[str
         if mw[:, G:].any():
             network.storage_units_t[p.attr] = pd.DataFrame(mw[:, G:], index=network.snapshots, columns=network.storage_units.index)
         solved.of(p.suffix).state(network, r.required, market.generators[k], price[:, k], missing[:, k])
-    out = reserves.extract_reserve_results(network, cfg, solved, model)
+    out = reserves.extract_reserve_results(network, cfg, solved, model, currency)
     for block, product in zip((out, *out.get("products", [])), settled, strict=False):
         paid = {u["name"]: u["revenue"] for u in product["units"]}
         for row in block["byGenerator"]:

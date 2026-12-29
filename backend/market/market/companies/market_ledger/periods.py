@@ -86,23 +86,24 @@ class Periods:
         for sums in hours:
             due = charge(c.terms, sums, credit)
             credit = due.credit
-            self._pay(book, c, due)
+            self._pay(book, c, due, time)
         self.ledger += book.rows()
         self._open[c.name] = (time, Sums(), credit)
 
     def _charge(self, c: Contract, period: str, due: Due) -> None:
         book = Book(period)
-        self._pay(book, c, due)
+        self._pay(book, c, due, period)
         self.ledger += book.rows()
 
     @staticmethod
-    def _pay(book: Book, c: Contract, due: Due) -> None:
-        book.pay(c.buyer, c.seller, "take_or_pay", c.name, due.unused * c.price, due.unused)
-        book.pay(c.seller, c.buyer, "carry_over", c.name, due.made_up * c.price, due.made_up)
+    def _pay(book: Book, c: Contract, due: Due, period: str) -> None:
+        price = c.price_of(int(period[:4]))  # a period can be charged in the year after it
+        book.pay(c.buyer, c.seller, "take_or_pay", c.name, due.unused * price, due.unused)
+        book.pay(c.seller, c.buyer, "carry_over", c.name, due.made_up * price, due.made_up)
         book.pay(c.seller, c.buyer, "resale", c.name, due.resale, due.unused)
         book.pay(c.seller, c.buyer, "shortfall", c.name, due.penalty, due.shortfall)
         book.pay(c.seller, c.buyer, "replacement", c.name, due.replacement_cost, due.replaced)
-        book.pay(c.buyer, c.seller, "ppa", c.name, due.replaced * c.price, due.replaced)
+        book.pay(c.buyer, c.seller, "ppa", c.name, due.replaced * price, due.replaced)
 
     def state(self) -> Tables:
         """The state table, only where a contract has such terms."""

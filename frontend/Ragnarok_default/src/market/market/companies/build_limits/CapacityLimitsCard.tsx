@@ -79,7 +79,18 @@ function Rows({ found, onEdit }: { found: CapacityLimits; onEdit: OnEdit }) {
             return (
               <React.Fragment key={r.row}>
                 <tr>
-                  <td>{r.kind === 'total' ? 'Total' : 'Begins in one year'}</td><td>{whom(r)}</td><td>{where(r)}</td>
+                  <td>{r.kind === 'total' ? 'Total' : 'Begins in one year'}</td><td>{whom(r)}</td>
+                  <td>
+                    {where(r)}
+                    {r.kind !== 'total' && (
+                      <select aria-label={`Limit ${r.row}: queue`} value={text(r.queue)} onChange={(e) => void onEdit(LIMITS, setCell(r.row - 1, 'queue', e.target.value || null))}
+                        title="What happens behind a plant that does not fit in what is left of the year">
+                        <option value="">in order (nothing stated)</option>
+                        <option value="in_order">in order</option>
+                        <option value="next_that_fits">the next that fits may go</option>
+                      </select>
+                    )}
+                  </td>
                   <td>{cell('mw', 'MW', isMw)}</td><td>{cell('from_year', 'from year', isYear)}</td><td>{cell('to_year', 'to year', isYear)}</td>
                   <td className="num">{mw(r.standing)}</td><td className="num">{mw(r.building)}</td><td className="num">{mw(r.waiting)}</td>
                   <td className="num">{mw(r.left)}{later && ` (${r.year})`}</td>

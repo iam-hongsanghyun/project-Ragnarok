@@ -33,7 +33,7 @@ def _solve(model, *, constraints=None, specs=None, dsl="", native: bool, monkeyp
         monkeypatch.setattr(native_routing, "_native_spec", lambda n, cand: None)
     scenario = dict(SCENARIO, constraints=constraints or [], constraintSpecs=specs or [], customDsl=dsl)
     n, notes = build_network(model, scenario, options or OPTIONS)
-    ctx = mh.RunContext(scenario=scenario, notes=notes, network=n, emissions_factors=carrier_emission_factors(n))
+    ctx = mh.RunContext(model=model, scenario=scenario, notes=notes, network=n, emissions_factors=carrier_emission_factors(n))
     extra = chooks._prepare(ctx)
     n.optimize(solver_name="highs", extra_functionality=extra)
     return n, notes

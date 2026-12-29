@@ -16,7 +16,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return resp.json() as Promise<T>;
 }
 
-export interface BudgetRow { component: string; name: string; attribute: string; annual: number }
+export interface BudgetRow { component: string; name: string; attribute: string; annual: number; year_hours?: number | string | null }
 export interface BudgetTableRow extends BudgetRow { horizonYears: number; value: number; scope: string }
 export interface BudgetPreview { table: BudgetTableRow[]; notes: string[] }
 
@@ -26,7 +26,8 @@ export function getAnnualBudgets(): Promise<{ sheet: string; rows: BudgetRow[] }
 export function previewAnnualBudgets(): Promise<BudgetPreview> {
   return call<BudgetPreview>('/api/annual-budgets/preview', {});
 }
-export function setAnnualBudget(row: BudgetRow): Promise<{ rows: BudgetRow[] }> {
+/** `yearHours`: hours of the year the value is for, "calendar", or "" for 8760. */
+export function setAnnualBudget(row: BudgetRow & { yearHours: number | string }): Promise<{ rows: BudgetRow[] }> {
   return call('/api/annual-budgets/set', row);
 }
 export function applyAnnualBudgets(): Promise<BudgetPreview & { sheetsWritten: string[] }> {

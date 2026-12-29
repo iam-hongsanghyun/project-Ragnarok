@@ -77,6 +77,18 @@ function RuleEditor({ rule, info, onSave, onCancel }: EditorProps) {
   const set = (patch: Partial<SwitchRule>) => setDraft((d) => ({ ...d, ...patch }));
   const groupAvailable = (g: string) => !comp || (groups[g] ?? []).some((a) => comp.attributes.includes(a));
   const extras = draft.attributes.filter((a) => !GROUP_LABELS.some(([g]) => g === a));
+  const chosen = [...new Set(draft.attributes.flatMap((a) => groups[a] ?? [a]))];
+  const setOff = (attr: string, text: string) => {
+    const next = { ...(draft.offValues ?? {}) };
+    if (text.trim()) next[attr] = text.trim(); else delete next[attr];
+    set({ offValues: next });
+  };
+  const saved = (): SwitchRule => {
+    const { offValues, ...rest } = draft;
+    const kept = Object.entries(offValues ?? {}).filter(([a]) => chosen.includes(a))
+      .map(([a, v]): [string, number | string] => [a, v !== '' && Number.isFinite(Number(v)) ? Number(v) : v]);
+    return kept.length ? { ...rest, offValues: Object.fromEntries(kept) } : rest;
+  };
   const otherAttrs = (comp?.attributes ?? []).filter((a) => !groupAttrs.has(a) && !draft.attributes.includes(a));
 
   return (
@@ -131,6 +143,20 @@ function RuleEditor({ rule, info, onSave, onCancel }: EditorProps) {
         )}
       </fieldset>
 
+      {chosen.length > 0 && (
+        <fieldset className="cp-fieldset">
+          <legend>Value while off (blank = PyPSA&apos;s default)</legend>
+          <div className="cp-grid">
+            {chosen.map((a) => (
+              <label key={a} className="cp-field">
+                <span><code>{a}</code></span>
+                <input aria-label={`${a} while off`} value={String(draft.offValues?.[a] ?? '')} placeholder="default" onChange={(e) => setOff(a, e.target.value)} />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
       <fieldset className="cp-fieldset">
         <legend>Rows where <code>{draft.column}</code> is {draft.values.length ? 'one of' : '(none ticked = every row)'}</legend>
         {valuesError && <p className="cp-error">{valuesError}</p>}
@@ -146,7 +172,7 @@ function RuleEditor({ rule, info, onSave, onCancel }: EditorProps) {
       </fieldset>
 
       <div className="cp-actions">
-        <button type="button" className="primary-button sm" disabled={!draft.attributes.length || !draft.column} onClick={() => onSave(draft)}>Save rule</button>
+        <button type="button" className="primary-button sm" disabled={!draft.attributes.length || !draft.column} onClick={() => onSave(saved())}>Save rule</button>
         <button type="button" className="ghost-button sm" onClick={onCancel}>Cancel</button>
       </div>
     </div>
@@ -221,7 +247,7 @@ export function ControlPanelView() {
         <p className="cp-note">
           A PyPSA constraint such as a ramp limit is on when its value is stated and off when blank. A rule here switches it off
           for the rows it selects without deleting the value: the run solves its own copy with PyPSA&apos;s default for those
-          attributes (blank ramp, <code>committable</code> false, <code>p_min_pu</code> 0), drops their time-series column and
+          attributes (blank ramp, <code>committable</code> false, <code>p_min_pu</code> 0) or the value the rule states, drops their time-series column and
           their RAGNAROK_TimeUnits rows, and lists each switched-off rule in its notes. Rules are saved in the project.
         </p>
         {infoError && <p className="cp-error">{infoError}</p>}

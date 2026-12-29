@@ -1,11 +1,12 @@
 """Annual-budgets module hooks (see :mod:`backend.app.hook_registry.module_hooks`)."""
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from backend.app.hook_registry import module_hooks as mh
 
-from . import apply_to_network, extra_functionality, migrate_e_sum
+from . import _num, apply_to_network, extra_functionality, migrate_e_sum
 from . import on_log as _on_log  # noqa: F401 - registers its operation
 
 MODULE = "annual-budgets"
@@ -22,6 +23,13 @@ def _horizon_values(ctx: mh.RunContext) -> None:
 
 def _upgrade(model: dict[str, Any], report: Any) -> dict[str, Any]:
     model, moved = migrate_e_sum(model)
+    kept = [f"{r.get('name')}.{a}" for r in model.get("generators") or [] if isinstance(r, dict) for a in ("e_sum_min", "e_sum_max")
+            if (v := _num(r.get(a))) is not None and math.isfinite(v)]
+    if kept:
+        report.notes.append(
+            f"{len(kept)} e_sum value(s) of 1e9 MWh or more stayed where they are, read as 'no limit' ({', '.join(kept[:4])}{' ...' if len(kept) > 4 else ''}). "
+            "A yearly budget of that size belongs in RAGNAROK_AnnualBudgets."
+        )
     report.budgets = moved
     if moved:
         report.notes.append(

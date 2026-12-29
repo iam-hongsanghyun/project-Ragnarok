@@ -240,6 +240,35 @@ def hours_of(terms: Terms, *, hours: np.ndarray, stated: np.ndarray, offered: np
     ]
 
 
+#: The turn of a kind of contract in a day where ``priority`` is blank.
+TURNS = {"ppa": 2.0, "reduction": 3.0, "tariff": 4.0, "cfd": 5.0, "capacity": 6.0}
+
+
+def rank(row: Row, i: int) -> float:
+    """The turn of a contract row: its ``priority``, else that of its kind."""
+    return TURNS.get(str(row.get("kind")), len(TURNS) + 2.0) if is_blank(row.get("priority")) else float(number(TABLE, i, row, "priority"))
+
+
+def price_in(row: Row, i: int, price: float, year: int) -> float:
+    r"""``price`` of a contract row in a calendar year, in the unit of the row.
+
+    Algorithm:
+        $$ p_y = p_{y_0} \,(1 + e)^{\,y - y_0} $$
+        ASCII: p[y] = p[y0] * (1 + e)^(y - y0)
+
+        :math:`e`: ``escalation`` (1/year), :math:`y_0`: ``price_year``, else ``from_year``. Without ``escalation`` it is ``price`` in every year.
+    """
+    if is_blank(row.get("escalation")):
+        return price
+    rise = float(number(TABLE, i, row, "escalation"))
+    column = "from_year" if is_blank(row.get("price_year")) else "price_year"
+    if is_blank(row.get(column)):
+        raise ExchangeError(f"{TABLE}, row {i}: escalation is stated, so price_year is needed: the year the price is stated for")
+    if rise <= -1:
+        raise ExchangeError(f"{TABLE}, row {i}: escalation is {rise:g}; it must be above -1, because a price that falls by all of itself has no next year")
+    return price * (1 + rise) ** (year - int(number(TABLE, i, row, column)))
+
+
 def total(rows: Iterable[Sums]) -> Sums:
     """Sums over several hours."""
     out = Sums()

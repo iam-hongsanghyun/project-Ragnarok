@@ -440,12 +440,6 @@ def test_a_bus_without_a_region_stops_the_run() -> None:
     assert any("1 unit(s) at buses without a value in the column 'region' hold none: well." in str(note) for note in res["narrative"])
 
 
-def test_a_downward_product_has_no_largest_unit_in_a_region_either() -> None:
-    down = _named("down", direction="down", requirementMw=5, regionColumn="region", regions=[{"region": "north", "requirementType": "largestUnit"}])
-    with pytest.raises(HTTPException, match=r"down.*region north: the largest unit is an upward requirement"):
-        _run(requirementMw=5, products=[down])
-
-
 def test_the_auction_refuses_regions_and_says_what_to_do() -> None:
     with pytest.raises(HTTPException, match=r"cannot clear one by region.*regionColumn"):
         _run(requirementMw=5, options={"marketSimConfig": {"enabled": True, "engine": "auction"}})

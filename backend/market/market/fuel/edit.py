@@ -25,6 +25,8 @@ from .inputs import (
     SHEET_PRICE_SCENARIOS,
     SHEET_PRICES,
     SHEET_VOM,
+    UNIT_COLUMN,
+    UNIT_MWH_COLUMN,
     VOM_COMPONENTS,
     _blank,
     _number,
@@ -34,6 +36,7 @@ from .inputs import (
     read_price_scenarios,
     read_price_sheet,
     read_vom,
+    unreadable_flat_prices,
 )
 
 parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
@@ -107,11 +110,32 @@ class _Axis:
 
 # ── prices ──────────────────────────────────────────────────────────────────────────────
 
-def convert_price(carrier: str, value: Any, unit: str) -> float:
-    """``value`` as currency/MWh_thermal (``unit`` = ``MWh_th`` or the carrier's native unit)."""
+def stated_unit(model: dict[str, Any] | None, carrier: str) -> tuple[str, float] | None:
+    """``(unit, MWh of heat in one unit)`` the carriers sheet states for ``carrier``; ``None`` = none. It goes before the built-in one."""
+    for r in _rows(model, "carriers"):
+        if r.get("name") != carrier or (_blank(r.get(UNIT_COLUMN)) and _blank(r.get(UNIT_MWH_COLUMN))):
+            continue
+        unit, heat = str(r.get(UNIT_COLUMN) or "").strip(), _number(r.get(UNIT_MWH_COLUMN))
+        if not unit or heat is None or heat <= 0:
+            raise _bad(f"carrier {carrier!r}: state both {UNIT_COLUMN} (the unit of its price) and {UNIT_MWH_COLUMN} (MWh of heat in one unit, above 0: the price is divided by it).")
+        return unit, heat
+    return None
+
+
+def convert_price(carrier: str, value: Any, unit: str, model: dict[str, Any] | None = None) -> float:
+    """``value`` as currency/MWh_thermal. ``unit``: ``MWh_th``, the unit the carriers sheet states for the carrier, or its built-in native unit.
+
+    Algorithm:
+        $$ p_{th} = p_{unit} / e $$
+
+        ASCII: p_th = p_unit / e, with e = ``fuel_unit_mwh`` in MWh of heat per unit.
+    """
     x = _number(value)
     if x is None:
         raise _bad(f"price must be a finite number, got {value!r} (currency per {unit}).")
+    own = stated_unit(model, carrier)
+    if own is not None and unit == own[0]:
+        return x / own[1]
     try:
         return to_thermal(carrier, x, unit or "MWh_th")
     except ValueError as exc:
@@ -172,7 +196,7 @@ def set_price_series(
             continue
         if key in values:
             raise _bad(f"snapshot {label!r} appears twice in series.")
-        values[key] = convert_price(carrier, raw, unit)
+        values[key] = convert_price(carrier, raw, unit, model)
         given_label[key] = label
     if off_axis:
         raise _bad(f"{len(off_axis)} snapshot(s) are not on the model's axis (e.g. {_few(off_axis, 3)}); the model's snapshots run {axis.span()}. "
@@ -250,7 +274,7 @@ def _vom_target(model: dict[str, Any], component: str, name: str, carrier: str, 
     if bool(name) == bool(carrier):
         raise _bad("give either name (one unit) or carrier (every unit of that carrier), not both and not neither; a name row beats a carrier row.")
     if must_exist:
-        units = _rows(model, "generators" if component == "Generator" else "links")
+        units = _rows(model, {"Generator": "generators", "Link": "links", "StorageUnit": "storage_units"}[component])
         if name:
             names = sorted({str(u.get("name")) for u in units if u.get("name")})
             if name not in names:
@@ -271,8 +295,8 @@ def set_vom(model: dict[str, Any], component: str, name: str | None, carrier: st
     """The VOM rows with the row of ``(component, name | carrier)`` set to ``vom`` (currency/MWh of electric output)."""
     key = _vom_target(model, component, name or "", carrier or "", must_exist=True)
     x = _number(vom)
-    if x is None or x < 0:
-        raise _bad(f"vom must be a finite number >= 0 (currency per MWh of electric output), got {vom!r}.")
+    if x is None:
+        raise _bad(f"vom must be a finite number (currency per MWh of electric output), got {vom!r}.")
     rows = [dict(r) for r in _rows(model, SHEET_VOM) if _row_vom_key(r) != key]
     rows.append({"component": key[0], **({"name": key[2]} if key[1] == "name" else {"carrier": key[2]}), "vom": x})
     read_vom({SHEET_VOM: rows})
@@ -328,11 +352,11 @@ def set_scenario_price(
         raise _bad("give a price (replaces the carrier's price in that scenario) or a multiplier (scales it), or both.")
     row: dict[str, Any] = {"scenario": sc, "carrier": car, "snapshot": label}
     if not _blank(price):
-        row["price"] = convert_price(car, price, unit)
+        row["price"] = convert_price(car, price, unit, model)
     if not _blank(multiplier):
         m = _number(multiplier)
-        if m is None or m < 0:
-            raise _bad(f"multiplier must be a finite number >= 0 (1.2 = +20 %), got {multiplier!r}.")
+        if m is None:
+            raise _bad(f"multiplier must be a finite number (1.2 = +20 %), got {multiplier!r}.")
         row["multiplier"] = m
     rows = [dict(r) for r in _rows(model, SHEET_PRICE_SCENARIOS) if _scenario_row_key(r, model) != (sc, car, key)]
     rows.append(row)
@@ -380,13 +404,16 @@ def inputs_summary(model: dict[str, Any], max_rows: int | None = None) -> dict[s
     vom, cut_vom = limits.head(vom, max_rows, "limitResultRows", "vom")
     scen, cut_scen = limits.head(scen, max_rows, "limitResultRows", "scenarioPrices")
     notes += [n for n in (cut_vom, cut_scen) if n]
+    wrong = unreadable_flat_prices(model)
     native = {c: u for c in ("gas", "coal", "oil", "biomass", "nuclear") if (u := native_unit(c))}
+    native |= {c: own[0] for r in _rows(model, "carriers") if isinstance(c := r.get("name"), str) and (own := stated_unit(model, c))}
     return {
         "sheets": {"prices": SHEET_PRICES, "vom": SHEET_VOM, "scenarioPrices": SHEET_PRICE_SCENARIOS, "flat": f"carriers.{FLAT_COLUMN}"},
         "units": {"price": "currency/MWh_thermal", "vom": "currency/MWh_el"},
         "nativeUnits": native,
         "prices": prices, "vom": vom, "scenarioPrices": scen,
         "active": bool(prices or vom or scen),
+        **({"problem": f"carriers.{FLAT_COLUMN} is not a number: {'; '.join(wrong)}. A run stops there."} if wrong else {}),
         **({"truncated": " ".join(notes)} if notes else {}),
     }
 

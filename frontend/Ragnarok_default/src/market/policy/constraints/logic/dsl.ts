@@ -7,11 +7,22 @@
  *   line     := linexpr ("<="|">="|"==") linexpr
  *   linexpr  := term (("+"|"-") term)*
  *   term     := [NUMBER "*"] atom
- *   atom     := ("gen"|"cap"|"cf"|"emissions") ["(" selector ")"] | "load_shed" | NUMBER
+ *   atom     := ("gen"|"cap"|"cf"|"emissions") ["(" selector ")"] | "load_shed"
+ *             | COMPONENT "." ATTRIBUTE ["(" selector ")"] | NUMBER
  *   selector := VALUE ("&" VALUE)*               // carrier ∈ {values}
  *             | COLUMN "," VALUE ("&" VALUE)*    // generator column ∈ {values}
+ *             | COLUMN "=" VALUE ("|" VALUE)* ("&" COLUMN "=" VALUE ("|" VALUE)*)*   // every condition holds
  */
 import { ConstraintSpec, ConstraintTerm, ConstraintTermKind } from 'app/types';
+
+/** A term as the text states it: what the shared type has, several conditions, and a variable or input of any component. */
+export interface StatedTerm extends ConstraintTerm {
+  /** Conditions that must all hold, e.g. gen(carrier=solar & region=north). */
+  where?: { column: string; values: string[] }[];
+  /** Kind 'of', e.g. link.p. */
+  component?: string;
+  attribute?: string;
+}
 
 const FUNC_ATOMS = new Set(['gen', 'cap', 'cf', 'emissions']);
 const BARE_ATOMS = new Set(['gen', 'cap', 'emissions', 'load_shed']);
@@ -26,7 +37,7 @@ export interface ParsedConstraintLine {
 
 type Token = { kind: string; val: string };
 
-const TOKEN_RE = /\s*(<=|>=|==|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|"[^"]*"|[A-Za-z_][A-Za-z0-9_]*|\(|\)|\*|\+|-|,|&)/y;
+const TOKEN_RE = /\s*(<=|>=|==|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|"[^"]*"|[A-Za-z_][A-Za-z0-9_]*|\(|\)|\*|\+|-|,|&|\||=|\.)/y;
 
 function tokenize(s: string): Token[] | string {
   const tokens: Token[] = [];
@@ -42,15 +53,15 @@ function tokenize(s: string): Token[] | string {
     else if (/^[0-9]/.test(raw)) kind = 'num';
     else if (raw.startsWith('"')) kind = 'str';
     else if (/^[A-Za-z_]/.test(raw)) kind = 'ident';
-    else kind = { '(': 'lparen', ')': 'rparen', '*': 'star', '+': 'plus', '-': 'minus', ',': 'comma', '&': 'amp' }[raw] ?? 'op';
+    else kind = { '(': 'lparen', ')': 'rparen', '*': 'star', '+': 'plus', '-': 'minus', ',': 'comma', '&': 'amp', '|': 'bar', '=': 'eq', '.': 'dot' }[raw] ?? 'op';
     tokens.push({ kind, val: raw });
     pos += m[0].length;
   }
   return tokens;
 }
 
-function parseLinexpr(tokens: Token[]): ConstraintTerm[] | string {
-  const terms: ConstraintTerm[] = [];
+function parseLinexpr(tokens: Token[]): StatedTerm[] | string {
+  const terms: StatedTerm[] = [];
   let i = 0;
   let sign = 1;
   const n = tokens.length;
@@ -84,6 +95,14 @@ function parseLinexpr(tokens: Token[]): ConstraintTerm[] | string {
       let carrier: string | undefined;
       let column: string | undefined;
       let values: string[] | undefined;
+      let where: { column: string; values: string[] }[] | undefined;
+      let attribute: string | undefined;
+      if (i < n && tokens[i].kind === 'dot') {
+        i += 1; // .
+        if (i >= n || tokens[i].kind !== 'ident') return `expected an attribute after '${name}.'`;
+        attribute = tokens[i].val;
+        i += 1;
+      }
       const hasParen = i < n && tokens[i].kind === 'lparen';
       if (hasParen) {
         i += 1; // (
@@ -95,6 +114,25 @@ function parseLinexpr(tokens: Token[]): ConstraintTerm[] | string {
           const v = readValue();
           if (v === null) return `expected value in '${name}(...)'`;
           values = [v];
+        } else if (i < n && tokens[i].kind === 'eq') {
+          where = [];
+          let col = first;
+          for (;;) {
+            if (i >= n || tokens[i].kind !== 'eq') return `expected '=' after '${col}' in '${name}(...)'`;
+            const anyOf: string[] = [];
+            do {
+              i += 1; // = or |
+              const v = readValue();
+              if (v === null) return `expected value in '${name}(...)'`;
+              anyOf.push(v);
+            } while (i < n && tokens[i].kind === 'bar');
+            where.push({ column: col, values: anyOf });
+            if (i >= n || tokens[i].kind !== 'amp') break;
+            i += 1; // &
+            const next = readValue();
+            if (next === null) return `expected column name in '${name}(...)'`;
+            col = next;
+          }
         } else if (i < n && tokens[i].kind === 'amp') {
           values = [first];
         } else {
@@ -109,12 +147,20 @@ function parseLinexpr(tokens: Token[]): ConstraintTerm[] | string {
         if (i >= n || tokens[i].kind !== 'rparen') return `missing ')' in '${name}(...)'`;
         i += 1;
       }
-      if (hasParen) {
-        if (!FUNC_ATOMS.has(name)) return `'${name}(...)' is not a valid term`;
-        const term: ConstraintTerm = { coef, kind: name as ConstraintTermKind };
+      if (attribute !== undefined) {
+        const term: StatedTerm = { coef, kind: 'of', component: name, attribute };
         if (carrier !== undefined) term.carrier = carrier;
         if (column !== undefined) term.column = column;
         if (values !== undefined) term.values = values;
+        if (where !== undefined) term.where = where;
+        terms.push(term);
+      } else if (hasParen) {
+        if (!FUNC_ATOMS.has(name)) return `'${name}(...)' is not a valid term`;
+        const term: StatedTerm = { coef, kind: name as ConstraintTermKind };
+        if (carrier !== undefined) term.carrier = carrier;
+        if (column !== undefined) term.column = column;
+        if (values !== undefined) term.values = values;
+        if (where !== undefined) term.where = where;
         terms.push(term);
       } else {
         if (!BARE_ATOMS.has(name)) return `unknown term '${name}'`;

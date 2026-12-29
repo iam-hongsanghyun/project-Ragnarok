@@ -7,6 +7,8 @@ export interface LimitRow {
   /** Place in the sheet, from 1. */
   row: number;
   kind: string; applies_to: string; bus: string | null; region: string | null; mw: number | null; from_year: number | null; to_year: number | null; source: string | null;
+  /** Of a yearly limit; null: in order. */
+  queue?: string | null;
   /** Why a run refuses the row; `remark`: it holds for nothing. */
   wrong: string | null; remark: string | null;
   /** Of a total, in MW at the start of a run; null: not a total, or not in force from the year on. `left`: what may still stand from `year` on. */

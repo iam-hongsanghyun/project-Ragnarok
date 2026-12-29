@@ -10,8 +10,13 @@ Algorithm:
     h foreign share, phi guaranteed share, LGD loss share [-]; PD default rate [1/yr]; b balance of the market loan at the start of the year [currency/MW];
     w weight [-]; P_REC [currency/MWh]; Q_market energy without a contract [MWh/MW]; y calendar year.
 
-The loan is the one the project takes, sized at its expected price. Income of the payer (fees, repayments, what a contract pays back) is not taken off: a budget
-counts money that goes out. Support for the interest of the building years is paid on the start-up day.
+The loan is the one the project takes, sized at its expected price. A budget counts money that goes out (``cost_basis`` = ``gross``), or that less what comes back
+(``net``): what a contract pays back, the repayments of a policy loan and the guarantee fee,
+
+    $$ o^{contract}_y = R_y - R^0_y, \quad o^{loan}_y = \sum_{\tau \in y} L_\tau - S_y, \quad o^{guarantee}_y = (\phi\,PD\,LGD\,(1-h) - f\,(1-h))\,b_y $$
+    ASCII: contract = income with it - income without it; policy loan = money lent - repayment and interest S; guarantee = (phi*PD*LGD - f)*(1-h)*b, f the fee [1/yr]
+
+Support for the interest of the building years is paid on the start-up day.
 """
 
 from __future__ import annotations
@@ -68,16 +73,21 @@ def _market_balance(f: Finance) -> Array:
     return flow.balances["market"][:-1] * (1 - f.setup.foreign_share)
 
 
-def _support(f: Finance) -> ByYear:
-    out, flow, terms = _running(f, f.setup.support * _market_balance(f)), f.at_expected, f.at_expected_terms
+def _on_interest(f: Finance, extra: float) -> ByYear:
+    """A rate on the domestic part of the market loan, paid by another than the project; that of the building years on the start-up day."""
+    out, flow, terms = _running(f, extra * _market_balance(f)), f.at_expected, f.at_expected_terms
     if flow is None or terms is None or flow.drawn <= 0:
         return out
     loan = next((x for x in terms.loans if x.name == "market"), None)
     if loan is not None:
         lent = flow.drawn * loan.share / float(flow.spend.sum()) * flow.spend
-        extra = (1 - f.setup.foreign_share) * f.setup.support
-        out[f.case.start] += present_value(loan.rate + extra, lent, flow.spend_times) - present_value(loan.rate, lent, flow.spend_times)
+        more = (1 - f.setup.foreign_share) * extra
+        out[f.case.start] += present_value(loan.rate + more, lent, flow.spend_times) - present_value(loan.rate, lent, flow.spend_times)
     return out
+
+
+def _support(f: Finance) -> ByYear:
+    return _on_interest(f, f.setup.support)
 
 
 def _guarantee(f: Finance) -> ByYear:
@@ -93,7 +103,7 @@ def _loan(f: Finance) -> ByYear:
     return _spent(f, flow.drawn * share / float(flow.spend.sum()) * flow.spend)
 
 
-def _contract(f: Finance) -> ByYear:
+def _contract(f: Finance, net: bool = False) -> ByYear:
     if f.outlook is None:
         return {}
     s = f.setup
@@ -105,7 +115,8 @@ def _contract(f: Finance) -> ByYear:
         covered = np.asarray(sale.covered)  # type: ignore[attr-defined]
         return s.terms.energy * (covered * np.asarray(sale.price) + (1 - covered) * market) + np.asarray(sale.capacity)  # type: ignore[attr-defined]
 
-    return _running(f, np.maximum(income(s.sale) - income(without), 0.0))
+    gap = income(s.sale) - income(without)
+    return _running(f, gap if net else np.maximum(gap, 0.0))
 
 
 def _certificates(f: Finance) -> ByYear:
@@ -120,12 +131,27 @@ COSTED: dict[str, Callable[[Finance], ByYear]] = {
 }
 
 
-def outlay(f: Finance, block: str) -> ByYear | None:
-    """What a policy pays for the project by calendar year (currency/MW, as paid); ``None``: nobody pays anything that is known here."""
-    work = COSTED.get(block)
-    if work is None:
+def _less(a: ByYear, b: ByYear) -> ByYear:
+    return {y: a.get(y, 0.0) - b.get(y, 0.0) for y in sorted({*a, *b})}
+
+
+def _net(f: Finance, block: str) -> ByYear:
+    """What a policy pays less what comes back to who pays it."""
+    if block == "long_contract":
+        return _contract(f, net=True)
+    found, flow = COSTED[block](f), f.at_expected
+    if block == "policy_loan" and found and flow is not None:
+        return _less(found, _running(f, flow.services["policy"]))
+    if block == "guarantee" and f.setup.fee:
+        return _less(found, _on_interest(f, f.setup.fee))
+    return found
+
+
+def outlay(f: Finance, block: str, net: bool = False) -> ByYear | None:
+    """What a policy pays for the project by calendar year (currency/MW, as paid); ``None``: nobody pays anything that is known here. ``net``: less what comes back."""
+    if block not in COSTED:
         return None
-    found = work(f)
+    found = _net(f, block) if net else COSTED[block](f)
     least = 1e-9 * max(map(abs, found.values()), default=0.0)  # a loan that is paid back leaves a rest of rounding
     return {y: x for y, x in found.items() if abs(x) > least}
 

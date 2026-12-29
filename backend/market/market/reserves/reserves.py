@@ -92,6 +92,12 @@ Algorithm:
         $$ \\epsilon^{wind} \\sum_{g \\in wind} P_g \\, pmax_{g,t} + \\epsilon^{solar} \\sum_{g \\in solar} P_g \\, pmax_{g,t} $$
         ASCII: windError * available wind[t] + solarError * available solar[t]  (MW; available, not dispatched)
         With a size that the run chooses, P_g is its variable and the term moves to the left-hand side.
+        ``carrierErrors`` ({carrier: share}) states the share of any carrier; it goes before the two shares above, which find wind by "wind" in the
+        carrier name and take every other variable renewable as solar.
+
+    Several units lost at once (``largestUnitCount`` c, blank = 1): the largest unit counts c times, also a size that the run chooses,
+        $$ R^{unit}_t = c \\, \\max_g P_g $$
+        ASCII: R_unit[t] = c * max_g P[g]   (MW; 2 = two units of the largest size, N-2)
 
     More products (``products``): up and down, with response times, on the same units - see :mod:`.products`.
 
@@ -208,9 +214,10 @@ class _SizedUnits:
     group: np.ndarray  # group of each snapshot
     fixed: np.ndarray  # MW of the largest fixed unit, by group
     active: np.ndarray  # (group x name): the unit exists there
+    count: float = 1.0  # how often the largest unit counts; ``fixed`` has it already
 
     @classmethod
-    def of(cls, n: pypsa.Network, snapshots: Any, names: list[str], fixed: pd.Series) -> _SizedUnits | None:
+    def of(cls, n: pypsa.Network, snapshots: Any, names: list[str], fixed: pd.Series, count: float = 1.0) -> _SizedUnits | None:
         """``None`` when no such unit is active in these snapshots: the term is then the constant ``fixed``."""
         active = _activity(n, "generators", snapshots, names).to_numpy() if names else np.zeros((len(snapshots), 0))
         if not active.any():
@@ -220,7 +227,7 @@ class _SizedUnits:
 
     def largest(self, capacity: np.ndarray) -> np.ndarray:
         """The term (MW) at each snapshot, for the ``capacity`` the solve chose (MW by name)."""
-        chosen = np.where(self.active, np.nan_to_num(capacity, nan=0.0), 0.0).max(axis=1)
+        chosen = self.count * np.where(self.active, np.nan_to_num(capacity, nan=0.0), 0.0).max(axis=1)
         return np.maximum(self.fixed, chosen)[self.group]
 
 
@@ -233,17 +240,20 @@ def forecast_error(n: pypsa.Network, reserve_cfg: dict[str, Any], snapshots: Any
     """MW of reserve asked for per MW of each wind and solar generator (snapshot x generator); ``None`` without such a term.
     ``area``: only what is in a region."""
     shares = {key: _number(reserve_cfg, key, 0.0) for key in ("windError", "solarError")}
-    if not any(v > 0 for v in shares.values()):
+    own = _carrier_errors(reserve_cfg)
+    if not any(v > 0 for v in (*shares.values(), *own.values())):
         return None
     shed, carriers = set(shedding_names(n.generators)), n.generators["carrier"].astype(str)
-    share = {g: shares["windError" if "wind" in carriers[g].lower() else "solarError"]
-             for g in n.generators.index if g not in shed and is_variable_renewable(carriers[g]) and (area is None or area.has("generators", g))}
+    share = {g: own[carriers[g]] if carriers[g] in own else shares["windError" if "wind" in carriers[g].lower() else "solarError"]
+             for g in n.generators.index
+             if g not in shed and (carriers[g] in own or is_variable_renewable(carriers[g])) and (area is None or area.has("generators", g))}
     names = [g for g, v in share.items() if v > 0]
     available = n.get_switchable_as_dense("Generator", "p_max_pu").reindex(index=snapshots, columns=names) * _activity(n, "generators", snapshots, names)
     return available * pd.Series(share, dtype=float)[names]
 
 
 REQUIREMENT_TYPES = ("fraction", "largestUnit", "both", "fixed")
+PROVIDERS = ("all", "thermal")
 MIN_LOAD_COLUMN = "reserve_min_load_pu"
 #: Set in the config of one product of :mod:`.products`, which has no list of products itself.
 PRODUCT_MARK = "_product"
@@ -253,6 +263,11 @@ MAX_RESERVE_COLUMN = "reserve_max_pu"
 def _number(cfg: dict[str, Any], key: str, default: float) -> float:
     value = cfg.get(key)
     return default if value is None or value == "" else float(value)
+
+
+def _carrier_errors(cfg: dict[str, Any]) -> dict[str, float]:
+    """``carrierErrors``: the stated forecast error (share of the available output) by carrier."""
+    return {str(k): float(v) for k, v in (cfg.get("carrierErrors") or {}).items() if v not in (None, "")}
 
 
 def shortfall_price(cfg: dict[str, Any] | None) -> float | None:
@@ -297,16 +312,22 @@ def validate_reserve_config(reserve_cfg: dict[str, Any]) -> None:
         cost = _number(cfg, "reserveCost", 0.0)
         penalty = shortfall_price(cfg)
         errors = {key: _number(cfg, key, 0.0) for key in ("windError", "solarError")}
+        count = _number(cfg, "largestUnitCount", 1.0)
+        errors |= {f"carrierErrors[{k}]": v for k, v in _carrier_errors(cfg).items()}
         response = cfg.get("responseMinutes")
         response = None if response is None or response == "" else float(response)
         m = cfg.get("minStableLoad")
         m = None if m is None or m == "" else float(m)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, AttributeError):
         raise ValueError("reserveConfig: fraction, requirementMw, minStableLoad, reserveDurationHours, reserveCost, shortfallPrice, "
-                         "windError, solarError and responseMinutes must be numbers.") from None
-    for key, value in (("fraction", fraction), ("reserveCost", cost), *errors.items()):
+                         "windError, solarError, carrierErrors ({carrier: share}), largestUnitCount and responseMinutes must be numbers.") from None
+    providers = cfg.get("providers")
+    if providers not in (None, "", *PROVIDERS):
+        raise ValueError(f"reserveConfig.providers must be one of {', '.join(PROVIDERS)}, got {providers!r}. For any other choice state providerSelector "
+                         "(column=value|value).")
+    for key, value in (("fraction", fraction), ("reserveCost", cost), ("largestUnitCount", count), *errors.items()):
         if not np.isfinite(value) or value < 0:
-            raise ValueError(f"reserveConfig.{key} must be a finite number >= 0, got {cfg.get(key)!r}.")
+            raise ValueError(f"reserveConfig.{key} must be a finite number >= 0, got {cfg.get(key, value)!r}.")
     if penalty is not None and (not np.isfinite(penalty) or penalty <= 0):
         raise ValueError(f"reserveConfig.shortfallPrice must be above 0 (currency per MW and hour), got {cfg.get('shortfallPrice')!r}. "
                          "Leave it blank when the reserve must always be held.")
@@ -365,8 +386,8 @@ def requirement_series(
         load = n.get_switchable_as_dense("Load", "p_set").reindex(snapshots)
         load_t = (load if area is None else load[[x for x in load.columns if area.has("loads", x)]]).sum(axis=1).fillna(0.0)
         requirement = requirement + fraction * load_t
-        parts.append(f"{fraction:.1%} of {'load' if area is None else 'its load'}")
-    largest = _largest_unit(n, snapshots, sizes) if use_largest_unit and len(sizes) else pd.Series(0.0, index=snapshots)
+        parts.append(f"{fraction:.1%} of {'load' if area is None else 'its load'}" + (" (no fraction is stated: the app's default)" if cfg.get("fraction") in (None, "") else ""))
+    largest = _number(cfg, "largestUnitCount", 1.0) * _largest_unit(n, snapshots, sizes) if use_largest_unit and len(sizes) else pd.Series(0.0, index=snapshots)
     if req_mw > 0:
         requirement = requirement + req_mw
         parts.append(f"{req_mw:,.6g} MW fixed")
@@ -375,6 +396,7 @@ def requirement_series(
             capacity = n.generators["p_nom"].where(~n.generators["p_nom_extendable"].astype(bool), 0.0)
         requirement = requirement + (errors * capacity.reindex(errors.columns).astype(float).fillna(0.0)).sum(axis=1)
         parts += [f"{_number(cfg, key, 0.0):.1%} of available {word}" for key, word in (("windError", "wind"), ("solarError", "solar")) if _number(cfg, key, 0.0) > 0]
+        parts += [f"{share:.1%} of available {carrier}" for carrier, share in _carrier_errors(cfg).items() if share > 0]
     return requirement + largest, largest, parts
 
 
@@ -753,8 +775,9 @@ def require_one(
         requirement, largest = requirement * held_share, largest * held_share
     sized = None
     if asks and str(reserve_cfg.get("requirementType")) in ("largestUnit", "both"):
-        sized = _SizedUnits.of(n, snapshots, extendable, largest)
-        parts.append("largest unit (the capacity this run chooses"
+        count = _number(reserve_cfg, "largestUnitCount", 1.0)
+        sized = _SizedUnits.of(n, snapshots, extendable, largest, count)
+        parts.append(("" if count == 1.0 else f"{count:g} x ") + "largest unit (the capacity this run chooses"
                      + (f", at least {largest.max():.4g} MW)" if largest.max() > 0 else ")") if sized else f"largest unit ({largest.max():.4g} MW)")
 
     if region is not None:
@@ -792,7 +815,7 @@ def require_one(
 
         groups = pd.RangeIndex(len(sized.fixed), name="reserve_group")
         unit = n.model.add_variables(lower=xr.DataArray(sized.fixed, coords=[groups]), name=LARGEST + suffix)
-        n.model.add_constraints(unit - cap_var.sel({cap_dim: extendable}) >= 0, name="reserve_largest_unit_chosen" + suffix,
+        n.model.add_constraints(unit - sized.count * cap_var.sel({cap_dim: extendable}) >= 0, name="reserve_largest_unit_chosen" + suffix,
                                 mask=xr.DataArray(sized.active, coords=[groups, pd.Index(extendable, name=cap_dim)]))
         member = xr.DataArray((sized.group[:, None] == groups.to_numpy()[None, :]).astype(float),
                               coords={**per_snapshot.coords, "reserve_group": groups}, dims=["snapshot", "reserve_group"])
@@ -1057,6 +1080,7 @@ def extract_reserve_results(
     reserve_cfg: dict[str, Any],
     solved: SolvedReserve | None = None,
     model: dict[str, Any] | None = None,
+    currency: str = "",
 ) -> dict[str, Any]:
     """Read back the reserve variable, requirement and price after the solve.
 
@@ -1074,19 +1098,20 @@ def extract_reserve_results(
 
     every = products.of(reserve_cfg)
     if len(every) <= 1:
-        return _result(n, reserve_cfg, solved, model)
+        return _result(n, reserve_cfg, solved, model, currency=currency)
     blocks = [
         {"name": p.name, "direction": "up" if p.up else "down", "responseMinutes": p.minutes,
-         "series": p.attr, **_result(n, p.cfg, solved.of(p.suffix) if solved is not None else None, model, p.attr)}
+         "series": p.attr, **_result(n, p.cfg, solved.of(p.suffix) if solved is not None else None, model, p.attr, currency)}
         for p in every
     ]
     return {**blocks[0], "products": blocks[1:]}
 
 
-def _result(n: pypsa.Network, cfg: dict[str, Any], solved: SolvedReserve | None, model: dict[str, Any] | None, attr: str = "r") -> dict[str, Any]:
+def _result(n: pypsa.Network, cfg: dict[str, Any], solved: SolvedReserve | None, model: dict[str, Any] | None, attr: str = "r",
+            currency: str = "") -> dict[str, Any]:
     """The block of one product, with its regions when it has some."""
     if not regions.stated(cfg):
-        return _extract(n, cfg, solved, model, attr)
+        return _extract(n, cfg, solved, model, attr, currency=currency)
     try:
         found = solved.plan if solved is not None else regions.plan(n, cfg, model)
     except ValueError as exc:
@@ -1096,15 +1121,16 @@ def _result(n: pypsa.Network, cfg: dict[str, Any], solved: SolvedReserve | None,
     if found is None:
         return {**_extract(n, {"enabled": False}, None, None), "requirementType": cfg.get("requirementType") or "fraction",
                 "note": f"The reserve by region cannot be shown: {why}"}
-    return _by_region(n, cfg, found, solved, model, attr)
+    return _by_region(n, cfg, found, solved, model, attr, currency)
 
 
-def _by_region(n: pypsa.Network, cfg: dict[str, Any], found: regions.Plan, solved: SolvedReserve | None, model: dict[str, Any] | None, attr: str) -> dict[str, Any]:
+def _by_region(n: pypsa.Network, cfg: dict[str, Any], found: regions.Plan, solved: SolvedReserve | None, model: dict[str, Any] | None, attr: str,
+               currency: str = "") -> dict[str, Any]:
     """A product with regions: ``regions`` has a block for each, ``sharing`` who may hold for whom, and the block itself the sums over them.
 
     A block of a region also states ``name``, ``receivedMwSeries`` (held elsewhere for it), ``lentMwSeries`` (held there for others) and
     ``heldPriceSeries`` (what a MW held there is paid). There is no price of the sum."""
-    blocks = [{"name": r.name, "asks": r.asks, **_extract(n, r.cfg, None if solved is None else _solved_of(solved, r.suffix), model, attr, r, cfg)} for r in found.regions]
+    blocks = [{"name": r.name, "asks": r.asks, **_extract(n, r.cfg, None if solved is None else _solved_of(solved, r.suffix), model, attr, r, cfg, currency)} for r in found.regions]
     failed = next((b for b in blocks if not b["enabled"]), None)
     if failed is not None:
         return failed
@@ -1195,7 +1221,7 @@ def _held_by_demand(n: pypsa.Network, attr: str, here: Callable[[str, Any], bool
 
 def _extract(
     n: pypsa.Network, reserve_cfg: dict[str, Any], solved: SolvedReserve | None, model: dict[str, Any] | None, attr: str = "r",
-    region: regions.Region | None = None, product_cfg: dict[str, Any] | None = None,
+    region: regions.Region | None = None, product_cfg: dict[str, Any] | None = None, currency: str = "",
 ) -> dict[str, Any]:
     """The result block of one product, whose hourly reserve is the series ``attr``; with ``region`` that of one of its regions, and
     ``product_cfg`` is then the product."""
@@ -1386,7 +1412,7 @@ def _extract(
             },
             {
                 "label": "Mean reserve price",
-                "value": "not reported" if price_values is None else f"${mean_price:,.2f}/MW",
+                "value": "not reported" if price_values is None else f"{currency}{mean_price:,.2f}/MW",
                 "detail": "this run has no shadow prices" if price_values is None else "per hour: what one more MW of reserve costs",
             },
             {

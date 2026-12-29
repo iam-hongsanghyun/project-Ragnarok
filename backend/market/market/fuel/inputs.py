@@ -12,7 +12,7 @@ Three visible inputs, all in the workbook:
   wide temporal sheet: duplicate ``snapshot`` labels and a text value column break the series machinery). The same change can be
   authored as a stochastic override row (sheet ``carriers``, attribute ``fuel_price``).
 * ``RAGNAROK_VariableOM`` - static rows ``{component, name, vom}`` or ``{component, carrier, vom}``,
-  ``vom`` in currency/MWh of electric output; a name row beats a carrier row; no row = 0 (reported).
+  ``vom`` in currency/MWh of electric output (a StorageUnit: of discharge; below 0 = income per MWh); a name row beats a carrier row; no row = 0 (reported).
 
 Everything here is pure (model rows in, frames out). Malformed input raises ``HTTPException(400)``: a price that is
 mis-read must stop the run, not quietly change the merit order.
@@ -34,7 +34,10 @@ SHEET_PRICES = "RAGNAROK_FuelPrices"
 SHEET_VOM = "RAGNAROK_VariableOM"
 SHEET_PRICE_SCENARIOS = "RAGNAROK_FuelPriceScenarios"
 FLAT_COLUMN = "fuel_cost_thermal"
-VOM_COMPONENTS = ("Generator", "Link")
+VOM_COMPONENTS = ("Generator", "Link", "StorageUnit")
+#: ``carriers`` columns: whether a bus of the carrier is electricity (blank = by its name), and the unit its price is quoted in.
+ELECTRIC_COLUMN = "is_electricity"
+UNIT_COLUMN, UNIT_MWH_COLUMN = "fuel_unit", "fuel_unit_mwh"
 _INDEX = "snapshot"
 
 
@@ -102,13 +105,32 @@ def read_price_sheet(model: dict[str, Any] | None) -> pd.DataFrame:
 
 
 def flat_prices(model: dict[str, Any] | None) -> dict[str, float]:
-    """``carriers.fuel_cost_thermal`` per carrier (currency/MWh_thermal); blank / non-numeric rows are left out."""
+    """``carriers.fuel_cost_thermal`` per carrier (currency/MWh_thermal). Blank rows have none; :func:`unreadable_flat_prices` names text."""
     out: dict[str, float] = {}
     for r in _rows(model, "carriers"):
         name = r.get("name")
         x = _number(r.get(FLAT_COLUMN))
         if isinstance(name, str) and name and x is not None:
             out[name] = x
+    return out
+
+
+def unreadable_flat_prices(model: dict[str, Any] | None) -> list[str]:
+    """The flat prices that are stated but are no number."""
+    return [f"carrier {r.get('name')!r}: {r[FLAT_COLUMN]!r}" for r in _rows(model, "carriers") if not _blank(r.get(FLAT_COLUMN)) and _number(r[FLAT_COLUMN]) is None]
+
+
+def electric_carriers(model: dict[str, Any] | None) -> dict[str, bool]:
+    """What ``carriers.is_electricity`` states, by carrier. Raises ``HTTPException(400)`` on a value that is neither yes nor no."""
+    out: dict[str, bool] = {}
+    for r in _rows(model, "carriers"):
+        value = r.get(ELECTRIC_COLUMN)
+        if _blank(value):
+            continue
+        said = {"true": True, "yes": True, "1": True, "1.0": True, "false": False, "no": False, "0": False, "0.0": False}.get(str(value).strip().lower())
+        if said is None:
+            raise HTTPException(status_code=400, detail=f"carriers.{ELECTRIC_COLUMN} of {r.get('name')!r} must be true or false, got {value!r}.")
+        out[str(r.get("name") or "").strip()] = said
     return out
 
 
@@ -146,6 +168,8 @@ class PriceSet:
 def price_set(model: dict[str, Any] | None, snapshots: pd.Index) -> PriceSet:
     """Per-snapshot price of every priced carrier. A carrier with a column in the sheet takes the sheet (blank = no
     price, NOT the flat value); a carrier without one takes its flat ``fuel_cost_thermal`` as a constant series."""
+    if wrong := unreadable_flat_prices(model):
+        raise HTTPException(status_code=400, detail=f"carriers.{FLAT_COLUMN} is not a number: {'; '.join(wrong)}. Correct it, or clear the cell for no price.")
     sheet = read_price_sheet(model)
     cols: dict[str, pd.Series] = {}
     source: dict[str, str] = {}
@@ -206,8 +230,8 @@ def read_vom(model: dict[str, Any] | None) -> VomTable:
             problems.append(f"row {i + 1}: component must be one of {', '.join(VOM_COMPONENTS)}, got {comp!r}")
         elif not (name or carrier):
             problems.append(f"row {i + 1}: give a name or a carrier")
-        elif vom is None or vom < 0:
-            problems.append(f"row {i + 1}: vom must be a finite number >= 0 (currency/MWh of electric output)")
+        elif vom is None:
+            problems.append(f"row {i + 1}: vom must be a finite number (currency/MWh of electric output)")
         elif name:  # a name row wins over a carrier row; the carrier cell of a name row is ignored
             by_name[(comp, name)] = vom
         else:
@@ -221,7 +245,7 @@ def read_vom(model: dict[str, Any] | None) -> VomTable:
 
 def has_inputs(model: dict[str, Any] | None) -> bool:
     """True when the workbook carries a price sheet with rows, a VOM sheet with rows, or any flat carrier price."""
-    return bool(_rows(model, SHEET_PRICES) or _rows(model, SHEET_VOM) or _rows(model, SHEET_PRICE_SCENARIOS) or flat_prices(model))
+    return bool(_rows(model, SHEET_PRICES) or _rows(model, SHEET_VOM) or _rows(model, SHEET_PRICE_SCENARIOS) or flat_prices(model) or unreadable_flat_prices(model))
 
 
 def is_enabled(model: dict[str, Any] | None, options: dict[str, Any] | None) -> bool:
@@ -259,8 +283,6 @@ def read_price_scenarios(model: dict[str, Any] | None) -> list[PriceChange]:
             problems.append(f"row {i + 1}: give a scenario and a carrier")
         elif price is None and mult is None:
             problems.append(f"row {i + 1}: give a price or a multiplier")
-        elif mult is not None and mult < 0:
-            problems.append(f"row {i + 1}: multiplier must be >= 0")
         elif (not _blank(r.get("price")) and price is None) or (not _blank(r.get("multiplier")) and mult is None):
             problems.append(f"row {i + 1}: price / multiplier is not a finite number")
         else:

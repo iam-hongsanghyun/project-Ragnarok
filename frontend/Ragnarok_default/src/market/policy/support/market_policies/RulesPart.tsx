@@ -10,11 +10,12 @@ const MODE: Record<string, string> = { mandatory: 'Mandatory: every project it i
 const SHARE: Record<string, string> = { bids: 'Lowest bid first', priority: 'By priority of the project, smallest number first', pro_rata: 'All cut by one share' };
 const COUNT: Record<string, string> = { spending: 'Money paid out in each year', commitment: 'All of it in the year of the decision' };
 const PAID: Record<string, string> = { stated: 'The value stated in the policy', own_bid: 'Its own bid', last_bid: 'The bid of the last one selected, the same for all' };
-const MEASURES = [['cost', 'Cost (currency)'], ['mw', 'MW'], ['mwh', 'MWh a year']] as const;
+const MEASURES = [['cost', 'Cost (currency)'], ['mw', 'MW'], ['mwh', 'MWh a year'], ['projects', 'Projects']] as const;
+const BASIS: Record<string, string> = { gross: 'Money that goes out', net: 'Money that goes out less what comes back' };
 type Send = (kind: Parameters<Choose>[0], choice: Record<string, unknown>) => Promise<boolean>;
 
 /** A number that is sent when the field is left. An emptied field sends blank (not set, never 0); non-numeric text keeps the stored value and says so. */
-function NumberCell({ label, value, whole, disabled, blank = 'no limit', onSend }: { label: string; value: number | null; whole?: boolean; disabled?: boolean; blank?: string; onSend: (value: string) => Promise<boolean> }) {
+function NumberCell({ label, value, whole, disabled, blank = 'no limit', signed, onSend }: { label: string; value: number | null; whole?: boolean; disabled?: boolean; blank?: string; signed?: boolean; onSend: (value: string) => Promise<boolean> }) {
   const [draft, setDraft] = React.useState(text(value));
   const [note, setNote] = React.useState('');
   React.useEffect(() => { setDraft(text(value)); setNote(''); }, [value]);
@@ -22,7 +23,7 @@ function NumberCell({ label, value, whole, disabled, blank = 'no limit', onSend 
     <>
       <input
         type="number"
-        min={0}
+        min={signed ? undefined : 0}
         step={whole ? 1 : 'any'}
         aria-label={label}
         value={draft}
@@ -96,6 +97,7 @@ export function RulesPart({ said, choose }: { said: Policies; choose: Choose }) 
             <NumberCell label="Most policies of one project" whole value={rules.max_policies} onSend={(v) => send('rules', { max_policies: v })} />
           </label>
         )}
+        {free.length > 1 && <Needs blocks={free} said={said} title={title} send={send} />}
         {free.length > 1 && <Pairs blocks={free} said={said} title={title} send={send} />}
       </Fold>
       {limited.length > 0 && (
@@ -105,6 +107,29 @@ export function RulesPart({ said, choose }: { said: Policies; choose: Choose }) 
         </Fold>
       )}
     </>
+  );
+}
+
+/** Policies that are only had with another one. */
+function Needs({ blocks, said, title, send }: { blocks: BlockRule[]; said: Policies; title: (block: string) => string; send: Send }) {
+  const [first, setFirst] = React.useState('');
+  const [second, setSecond] = React.useState('');
+  const pick = (label: string, value: string, on: (v: string) => void) => (
+    <select aria-label={label} value={value} onChange={(e) => on(e.target.value)}>
+      <option value="">Choose</option>
+      {blocks.map((b) => <option key={b.block} value={b.block}>{title(b.block)}</option>)}
+    </select>
+  );
+  return (
+    <div className="msim-row" role="group" aria-label="Policies that need another">
+      {said.rules.needs.map(([a, b]) => (
+        <span key={`${a}/${b}`}>{title(a)} needs {title(b)} <button type="button" className="ghost-button sm" aria-label={`${title(a)} no longer needs ${title(b)}`}
+          onClick={() => void send('pair', { first: a, second: b, needs: 'no' })}>Remove</button></span>
+      ))}
+      <label className="msim-field"><span>A project has this</span>{pick('Policy that needs another', first, setFirst)}</label>
+      <label className="msim-field"><span>only together with</span>{pick('Policy that is needed', second, setSecond)}</label>
+      <button type="button" className="ghost-button sm" disabled={!first || !second || first === second} onClick={() => void send('pair', { first, second, needs: 'yes' })}>Add</button>
+    </div>
   );
 }
 
@@ -141,7 +166,7 @@ function Limits({ rule: b, said, title, send }: { rule: BlockRule; said: Policie
   const [year, setYear] = React.useState<number | null>(null);
   const { rules } = said;
   const every = b.limits.some((l) => l.year === null);
-  const rows = every ? b.limits : [{ year: null, cost: null, mw: null, mwh: null }, ...b.limits];
+  const rows = every ? b.limits : [{ year: null, cost: null, mw: null, mwh: null, projects: null }, ...b.limits];
   const set = (choice: Record<string, unknown>) => send('rules', { block: b.block, ...choice });
   return (
     <div className="msim-decision" role="group" aria-label={`Limits of ${title}`}>
@@ -153,6 +178,14 @@ function Limits({ rule: b, said, title, send }: { rule: BlockRule; said: Policie
           {b.limits.some((l) => l.cost !== null) && (
             <label className="msim-field"><span>The budget counts</span>
               <Pick label={`Budget of ${title} counts`} value={b.budget_counts} names={COUNT} of={rules.counts} onPick={(budget_counts) => void set({ budget_counts })} /></label>
+          )}
+          {b.limits.some((l) => l.cost !== null) && (
+            <label className="msim-field"><span>Of that money it counts</span>
+              <Pick label={`Cost basis of ${title}`} value={b.cost_basis} names={BASIS} of={rules.bases} onPick={(cost_basis) => void set({ cost_basis })} /></label>
+          )}
+          {b.pays !== 'stated' && (
+            <label className="msim-field"><span>Worth to a seller who could sign a PPA instead (currency/MW)</span>
+              <NumberCell label={`Fallback worth of ${title}`} signed blank="0" value={b.fallback_worth} onSend={(fallback_worth) => set({ fallback_worth })} /></label>
           )}
           {(b.allocation === 'bids' || b.pays !== 'stated') && (
             <label className="msim-field"><span>A selected project is paid</span>
@@ -194,7 +227,7 @@ function Limits({ rule: b, said, title, send }: { rule: BlockRule; said: Policie
         <label className="msim-field"><span>Another year</span>
           <NumberDraftInput aria-label={`Another year of ${title}`} integer min={1} value={year} onCommit={setYear} />
         </label>
-        <button type="button" className="ghost-button sm" disabled={year === null} onClick={() => { if (year === null) return; void send('limit', { block: b.block, year: String(year), cost: '', mw: '', mwh: '' }).then((ok) => { if (ok) setYear(null); }); }}>Add {title} in a year</button>
+        <button type="button" className="ghost-button sm" disabled={year === null} onClick={() => { if (year === null) return; void send('limit', { block: b.block, year: String(year), cost: '', mw: '', mwh: '', projects: '' }).then((ok) => { if (ok) setYear(null); }); }}>Add {title} in a year</button>
       </div>
     </div>
   );

@@ -2390,7 +2390,7 @@ export interface AppliedConstraint {
   bindingHours?: number;
 }
 
-export type ConstraintTermKind = 'gen' | 'cap' | 'cf' | 'emissions' | 'load_shed' | 'const';
+export type ConstraintTermKind = 'gen' | 'cap' | 'cf' | 'emissions' | 'load_shed' | 'of' | 'const';
 
 export interface ConstraintTerm {
   coef: number;

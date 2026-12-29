@@ -74,15 +74,17 @@ def _worth(option: Option) -> float | None:
 def without_partner(case: Case, history: History, date: str) -> float:
     """Worth of the equity in the best way to sell without a ppa that the project may have (currency/MW on the start-up day): what the seller gives up by signing one.
 
-    A combination that is paid by a bid counts for nothing, since the bid is not made yet and at the break-even one the equity earns no more than its return.
-    0 where there is no other way.
+    The bid of a combination that is paid by one is not made yet, so it counts with ``fallback_worth`` of its policy where that is stated, and else for nothing: at the
+    break-even bid the equity earns no more than its return. 0 where there is no other way.
     """
     case = replace(case, tables=history.tables, taken=None, selected=None)
 
     def best() -> float:
         rules = Reach(case.tables).rules(case.policy)
-        ways = [c for refused, c in allowed(rules, case) if refused <= set(MATCHED) and not c & set(MATCHED) and all(rules.rules[b].pays == STATED for b in c)]
-        return max((w for c in dict.fromkeys(ways) if (w := _worth(_plain(case, history, date, c))) is not None), default=0.0)
+        ways = list(dict.fromkeys(c for refused, c in allowed(rules, case) if refused <= set(MATCHED) and not c & set(MATCHED)))
+        bid = {c: next((rules.rules[b] for b in sorted(c) if rules.rules[b].pays != STATED), None) for c in ways}
+        said = [r.fallback for r in bid.values() if r is not None and r.fallback is not None]
+        return max([w for c in ways if bid[c] is None and (w := _worth(_plain(case, history, date, c))) is not None] + said, default=0.0)
 
     return history.once(("without ppa", case.name, case.actor, case.year, case.policy, case.size, date), best)
 

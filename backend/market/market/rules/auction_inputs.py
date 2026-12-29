@@ -2,9 +2,9 @@
 
 ``RAGNAROK_AuctionOffers``
     ``generator``, ``price`` (currency/MWh), ``quantity`` (MW), ``from``, ``to`` (first and last snapshot, blank = always), ``basis``
-    (blank = a price, ``cost`` = added to the unit's cost of the hour). Every row that covers a snapshot is one step of the offer.
+    (blank = a price, ``cost`` = added to the unit's cost of the hour, ``cost_share`` = a share of that cost added to it: 0.1 is cost + 10 %). Every row that covers a snapshot is one step of the offer.
 ``RAGNAROK_AuctionBlocks``
-    ``name``, ``generator``, ``price``, ``quantity``, ``from``, ``to``, ``repeat`` (blank or ``daily``), ``min_accept`` (share 0-1, blank = all or
+    ``name``, ``generator``, ``price``, ``quantity``, ``from``, ``to``, ``repeat`` (blank, ``daily`` or ``weekly``), ``min_accept`` (share 0-1, blank = all or
     nothing), ``parent`` (accepted only when that block is), ``group`` (at most one of a group).
 ``RAGNAROK_AuctionLimits``
     ``from_zone``, ``to_zone``, ``capacity`` (MW), ``capacity_back`` (MW, blank = the same).
@@ -38,6 +38,11 @@ COLUMNS = {
 }
 
 
+BASES = ("cost", "cost_share")
+#: Days between the copies of a block.
+EVERY = {"daily": 1, "weekly": 7}
+
+
 @dataclass(frozen=True)
 class OfferRow:
     generator: str
@@ -45,7 +50,13 @@ class OfferRow:
     quantity: float
     start: pd.Timestamp | None
     end: pd.Timestamp | None
-    on_cost: bool
+    basis: str  # one of BASES
+
+    def of(self, cost: np.ndarray) -> np.ndarray:
+        """The offered price, with the unit's cost of each hour (currency/MWh)."""
+        if self.basis == "cost_share":
+            return cost + self.price * np.abs(cost)
+        return self.price + (cost if self.basis == "cost" else np.zeros(len(cost)))
 
 
 @dataclass(frozen=True)
@@ -56,7 +67,7 @@ class BlockRow:
     quantity: float
     start: pd.Timestamp
     end: pd.Timestamp
-    daily: bool
+    repeat: str  # one of EVERY, blank = once
     min_accept: float
     parent: str
     group: str
@@ -90,7 +101,7 @@ class AuctionSheets:
 
 @dataclass(frozen=True)
 class PlacedBlock:
-    """One block on the snapshots of the run. A ``daily`` row gives one per day."""
+    """One block on the snapshots of the run. A row that repeats gives one per day or week."""
 
     row: BlockRow
     name: str
@@ -181,7 +192,7 @@ def read(model: dict[str, Any]) -> AuctionSheets:
         start, end = _time(r, "from", where), _time(r, "to", where)
         _order(start, end, where)
         offers.append(OfferRow(generator(r, where), _number(r, "price", where), _number(r, "quantity", where, least=0.0), start, end,
-                               _choice(r, "basis", ("cost",), where) == "cost"))
+                               _choice(r, "basis", BASES, where)))
     blocks: list[BlockRow] = []
     for where, r in _rows(model, BLOCKS):
         name = _text(r.get("name"))
@@ -192,11 +203,11 @@ def read(model: dict[str, Any]) -> AuctionSheets:
         share = _number(r, "min_accept", where, least=0.0, default=1.0)
         if share > 1.0:
             raise ValueError(f"{where}: min_accept is a share from 0 to 1, not {share:g}")
-        daily = _choice(r, "repeat", ("daily",), where) == "daily"
-        if daily and end - start >= pd.Timedelta(days=1):  # type: ignore[operator]
-            raise ValueError(f"{where}: a daily block must be shorter than a day")
+        repeat = _choice(r, "repeat", tuple(EVERY), where)
+        if repeat and end - start >= pd.Timedelta(days=EVERY[repeat]):  # type: ignore[operator]
+            raise ValueError(f"{where}: a {repeat} block must be shorter than a {'day' if repeat == 'daily' else 'week'}, or it would overlap its own copy")
         blocks.append(BlockRow(name, generator(r, where), _number(r, "price", where), _number(r, "quantity", where, least=0.0), start, end,  # type: ignore[arg-type]
-                               daily, share, _text(r.get("parent")), _text(r.get("group"))))
+                               repeat, share, _text(r.get("parent")), _text(r.get("group"))))
     _check_parents(blocks)
     limits: list[LimitRow] = []
     for where, r in _rows(model, LIMITS):
@@ -219,8 +230,8 @@ def read(model: dict[str, Any]) -> AuctionSheets:
             raise ValueError(f"{where}: a generator and a storage unit are both called {unit!r}. Rename one of them")
         start, end = _time(r, "from", where), _time(r, "to", where)
         _order(start, end, where)
-        # The requirement is a least amount, so an offer below 0 would be bought without end.
-        reserves.append(ReserveRow(product, unit, _number(r, "price", where, least=0.0),
+        # The requirement is a least amount, so an offer below 0 is bought in full, also above the requirement (the run says so).
+        reserves.append(ReserveRow(product, unit, _number(r, "price", where),
                                    math.inf if _blank(r.get("quantity")) else _number(r, "quantity", where, least=0.0), start, end))
     return AuctionSheets(offers, blocks, limits, reserves)
 
@@ -228,14 +239,14 @@ def read(model: dict[str, Any]) -> AuctionSheets:
 def _check_parents(blocks: list[BlockRow]) -> None:
     by_name = {b.name: b for b in blocks}
     for group in sorted({b.group for b in blocks if b.group}):
-        if len({b.daily for b in blocks if b.group == group}) > 1:
+        if len({b.repeat for b in blocks if b.group == group}) > 1:
             raise ValueError(f"{BLOCKS}: the blocks of group {group!r} must have the same repeat")
     for b in blocks:
         if not b.parent:
             continue
         if b.parent not in by_name:
             raise ValueError(f"{BLOCKS}: block {b.name!r} depends on {b.parent!r}, which does not exist")
-        if by_name[b.parent].daily != b.daily:
+        if by_name[b.parent].repeat != b.repeat:
             raise ValueError(f"{BLOCKS}: block {b.name!r} and the block it depends on, {b.parent!r}, must have the same repeat")
         seen, up = {b.name}, b.parent
         while up:
@@ -256,21 +267,21 @@ def place_blocks(blocks: list[BlockRow], times: pd.DatetimeIndex) -> tuple[list[
     starts = {b.name: b.start for b in blocks}
     for b in blocks:
         shifts = [0]
-        if b.daily:
-            day = pd.Timedelta(days=1)
-            shifts = list(range(math.floor((first - b.end) / day), math.ceil((last - b.start) / day) + 1))
+        step_of = pd.Timedelta(days=EVERY.get(b.repeat, 1))
+        if b.repeat:
+            shifts = list(range(math.floor((first - b.end) / step_of), math.ceil((last - b.start) / step_of) + 1))
         for k in shifts:
-            move = pd.Timedelta(days=k)
+            move = k * step_of
             start, end = b.start + move, b.end + move
             hours = np.flatnonzero((times >= start) & (times <= end))
             if not len(hours):
                 continue
-            tag = f" {start:%Y-%m-%d}" if b.daily else ""
+            tag = f" {start:%Y-%m-%d}" if b.repeat else ""
             # A block that starts before the run or ends after its last snapshot would be offered only in part.
             if start <= first - max(step, pd.Timedelta(seconds=1)) or end >= last + max(step, pd.Timedelta(seconds=1)):
                 outside.append(b.name + tag)
                 continue
-            parent = f"{b.parent} {starts[b.parent] + move:%Y-%m-%d}" if b.parent and b.daily else b.parent
+            parent = f"{b.parent} {starts[b.parent] + move:%Y-%m-%d}" if b.parent and b.repeat else b.parent
             placed.append(PlacedBlock(b, b.name + tag, hours, parent, b.group and b.group + tag))
     known = {p.name for p in placed}
     # A block whose parent is not offered cannot be accepted.

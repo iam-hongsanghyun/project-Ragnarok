@@ -42,6 +42,8 @@ export interface PolicyRow {
   to_year: number | string | null;
   source: string | null;
   terms: string | null;
+  /** Which row holds where several fit, the smallest first. */
+  priority?: number | string | null;
   block: string | null;
   on: boolean | null;
   wrong: string | null;
@@ -71,12 +73,16 @@ export interface BlockRule {
   /** A project can be paid its bid: the value is an amount of money. `bid_unit`: of every bid for it, paid or only setting the order. */
   can_bid: boolean;
   bid_unit: string | null;
-  limits: { year: number | null; cost: number | null; mw: number | null; mwh: number | null }[];
+  /** What a limit on cost counts: `gross` or `net` of what comes back. */
+  cost_basis: string;
+  /** What a seller who weighs a ppa expects from it where a bid pays it (currency/MW); null = 0. */
+  fallback_worth: number | null;
+  limits: { year: number | null; cost: number | null; mw: number | null; mwh: number | null; projects: number | null }[];
 }
-/** `blocks` in the order automatic ones are taken. `forbidden`: pairs that do not go together. */
+/** `blocks` in the order automatic ones are taken. `forbidden`: pairs that do not go together. `needs`: the first is only had with the second. */
 export interface Rules {
-  blocks: BlockRule[]; max_policies: number | null; forbidden: [string, string][]; active: boolean;
-  modes: string[]; allocations: string[]; counts: string[]; payments: string[]; problems: string[]; notes: string[];
+  blocks: BlockRule[]; max_policies: number | null; forbidden: [string, string][]; needs: [string, string][]; active: boolean;
+  modes: string[]; allocations: string[]; counts: string[]; payments: string[]; bases: string[]; problems: string[]; notes: string[];
 }
 /** A combination a project may have. `if_refused`: open only once these automatic policies were refused. `break_even_bid`: at which equity earns just its required return, in `bid_unit`. */
 export interface PolicyOption {

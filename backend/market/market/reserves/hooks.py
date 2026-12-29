@@ -89,7 +89,7 @@ def _after_solve(ctx: mh.RunContext) -> dict[str, Any]:
     solved = ctx.state.get(STATE_SOLVED)
     if solved is not None:
         ctx.objective_terms += objective_terms(ctx.network, ctx.options.get("reserveConfig") or {}, solved)
-        ctx.state[PAYLOAD_KEY] = extract_reserve_results(ctx.network, ctx.options.get("reserveConfig") or {}, solved, ctx.model)
+        ctx.state[PAYLOAD_KEY] = extract_reserve_results(ctx.network, ctx.options.get("reserveConfig") or {}, solved, ctx.model, ctx.currency)
     return {}
 
 
@@ -99,7 +99,7 @@ def _hint(ctx: mh.RunContext) -> str | None:
 
 def _results(ctx: mh.RunContext) -> dict[str, Any]:
     # None-safe when reserves were not enabled or nothing was solved (the derive-from-outputs path never re-solves).
-    return {PAYLOAD_KEY: ctx.state.get(PAYLOAD_KEY) or extract_reserve_results(ctx.network, ctx.options.get("reserveConfig") or {}, ctx.state.get(STATE_SOLVED), ctx.model)}
+    return {PAYLOAD_KEY: ctx.state.get(PAYLOAD_KEY) or extract_reserve_results(ctx.network, ctx.options.get("reserveConfig") or {}, ctx.state.get(STATE_SOLVED), ctx.model, ctx.currency)}
 
 
 mh.register("guard", "reserves-regions", _guard_regions, module=MODULE, order=34)

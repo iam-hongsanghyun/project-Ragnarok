@@ -226,12 +226,15 @@
      "highest_bid": null,
      "can_bid": true,
      "bid_unit": "currency/MWh",
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": [
       {
        "year": null,
        "cost": 5000000.0,
        "mw": null,
-       "mwh": null
+       "mwh": null,
+       "projects": null
       }
      ]
     },
@@ -247,6 +250,8 @@
      "highest_bid": null,
      "can_bid": true,
      "bid_unit": null,
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": []
     },
     {
@@ -261,6 +266,8 @@
      "highest_bid": null,
      "can_bid": false,
      "bid_unit": "currency/MWh",
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": []
     },
     {
@@ -275,6 +282,8 @@
      "highest_bid": null,
      "can_bid": false,
      "bid_unit": "currency/MWh",
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": []
     },
     {
@@ -289,6 +298,8 @@
      "highest_bid": null,
      "can_bid": false,
      "bid_unit": "currency/MWh",
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": []
     },
     {
@@ -303,6 +314,8 @@
      "highest_bid": null,
      "can_bid": false,
      "bid_unit": "currency/MWh",
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": []
     },
     {
@@ -317,6 +330,8 @@
      "highest_bid": null,
      "can_bid": false,
      "bid_unit": "currency/MWh",
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": []
     },
     {
@@ -331,6 +346,8 @@
      "highest_bid": null,
      "can_bid": false,
      "bid_unit": "currency/MWh",
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": []
     },
     {
@@ -345,6 +362,8 @@
      "highest_bid": null,
      "can_bid": false,
      "bid_unit": "currency/MWh",
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": []
     },
     {
@@ -359,6 +378,8 @@
      "highest_bid": null,
      "can_bid": false,
      "bid_unit": "currency/MWh",
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": []
     },
     {
@@ -373,6 +394,8 @@
      "highest_bid": null,
      "can_bid": true,
      "bid_unit": null,
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": []
     },
     {
@@ -387,6 +410,8 @@
      "highest_bid": null,
      "can_bid": false,
      "bid_unit": "currency/MWh",
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": []
     },
     {
@@ -401,6 +426,8 @@
      "highest_bid": null,
      "can_bid": true,
      "bid_unit": null,
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": []
     },
     {
@@ -415,11 +442,14 @@
      "highest_bid": null,
      "can_bid": false,
      "bid_unit": "currency/MWh",
+     "cost_basis": "gross",
+     "fallback_worth": null,
      "limits": []
     }
    ],
    "max_policies": null,
    "forbidden": [],
+   "needs": [],
    "active": true,
    "modes": [
     "mandatory",
@@ -440,12 +470,17 @@
     "own_bid",
     "last_bid"
    ],
+   "bases": [
+    "gross",
+    "net"
+   ],
    "problems": [
     "RAGNAROK_SimPolicyRules: allocation, carry_over, budget_counts of investment_subsidy in K0 is blank, and investment_subsidy has a yearly limit",
     "RAGNAROK_SimPolicies: policy 'K0' has guarantee_risk_price for pv but no row for guarantee, guarantee_spread, guarantee_dscr, guarantee_default, guarantee_loss",
     "RAGNAROK_SimPolicies: policy 'K0' has guarantee_risk_price for pv2 but no row for guarantee"
    ],
    "notes": [
+    "RAGNAROK_SimPolicies, row 5: no part reads the instrument 'grid_fee', so the row changes nothing",
     "policy: a project may have up to 2 combinations of policies, and the finance of each is worked out in every yearly step"
    ]
   },
@@ -631,7 +666,7 @@
     "formulas": [
      "market_loan_rate"
     ],
-    "least": 0,
+    "above": -1,
     "rate": true
    },
    {
@@ -662,7 +697,7 @@
     "formulas": [
      "policy_loan_cost"
     ],
-    "least": 0,
+    "above": -1,
     "rate": true
    },
    {
@@ -725,7 +760,7 @@
      "market_loan_rate"
     ],
     "from_risk": "unused",
-    "least": 0,
+    "above": -1,
     "rate": true
    },
    {
@@ -741,7 +776,7 @@
     "formulas": [
      "debt_size"
     ],
-    "least": 1,
+    "above": 0,
     "from_risk": "optional"
    },
    {
@@ -789,7 +824,7 @@
     "formulas": [
      "guarantee_risk"
     ],
-    "least": 0
+    "above": -1
    },
    {
     "name": "guarantee_fee",
@@ -806,7 +841,7 @@
      "guarantee_cost"
     ],
     "unstated": "there is no fee",
-    "least": 0,
+    "above": -1,
     "rate": true
    },
    {
@@ -978,7 +1013,6 @@
      "rec_income",
      "avoided_rec"
     ],
-    "least": 0,
     "plants": [
      "generators",
      "storage_units",
@@ -1180,6 +1214,43 @@
     ]
    },
    {
+    "name": "carbon_ceiling",
+    "block": "carbon_price",
+    "kind": "number",
+    "units": [
+     "currency/t"
+    ],
+    "need": "no",
+    "about": "Highest price of a tonne of CO2. Price and floor together are cut at it, year by year.",
+    "unstated": "no ceiling",
+    "meaning": "Highest price of a tonne of CO2. What is paid is the higher of `carbon_price` and `carbon_floor`, and this at most",
+    "formulas": [
+     "carbon_floor"
+    ],
+    "plants": [
+     "generators"
+    ]
+   },
+   {
+    "name": "carbon_surplus_price",
+    "block": "carbon_price",
+    "kind": "number",
+    "units": [
+     "currency/t"
+    ],
+    "need": "no",
+    "about": "What carbon_surplus_buyer pays for a tonne that is left.",
+    "unstated": "the allowance price",
+    "meaning": "What `carbon_surplus_buyer` pays for an allowance that is left. Without it the allowance price",
+    "formulas": [
+     "carbon_paid",
+     "carbon_offer"
+    ],
+    "plants": [
+     "generators"
+    ]
+   },
+   {
     "name": "grid_grant_share",
     "block": "grid_grant",
     "kind": "number",
@@ -1240,7 +1311,7 @@
      "grid_recovery"
     ],
     "lines": true,
-    "least": 0
+    "above": -1
    },
    {
     "name": "grid_loan_tenor",
@@ -1515,7 +1586,9 @@
        "carbon_free_benchmark",
        "carbon_free_amount",
        "carbon_receiver",
-       "carbon_surplus_buyer"
+       "carbon_surplus_buyer",
+       "carbon_ceiling",
+       "carbon_surplus_price"
       ],
       "unused": []
      },
@@ -1663,7 +1736,9 @@
        "carbon_free_benchmark",
        "carbon_free_amount",
        "carbon_receiver",
-       "carbon_surplus_buyer"
+       "carbon_surplus_buyer",
+       "carbon_ceiling",
+       "carbon_surplus_price"
       ],
       "unused": []
      },
@@ -1703,6 +1778,7 @@
     "terms": null,
     "region": null,
     "leave_out": [],
+    "priority": null,
     "block": "investment_subsidy",
     "on": true,
     "target": "all",
@@ -1735,6 +1811,7 @@
     "terms": null,
     "region": null,
     "leave_out": [],
+    "priority": null,
     "block": "investment_subsidy",
     "on": true,
     "target": "project",
@@ -1761,6 +1838,7 @@
     "terms": null,
     "region": null,
     "leave_out": [],
+    "priority": null,
     "block": "guarantee",
     "on": false,
     "target": "all",
@@ -1793,6 +1871,7 @@
     "terms": null,
     "region": null,
     "leave_out": [],
+    "priority": null,
     "block": "guarantee",
     "on": true,
     "target": "all",
@@ -1825,6 +1904,7 @@
     "terms": null,
     "region": null,
     "leave_out": [],
+    "priority": null,
     "block": null,
     "on": true,
     "target": "all",
@@ -1859,6 +1939,7 @@
     "leave_out": [
      "old2"
     ],
+    "priority": null,
     "block": "carbon_price",
     "on": true,
     "target": "all",

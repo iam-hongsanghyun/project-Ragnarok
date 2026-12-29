@@ -35,8 +35,11 @@ from ..policy_rules import (
     COMMITMENT,
     LAST_BID,
     MANDATORY,
+    MEASURES,
+    NET,
     PAIRS,
     PRIORITY,
+    PRO_RATA,
     RULES,
     SPENDING,
     STATED,
@@ -248,6 +251,8 @@ class _Year:
         for i, r in enumerate(tables.get(COSTS) or [], start=1):
             self.costs[str(r["block"])][int(number(COSTS, i, r, "year"))] += number(COSTS, i, r, "cost")
         self.carried = {}
+        #: What is limited in some year.
+        self.stated = {(b, m) for (b, _), of in rules.limits.items() for m in of}
         for i, r in enumerate(tables.get(LEFT) or [], start=1):
             block, measure, since = str(r["block"]), str(r["limit"]), int(number(LEFT, i, r, "year"))
             if str(r["policy"]) == rules.policy and rules.rules[block].carries and since < year:
@@ -272,7 +277,7 @@ class _Year:
     def caps(self, block: str, last: int) -> dict[Limit, float]:
         """What is left for new requests. Money spent year by year has a cap in every year to ``last``; with carry-over one for all years up to it."""
         out: dict[Limit, float] = {}
-        for measure in ("mw", "mwh", "cost"):
+        for measure in ("mw", "mwh", "projects", "cost"):
             if not self.by_spending(block, measure):
                 if (cap := self.limit(block, measure)) is not None:
                     out[block, measure, self.year] = cap
@@ -287,13 +292,13 @@ class _Year:
                 out[block, measure, y] = own
         return out
 
-    def use(self, block: str, costs: ByYear, mwh: float, last: int) -> dict[Limit, float]:
-        """What one MW uses of each cap of :meth:`caps`."""
+    def use(self, block: str, costs: ByYear, mwh: float, last: int, mw: float) -> dict[Limit, float]:
+        """What one MW of a request of ``mw`` uses of each cap of :meth:`caps`; a project counts as one whatever its size."""
         out: dict[Limit, float] = {}
         before = 0.0
         for block_, measure, y in self.caps(block, last):
             if measure != "cost":
-                out[block_, measure, y] = 1.0 if measure == "mw" else mwh
+                out[block_, measure, y] = {"mw": 1.0, "mwh": mwh, "projects": 1.0 / mw}[measure]
             elif not self.by_spending(block, measure):
                 out[block_, measure, y] = sum(costs.values())
             elif self.rules.rules[block].carries:
@@ -370,7 +375,7 @@ def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | N
     one_price = [b for b in limited if rules.rules[b].pays == LAST_BID]
 
     def uses(option: Option) -> dict[Limit, float]:
-        return {k: v for b in limited if b in option.combination for k, v in book.use(b, amounts.costs(option, b), amounts.mwh(option, b), last).items()}
+        return {k: v for b in limited if b in option.combination for k, v in book.use(b, amounts.costs(option, b), amounts.mwh(option, b), last, option.finance.case.size if option.finance is not None else 1.0).items()}
 
     def at_price(a: _Asked, w: Wish, price: float) -> dict[Limit, float] | None:
         option = a.option(w.combination, w.mw, a.paid(w.combination, price))
@@ -504,6 +509,10 @@ class _Amounts:
         self._found: dict[tuple[int, str], Any] = {}
         self._kept = list(asked)  # so that an id stays with its option
 
+    @staticmethod
+    def _net(case: Case, block: str) -> bool:
+        return Reach(case.tables).rules(case.policy).rules[block].basis == NET
+
     def held(self, option: Option) -> list[str]:
         """The policies of an option that have a row for the project, the mandatory ones among them."""
         key = (id(option), "")
@@ -516,7 +525,7 @@ class _Amounts:
         key = (id(option), f"cost {block}")
         if key not in self._found:
             assert option.finance is not None
-            self._found[key] = (outlay(option.finance, block) or {}) if block in self.held(option) else {}
+            self._found[key] = (outlay(option.finance, block, self._net(option.finance.case, block)) or {}) if block in self.held(option) else {}
         return self._found[key]
 
     def mwh(self, option: Option, block: str) -> float:
@@ -555,7 +564,7 @@ def _result(block: str, book: _Year, amounts: _Amounts, asked: list[_Asked], res
         "year": year, "block": block, "applies": rules.applies(block), "requests": sum(1 for w in wanted if w), "requested_mw": sum(wanted), "selected": len(has),
         "selected_mw": sum(t.given for _, t, _ in has), "cost": new + (book.costs[block].get(year, 0.0) if counts == SPENDING else 0.0) if block in COSTED else None,
         "counts": counts if block in COSTED else None, "mwh": sum(t.given * amounts.mwh(o, block) for _, t, o in has),
-        **{f"{m}_limit": book.limit(block, m) if block in rules.limited else None for m in ("cost", "mw", "mwh")},
+        **{f"{m}_limit": book.limit(block, m) if block in rules.limited else None for m in MEASURES if m != "projects" or (block, m) in book.stated},
         "limited_by": ", ".join(m if y == year else f"{m} of {y}" for _, m, y in stopped) or None,
     }
 
@@ -566,7 +575,7 @@ def _carry(book: _Year, limited: list[str], years: dict[str, Row]) -> list[Row]:
     for b in limited:
         if not book.rules.rules[b].carries:
             continue
-        for measure, used in (("cost", years[b]["cost"]), ("mw", years[b]["selected_mw"]), ("mwh", years[b]["mwh"])):
+        for measure, used in (("cost", years[b]["cost"]), ("mw", years[b]["selected_mw"]), ("mwh", years[b]["mwh"]), ("projects", years[b]["selected"])):
             limit = book.limit(b, measure)
             left = book.carried.get((b, measure)) if limit is None else limit - used
             if left is not None:
@@ -628,6 +637,8 @@ def faults(rules: PolicyRules, tables: Tables) -> list[str]:
         blank = [c for c, v in (("allocation", r.allocation), ("carry_over", r.carries), ("budget_counts", r.counts if "cost" in measures else "")) if v is None]
         if blank:
             out.append(f"{RULES}: {', '.join(blank)} of {b} in {rules.policy} is blank, and {b} has a yearly limit")
+        if "projects" in measures and r.allocation == PRO_RATA:
+            out.append(f"{RULES}: {b} of {rules.policy} has a limit on the number of projects, and {PRO_RATA} gives everyone a part, so no number of projects is left out. Share it out by {BIDS} or {PRIORITY}")
         if "cost" in measures and b not in COSTED:
             out.append(f"{RULES}: {b} of {rules.policy} has a limit on its cost, and what it costs is not known here: it changes a rate or a price. Limit MW or MWh")
     return out + _bid_faults(rules, tables)

@@ -10,10 +10,15 @@ from typing import Any
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
-from backend.market.policy.constraints import constraint_checks, limits_link
+from backend.market.policy.constraints import (
+    constraint_checks,
+    limits_link,
+    scenario_view,
+)
 from backend.market.policy.constraints.constraint_dsl import (
     apply_constraint_specs,
     apply_dsl_constraints,
+    text_beside_specs,
 )
 from backend.market.policy.constraints.custom_constraints import (
     apply_custom_constraints,
@@ -33,16 +38,21 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None]:
     handed = limits_link.hand_over(ctx)
     scenario = handed.scenario
     custom_constraints: list[dict] = scenario.get("constraints") or []
-    # Advanced constraints arrive as a structured JSON spec from the frontend (constraintSpecs). Older payloads
-    # may still send the raw DSL text; accept both, preferring the JSON spec.
+    # Advanced constraints arrive as a structured JSON spec from the frontend (constraintSpecs), or as text. A run
+    # that carries both gets both; a line that a spec states already is applied once.
     constraint_specs: list[dict] = scenario.get("constraintSpecs") or []
-    custom_dsl_text: str = str(scenario.get("customDsl") or "")
+    custom_dsl_text: str = text_beside_specs(constraint_specs, str(scenario.get("customDsl") or ""))
     emissions_factors = ctx.emissions_factors
     notes = ctx.notes
     _route_native(ctx, scenario, follows_windows=handed.taken is not None)
     tracked = handed.taken or frozenset()
+    views = scenario_view.views_of(ctx.network)
 
-    def contribute(n: Any, snapshots: Any) -> None:
+    def contribute(net: Any, snapshots: Any) -> None:
+        for n in scenario_view.each(net, views):
+            _write(n, snapshots)
+
+    def _write(n: Any, snapshots: Any) -> None:
         # `snapshots` is the window being optimised (a rolling-horizon window, or the whole run): budgets and
         # weights are scoped to it. Constraints the build step wrote as native GlobalConstraint rows are skipped.
         apply_custom_constraints(
@@ -50,11 +60,11 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None]:
         )
         if constraint_specs:
             apply_constraint_specs(
-                n, constraint_specs, emissions_factors, notes, snapshots, skip=routed_keys(n, "spec")
+                n, constraint_specs, emissions_factors, notes, snapshots, skip=routed_keys(n, "spec"), workbook=ctx.model
             )
-        elif custom_dsl_text:
+        if custom_dsl_text.strip():
             apply_dsl_constraints(
-                n, custom_dsl_text, emissions_factors, notes, snapshots, skip=routed_keys(n, "dsl")
+                n, custom_dsl_text, emissions_factors, notes, snapshots, skip=routed_keys(n, "dsl"), workbook=ctx.model
             )
 
     return contribute
@@ -64,14 +74,14 @@ def _route_native(ctx: mh.RunContext, scenario: dict[str, Any], *, follows_windo
     """Write the constraints PyPSA's GlobalConstraint expresses exactly as native rows (run from ``_prepare``,
     on the built network and before the solve, so the rows are part of the model PyPSA builds).
 
-    Same precedence as :func:`_prepare`: ``constraintSpecs`` over the DSL text. Rolling, stochastic and pathway
+    As in :func:`_prepare`, ``constraintSpecs`` and the lines of the DSL text beside them. Rolling, stochastic and pathway
     runs keep the linopy path (see :mod:`backend.market.policy.constraints.native_routing`).
     """
     candidates = structured_candidates(scenario.get("constraints") or [])
     if scenario.get("constraintSpecs"):
         candidates += spec_candidates(scenario["constraintSpecs"])
-    elif scenario.get("customDsl"):
-        candidates += dsl_candidates(str(scenario["customDsl"]))
+    if scenario.get("customDsl"):
+        candidates += dsl_candidates(text_beside_specs(scenario.get("constraintSpecs") or [], str(scenario["customDsl"])))
     if not candidates or ctx.network is None:
         return
     route_native(

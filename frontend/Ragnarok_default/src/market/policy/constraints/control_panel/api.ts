@@ -25,6 +25,8 @@ export interface SwitchRule {
   /** true = constraint as the workbook states it; false = switched off for the selected rows in the run. */
   on: boolean;
   label?: string;
+  /** What "off" writes for an attribute in the place of PyPSA's default. */
+  offValues?: Record<string, number | string>;
 }
 
 export interface ControlPanelState {

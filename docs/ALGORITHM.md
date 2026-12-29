@@ -3167,3 +3167,106 @@ composed; $R_{l,m}$ [MVA] the rating of month $m$. ASCII: `s_max_pu[l,t] = R[l, 
 
 **Power-to-X costs in the currency of the project** (`backend/component/demand/p2x/technologies.py`). Every cost of the technology data is
 $c = x\, c_\mathrm{EUR}$, $x$ = `currencyPerEur`; a number stated in `params` is taken as it is. ASCII: `cost = currencyPerEur * cost_eur`.
+
+## Limits as the user writes them
+
+`backend/market/policy/constraints/constraint_dsl.py`, `scenario_view.py`, `backend/market/policy/limits/`.
+
+**A term on any component.** For the elements $i$ of a component whose columns fulfil every condition of the selector,
+
+$$ T = \sum_i \sum_t w_t\, x_{i,t} \quad\text{(a series)} \qquad\text{or}\qquad T = \sum_i X_i \quad\text{(a size or a fixed value)} $$
+
+ASCII: `T = sum_i sum_t w[t] x[i,t]`, or `T = sum_i X[i]`
+
+with $w_t$ the hours a snapshot stands for (h), $x_{i,t}$ the attribute (MW; so $T$ is in MWh) and $X_i$ in the unit of the attribute. Where the solve decides the attribute it is the variable, elsewhere the input. A line of the
+language is $\sum_k a_k T_k \le b$ (also $\ge$, $=$).
+
+**In a stochastic run** each limit holds in every scenario $s$ by itself: $\sum_k a_k T_{k,s} \le b$ for all $s$ (not on the average).
+
+**The year of a yearly amount.** A yearly amount $A$ over a run of $H$ hours is
+
+$$ B = A\, H / H_y $$
+
+ASCII: `B = A * H / Hy`
+
+with $H_y$ the hours of a year: 8760 when nothing is stated, the hours the user states, or those of the calendar year of each snapshot (`calendar`), so a run of a whole leap year gets $B = A$.
+
+## Policy settings as the user writes them
+
+`backend/market/policy/carbon/carbon.py`, `backend/market/policy/support/policy_reach.py`, `policy_rules.py`, `policy_choice/outlay.py`, `policy_choice/step.py`.
+
+**A ceiling on the price of a tonne.** With the market price $P$, the floor $F$ and the ceiling $K$ (currency/t):
+
+$$ p = \min(\max(P, F), K) $$
+
+ASCII: `p = min(max(P, F), K)`
+
+Where the floor is a charge on top with a receiver of its own, the allowance costs $a = \min(P, K)$ and the charge is $u = \min((F - P)^+, K - a)$. Example: $P$ = 20, $F$ = 30, $K$ = 25 give $a$ = 20 and $u$ = 5.
+
+**What is left of free allowances** is sold at its own price $a_s$ where one is stated, else at $a$.
+
+**Which row holds.** Of the rows of an instrument that reach a project in a year, the one with the smallest `priority` holds, then the narrowest target, then the narrower region. A row without a priority comes after those that have one.
+
+**A policy that needs another.** A set of policies $S$ can be chosen when, for every pair "$a$ needs $b$", $a \in S \Rightarrow b \in S$.
+
+**A budget that counts net.** With `cost_basis` = `net`, the cost of a policy in year $y$ is what is paid out less what comes back in that year:
+
+$$ c_y = o_y - r_y $$
+
+ASCII: `c[y] = o[y] - r[y]`
+
+with $o_y$ the money that goes out and $r_y$ what a contract pays back, a policy loan repays with interest, or a guarantee fee brings in (all currency). `gross` (the default) counts $o_y$ alone.
+
+**A limit on the number of projects.** Each selected project uses 1 of the limit $n$, whatever its size, in the order of the bids. It cannot be combined with `pro_rata`, which cuts every project instead of choosing among them.
+
+## Market simulation and reserve settings as the user writes them
+
+`backend/market/market/rules/simulation.py`, `settings.py`, `backend/market/market/reserves/reserves.py`.
+
+**The price rule on a storage unit** (stack, and auction with `storage: rule`). With the stored energy $e \le E$ (MWh), $w_t$ hours per snapshot, inflow $f_t$ (MW), standing loss $\lambda_t$ (per hour), efficiencies $\eta^+_t, \eta^-_t$ and power limits $\bar c_t, \bar d_t$ (MW):
+
+$$ e \leftarrow \min(E,\ e(1-\lambda_t)^{w_t} + f_t w_t) $$
+
+$$ c = \min(\bar c_t,\ (E-e)/(\eta^+_t w_t)),\ e \leftarrow e + c\,\eta^+_t w_t \qquad d = \min(\bar d_t,\ e\,\eta^-_t/w_t),\ e \leftarrow e - d\,w_t/\eta^-_t $$
+
+ASCII: `e = min(E, e (1-loss)^w + f w); c = min(C, (E-e)/(ein w)), e += c ein w; d = min(D, e eout/w), e -= d w/eout`
+
+It charges at a price up to the charge quantile (when the spread pays for the losses) and discharges from the discharge quantile on. It starts with `state_of_charge_initial`, or, when it is cyclic, with the level it ends with. Spilled inflow is named in the notes.
+
+**Demand steps above the load.** Steps with shares $f_k$ of the load $L_t$ leave $\max(0, 1 - \sum_k f_k) L_t$ of firm demand; with $\sum_k f_k > 1$ up to $\sum_k f_k L_t$ is bought.
+
+**An offer as a share of the cost** (`basis` = `cost_share`): $b = c + s\,|c|$ with the unit's cost $c$ (currency/MWh) and the stated share $s$.
+
+**Reserve requirement.** The largest unit counts $c$ times (`largestUnitCount`, blank = 1), $R^{unit}_t = c \max_g P_g$, also with a size the run chooses. A carrier with a share $\epsilon_k$ in `carrierErrors` adds $\epsilon_k \sum_{g \in k} P_g \bar p_{g,t}$ (MW), whatever its name.
+
+## Fuel costs as entered
+
+`backend/market/market/fuel/plan.py`, `inputs.py`.
+
+$$ c = p_f / \eta + v, \qquad p_f = p_u / e_u $$
+
+ASCII: `c = p_f / eta + v; p_f = p_u / e_u`
+
+with $p_f$ the fuel price (currency/MWh thermal), $\eta$ the efficiency (-), $v$ the variable O&M (currency/MWh, below 0 allowed), $p_u$ the price in a unit of the user (currency/unit) and $e_u$ the energy of that unit (`fuel_unit_mwh`, MWh/unit). An efficiency below 0 is used as entered and named in a note; at 0 there is no quotient. The variable O&M of a storage unit is on what it discharges.
+
+## Contract prices, turns and the basis of a return
+
+`backend/market/market/contracts/contract_terms.py`, `companies/market_ledger/`, `companies/project_finance/`.
+
+**A price that rises.** With `escalation` $e$ (1/year) and the year $y_0$ the price $p$ is stated for (`price_year`, else `from_year`):
+
+$$ p_y = p\,(1+e)^{y-y_0} $$
+
+ASCII: `p[y] = p * (1 + e)^(y - y0)`
+
+The accounts of a day, a period that ends after its year, the finance of a project and the search for partners all use $p_y$. Without `escalation` the price is $p$ in every year. Example: 50 stated for 2028 at 10 % is 60.5 in 2030.
+
+**Turns.** Contracts are settled by `priority`, the smallest first; blank = 2 ppa, 3 reduction, 4 tariff, 5 cfd, 6 capacity. Each covers what the earlier ones left.
+
+**A return before tax.** With `return_basis` = `before_tax` the needed price makes
+
+$$ -E_0(1+r_e) + \sum_t \frac{CFADS_t + T_t - S_t}{(1+r_e)^t} = 0 $$
+
+ASCII: `-E0 (1 + re) + sum (CFADS + T - S) / (1 + re)^t = 0`
+
+with $E_0$ the equity, $T_t$ the tax, $S_t$ the debt service (currency/MW) and $r_e$ the stated return (1/year).

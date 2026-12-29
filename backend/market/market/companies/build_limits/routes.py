@@ -30,7 +30,7 @@ class LimitsRequest(BaseModel):
 
 class LimitRequest(BaseModel):
     sessionId: str = "default"
-    choice: dict[str, Any] = Field(..., description="kind (blank = total), applies_to, bus or region and from_year name the row; mw (null removes it), to_year and source are its values.")
+    choice: dict[str, Any] = Field(..., description="kind (blank = total), applies_to, bus or region and from_year name the row; mw (null removes it), to_year, source and queue (in_order or next_that_fits, of a yearly limit) are its values.")
 
 
 @router.post("")

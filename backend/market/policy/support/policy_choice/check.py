@@ -13,7 +13,7 @@ from backend.market.market.companies.project_finance.inputs import Case, Need
 from backend.market.market.companies.project_finance.outlook import History
 
 from ..policy_instruments import acting
-from ..policy_reach import Reach
+from ..policy_reach import Reach, idle
 from ..policy_rules import PRIORITY, RULES
 from .options import allowed
 from .partners import PPA, stands
@@ -102,14 +102,14 @@ def _covered(case: Case, rows: dict[str, Cells], finance: Cells, history: Histor
 
 
 def problems(tables: Tables, policy: str, years: list[int]) -> tuple[list[str], list[str]]:
-    """``(problems, notes)`` of the rules of a policy set for decisions in ``years``. Nothing where every policy is mandatory and none has a limit."""
+    """``(problems, notes)`` of the rules of a policy set for decisions in ``years``. Rows that act on nothing are notes."""
     try:
         rules = Reach(tables).rules(policy)
     except ExchangeError as exc:
         return [str(exc)], []
-    out = faults(rules, tables)
+    out, notes = faults(rules, tables), idle(tables, acting(tables, policy))
     if not active(tables, {"policy": policy}):
-        return out, []
+        return out, notes
     if any(rules.rules[b].allocation == PRIORITY for b in rules.limited):
         blank = [str(p.row.get("project")) for p in rows_of(tables, PROJECTS) if is_blank(p.row.get("priority"))]
         if blank:
@@ -134,4 +134,4 @@ def problems(tables: Tables, policy: str, years: list[int]) -> tuple[list[str], 
                         policy_rows(replace(case, taken=frozenset({block})))
                     except ExchangeError as exc:
                         out.append(str(exc))
-    return list(dict.fromkeys(out)), [f"policy: a project may have up to {most} combinations of policies, and the finance of each is worked out in every yearly step"]
+    return list(dict.fromkeys(out)), [*notes, f"policy: a project may have up to {most} combinations of policies, and the finance of each is worked out in every yearly step"]

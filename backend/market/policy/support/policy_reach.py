@@ -10,7 +10,11 @@ Algorithm:
     $$ r^* = \arg\min_r\ (n(r),\ g(r)), \qquad n = 1..6 \text{ for plant, project, actor, type, carrier, all}, \qquad g = 0 \text{ with a region, else } 1 $$
     ASCII: the target decides first (plant, project, actor, type, carrier, all); at the same target a row with a region goes before one without
 
-    Two rows with the same :math:`(n, g)` stop the calculation. A list of one region is not narrower than a list of two.
+    A row with a ``priority`` goes before all without one, the smallest number first, so :math:`(n, g)` decides only among equals: :math:`\arg\min_r (k(r), n(r), g(r))`
+    with :math:`k` the priority, :math:`\infty` where it is blank.
+    ASCII: argmin over r of (priority, n, g), a blank priority last
+
+    Two rows with the same :math:`(k, n, g)` stop the calculation. A list of one region is not narrower than a list of two.
 
     Where the set says that a policy is not mandatory (:mod:`.policy_rules`), its row holds only for who has the policy: a plant that was selected with it, or,
     where nothing was selected, who gets it automatically.
@@ -93,6 +97,11 @@ class Fit:
     @property
     def place(self) -> str:
         return PLACES[self.order[0]]
+
+    @property
+    def rank(self) -> tuple[float, int, int]:
+        """What decides which of several rows holds, the least first: its priority, then how narrow it is."""
+        return number(SHEET, self.number, self.row, "priority", blank=float("inf")), *self.order
 
 
 class Reach:
@@ -213,9 +222,9 @@ class Reach:
         return (at, 0) if self.buses(regions, f"{SHEET}, row {i}") & {s.bus, s.other_bus} - {""} else None
 
     def fits(self, rows: Iterable[tuple[int, Row]], s: Subject, year: int) -> list[Fit]:
-        """The rows (of one instrument) that are for a subject in a year, the narrowest first."""
+        """The rows (of one instrument) that are for a subject in a year, the one that holds first."""
         out = [Fit(order, i, r) for i, r in rows if holds_in(i, r, year) and not leaves_out(r, s) and (order := self.order(i, r, s))]
-        return sorted(out, key=lambda f: f.order)
+        return sorted(out, key=lambda f: f.rank)
 
     def winner(self, rows: Iterable[tuple[int, Row]], s: Subject, year: int) -> Fit | None:
         """The row that holds, if its policy is mandatory or the subject has it."""
@@ -225,11 +234,11 @@ class Reach:
     def first(self, rows: Iterable[tuple[int, Row]], s: Subject, year: int) -> Fit | None:
         """The narrowest row for a subject, whether or not it has the policy. Two that are equally narrow are refused."""
         fits = self.fits(rows, s, year)
-        if len(fits) > 1 and fits[0].order == fits[1].order:
+        if len(fits) > 1 and fits[0].rank == fits[1].rank:
             a, b = fits[:2]
             place = f"{b.row['applies_to']}{' in its region' if b.order[1] == 0 else ''}"
             raise ExchangeError(f"{SHEET}, row {b.number}: says the same as row {a.number}: both are {b.row.get('instrument')} for {place}, and {s} is in both in {year}. "
-                                "Give one another target, region or years, leave it out of one, or switch one off")
+                                "Give one another target, region or years, leave it out of one, state which goes first (priority), or switch one off")
         return fits[0] if fits else None
 
 
@@ -352,6 +361,25 @@ def faults(tables: Tables, rows: Iterable[tuple[int, Row]]) -> dict[int, str]:
     return out
 
 
+def idle(tables: Tables, rows: Iterable[tuple[int, Row]]) -> list[str]:
+    """Rows that are on and act on nothing: an instrument no part reads, or a target that is no name of the project."""
+    reach, plants = Reach(tables), standing(tables)
+    known = {"all", *(n for s, _, _ in plants for n in (s.name, s.project, s.actor, s.type, s.carrier)),
+             *(name_of(r.get("project")) for r in reach.sheet(PROJECTS)), *(name_of(r.get("carrier")) for r in reach.sheet(PROJECTS)),
+             *(name_of(r.get(k)) for r in reach.sheet("RAGNAROK_SimActors") for k in ("actor", "type")), *(name_of(r.get("line")) for r in reach.sheet("RAGNAROK_SimLines"))}
+    unowned = {name_of(r.get("name")) for r in reach.sheet("links") if is_blank(r.get("owner"))}
+    out = []
+    for i, r in rows:
+        name, whom = name_of(r.get("instrument")), name_of(r.get("applies_to"))
+        if name not in entries():
+            out.append(f"{SHEET}, row {i}: no part reads the instrument {name!r}, so the row changes nothing")
+        elif whom in unowned and whom not in known:
+            out.append(f"{SHEET}, row {i}: applies_to {whom!r} is a link without an owner. A link is a plant a policy can reach only where links.owner names its company, so the row changes nothing")
+        elif whom not in known:
+            out.append(f"{SHEET}, row {i}: applies_to {whom!r} names nothing of the project, so the row changes nothing")
+    return out
+
+
 def ties(tables: Tables, policy: object, year: int) -> list[str]:
     """Rows of a policy that are equally narrow for a plant that stands, each pair once."""
     reach, out = Reach(tables), {}
@@ -361,7 +389,7 @@ def ties(tables: Tables, policy: object, year: int) -> list[str]:
             if not acts_on(instrument, sheet):
                 continue
             fits = reach.fits(rows, s, year_for(instrument, decided, year))
-            if len(fits) > 1 and fits[0].order == fits[1].order and (pair := (fits[0].number, fits[1].number)) not in out:
+            if len(fits) > 1 and fits[0].rank == fits[1].rank and (pair := (fits[0].number, fits[1].number)) not in out:
                 try:
                     reach.winner(rows, s, year_for(instrument, decided, year))
                 except ExchangeError as exc:

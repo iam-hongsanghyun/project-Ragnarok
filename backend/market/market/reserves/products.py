@@ -59,7 +59,7 @@ from . import reserves as base
 time_units = use("network_engine.time_units")
 
 #: The fields of a product. The minimum stable load belongs to the units, so it is stated once, for all products.
-FIELDS = ("name", "direction", "requirementType", "fraction", "requirementMw", "windError", "solarError", "responseMinutes", "reserveDurationHours",
+FIELDS = ("name", "direction", "requirementType", "fraction", "requirementMw", "windError", "solarError", "carrierErrors", "largestUnitCount", "responseMinutes", "reserveDurationHours",
           "providers", "providerSelector", "spinning", "includeStorageUnits", "includeFlexDemand", "flexDemandNames", "reserveCost", "shortfallPrice",
           *regions.FIELDS)
 #: ``ctx.state`` key: other modules that hold reserve, as ``fn(n, snapshots, products, notes) -> {index of the product: [variables in MW]}``.
@@ -151,8 +151,6 @@ def validate_products(reserve_cfg: dict[str, Any]) -> None:
         kind = p.get("requirementType") or "fixed"
         if kind in ("fraction", "both") and p.get("fraction") in (None, ""):
             raise ValueError(f"{where}: requirementType {kind} needs fraction.")
-        if p["direction"] == "down" and kind in ("largestUnit", "both"):
-            raise ValueError(f"{where}: the largest unit is an upward requirement. Use fraction or fixed for a downward product.")
     for product in of(reserve_cfg)[1:]:
         try:
             base.validate_reserve_config(product.cfg)

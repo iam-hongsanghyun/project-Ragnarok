@@ -20,6 +20,9 @@ Algorithm:
     ``primary_energy`` / ``operational_limit`` apply in a multi-period run (1 for ``e_sum``, which PyPSA does
     not weight by years, and outside pathways).
 
+    A row may state the hours of its year (``year_hours``) in the place of 8760: a number, or ``calendar`` for the hours each
+    year of the run has (8760 or 8784), so that a full leap year gets exactly :math:`A`. Blank stays 8760.
+
     * single period: :math:`S` = every modelled snapshot, :math:`y=1` -> ``annual * hours / 8760``;
     * pathway, ``e_sum`` (whole horizon): :math:`S` = all periods -> ``annual * total hours / 8760``;
       PyPSA gives one total for the whole horizon, so energy may move between periods. A per-period
@@ -30,6 +33,7 @@ Algorithm:
 """
 from __future__ import annotations
 
+import calendar
 import math
 from dataclasses import dataclass
 from typing import Any
@@ -53,6 +57,7 @@ TARGETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "global_constraints": ("global_constraints", ("constant",)),
 }
 _PLACEHOLDER = 1e9
+CALENDAR = "calendar"
 
 
 @dataclass(frozen=True)
@@ -61,6 +66,19 @@ class BudgetRow:
     name: str
     attribute: str
     annual: float
+    year_hours: float | str | None = None  # hours of the year ``annual`` is for; "calendar" = of each calendar year; None = 8760
+
+
+def _year_hours(value: Any) -> float | str | None:
+    """The ``year_hours`` cell. Raises ``ValueError`` for what is neither a number above 0 nor ``calendar``."""
+    if value is None or (isinstance(value, str) and not value.strip()) or (isinstance(value, float) and math.isnan(value)):
+        return None
+    if str(value).strip().lower() == CALENDAR:
+        return CALENDAR
+    number = _num(value)
+    if number is None or not 0 < number < math.inf:
+        raise ValueError(f"year_hours must be a number of hours above 0, 'calendar' or blank (8760), got {value!r}")
+    return number
 
 
 def _num(value: Any) -> float | None:
@@ -86,15 +104,20 @@ def read_rows(model: dict[str, Any]) -> list[BudgetRow]:
         annual = _num(row.get("annual"))
         if not (comp or name or attr) and annual is None:
             continue
+        try:
+            year_hours = _year_hours(row.get("year_hours"))
+        except ValueError as exc:
+            problems.append(f"row {i + 1}: {exc}")
+            continue
         if comp not in TARGETS or attr not in TARGETS[comp][1]:
             problems.append(f"row {i + 1}: {comp}.{attr} is not a budget target (allowed: "
-                            + ", ".join(f"{c}.{a}" for c, (_, attrs) in TARGETS.items() for a in attrs) + ")")
+                            + ", ".join(f"{c}.{a}" for c, (_, attrs) in TARGETS.items() for a in attrs) + "; for other limits use RAGNAROK_PeriodBudgets, or a custom constraint such as link.p(...) <= ...)")
         elif not name:
             problems.append(f"row {i + 1}: no name")
         elif annual is None:
             problems.append(f"row {i + 1}: annual must be a number")
         else:
-            out.append(BudgetRow(comp, name, attr, float(annual)))
+            out.append(BudgetRow(comp, name, attr, float(annual), year_hours))
     if problems:
         raise ValueError(f"{SHEET}: " + "; ".join(problems))
     return out
@@ -113,7 +136,26 @@ def _pathway(network: pypsa.Network) -> bool:
     return isinstance(s, pd.MultiIndex) and "period" in (s.names or [])
 
 
-def horizon_value(network: pypsa.Network, annual: float, *, years_weighted: bool, period: Any = None) -> tuple[float, float]:
+def _run_years(w: pd.Series, year_hours: float | str | None) -> float:
+    """Length of the snapshots in years: hours over 8760, over the hours stated, or over those of each calendar year."""
+    if year_hours is None:
+        return annual_to_run(1.0, float(w.sum()))
+    if year_hours != CALENDAR:
+        return float(w.sum()) / float(year_hours)
+    index = w.index
+    if isinstance(index, pd.MultiIndex):
+        year = index.get_level_values("period").astype(int)
+    elif isinstance(index, pd.DatetimeIndex):
+        year = index.year
+    else:
+        raise ValueError(f"{SHEET}: year_hours = calendar needs snapshots with dates")
+    hours = pd.Series(w.to_numpy(), index=year).groupby(level=0).sum()
+    return float(sum(h / (8784.0 if calendar.isleap(int(y)) else 8760.0) for y, h in hours.items()))
+
+
+def horizon_value(
+    network: pypsa.Network, annual: float, *, years_weighted: bool, period: Any = None, year_hours: float | str | None = None
+) -> tuple[float, float]:
     """``(value, equivalent years)`` of an annual budget over the network's snapshots (see module docs)."""
     w = _weights(network)
     if _pathway(network):
@@ -125,7 +167,7 @@ def horizon_value(network: pypsa.Network, annual: float, *, years_weighted: bool
         if years_weighted:
             y = network.investment_period_weightings["years"].reindex(level).fillna(1.0).to_numpy()
             w = w * y
-    years = annual_to_run(1.0, float(w.sum()))
+    years = _run_years(w, year_hours)
     return annual * years, years
 
 
@@ -155,10 +197,12 @@ def compute_table(network: pypsa.Network, rows: list[BudgetRow]) -> list[dict[st
                 scope = "all periods, each weighted by its years"
         elif _pathway(network):
             scope = "all periods together (PyPSA: one whole-horizon total)"
-        value, years = horizon_value(network, r.annual, years_weighted=years_weighted, period=period)
+        value, years = horizon_value(network, r.annual, years_weighted=years_weighted, period=period, year_hours=r.year_hours)
         table.append({
             "component": r.component, "name": r.name, "attribute": r.attribute, "annual": r.annual,
-            "horizonYears": years, "value": value, "scope": scope,
+            "horizonYears": years, "value": value, "scope": scope + ("" if r.year_hours is None else (
+                "; hours of each calendar year" if r.year_hours == CALENDAR else f"; a year of {r.year_hours:g} h")),
+            **({} if r.year_hours is None else {"yearHours": r.year_hours}),
         })
     if missing:
         raise ValueError(f"{SHEET} names components that are not in the model: {', '.join(missing)}")
@@ -189,7 +233,7 @@ def apply_to_network(
     network.meta[META_KEY] = table
     w = _weights(network)
     notes.append(
-        f"Annual budgets: {len(table)} value(s) written as horizon totals = annual x sum(w)/8760, with the "
+        f"Annual budgets: {len(table)} value(s) written as horizon totals = annual x sum(w)/8760 (or the year_hours of the row), with the "
         f"'generators' snapshot weighting (sum {float(w.sum()):g} h over {len(w)} snapshots)"
         + ("; " + "; ".join(f"{t['component']}.{t['name']}.{t['attribute']} {t['annual']:g}/yr -> {t['value']:.6g} ({t['scope']})" for t in table))
         + (" ..." if len(table) > 6 else "") + "."
@@ -205,7 +249,7 @@ def migrate_e_sum(model: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str,
     """Schema 2 -> 3: ``e_sum_*`` values of generator rows had ANNUAL semantics; move them to the sheet.
 
     Finite values below the 1e9 placeholder move to ``RAGNAROK_AnnualBudgets`` (blanked in the row);
-    inf / placeholders stay. The input is not mutated. Returns ``(model, moved)``.
+    inf / placeholders (1e9 or more, "no limit") stay, and the upgrade names them. The input is not mutated. Returns ``(model, moved)``.
     """
     out = dict(model)
     moved: list[dict[str, Any]] = []

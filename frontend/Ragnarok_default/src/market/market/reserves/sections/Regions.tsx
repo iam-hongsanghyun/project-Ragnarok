@@ -101,7 +101,7 @@ export function ReserveRegions({ value, buses, down = false, of = (label) => lab
                     <td>
                       <Choices label={label('Requirement')} value={row.requirementType ?? ''}
                         options={[['', 'as product'], ['none', 'None'], ['fixed', 'Fixed MW'], ['fraction', 'Fraction of demand'],
-                          ...(down ? [] : [['largestUnit', 'Largest unit'], ['both', 'Fraction and largest unit']] as [string, string][])]}
+                          ['largestUnit', 'Largest unit'], ['both', 'Fraction and largest unit']]}
                         onChange={(type) => set({ requirementType: (type || undefined) as ReserveRegion['requirementType'] })} />
                     </td>
                     <Cell label={label('MW')} value={row.requirementMw} placeholder="as product" onChange={(requirementMw) => set({ requirementMw })} />

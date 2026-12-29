@@ -174,6 +174,8 @@ class History:
 
     def prices(self, rule: str, bus: str, year: int) -> dict[str, float]:
         """The price a plant at ``bus`` received, by snapshot of ``year``."""
+        if rule not in ("uniform", "zonal"):
+            raise ExchangeError(f"RAGNAROK_SimMarket: price_rule is {rule!r}, and the prices a plant received are known for uniform and zonal")
         name, place = ("smp", "") if rule == "uniform" else ("zone", bus)
         return self._prices.get((name, place, year), {})
 

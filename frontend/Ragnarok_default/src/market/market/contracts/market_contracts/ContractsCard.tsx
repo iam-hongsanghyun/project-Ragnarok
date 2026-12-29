@@ -39,6 +39,7 @@ export function ContractsCard({ model, onEdit, settings, saved }: ContractsCardP
       {answer && (
         <>
           {answer.problems.map((p) => <p key={p} className="msim-warning" role="status">{p}</p>)}
+          {(answer.notes ?? []).map((n) => <p key={n} className="sg-setting-hint">{n}</p>)}
           {answer.sheets.map((s) => <SheetPart key={s.id} sheet={s} names={answer.names} choose={choose} />)}
           <Fold title="Rules of the market for these" note="changed under Market rules" open={false}>
             <table className="msim-table msim-table--narrow" aria-label="Rules for contracts">

@@ -19,7 +19,8 @@ _RULE = (
     "ramps, ramp_up_down, ramp_start_shut, uc_times, unit_commitment, min_load), column (the filter column, e.g. carrier, or any "
     "column of the sheet), values (the column values it selects; [] = every row), on (true = leave the model as it is; false = the "
     "attributes of the selected rows take PyPSA's default in the run's copy: blank ramp, committable false, p_min_pu 0; their "
-    "time-series column and RAGNAROK_TimeUnits rows are dropped), label}. The workbook values are never changed."
+    "time-series column and RAGNAROK_TimeUnits rows are dropped), label, offValues (optional {attribute: value}: what off writes to every "
+    "selected row in the place of the default)}. The workbook values are never changed."
 )
 
 

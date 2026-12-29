@@ -675,3 +675,45 @@ def test_the_asset_chart_offers_the_reserve_held() -> None:
             assert option["unit"] == "MW" and len(option["rows"]) == 2
     plain = details.derive_asset_details(model, run_pypsa(model, SCENARIO, {})["outputs"], "$")
     assert "reserve" not in {o["key"] for o in metric_options.build_metric_options(plain, model, "generator", [], "carrier", "$")}
+
+
+# ── as entered: how often the largest unit counts, and the error of any carrier ──
+
+
+def test_the_largest_unit_counts_as_often_as_stated_also_with_a_size_the_run_chooses() -> None:
+    """Load 50 MW, units of 100 MW: 1.5 x 100 = 150 MW of reserve."""
+    n = _network_of([("a", "gas", 100.0), ("b", "coal", 100.0)])
+    cfg = {"enabled": True, "requirementType": "largestUnit", "largestUnitCount": 1.5}
+    assert list(reserves.requirement_of_network(n, cfg, n.snapshots)) == [150.0, 150.0]
+    model = _two_gen_model(load_mw=50.0)
+    model["generators"][1] |= {"p_nom_extendable": True, "capital_cost": 1.0}
+    # a (100 MW, fixed) and b (x MW): with x <= 100 they must hold 1.5 x 100 and serve 50, so 100 + x = 200.
+    res = run_pypsa(model, SCENARIO, {"reserveConfig": cfg})
+    assert res["reserve"]["requirementMwSeries"][0]["value"] == pytest.approx(150.0, abs=1e-4)
+    assert any("1.5 x largest unit" in str(x) for x in res["narrative"])
+
+
+def _network_of(units: list[tuple[str, str, float]]) -> Any:
+    import pypsa
+
+    n = pypsa.Network()
+    n.set_snapshots(range(2))
+    n.add("Bus", "b")
+    n.add("Load", "l", bus="b", p_set=50.0)
+    for name, carrier, mw in units:
+        n.add("Generator", name, bus="b", carrier=carrier, p_nom=mw)
+    return n
+
+
+def test_a_carrier_has_the_forecast_error_that_is_stated_for_it() -> None:
+    """0.1 x 40 (tidal, stated) + 0.3 x 20 (wind, stated: not the 0.5 for wind) + 0.2 x 10 (solar, by its name) = 12 MW."""
+    n = _network_of([("t", "tidal", 40.0), ("w", "wind", 20.0), ("s", "solar", 10.0), ("g", "gas", 100.0)])
+    cfg = {"enabled": True, "requirementType": "fixed", "windError": 0.5, "solarError": 0.2, "carrierErrors": {"tidal": 0.1, "wind": 0.3}}
+    reserves.validate_reserve_config(cfg)
+    assert list(reserves.requirement_of_network(n, cfg, n.snapshots)) == pytest.approx([12.0, 12.0])
+
+
+def test_the_reserve_price_has_the_currency_of_the_project() -> None:
+    res = run_pypsa(_two_gen_model(), SCENARIO, {"currencySymbol": "KRW", "reserveConfig": {"enabled": True, "requirementType": "fixed", "requirementMw": 50}})
+    price = next(row["value"] for row in res["reserve"]["summary"] if row["label"] == "Mean reserve price")
+    assert price.endswith("/MW") and "$" not in price and price.startswith("KRW")

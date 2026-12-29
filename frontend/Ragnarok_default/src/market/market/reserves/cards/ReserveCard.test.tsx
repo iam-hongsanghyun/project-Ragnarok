@@ -73,7 +73,7 @@ describe('more products', () => {
     expect(card({})).not.toContain('<h4>');
   });
 
-  it('can be set, and a down product offers no largest unit', () => {
+  it('can be set, and a down product has the same requirements', () => {
     const off = { enabled: false, scenarios: [] } as unknown as StochasticConfig;
     const config: ReserveConfig = { enabled: true, requirementType: 'fixed', requirementMw: 50, fraction: 0.1, providers: 'all', reserveCost: 0 };
     const show = (patch: Partial<ReserveConfig>) => renderToStaticMarkup(
@@ -83,7 +83,7 @@ describe('more products', () => {
     const down = show({ products: [{ name: 'Turn down', direction: 'down', requirementMw: 40, windError: 0.07 }] });
     expect(down).toContain('value="40"');
     expect(down).toContain('value="7"');
-    expect(down).not.toContain('value="largestUnit"');
+    expect(down).toContain('value="largestUnit"');
     expect(show({ products: [{ name: 'Fast', direction: 'up' }] })).toContain('value="largestUnit"');
     expect(show({ products: [{ name: 'Fast', direction: 'up', spinning: true }] })).toContain('Minimum stable load (%)');
   });
@@ -122,7 +122,7 @@ describe('by region', () => {
     expect(html).toContain('1 bus(es) have no value in region');
     const down = show({ products: [{ name: 'Down', direction: 'down', requirementMw: 5, regionColumn: 'region' }] });
     expect(down).toContain('aria-label="Requirement, north, product 2"');
-    expect(down).not.toContain('value="largestUnit"');
+    expect(down).toContain('value="largestUnit"');
   });
 
   it('is copied whole into a scenario', () => {
