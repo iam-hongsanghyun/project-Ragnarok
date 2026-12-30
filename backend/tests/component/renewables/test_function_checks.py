@@ -417,6 +417,23 @@ def test_5_the_numbers_of_the_screening_settings_reach_the_screening(desk: Desk)
     assert max(desk.post("/api/screening/lagged", datasetId=kept, site="A").json()["lagsHours"]) == 3
 
 
+def test_4_the_best_lag_rests_on_the_day_and_not_on_its_last_hours(desk: Desk) -> None:
+    """E repeats D an hour later except for two hours, r < 1 over 23 hours; 20 hours apart the last four of one and the first four of the other agree by chance, r = 1."""
+    first = (0.1, 0.2, 0.3, 0.4, 0.9, 0.2, 0.7, 0.1, 0.8, 0.3, 0.6, 0.0, 0.5, 0.9, 0.1, 0.4, 0.8, 0.2, 0.6, 0.3, 0.9, 0.1, 0.7, 0.2)
+    second = list((first[-1], *first[:-1]))
+    second[10], second[15] = 0.5, 0.3
+    second[20:] = first[:4]
+    desk.store(on_the_map())
+    sites = {"sitesJson": json.dumps([{**SITES[0], "name": "D"}, {**SITES[1], "name": "E"}])}
+    kept = dataset(desk, {**TABLE, **sites}, hourly(D=first, E=second)).json()["id"]
+    got = desk.post("/api/screening/lagged", datasetId=kept, site="D", maxLagHours=21).json()
+    by_lag = dict(zip(got["lagsHours"], got["series"]["E"]))
+    assert_allclose(by_lag[20], 1, rtol=1e-9)
+    assert by_lag[1] < 1
+    assert (got["best"]["E"]["lagHours"], got["best"]["E"]["overlapHours"]) == (1, 23)
+    assert_allclose(got["best"]["E"]["r"], by_lag[1], rtol=1e-12)
+
+
 def test_5_the_load_of_the_model_is_the_reference_of_the_screening(desk: Desk) -> None:
     day = on_the_map()
     desk.store(day)

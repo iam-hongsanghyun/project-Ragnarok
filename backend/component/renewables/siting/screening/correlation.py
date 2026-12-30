@@ -328,7 +328,7 @@ def correlation_vs_distance(corr: pd.DataFrame, lat: list[float], lon: list[floa
 
 def lagged_cross_correlation(
     a: np.ndarray | pd.Series, b: np.ndarray | pd.Series, max_lag_steps: int
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Cross-correlation of two regular series at integer lags ``-N..N`` (weather fronts).
 
     Algorithm:
@@ -344,7 +344,8 @@ def lagged_cross_correlation(
         max_lag_steps: N, number of steps either side.
 
     Returns:
-        ``(lags, r)`` — lags in steps (``-N..N``) and the correlation at each.
+        ``(lags, r, pairs)`` — lags in steps (``-N..N``), the correlation at each and the number of
+        steps it rests on, which falls as the lag grows.
     """
     x = np.asarray(a, dtype=float)
     y = np.asarray(b, dtype=float)
@@ -354,16 +355,38 @@ def lagged_cross_correlation(
     big_n = int(max(0, min(max_lag_steps, n - 3)))
     lags = np.arange(-big_n, big_n + 1)
     out = np.full(len(lags), np.nan)
+    pairs = np.zeros(len(lags), dtype=int)
     for idx, k in enumerate(lags):
         xs, ys = (x[: n - k], y[k:]) if k >= 0 else (x[-k:], y[: n + k])
         ok = np.isfinite(xs) & np.isfinite(ys)
-        if ok.sum() < 3:
+        pairs[idx] = ok.sum()
+        if pairs[idx] < 3:
             continue
         xs, ys = xs[ok] - xs[ok].mean(), ys[ok] - ys[ok].mean()
         den = math.sqrt(float(xs @ xs) * float(ys @ ys))
         if den > _EPS:
             out[idx] = float(xs @ ys) / den
-    return lags, out
+    return lags, out, pairs
+
+
+def best_lag(r: np.ndarray, pairs: np.ndarray) -> int | None:
+    """Position of the lag at which the second series follows the first most closely; ``None`` without any correlation.
+
+    Algorithm:
+        $$ k^* = \\arg\\max_k \\; r(k)\\,\\Big(\\frac{n_k}{\\max_j n_j}\\Big)^{\\operatorname{sign} r(k)} $$
+        ASCII: k* = argmax r(k) * n_k / max(n), and r(k) / (n_k / max(n)) where r is below 0.
+
+    ``n_k`` is the number of steps that ``r(k)`` rests on. Weighing by it is what the usual estimator of a
+    cross-correlation does (it divides by the full length at every lag): near the end of the series a
+    handful of steps agree by chance, and that must not pass for the lag of a front.
+    """
+    seen = np.isfinite(r)
+    if not seen.any():
+        return None
+    share = pairs / pairs[seen].max()
+    score = np.full(len(r), np.nan)
+    score[seen] = np.where(r[seen] > 0, r[seen] * share[seen], r[seen] / share[seen])
+    return int(np.nanargmax(score))
 
 
 # ── clustering ────────────────────────────────────────────────────────────────

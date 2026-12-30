@@ -172,11 +172,12 @@ def test_lagged_cross_correlation_peaks_at_the_shift() -> None:
     rng = np.random.default_rng(4)
     a = rng.standard_normal(24)
     b = np.concatenate([np.zeros(3), a[:-3]])  # b_t = a_{t-3}: b follows a by 3 steps
-    lags, r = c.lagged_cross_correlation(a, b, 12)
+    lags, r, pairs = c.lagged_cross_correlation(a, b, 12)
+    assert list(pairs[[0, 12, -1]]) == [12, 24, 12]  # 24 - |lag|
     assert list(lags[[0, -1]]) == [-12, 12]
-    assert lags[int(np.nanargmax(r))] == 3
+    assert lags[c.best_lag(r, pairs)] == 3
     assert_allclose(r[lags == 3][0], 1.0, atol=1e-12)
-    lags0, r0 = c.lagged_cross_correlation(a, a, 5)
+    lags0, r0, _ = c.lagged_cross_correlation(a, a, 5)
     assert_allclose(r0[lags0 == 0][0], 1.0, atol=1e-12)
     with pytest.raises(ValueError):
         c.lagged_cross_correlation(a, a[:-1], 3)
