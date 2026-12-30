@@ -262,6 +262,7 @@ def missing_inputs(flow: dict[str, Any], node_ids: set[str]) -> list[str]:
     """What the boxes ``node_ids`` still need before they can run: one sentence each, with the box and the field."""
     out: list[str] = []
     groups = {g["id"]: g for g in flow["groups"]}
+    by_id = {n["id"]: n for n in flow["nodes"]}
     asked: set[str] = set()
 
     def need(node: dict[str, Any], fields: list[tuple[str, Any]], where: str) -> None:
@@ -277,6 +278,10 @@ def missing_inputs(flow: dict[str, Any], node_ids: set[str]) -> list[str]:
             asked.add(loop["id"])
             out.append(f"{loop['name']}: enter the years of the loop (Flow > process list > Loop years).")
         params = node.get("params") or {}
+        for sf in node.get("sideFeeds") or []:
+            box = by_id[sf["fromNodeId"]]
+            if box["kind"] != "extract" or str((box.get("params") or {}).get("targetVar") or "") != sf["varName"]:
+                out.append(f"{node['name']}: the arrow from {box['name']} brings {sf['varName']!r}, which that box does not give. Correct the variable name (Box editor > Extract).")
         if node["kind"] == "edit":
             for i, adj in enumerate(params.get("adjustments") or [], start=1):
                 value = adj.get("assumptionKey") or adj.get("value")

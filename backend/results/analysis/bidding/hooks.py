@@ -69,7 +69,7 @@ def _merchant(ctx: mh.RunContext) -> dict[str, Any]:
         ctx.model,
         owner=str(cfg.get("owner", "") or ""),
         owner_column=ctx.owner_column,
-        price_source=str(cfg.get("priceSource", "lmp") or "lmp"),
+        price_source=str(cfg.get("priceSource") or ""),
         flat_price=number(cfg["flatPrice"]) if is_given(cfg.get("flatPrice")) else None,
         price_series=cfg.get("priceSeries") or None,
         run_notes=ctx.notes,

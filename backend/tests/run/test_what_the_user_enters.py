@@ -64,17 +64,18 @@ def test_options_that_cannot_be_read_are_named() -> None:
 
 
 def test_windows_start_at_the_anchor_and_settle_every_row_once() -> None:
-    """72 hourly rows from Wednesday 00:00, 24 h step and 6 h overlap, anchor on another day at 06:00: starts 0, 6, 30, 54."""
-    snaps = pd.date_range("2030-01-02", periods=72, freq="h")
-    cfg = resolve_rolling(parse_rolling_config({"enabled": True, "horizonHours": 30, "overlapHours": 6, "windowAnchor": "2030-02-10T06:00"}), 1.0, start=snaps[0])
-    assert rolling_windows(cfg, snaps) == [(0, 6, 12), (6, 30, 36), (30, 54, 60), (54, 72, 72)]
-    plain = resolve_rolling(parse_rolling_config({"enabled": True, "horizonHours": 30, "overlapHours": 6}), 1.0, start=snaps[0])
-    assert rolling_windows(plain, snaps) == fixed_windows(72, 30, 6) == [(0, 24, 30), (24, 48, 54), (48, 72, 72)]
+    """24 hourly rows from Wednesday 00:00, 8 h step and 2 h overlap, anchor on another day at 06:00: starts 0, 6, 14, 22."""
+    snaps = pd.date_range("2030-01-02", periods=24, freq="h")
+    asked = {"enabled": True, "horizonHours": 10, "overlapHours": 2}
+    cfg = resolve_rolling(parse_rolling_config({**asked, "windowAnchor": "2030-02-10T06:00"}), 1.0, start=snaps[0])
+    assert rolling_windows(cfg, snaps) == [(0, 6, 8), (6, 14, 16), (14, 22, 24), (22, 24, 24)]
+    plain = resolve_rolling(parse_rolling_config(asked), 1.0, start=snaps[0])
+    assert rolling_windows(plain, snaps) == fixed_windows(24, 10, 2) == [(0, 8, 10), (8, 16, 18), (16, 24, 24)]
 
 
 def test_a_month_may_start_on_another_day() -> None:
-    days = pd.date_range("2030-01-01", periods=90, freq="D")  # to 31 March
-    assert month_windows(days, 2, 6) == [(0, 5, 7), (5, 36, 38), (36, 64, 66), (64, 90, 90)]  # 6 Jan, 6 Feb, 6 Mar
+    days = pd.date_range("2030-01-01", periods=24, freq="4D")  # 1, 5, 9 Jan ... to 3 April
+    assert month_windows(days, 2, 6) == [(0, 2, 4), (2, 9, 11), (9, 16, 18), (16, 24, 24)]  # 9 Jan, 6 Feb, 6 Mar
     with pytest.raises(HTTPException, match="1 to 28"):
         parse_rolling_config({"window": "month", "monthStartDay": 29})
     with pytest.raises(HTTPException, match="not a date"):

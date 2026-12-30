@@ -265,12 +265,12 @@ def test_an_edition_solves_as_it_comes(prefix: str, edition: dict[str, str]) -> 
 
 
 def test_the_hours_carry_the_year_of_the_dataset() -> None:
-    leap = {"version": "v2_0_0_2024", "profile_start": "2024-02-28", "profile_days": 3}
+    leap = {"version": "v2_0_0_2024", "profile_start": "2024-02-29", "profile_days": 2}
     source = Source()
     fragment, _ = _run(source, "demand", **leap)
-    assert len(fragment.snapshots) == 72
-    assert "2024-02-29T00:00:00" in fragment.snapshots
-    assert [re.search(r"demand_(\d+)\.csv", u)[1] for u in source.asked] == ["59", "60", "61"]
+    assert len(fragment.snapshots) == 48
+    assert fragment.snapshots[0] == "2024-02-29T00:00:00"
+    assert [re.search(r"demand_(\d+)\.csv", u)[1] for u in source.asked] == ["60", "61"]
     assert fragment.snapshots[-1] == "2024-03-01T23:00:00"
 
     # Month and day count; the year is the dataset's.

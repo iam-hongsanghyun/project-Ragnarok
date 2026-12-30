@@ -88,7 +88,7 @@ def test_merchant_custom_owner_column() -> None:
         s["Company"] = "Globex"
     res = run_pypsa(
         model, SCENARIO,
-        {"merchantConfig": {"enabled": True, "owner": "Globex", "ownerColumn": "Company"}},
+        {"merchantConfig": {"enabled": True, "owner": "Globex", "priceSource": "lmp", "ownerColumn": "Company"}},
     )
     m = res["merchant"]
     assert m is not None
@@ -101,7 +101,7 @@ def test_merchant_absent_when_disabled() -> None:
 
 
 def test_merchant_unknown_owner_returns_none() -> None:
-    res = run_pypsa(_model(), SCENARIO, {"merchantConfig": {"enabled": True, "owner": "Nobody"}})
+    res = run_pypsa(_model(), SCENARIO, {"merchantConfig": {"enabled": True, "owner": "Nobody", "priceSource": "lmp"}})
     assert res["merchant"] is None
 
 
@@ -109,7 +109,7 @@ def test_merchant_rejects_incompatible_mode() -> None:
     with pytest.raises(HTTPException) as exc:
         run_pypsa(
             _model(), SCENARIO,
-            {"merchantConfig": {"enabled": True, "owner": "Acme"}, "contingencyConfig": {"enabled": True}},
+            {"merchantConfig": {"enabled": True, "owner": "Acme", "priceSource": "lmp"}, "contingencyConfig": {"enabled": True}},
         )
     assert exc.value.status_code == 400
 

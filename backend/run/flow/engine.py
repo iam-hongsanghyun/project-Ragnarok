@@ -29,6 +29,9 @@ run_queue = use("queue.queue")
 queue_submit = use("queue.submit")
 RunPayload = use("session.RunPayload")
 
+#: Settings of a run that a carry rule can write; any other ``to`` is a column of the units.
+CARRY_SETTINGS = ("carbonPrice", "discountRate", "co2Cap")
+
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -81,21 +84,37 @@ def _ancestors(flow: dict[str, Any], node_id: str) -> list[dict[str, Any]]:
     return chain
 
 
+def _solve_above(flow: dict[str, Any], node: dict[str, Any]) -> dict[str, Any] | None:
+    """The nearest solve box above ``node``: the one whose result an extract or a carry box reads."""
+    return next((a for a in reversed(_ancestors(flow, node["id"])[:-1]) if a["kind"] == "solve"), None)
+
+
+def _carries_of(flow: dict[str, Any], solve: dict[str, Any]) -> list[dict[str, Any]]:
+    """The carry boxes that read ``solve`` and hand its result to the next pass of their loop."""
+    return [n for n in flow["nodes"] if n["kind"] == "feedback" and _loop_of_node(flow, n) and (_solve_above(flow, n) or {}).get("id") == solve["id"]]
+
+
+def _sources_of(flow: dict[str, Any], node: dict[str, Any]) -> list[str]:
+    """The solve boxes an evaluate box compares; none stated = all of them."""
+    stated = (node.get("params") or {}).get("sourceNodeIds") or []
+    by_id = _node_map(flow)
+    return [i for i in stated if i in by_id] if stated else [n["id"] for n in flow["nodes"] if n["kind"] == "solve"]
+
+
+def _needs(flow: dict[str, Any], node: dict[str, Any]) -> set[str]:
+    """The boxes that run before ``node`` in the same pass."""
+    out = {node["parentId"]} if node.get("parentId") else set()
+    out |= {sf["fromNodeId"] for sf in node.get("sideFeeds") or []}
+    if node["kind"] == "evaluate":
+        out |= set(_sources_of(flow, node))
+    return out - {node["id"]}
+
+
 def _topological_nodes(flow: dict[str, Any]) -> list[dict[str, Any]]:
-    """Order nodes respecting group order, ``parentId``, ``sideFeeds``, and ``evaluate.sourceNodeIds``."""
+    """Order nodes respecting group order, ``parentId``, ``sideFeeds``, and the sources of ``evaluate``."""
     group_pos = {g["id"]: i for i, g in enumerate(flow["groups"])}
     by_id = _node_map(flow)
-    deps: dict[str, set[str]] = {nid: set() for nid in by_id}
-    for n in flow["nodes"]:
-        nid = n["id"]
-        if n.get("parentId"):
-            deps[nid].add(n["parentId"])
-        for sf in n.get("sideFeeds") or []:
-            deps[nid].add(sf["fromNodeId"])
-        if n["kind"] == "evaluate":
-            for sid in (n.get("params") or {}).get("sourceNodeIds") or []:
-                if sid in by_id and sid != nid:
-                    deps[nid].add(sid)
+    deps = {nid: _needs(flow, n) for nid, n in by_id.items()}
 
     ordered: list[dict[str, Any]] = []
     remaining = set(by_id)
@@ -109,6 +128,32 @@ def _topological_nodes(flow: dict[str, Any]) -> list[dict[str, Any]]:
             ordered.append(by_id[nid])
             remaining.remove(nid)
     return ordered
+
+
+def _passes(flow: dict[str, Any], needed: set[str]) -> list[tuple[dict[str, Any], str]]:
+    """Every ``(box, pass)`` in the order it runs: all boxes of a loop go through one pass before the next pass begins, so that a
+    carry box has read pass ``t`` when pass ``t + 1`` is solved."""
+    ordered = [n for n in _topological_nodes(flow) if n["id"] in needed]
+    unit_of = {n["id"]: ("loop", loop["id"]) if (loop := _loop_of_node(flow, n)) else ("box", n["id"]) for n in ordered}
+    boxes: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    before: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    for n in ordered:
+        unit = unit_of[n["id"]]
+        boxes.setdefault(unit, []).append(n)
+        before.setdefault(unit, set()).update({unit_of[d] for d in _needs(flow, n) if d in unit_of} - {unit})
+    out: list[tuple[dict[str, Any], str]] = []
+    left = list(boxes)
+    while left:
+        unit = next((u for u in left if not before[u] & set(left)), left[0])
+        left.remove(unit)
+        out += [(n, it) for it in _iterations_of_loop(_loop_of_node(flow, boxes[unit][0])) for n in boxes[unit]]
+    return out
+
+
+def _pass_seen(flow: dict[str, Any], box: dict[str, Any], iteration: str) -> str:
+    """The pass of ``box`` that a reader in ``iteration`` sees: the same one, or the last one for a reader outside the loop."""
+    found = _iterations_of_loop(_loop_of_node(flow, box)) or ["default"]
+    return iteration if iteration in found else found[-1]
 
 
 def _resolve_params_with_side_feeds(
@@ -258,23 +303,26 @@ def resolve_branch(
     variables: dict[str, Any] | None = None,
     carried_state: dict[str, Any] | None = None,
     assumptions: dict[str, dict[str, Any]] | None = None,
+    runs: list[Any] | None = None,
 ) -> dict[str, Any]:
-    """Resolve effective adjustments, scenario settings, run options, assumptions, and input hash."""
+    """Resolve effective adjustments, scenario settings, run options, assumptions, and input hash.
+
+    ``carried_state`` is what the pass before hands over; it replaces what the boxes state. ``runs``: the results the box reads, which
+    are inputs of it like its parameters.
+    """
     vars_map = variables or {}
     carry = carried_state or {}
     amap = assumptions or {}
     path = _ancestors(flow, node_id)
 
-    adjustments: list[dict[str, Any]] = list(carry.get("adjustments") or [])
+    adjustments: list[dict[str, Any]] = []
     scenario: dict[str, Any] = {}
     options: dict[str, Any] = {}
     co2_cap: float | None = None
     custom_dsl_parts: list[str] = []
     used_assumptions: dict[str, Any] = {}
 
-    if carry.get("carbonPrice") is not None:
-        scenario["carbonPrice"] = carry["carbonPrice"]
-
+    params: dict[str, Any] = {}
     for step in path:
         params = _resolve_params_with_bindings(step, vars_map, amap, used_assumptions)
         kind = step["kind"]
@@ -299,7 +347,7 @@ def resolve_branch(
                 with contextlib.suppress(TypeError, ValueError):
                     scenario["carbonPrice"] = float(params["carbonPrice"])
             if params.get("carbonPriceSchedule"):
-                scenario["carbonPriceSchedule"] = params["carbonPriceSchedule"]
+                options["carbonPriceSchedule"] = params["carbonPriceSchedule"]
             if params.get("discountRate") is not None:
                 with contextlib.suppress(TypeError, ValueError):
                     scenario["discountRate"] = float(params["discountRate"])
@@ -312,12 +360,17 @@ def resolve_branch(
                 options.update(params["options"])
             if params.get("dryRun") is not None:
                 options["dryRun"] = bool(params["dryRun"])
-        elif kind == "evaluate":
-            # Include assumption-bound evaluation params in inputHash via used_assumptions.
-            pass
 
     if custom_dsl_parts:
-        options["customDsl"] = "\n".join(p for p in custom_dsl_parts if p)
+        scenario["customDsl"] = "\n".join(p for p in custom_dsl_parts if p)
+    adjustments.extend(carry.get("adjustments") or [])
+    for key in ("carbonPrice", "discountRate"):
+        if carry.get(key) is not None:
+            scenario[key] = carry[key]
+    if carry.get("carbonPrice") is not None:
+        options.pop("carbonPriceSchedule", None)
+    if carry.get("co2Cap") is not None:
+        co2_cap = float(carry["co2Cap"])
 
     effective: dict[str, Any] = {
         "nodeId": node_id,
@@ -329,6 +382,8 @@ def resolve_branch(
         "options": options,
         "carriedState": carry,
     }
+    if path[-1]["kind"] in ("extract", "feedback", "evaluate"):
+        effective["reads"] = {"params": params, "runs": runs or []}
     if used_assumptions:
         effective["assumptions"] = used_assumptions
     effective["inputHash"] = _hash_payload(effective)
@@ -352,7 +407,7 @@ def apply_adjustments_to_model(
         carriers_raw = str(adj.get("carrier") or "").strip()
         carriers = {c.strip().lower() for c in carriers_raw.split(",") if c.strip()} if carriers_raw else None
         for row in out[sheet]:
-            if not isinstance(row, dict):
+            if not isinstance(row, dict) or (adj.get("name") is not None and str(row.get("name")) != str(adj["name"])):
                 continue
             if carriers is not None:
                 row_carrier = str(row.get("carrier") or "").strip().lower()
@@ -392,90 +447,178 @@ def annuity_factor(rate: float, lifetime: float) -> float:
     return rate / (1.0 - math.pow(1.0 + rate, -lifetime))
 
 
+def _plain(name: Any) -> str:
+    """A metric's name without case, spaces and signs: ``Total cost``, ``total_cost`` and ``totalCost`` are one."""
+    return "".join(c for c in str(name).lower() if c.isalnum())
+
+
+def _capital(bundle: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """What the run charged for capital, by the rate and the lifetime it was annuitised with; ``None`` when the run has no network to read it from.
+
+    A unit without a ``discount_rate`` of its own has that of the project, and one without a lifetime has no end of life (``None``).
+    """
+    result = bundle.get("result") or {}
+    outputs = result.get("outputs") or {}
+    if not outputs.get("series"):
+        return None
+    scenario, options = use("scenarios.presets").fill_unset(bundle.get("scenario"), bundle.get("options"))
+    network = use("results_engine.network_from_outputs")(bundle.get("model") or {}, scenario, options, outputs)
+    groups: dict[tuple[float, float | None], float] = {}
+    for (component, name), capex in use("results_engine.fixed_cost_table")(network)["capex_horizon"].items():
+        row = network.components[component].static.loc[name]
+        own, life = row.get("discount_rate"), row.get("lifetime")
+        rate = float(own) if own is not None and math.isfinite(own) else float(scenario.get("discountRate") or 0.0)
+        years = float(life) if life is not None and math.isfinite(life) else None
+        if capex:
+            groups[rate, years] = groups.get((rate, years), 0.0) + float(capex)
+    return [{"capex": capex, "rate": rate, "lifetime": years} for (rate, years), capex in groups.items()]
+
+
+def _unserved_mwh(result: dict[str, Any]) -> float | None:
+    """Energy of the shedding generators; ``None`` when the run stores no dispatch."""
+    is_shedding = use("utils.is_shedding")
+    outputs, meta = result.get("outputs") or {}, result.get("runMeta") or {}
+    if not outputs.get("series"):
+        return None
+    rows = outputs["series"].get("generators-p") or []
+    hours = meta.get("snapshotWeights") or [1.0] * len(rows)
+    return sum(float(v or 0.0) * w for row, w in zip(rows, hours, strict=True) for k, v in row.items() if k not in ("snapshot", "period") and is_shedding(k))
+
+
+def run_summary(run_name: str) -> dict[str, Any]:
+    """The numbers of a stored run that extract, carry and evaluate boxes read.
+
+    ``total_cost`` and ``capital_cost`` are over the modelled horizon, as the objective charges them.
+    """
+    bundle = run_store.get_run(run_name)
+    if bundle is None:
+        return {}
+    result = bundle.get("result") or {}
+    scenario = bundle.get("scenario") or {}
+    capital = _capital(bundle)
+    return {
+        "total_cost": (result.get("runMeta") or {}).get("totalCost"),
+        "co2_emissions": (result.get("emissionsBreakdown") or {}).get("totalTco2"),
+        "capital_cost": None if capital is None else sum(c["capex"] for c in capital),
+        "capital": capital,
+        "unserved_mwh": _unserved_mwh(result),
+        "carbonPrice": scenario.get("carbonPrice"),
+        "discountRate": scenario.get("discountRate"),
+    }
+
+
+def _co2_dual(result: dict[str, Any], name: str) -> float | None:
+    """The marginal price of a CO2 budget: the budget called ``name``, else the first with a dual; the cap of a policy box is one of them."""
+    budgets = result.get("annualBudgets") or result.get("annual_budgets") or []
+    rows = list((budgets.get("rows") or []) if isinstance(budgets, dict) else budgets)
+    solved = ((result.get("outputs") or {}).get("static") or {}).get("global_constraints") or {}
+    rows += [{"name": k, "dual": v.get("mu")} for k, v in solved.items() if k in (name, "flow_co2_cap")]
+    return next((abs(float(b["dual"])) for b in rows if isinstance(b, dict) and b.get("dual") is not None and name in ("", str(b.get("name") or ""))), None)
+
+
+def _metric(run_name: str, source: str, *, budget: str = "") -> float | None:
+    """One number of a stored run by its name; ``None`` when the run has no such number."""
+    bundle = run_store.get_run(run_name) or {}
+    result = bundle.get("result") or {}
+    if source == "annual_budgets.dual":
+        return _co2_dual(result, budget)
+    known = {_plain(k): v for k, v in (result.get("runMeta") or {}).items()}
+    if bundle and _plain(source) not in known:
+        known |= {_plain(k): v for k, v in use("kpis.routes").get_run_kpis(run_name)["kpis"].items()}
+    known |= {_plain(k): v for k, v in run_summary(run_name).items()}
+    found = known.get(_plain(source))
+    return float(found) if isinstance(found, (int, float)) and not isinstance(found, bool) else None
+
+
 def extract_from_run(run_name: str, params: dict[str, Any]) -> dict[str, Any]:
-    """Extract a scalar or yearly schedule from a stored run for side-feed wiring."""
+    """Extract a number from a stored run for side-feed wiring; ``value`` is ``None`` when the run does not have it."""
     source = str(params.get("source") or "")
     offset = float(params.get("offset") or 0.0)
     mult = float(params.get("multiplier") if params.get("multiplier") is not None else 1.0)
-    budget_filter = str(params.get("budgetName") or "").strip()
-
-    try:
-        stored = run_store.load_run(run_name) or {}
-    except Exception:  # noqa: BLE001
-        stored = {}
-    result = stored.get("result") if isinstance(stored.get("result"), dict) else stored
-
-    raw: Any = None
-    if source == "annual_budgets.dual":
-        budgets = result.get("annualBudgets") or result.get("annual_budgets") or []
-        if isinstance(budgets, dict):
-            budgets = budgets.get("rows") or []
-        matched = [
-            b for b in budgets
-            if isinstance(b, dict) and b.get("dual") is not None
-            and (not budget_filter or str(b.get("name") or "") == budget_filter)
-        ]
-        if matched:
-            raw = abs(float(matched[0]["dual"]))
-    elif source == "total_cost":
-        raw = _read_summary_metric(result, ("total_cost", "totalCost", "system_cost", "objective"))
-    elif source == "co2_emissions":
-        raw = _read_summary_metric(result, ("co2_emissions", "total_emissions", "emissions_tonnes"))
-    elif source == "kpi":
-        raw = _read_summary_metric(result, (str(params.get("metric") or ""),))
-
-    value = raw * mult + offset if isinstance(raw, (int, float)) else None
+    raw = _metric(run_name, str(params.get("metric") or "") if source == "kpi" else source, budget=str(params.get("budgetName") or "").strip())
     return {
         "source": source,
         "runName": run_name,
         "raw": raw,
-        "value": value,
+        "value": raw * mult + offset if raw is not None else None,
         "targetVar": str(params.get("targetVar") or ""),
     }
 
 
-def _read_summary_metric(result: dict[str, Any], keys: tuple[str, ...]) -> float | None:
-    if not isinstance(result, dict):
-        return None
-    for key in keys:
-        if isinstance(result.get(key), (int, float)):
-            return float(result[key])
-    kpis = result.get("kpis")
-    if isinstance(kpis, dict):
-        for key in keys:
-            if isinstance(kpis.get(key), (int, float)):
-                return float(kpis[key])
-    summary = result.get("summary")
-    if isinstance(summary, list):
-        low_keys = {k.lower() for k in keys}
-        for row in summary:
-            if isinstance(row, dict):
-                name = str(row.get("metric") or row.get("name") or "").lower().replace(" ", "_")
-                if name in low_keys and isinstance(row.get("value"), (int, float)):
-                    return float(row["value"])
-    return None
+def apply_feedback_rules(run_name: str, rules: list[dict[str, Any]]) -> dict[str, Any]:
+    """What pass ``t + 1`` takes over from the run of pass ``t``.
 
+    A rule to one of :data:`CARRY_SETTINGS` carries a number of the run (``total_cost``, ``annual_budgets.dual``, ``carbonPrice``, a KPI). Any other
+    carries a result column of the units into an input column of the same units (``p_nom_opt`` to ``p_nom``).
 
-def apply_feedback_rules(
-    prev_summary: dict[str, Any],
-    rules: list[dict[str, Any]],
-) -> dict[str, Any]:
-    """Build carried state for iteration ``t + 1`` from iteration ``t``'s solved summary."""
+    Raises:
+        ValueError: the run does not have what a rule carries.
+    """
     carry: dict[str, Any] = {"adjustments": []}
+    static = (((run_store.get_run(run_name) or {}).get("result") or {}).get("outputs") or {}).get("static") or {}
     for rule in rules or []:
-        src = str(rule.get("from") or "").strip()
-        dst = str(rule.get("to") or "").strip()
+        src, dst = str(rule.get("from") or "").strip(), str(rule.get("to") or "").strip()
         damping = float(rule.get("damping") if rule.get("damping") is not None else 1.0)
         offset = float(rule.get("offset") or 0.0)
-        val = prev_summary.get(src)
-        if not isinstance(val, (int, float)):
+        if dst in CARRY_SETTINGS:
+            if (value := _metric(run_name, src)) is None:
+                raise ValueError(f"the run {run_name!r} has no {src!r} to carry into {dst}")
+            carry[dst] = value * damping + offset
             continue
-        next_val = val * damping + offset
-        if dst == "carbonPrice":
-            carry["carbonPrice"] = next_val
-        elif dst:
-            carry[dst] = next_val
+        units = [(sheet, name, row[src]) for sheet, rows in static.items() for name, row in rows.items() if isinstance(row.get(src), (int, float))]
+        if not units:
+            raise ValueError(f"no unit of the run {run_name!r} has a result {src!r} to carry into {dst}")
+        carry["adjustments"] += [{"sheet": sheet, "name": name, "column": dst, "op": "set", "value": value * damping + offset} for sheet, name, value in units]
     return carry
+
+
+def refresh_results(flow: dict[str, Any]) -> dict[str, Any]:
+    """Read back what became of the queued solves: a finished one gets the name of its stored run and its numbers. Changes and returns ``flow``."""
+    for node in flow["nodes"]:
+        for entry in (node.get("cache") or {}).values() if node["kind"] == "solve" else ():
+            if not entry.get("jobId") or entry.get("status") not in ("queued", "running", "error"):
+                continue
+            item = run_queue.find_queue_item(entry["jobId"])
+            if item is None:
+                if entry["status"] != "error":
+                    entry.update(status="error", error="The job is no longer in the queue, so its result is not known. Run the Flow again.")
+            elif item.status == "done" and item.run_name:
+                entry.pop("error", None)
+                entry.update(status="done", runName=item.run_name, summary=run_summary(item.run_name), updatedAt=_now_iso())
+            elif item.status in ("done", "error", "cancelled"):
+                why = "The run was solved, but could not be stored." if item.status == "done" else f"The run was {'cancelled' if item.status == 'cancelled' else 'not solved'}."
+                entry.update(status="error", error=item.error or why)
+            else:
+                entry.pop("error", None)
+                entry["status"] = "running" if item.status == "running" else "queued"
+    return flow
+
+
+def _at_social_rate(summary: dict[str, Any], social_wacc: float) -> float | None:
+    """The total cost with every capital charge annuitised at the social rate instead of the investor's; ``None`` when the run does not say its capital.
+
+    Algorithm:
+        $$ C^{soc} = C + \\sum_g K_g \\left( \\frac{c(r^{soc}, n_g)}{c(r_g, n_g)} - 1 \\right) $$
+        ASCII: C_soc = C + sum_g K_g * (crf(r_soc, n_g) / crf(r_g, n_g) - 1)
+
+        Symbols: C total cost [currency]; K_g capital charge of the units with rate r_g [1/yr] and lifetime n_g [yr]; crf the capital recovery
+        factor (:func:`annuity_factor`).
+    """
+    total = summary.get("total_cost")
+    groups = summary.get("capital")
+    if groups is None and isinstance(summary.get("capital_cost"), (int, float)) and isinstance(summary.get("investor_wacc"), (int, float)):
+        groups = [{"capex": summary["capital_cost"], "rate": summary["investor_wacc"], "lifetime": summary.get("lifetime")}]
+    if groups is None or not isinstance(total, (int, float)):
+        return None
+    for group in groups:
+        if group["rate"] == social_wacc:
+            continue
+        years = math.inf if group["lifetime"] is None else float(group["lifetime"])  # not stated = no end of life
+        charged = annuity_factor(float(group["rate"]), years)
+        if charged <= 0:
+            return None
+        total += group["capex"] * (annuity_factor(social_wacc, years) / charged - 1.0)
+    return total
 
 
 def evaluate_collect(
@@ -488,9 +631,7 @@ def evaluate_collect(
     used_assumptions: dict[str, Any] = {}
     params = _resolve_params_with_bindings(eval_node, variables, assumptions or {}, used_assumptions)
     by_id = _node_map(flow)
-    source_ids: list[str] = list(params.get("sourceNodeIds") or [])
-    if not source_ids:
-        source_ids = [n["id"] for n in flow["nodes"] if n["kind"] == "solve"]
+    source_ids = _sources_of(flow, eval_node)
 
     social_wacc = params.get("socialWacc")
     carbon_val = params.get("carbonValuationPrice")
@@ -498,31 +639,15 @@ def evaluate_collect(
 
     rows: list[dict[str, Any]] = []
     for sid in source_ids:
-        node = by_id.get(sid)
-        if not node:
-            continue
+        node = by_id[sid]
         cache = node.get("cache") or {}
-        for iter_key, entry in sorted(cache.items()):
+        for iter_key in _iterations_of_loop(_loop_of_node(flow, node)):
+            if not (entry := cache.get(iter_key)):
+                continue
             summary = entry.get("summary") or {}
             total_cost = summary.get("total_cost")
-            capex = summary.get("capital_cost")
-            inv_wacc = summary.get("investor_wacc")
-            lifetime = summary.get("lifetime")
-            years = math.inf if lifetime is None else float(lifetime)  # not stated = no end of life
             emissions = summary.get("co2_emissions")
-
-            social_cost = total_cost
-            if (
-                isinstance(social_wacc, (int, float))
-                and isinstance(capex, (int, float))
-                and isinstance(inv_wacc, (int, float))
-                and isinstance(total_cost, (int, float))
-            ):
-                inv_crf = annuity_factor(float(inv_wacc), years)
-                soc_crf = annuity_factor(float(social_wacc), years)
-                if inv_crf > 0:
-                    re_capex = capex * (soc_crf / inv_crf)
-                    social_cost = total_cost - capex + re_capex
+            social_cost = _at_social_rate(summary, float(social_wacc)) if isinstance(social_wacc, (int, float)) else total_cost
 
             emission_value = (
                 float(carbon_val) * float(emissions)
@@ -539,9 +664,9 @@ def evaluate_collect(
             for chk in checks_cfg:
                 ckind = chk.get("kind")
                 if ckind == "optimal":
-                    ok = entry.get("status") in ("done", "cached")
+                    ok = entry.get("status") in ("done", "cached") and not summary.get("dryRun")
                 elif ckind == "zero_unserved":
-                    ok = float(summary.get("unserved_mwh") or 0.0) <= 1e-6
+                    ok = summary.get("unserved_mwh") is not None and float(summary["unserved_mwh"]) <= 1e-6
                 elif ckind == "max_emissions":
                     lim = chk.get("limit")
                     ok = lim is None or (emissions is not None and float(emissions) <= float(lim))
@@ -573,6 +698,68 @@ def evaluate_collect(
     }
 
 
+class _Walk:
+    """The boxes of a Flow in the order they run, with what the finished ones have handed on. Planning and running walk the same way."""
+
+    def __init__(self, flow: dict[str, Any], assumptions: dict[str, dict[str, Any]]) -> None:
+        self.flow, self.assumptions = flow, assumptions
+        self.by_id = _node_map(flow)
+        self.variables: dict[str, Any] = {}
+        self.finished: set[tuple[str, str]] = set()
+        self.carried: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def entry(self, box: dict[str, Any], iteration: str) -> dict[str, Any]:
+        return (box.get("cache") or {}).get(_pass_seen(self.flow, box, iteration)) or {}
+
+    def reads(self, node: dict[str, Any], iteration: str) -> list[tuple[dict[str, Any], str]]:
+        """The solves ``node`` reads the result of."""
+        if node["kind"] == "evaluate":
+            return [(b, i) for sid in _sources_of(self.flow, node) for b in [self.by_id[sid]] for i in _iterations_of_loop(_loop_of_node(self.flow, b))]
+        solve = _solve_above(self.flow, node) if node["kind"] in ("extract", "feedback") else None
+        return [(solve, _pass_seen(self.flow, solve, iteration))] if solve else []
+
+    def waits_for(self, node: dict[str, Any], iteration: str) -> list[str]:
+        """The names of the boxes that ``node`` needs a result of and that have none yet."""
+        path = _ancestors(self.flow, node["id"])
+        need = [*self.reads(node, iteration), *((b, _pass_seen(self.flow, b, iteration)) for n in path for sf in n.get("sideFeeds") or [] for b in [self.by_id[sf["fromNodeId"]]])]
+        for solve in (n for n in path if n["kind"] == "solve"):
+            for box in _carries_of(self.flow, solve):
+                passes = _iterations_of_loop(_loop_of_node(self.flow, box))
+                if iteration in passes[1:]:
+                    need.append((box, passes[passes.index(iteration) - 1]))
+        return list(dict.fromkeys(b["name"] for b, i in need if (b["id"], i) not in self.finished))
+
+    def resolve(self, node: dict[str, Any], iteration: str) -> dict[str, Any]:
+        carry: dict[str, Any] = {}
+        for step in _ancestors(self.flow, node["id"]):
+            for key, value in self.carried.get((step["id"], iteration), {}).items():
+                carry[key] = [*carry.get(key, []), *value] if key == "adjustments" else value
+        runs = [[b["id"], i, e.get("runName"), e.get("inputHash")] for b, i in self.reads(node, iteration) for e in [self.entry(b, i)]]
+        return resolve_branch(self.flow, node["id"], iteration=iteration, variables=self.variables, carried_state=carry, assumptions=self.assumptions, runs=runs)
+
+    def is_cached(self, node: dict[str, Any], iteration: str, resolved: dict[str, Any]) -> bool:
+        """Whether the box ran with these inputs. A check without a solve (dry run) is no result, unless the box itself asks for no more."""
+        entry = (node.get("cache") or {}).get(iteration)
+        return (
+            isinstance(entry, dict) and entry.get("inputHash") == resolved["inputHash"] and entry.get("status") in ("done", "cached")
+            and (not (entry.get("summary") or {}).get("dryRun") or bool(resolved["options"].get("dryRun")))
+        )
+
+    def finish(self, node: dict[str, Any], iteration: str) -> None:
+        """Note that the box has its result, and hand on what it gives."""
+        self.finished.add((node["id"], iteration))
+        entry = (node.get("cache") or {}).get(iteration) or {}
+        if node["kind"] == "extract" and entry.get("extracted") is not None:
+            self.variables[str(node["params"]["targetVar"])] = entry["extracted"]
+        elif node["kind"] == "feedback" and (solve := _solve_above(self.flow, node)):
+            passes = _iterations_of_loop(_loop_of_node(self.flow, node))
+            for later in passes[passes.index(iteration) + 1:][:1]:
+                here = self.carried.setdefault((solve["id"], later), {"adjustments": []})
+                given = entry.get("summary") or {}
+                here["adjustments"] += given.get("adjustments") or []
+                here.update({k: v for k, v in given.items() if k in CARRY_SETTINGS})
+
+
 def _boxes_of(flow: dict[str, Any], target_node_ids: list[str] | None) -> set[str]:
     """The requested boxes with all their ancestors and side-feed dependencies; no target = every box."""
     by_id = _node_map(flow)
@@ -586,11 +773,9 @@ def _boxes_of(flow: dict[str, Any], target_node_ids: list[str] | None) -> set[st
             continue
         needed.add(nid)
         node = by_id[nid]
-        if node.get("parentId"):
-            stack.append(node["parentId"])
-        stack.extend(sf["fromNodeId"] for sf in node.get("sideFeeds") or [])
-        if node["kind"] == "evaluate":
-            stack.extend((node.get("params") or {}).get("sourceNodeIds") or [])
+        stack.extend(_needs(flow, node))
+        if node["kind"] == "solve":  # the next pass of a loop starts from what these hand over
+            stack.extend(n["id"] for n in _carries_of(flow, node))
     return needed
 
 
@@ -603,41 +788,31 @@ def plan_flow(
 ) -> dict[str, Any]:
     """Compute topological execution plan, representative deltas, and cached vs. stale status."""
     amap = assumptions or {}
-    needed = _boxes_of(flow, target_node_ids)
-    ordered = [n for n in _topological_nodes(flow) if n["id"] in needed]
-
-    variables: dict[str, Any] = {}
+    walk = _Walk(flow, amap)
     steps: list[dict[str, Any]] = []
-    for node in ordered:
+    for node, it in _passes(flow, _boxes_of(flow, target_node_ids)):
         loop_group = _loop_of_node(flow, node)
-        iterations = _iterations_of_loop(loop_group)
-        for it in iterations:
-            resolved = resolve_branch(flow, node["id"], iteration=it, variables=variables, assumptions=amap)
-            cached_entry = (node.get("cache") or {}).get(it)
-            is_cached = (
-                not force
-                and isinstance(cached_entry, dict)
-                and cached_entry.get("inputHash") == resolved["inputHash"]
-                and cached_entry.get("status") in ("done", "cached")
-            )
-            if node["kind"] == "extract" and isinstance(cached_entry, dict) and cached_entry.get("extracted") is not None:
-                variables[str((node.get("params") or {}).get("targetVar") or "")] = cached_entry["extracted"]
-            step_entry: dict[str, Any] = {
-                "nodeId": node["id"],
-                "name": node["name"],
-                "groupId": node["groupId"],
-                "kind": node["kind"],
-                "iteration": it,
-                "loopId": loop_group["id"] if loop_group else None,
-                "path": resolved["path"],
-                "deltas": summarize_node_delta(node, amap),
-                "inputHash": resolved["inputHash"],
-                "status": "cached" if is_cached else "stale",
-                "runName": cached_entry.get("runName") if isinstance(cached_entry, dict) else None,
-            }
-            if resolved.get("assumptions"):
-                step_entry["resolvedAssumptions"] = resolved["assumptions"]
-            steps.append(step_entry)
+        resolved = walk.resolve(node, it)
+        entry = (node.get("cache") or {}).get(it)
+        is_cached = not force and not walk.waits_for(node, it) and walk.is_cached(node, it, resolved)
+        if is_cached:
+            walk.finish(node, it)
+        step_entry: dict[str, Any] = {
+            "nodeId": node["id"],
+            "name": node["name"],
+            "groupId": node["groupId"],
+            "kind": node["kind"],
+            "iteration": it,
+            "loopId": loop_group["id"] if loop_group else None,
+            "path": resolved["path"],
+            "deltas": summarize_node_delta(node, amap),
+            "inputHash": resolved["inputHash"],
+            "status": "cached" if is_cached else "stale",
+            "runName": entry.get("runName") if isinstance(entry, dict) else None,
+        }
+        if resolved.get("assumptions"):
+            step_entry["resolvedAssumptions"] = resolved["assumptions"]
+        steps.append(step_entry)
 
     return {
         "flowId": flow["id"],
@@ -645,31 +820,28 @@ def plan_flow(
         "totalSteps": len(steps),
         "cachedCount": sum(1 for s in steps if s["status"] == "cached"),
         "staleCount": sum(1 for s in steps if s["status"] == "stale"),
-        "variables": variables,
+        "variables": walk.variables,
         "steps": steps,
     }
 
 
-def _solve_payload(session_id: str, base_model: dict[str, Any], resolved: dict[str, Any], label: str) -> RunPayload:
-    """The run that a solve box submits. What the boxes do not state is the project's own setting, as in every other run;
-    whether it is a dry run is said by the Flow alone."""
-    scenario, options = use("scenarios.run_settings").complete(
-        model_store.get_app_state(session_id), resolved["scenario"], {"dryRun": False, **resolved["options"], "runLabel": label})
-    return queue_submit.resolve_payload_model(RunPayload(
-        sessionId=session_id,
-        model=apply_adjustments_to_model(base_model, resolved["adjustments"], resolved["co2Cap"]),
-        scenario=scenario,
-        options=options,
-    ))
+def _payload_of(session_id: str, model: dict[str, Any], node: dict[str, Any], resolved: dict[str, Any], label: str) -> Any:
+    """What a solve box submits: the edited model, and the project's own settings for all that no box states, checked as any submitted run is.
 
-
-def _refusal(payload: RunPayload) -> str | None:
-    """Why the queue would not take the run of a solve box: the checks of every submitted run."""
+    Raises:
+        FlowValidationError: the run would be refused; the message names the box and says why.
+    """
+    state = model_store.get_app_state(session_id)
+    scenario, options = use("scenarios.run_settings").complete(state, resolved["scenario"], {**resolved["options"], "runLabel": label})
+    if "carbonPrice" in resolved["scenario"] and "carbonPriceSchedule" not in resolved["options"]:
+        options["carbonPriceSchedule"] = []  # the price of the box, not the schedule of the project
+    patched = apply_adjustments_to_model(model, resolved["adjustments"], resolved["co2Cap"])
     try:
-        queue_submit._refuse_invalid_model(payload)
+        payload = queue_submit.resolve_payload_model(RunPayload(sessionId=session_id, model=patched, scenario=scenario, options=options))
+        queue_submit.refuse_invalid_model(payload)
     except HTTPException as exc:
-        return str(exc.detail)
-    return None
+        raise FlowValidationError(f"{node['name']}: {exc.detail}") from exc
+    return payload
 
 
 def execute_flow(
@@ -683,136 +855,104 @@ def execute_flow(
 ) -> dict[str, Any]:
     """Execute stale Flow steps (queueing PyPSA solves for ``solve`` nodes, extracting, carrying, evaluating).
 
+    A solve is queued and takes its time, so one call goes as far as the results reach: a box that needs one that is not there yet is
+    named in ``waiting``, and the next call goes on from there.
+
     Raises:
-        FlowValidationError: a box needs a value that is not entered; the message names the box and the field.
+        FlowValidationError: a box needs a value that is not entered, or a solve would be refused; the message names the box. Nothing is queued then,
+            and a dry run gives the same message.
     """
     amap = load_session_assumptions(session_id) if assumptions is None else assumptions
+    refresh_results(flow)
+    needed = _boxes_of(flow, target_node_ids)
     plan = plan_flow(flow, target_node_ids=target_node_ids, force=force, assumptions=amap)
-    problems = missing_inputs(flow, _boxes_of(flow, target_node_ids))
+    problems = missing_inputs(flow, needed)
     unknown = sorted({k for s in plan["steps"] for k, v in (s.get("resolvedAssumptions") or {}).items() if v == {"__missing__": True}})
     if unknown:
         problems.append(f"The assumption(s) {', '.join(unknown)} are used, but not in the table: add them in Flow > Assumptions.")
     if problems:
         raise FlowValidationError(" ".join(problems))
     base_model = model_store.load_full_model(session_id) or {}
-    by_id = _node_map(flow)
-    variables: dict[str, Any] = dict(plan["variables"])
-    carried_by_branch: dict[str, dict[str, Any]] = {}
+    if not dry_run and base_model:  # every solve is checked before the first one is queued
+        _run_boxes(session_id, copy.deepcopy(flow), base_model, needed, amap, force=force, dry_run=True)
+    return {"flow": flow, "dryRun": dry_run, **_run_boxes(session_id, flow, base_model, needed, amap, force=force, dry_run=dry_run), "plan": plan}
+
+
+def _run_boxes(
+    session_id: str, flow: dict[str, Any], base_model: dict[str, Any], needed: set[str], assumptions: dict[str, dict[str, Any]], *, force: bool, dry_run: bool,
+) -> dict[str, Any]:
+    """Walk through the boxes and write each one's outcome into its ``cache``."""
+    walk = _Walk(flow, assumptions)
     submitted_jobs: list[dict[str, Any]] = []
     evaluations: list[dict[str, Any]] = []
+    waiting: list[dict[str, Any]] = []
 
-    for step in plan["steps"]:
-        node = by_id[step["nodeId"]]
-        it = step["iteration"]
-        if step["status"] == "cached" and not force:
+    for node, it in _passes(flow, needed):
+        resolved = walk.resolve(node, it)
+        waits = walk.waits_for(node, it)
+        before = node["cache"].get(it) or {}
+        if not force and not waits and walk.is_cached(node, it, resolved):
+            walk.finish(node, it)
             continue
+        noted: dict[str, Any] = {"inputHash": resolved["inputHash"], "updatedAt": _now_iso()}
+        if waits and not dry_run:
+            waiting.append({"nodeId": node["id"], "name": node["name"], "iteration": it, "waitsFor": waits})
+            node["cache"][it] = {**noted, "status": "queued", "summary": {"waitsFor": waits}}
+            continue
+        if node["kind"] == "solve" and not force and before.get("jobId") and before.get("status") in ("queued", "running") and before.get("inputHash") == resolved["inputHash"]:
+            continue  # already in the queue
+        noted |= {"status": "done", "summary": _outcome(session_id, flow, base_model, walk, node, it, resolved, dry_run=dry_run)}
+        summary = noted["summary"]
+        if resolved.get("assumptions") and node["kind"] in ("solve", "evaluate", "base", "edit", "policy"):
+            summary["resolvedAssumptions"] = resolved["assumptions"]
+        if node["kind"] == "evaluate":
+            evaluations.append(summary)
+        if node["kind"] == "extract":
+            noted["extracted"] = summary["value"]
+        if payload := summary.pop("payload", None):
+            item, pos = run_queue.enqueue_payload(payload)
+            submitted_jobs.append({"nodeId": node["id"], "iteration": it, "jobId": item.id, "position": pos, "label": payload.options["runLabel"]})
+            noted |= {"status": "queued", "jobId": item.id}
+            del noted["summary"]
+        elif error := summary.pop("error", None):
+            noted |= {"status": "error", "error": error}
+        node["cache"][it] = noted
+        if noted["status"] == "done":
+            walk.finish(node, it)
 
-        branch_key = node.get("parentId") or node["id"]
-        carry = carried_by_branch.get(branch_key, {})
-        resolved = resolve_branch(
-            flow, node["id"], iteration=it, variables=variables, carried_state=carry, assumptions=amap
-        )
-        now = _now_iso()
-        resolved_assumptions = resolved.get("assumptions")
+    return {"submittedJobs": submitted_jobs, "waiting": waiting, "variables": walk.variables, "evaluations": evaluations}
 
-        if node["kind"] == "solve":
-            label = f"{flow['name']} / {node['name']}" + (f" [{it}]" if it != "default" else "")
-            payload = _solve_payload(session_id, base_model, resolved, label) if base_model else None
-            refused = _refusal(payload) if payload else None
-            if dry_run or not base_model:
-                summary_obj: dict[str, Any] = {"dryRun": True, "path": resolved["path"]}
-                if resolved_assumptions:
-                    summary_obj["resolvedAssumptions"] = resolved_assumptions
-                if refused:
-                    summary_obj["refused"] = refused
-                if resolved["scenario"]:
-                    summary_obj["scenario"] = resolved["scenario"]
-                if resolved["adjustments"]:
-                    summary_obj["adjustments"] = resolved["adjustments"]
-                node["cache"][it] = {
-                    "inputHash": resolved["inputHash"],
-                    "status": "done" if dry_run else "error",
-                    "summary": summary_obj,
-                    "updatedAt": now,
-                    **({} if dry_run else {"error": f"No model loaded in session {session_id!r}."}),
-                }
-            elif refused:
-                node["cache"][it] = {"inputHash": resolved["inputHash"], "status": "error", "error": refused, "updatedAt": now}
-            else:
-                item, pos = run_queue.enqueue_payload(payload)
-                submitted_jobs.append({"nodeId": node["id"], "iteration": it, "jobId": item.id, "position": pos, "label": label})
-                node["cache"][it] = {
-                    "inputHash": resolved["inputHash"],
-                    "status": "queued",
-                    "jobId": item.id,
-                    "updatedAt": now,
-                }
-        elif node["kind"] == "extract":
-            # Look up most recent upstream solve runName.
-            anc = _ancestors(flow, node["id"])
-            solve_node = next((a for a in reversed(anc[:-1]) if a["kind"] == "solve"), None)
-            run_name = None
-            if solve_node:
-                c = (solve_node.get("cache") or {}).get(it) or (solve_node.get("cache") or {}).get("default")
-                if isinstance(c, dict):
-                    run_name = c.get("runName")
-            extracted = extract_from_run(run_name, node.get("params") or {}) if run_name else {
-                "source": node["params"]["source"],
-                "value": None,
-                "targetVar": node["params"]["targetVar"],
-            }
-            if extracted["value"] is not None:
-                variables[extracted["targetVar"]] = extracted["value"]
-            node["cache"][it] = {
-                "inputHash": resolved["inputHash"],
-                "status": "done" if extracted["value"] is not None or dry_run else "queued",
-                "extracted": extracted["value"],
-                "summary": extracted,
-                "updatedAt": now,
-            }
-        elif node["kind"] == "feedback":
-            anc = _ancestors(flow, node["id"])
-            solve_node = next((a for a in reversed(anc[:-1]) if a["kind"] == "solve"), None)
-            prev_summary = {}
-            if solve_node:
-                c = (solve_node.get("cache") or {}).get(it)
-                if isinstance(c, dict) and isinstance(c.get("summary"), dict):
-                    prev_summary = c["summary"]
-            next_carry = apply_feedback_rules(prev_summary, (node.get("params") or {}).get("rules") or [])
-            carried_by_branch[branch_key] = next_carry
-            node["cache"][it] = {
-                "inputHash": resolved["inputHash"],
-                "status": "done",
-                "summary": next_carry,
-                "updatedAt": now,
-            }
-        elif node["kind"] == "evaluate":
-            ev = evaluate_collect(flow, node, variables, assumptions=amap)
-            if resolved_assumptions:
-                ev["resolvedAssumptions"] = resolved_assumptions
-            evaluations.append(ev)
-            node["cache"][it] = {
-                "inputHash": resolved["inputHash"],
-                "status": "done",
-                "summary": ev,
-                "updatedAt": now,
-            }
-        else:
-            other_summary: dict[str, Any] = {"deltas": summarize_node_delta(node, amap)}
-            if resolved_assumptions:
-                other_summary["resolvedAssumptions"] = resolved_assumptions
-            node["cache"][it] = {
-                "inputHash": resolved["inputHash"],
-                "status": "done",
-                "summary": other_summary,
-                "updatedAt": now,
-            }
 
-    return {
-        "flow": flow,
-        "dryRun": dry_run,
-        "submittedJobs": submitted_jobs,
-        "variables": variables,
-        "evaluations": evaluations,
-        "plan": plan,
-    }
+def _outcome(
+    session_id: str, flow: dict[str, Any], base_model: dict[str, Any], walk: _Walk, node: dict[str, Any], iteration: str, resolved: dict[str, Any], *, dry_run: bool,
+) -> dict[str, Any]:
+    """What one box gives: the ``summary`` of its cache entry, with ``payload`` for a run to queue and ``error`` for a box that failed."""
+    kind, params = node["kind"], node.get("params") or {}
+    dry = {"dryRun": True} if dry_run else {}
+    if kind == "solve":
+        if not base_model and not dry_run:
+            return {"path": resolved["path"], "error": f"No model loaded in session {session_id!r}."}
+        label = f"{flow['name']} / {node['name']}" + (f" [{iteration}]" if iteration != "default" else "")
+        payload = _payload_of(session_id, base_model, node, resolved, label) if base_model else None
+        if payload is not None and not dry_run and not payload.options.get("dryRun"):
+            return {"payload": payload}
+        return {"dryRun": True, "path": resolved["path"], **{k: resolved[k] for k in ("scenario", "adjustments") if resolved[k]}}
+    if kind in ("extract", "feedback"):
+        read = next(iter(walk.reads(node, iteration)), None)
+        run_name = walk.entry(*read).get("runName") if read else None
+        blank = {"source": params.get("source"), "value": None, "targetVar": params.get("targetVar")} if kind == "extract" else {}
+        if dry_run:
+            return {**dry, **blank}
+        if not run_name:
+            return {**blank, "error": f"The box {read[0]['name']!r} above it is a dry run, which has no result." if read else "There is no solve box above it to read."}
+        if kind == "extract":
+            found = extract_from_run(run_name, params)
+            name = params.get("metric") if params.get("source") == "kpi" else params.get("source")
+            return found if found["value"] is not None else {**found, "error": f"The run {run_name!r} has no {name!r}."}
+        try:
+            return apply_feedback_rules(run_name, params.get("rules") or [])
+        except ValueError as exc:
+            return {"error": f"Carry: {exc}."}
+    if kind == "evaluate":
+        return {**evaluate_collect(flow, node, walk.variables, assumptions=walk.assumptions), **dry}
+    return {"deltas": summarize_node_delta(node, walk.assumptions)}

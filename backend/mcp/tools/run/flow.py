@@ -81,7 +81,8 @@ async def plan_flow(
         "Run stale boxes of the saved Flow (experimental): resolves RAGNAROK_Assumptions bindings into node params "
         "and inputHash (editing an assumption via set_assumptions invalidates downstream caches), queues PyPSA solves "
         "for solve boxes, extracts duals/KPIs for side-feed arrows, carries loop state from year t to t+1 via Feedback "
-        "boxes, and evaluates Collect/Compare boxes (including social-WACC re-annuitisation and checks). dry_run=true "
+        "boxes, and evaluates Collect/Compare boxes (including social-WACC re-annuitisation and checks). A call goes as far as the results reach: "
+        "'waiting' names the boxes that need a solve still in the queue; call again when it is done. dry_run=true "
         "checks without queueing solves; force=true ignores cached hashes. Re-call with confirm=true to run."
     ),
 )

@@ -200,10 +200,13 @@ def test_plan_unrolls_yearly_loop_and_respects_cache() -> None:
     assert plan["cachedCount"] == 0
     assert plan["staleCount"] == 24
 
-    # Mark 2030 solve of Branch A cached with its exact inputHash -> only that step becomes cached.
-    a_2030 = next(s for s in plan["steps"] if s["nodeId"] == "n-solve-a" and s["iteration"] == "2030")
-    a_node = next(n for n in flow["nodes"] if n["id"] == "n-solve-a")
-    a_node["cache"]["2030"] = {"inputHash": a_2030["inputHash"], "status": "done", "runName": "run_a_2030"}
+    # Each year goes through all boxes of the loop before the next begins, so a year can start from what the one before hands over.
+    in_loop = [s["iteration"] for s in plan["steps"] if s["loopId"]]
+    assert in_loop == ["2030"] * 6 + ["2035"] * 6 + ["2040"] * 6
+
+    # Mark the solve under the cap cached with its exact inputHash -> only that step becomes cached (the solves of the loop wait for its price).
+    cap = next(s for s in plan["steps"] if s["nodeId"] == "n-cap-solve")
+    next(n for n in flow["nodes"] if n["id"] == "n-cap-solve")["cache"]["default"] = {"inputHash": cap["inputHash"], "status": "done", "runName": "run_cap"}
 
     plan2 = engine.plan_flow(flow)
     assert plan2["cachedCount"] == 1

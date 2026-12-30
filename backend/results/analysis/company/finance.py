@@ -423,7 +423,7 @@ def build_company_finance(
         out: dict[str, str] = {}
         for row in model.get(sheet, []) or []:
             n = str(row.get("name", "")).strip()
-            o = str(row.get(column, "")).strip()
+            o = str(row.get(column) or "").strip()
             if n and o:
                 out[n] = o
         return out

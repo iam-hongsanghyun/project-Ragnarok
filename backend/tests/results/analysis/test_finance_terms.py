@@ -115,6 +115,6 @@ def test_studies_run_with_sampled_blocks_and_rolling_prices() -> None:
     sampled = run_pypsa(model, {}, {"essConfig": ess, "bidStrategyConfig": {"enabled": True, "owner": "Acme", "markup": -0.1},
                                     "samplingConfig": {"enabled": True, "mode": "gap", "blockSize": 1, "gapSnapshots": 1}})
     assert sampled["essBusinessCase"] is not None and sampled["bidStrategy"] is not None
-    rolling = run_pypsa(model, {}, {"essConfig": ess, "merchantConfig": {"enabled": True, "owner": "Acme"},
+    rolling = run_pypsa(model, {}, {"essConfig": ess, "merchantConfig": {"enabled": True, "owner": "Acme", "priceSource": "lmp"},
                                     "rollingConfig": {"enabled": True, "horizonHours": 2, "overlapHours": 0}})
     assert rolling["essBusinessCase"] is not None and rolling["merchant"] is not None

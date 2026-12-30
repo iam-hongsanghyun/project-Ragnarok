@@ -32,7 +32,7 @@ def _owner_map(
     out: dict[str, str] = {}
     for row in model.get(sheet, []) or []:
         name = str(row.get("name", "")).strip()
-        owner = str(row.get(column, "")).strip()
+        owner = str(row.get(column) or "").strip()
         if name and owner:
             out[name] = owner
     return out

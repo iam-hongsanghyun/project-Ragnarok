@@ -422,6 +422,9 @@ def _find_queue_item(item_id: str) -> _QueueItem | None:
     return next((it for it in _run_queue if it.id == item_id), None)
 
 
+find_queue_item = _find_queue_item
+
+
 def _finalize_queue_item(item: _QueueItem, attempt: int | None = None) -> None:
     """Guarantee a dispatched item never stays stuck at "running".
 
