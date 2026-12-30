@@ -490,3 +490,15 @@ def test_integration_maintenance_disabled_gives_null_block() -> None:
     model = _thermal_model(n_snaps=24 * 10, load_mw=95.0, gen_cap=100.0, n_gens=1)
     result = run_pypsa(model, SCENARIO, _convergence_options(maintenanceEnabled=False))
     assert result["convergenceSampling"]["maintenance"] is None
+
+
+@pytest.mark.parametrize(("metric", "expected"), [("eue", 12 * (50 - 20) + 12 * (30 - 20)), ("lole", 24)])
+def test_without_a_unit_to_draw_nothing_has_converged(metric: str, expected: float) -> None:
+    """No unit: 24 hours with 20 MW of fixed supply and a demand of 30 MW, then 50 MW. Nothing is sampled, so the value is that of the fixed supply."""
+    load = np.array([30.0] * 12 + [50.0] * 12)
+    result = run_convergence_sampling(
+        [], np.zeros(0), np.zeros(0), np.ones(24), load, np.zeros(0), np.ones((24, 0)), np.full(24, 20.0),
+        target_metric=metric, tolerance=0.05, batch_size=2, max_members=4, seed=1, modeled_hours=24.0, hours_per_year=24.0,
+    )
+    assert (result["converged"], result["achievedMembers"], result["noShortfall"]) == (False, 0, False)
+    assert result["notSampled"] == "no unit has an outage to draw" and result["estimate"] == result["ciLow"] == result["ciHigh"] == expected

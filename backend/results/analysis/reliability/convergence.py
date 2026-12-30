@@ -209,7 +209,8 @@ def run_convergence_sampling(
 
     Returns:
         Dict with ``achievedMembers``, ``converged``, ``noShortfall`` (no member
-        had any: nothing to converge on), ``estimate``, ``ciLow``, ``ciHigh``, ``unit``, and ``trace`` (list of
+        had any: nothing to converge on), ``notSampled`` (why nothing was drawn, else ``None``; then the estimate is that of the supply without
+        outages and nothing has converged), ``estimate``, ``ciLow``, ``ciHigh``, ``unit``, and ``trace`` (list of
         ``{"members", "estimate", "se"}`` after each batch).
 
     Algorithm:
@@ -235,12 +236,21 @@ def run_convergence_sampling(
     converged = False
 
     if G == 0 or T == 0 or batch_size <= 0 or max_members <= 0:
+        fixed = 0.0
+        if T:
+            available = (renewable_floor + thermal_pmax @ thermal_cap if G else renewable_floor)[None, :]
+            if storage_fleet is not None and len(storage_fleet):
+                available = available + storage_dispatch(available, load, weights, storage_fleet)
+            lole, eue = _per_member_metrics(available, load, weights, annual_scale=annual_scale)
+            fixed = round(float((eue if target_metric == "eue" else lole)[0]), 4)
         return {
             "achievedMembers": 0,
-            "converged": True,
-            "estimate": 0.0,
-            "ciLow": 0.0,
-            "ciHigh": 0.0,
+            "converged": False,
+            "noShortfall": not fixed,
+            "notSampled": "no unit has an outage to draw" if G == 0 else "the run has no snapshot" if T == 0 else "the batch size and the highest number of members must be above 0",
+            "estimate": fixed,
+            "ciLow": fixed,
+            "ciHigh": fixed,
             "unit": unit,
             "trace": [],
         }
@@ -305,6 +315,7 @@ def run_convergence_sampling(
         "achievedMembers": int(achieved_members),
         "converged": bool(converged),
         "noShortfall": not accumulated.any(),
+        "notSampled": None,
         "estimate": round(float(mean), 4),
         "ciLow": round(float(ci_low), 4),
         "ciHigh": round(float(ci_high), 4),
