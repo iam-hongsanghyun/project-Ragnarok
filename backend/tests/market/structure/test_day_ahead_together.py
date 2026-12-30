@@ -22,7 +22,6 @@ from backend.run.engine.results import run_pypsa
 from backend.run.scenarios import run_modes
 from backend.tests._p2x_fixtures import H2_SPEC, night_gas_network, with_chain
 from backend.tests.component.generation.test_plants_cofiring import _flows, _network_case
-from backend.tests.market.structure.test_chain_mt_update import _eight_days
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 VOLL = 3000.0
@@ -335,11 +334,26 @@ def test_the_reserve_of_flexible_demand_is_settled() -> None:
 # ── MT plans made again ──────────────────────────────────────────────────────
 
 
+def _four_windows(*out: dict[str, Any]) -> dict[str, Any]:
+    """24 hours of 100 MW in windows of 6. C may give half of the energy, on a plan that is a straight line; D gives the rest; ``out``: outages of D."""
+    def gen(name: str, carrier: str, cost: float, p_nom: float = 100.0, **more: Any) -> dict[str, Any]:
+        return {"name": name, "bus": "b", "carrier": carrier, "p_nom": p_nom, "marginal_cost": cost, "forced_outage_rate": 0.0, **more}
+
+    return {
+        "buses": [{"name": "b"}], "carriers": [{"name": "coal"}, {"name": "gas"}, {"name": "oil"}], "snapshots": [{"snapshot": f"2030-01-01 {h:02}:00"} for h in range(24)],
+        "loads": [{"name": "L", "bus": "b", "p_set": 100.0}],
+        "generators": [gen("C", "coal", 10.0, e_sum_max=1_200.0), gen("D", "gas", 30.0, forced_outage_rate=0.01, mean_time_to_repair=10.0), gen("diesel", "oil", 200.0, 1000.0)],
+        outages.SHEET: [{"sample": 1, "component": "generators", "name": "D", **r} for r in out],
+        paths.SHEET: [{"kind": "yearly_limits", "name": "C-e_sum_max", "time": t, "value": v, "price": 20.0, "method": "hard"}
+                      for t, v in (("2030-01-01 00:00", 0.0), ("2030-01-02 00:00", 1_200.0))],
+    }
+
+
 def _both(model: dict[str, Any], day: dict[str, Any] | None, **chain: Any) -> dict[str, Any]:
     return run_pypsa(model, dict(SCENARIO), {
         "snapshotStart": 0, "snapshotCount": len(model["snapshots"]), "snapshotWeight": 1.0, "enableLoadShedding": True, "loadSheddingCost": VOLL,
-        outages.OPTION_KEY: 1, "rollingConfig": {"enabled": True, "horizonHours": 24, "overlapHours": 0}, "chainSettings": {"stepHours": 3, **chain},
-        **({"dayAheadConfig": {"enabled": True, "intervalHours": 12, **day}} if day is not None else {}),
+        outages.OPTION_KEY: 1, "rollingConfig": {"enabled": True, "horizonHours": 6, "overlapHours": 0}, "chainSettings": {"stepHours": 2, **chain},
+        **({"dayAheadConfig": {"enabled": True, "intervalHours": 3, **day}} if day is not None else {}),
     })
 
 
@@ -354,48 +368,48 @@ def _asked(monkeypatch: pytest.MonkeyPatch, *args: Any, **chain: Any) -> tuple[d
 
 
 def test_the_new_mt_starts_from_real_time(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Coal has a plan and a limit, and the load has 700 MWh of cuts. The forecast load is 100 MW and 90 come: what is left of the limit, of the cuts
-    and of the store after four days is what real time left, not the day-ahead plan."""
-    model = _eight_days()
+    """Coal has a plan and a limit, and the load has 87.5 MWh of cuts. The forecast load is 100 MW and 90 come: what is left of the limit, of the cuts
+    and of the store after two windows is what real time left, not the day-ahead plan."""
+    model = _four_windows()
     at = [r["snapshot"] for r in model["snapshots"]]
     model["loads"] = [{"name": "L", "bus": "b", "p_set": 90.0}]
     model[day_ahead.LOAD_SHEET] = [{"snapshot": s, "L": 100.0} for s in at]
-    model[flex.SHEET] = [{"name": "cut", "kind": "reduce", "load": "L", "p_max_mw": 20, "cost": 15, "energy_mwh": 700}]
+    model[flex.SHEET] = [{"name": "cut", "kind": "reduce", "load": "L", "p_max_mw": 20, "cost": 15, "energy_mwh": 87.5}]
     model["stores"] = [{"name": "S", "bus": "b", "e_nom": 50.0, "e_initial": 50.0, "e_cyclic": False}]
     model["carriers"][1]["fuel_cost_thermal"] = 30.0
     model["generators"][1]["efficiency"] = 1.0
-    model[contracts.SHEET] = [{"name": "LNG", "carrier": "gas", "price": 25.0, "quantity": 500 * 8760 / 192}]
+    model[contracts.SHEET] = [{"name": "LNG", "carrier": "gas", "price": 25.0, "quantity": 62.5 * 8760 / 24}]
     model[paths.SHEET] = [r | {"method": "target"} for r in model[paths.SHEET]]
-    res, asked = _asked(monkeypatch, model, {}, mtUpdate="every", mtUpdateWindows=4)
-    state, now = asked["options"]["chainStage"]["state"], 96
+    res, asked = _asked(monkeypatch, model, {}, mtUpdate="every", mtUpdateWindows=2)
+    state, now = asked["options"]["chainStage"]["state"], 12
     ((_, left),) = state["left"].items()
-    assert left == pytest.approx(9_600 - _series(res, "generators-p", "C")[:now].sum(), rel=1e-6)
+    assert left == pytest.approx(1_200 - _series(res, "generators-p", "C")[:now].sum(), rel=1e-6)
     assert state["levels"]["stores"]["S"] == pytest.approx(_series(res, "stores-e", "S")[now - 1], abs=1e-6)
     cut = _series(res, "generators-p", "load_shedding_elastic_cut")
-    assert cut.sum() <= 700 + 1e-3
+    assert cut.sum() <= 87.5 + 1e-3
     (rest,) = [v for v in state["modules"].values() if "cut" in v]
-    assert rest["cut"]["energy"] == pytest.approx([700 - cut[:now].sum()], abs=1e-3)
+    assert rest["cut"]["energy"] == pytest.approx([87.5 - cut[:now].sum()], abs=1e-3)
     ((_, fuel),) = state["modules"]["fuel-contracts"].items()
-    assert _series(res, "generators-p", "D")[:now].sum() > 250 and fuel == pytest.approx(250, abs=1e-3)  # each of eight days has an eighth of it
+    assert _series(res, "generators-p", "D")[:now].sum() > 31.25 and fuel == pytest.approx(31.25, abs=1e-3)  # each of four windows has a quarter of it
     assert res[mt_update.UPDATES_KEY][0]["problem"] is None
 
 
 def test_the_new_mt_knows_no_outage_that_real_time_does_not_know(monkeypatch: pytest.MonkeyPatch) -> None:
-    """D is out on day 5. Known: the MT before that day sees it. Surprise: it sees a unit that is up. Two units of D, one out from day 4 to the middle
-    of day 5: the MT knows the end of what has begun."""
-    chain = {"mtUpdate": "every", "mtUpdateWindows": 4}
-    known, surprise = (_asked(monkeypatch, _eight_days(5), {"outages": mode}, **chain)[1]["model"][outages.SHEET] for mode in ("known", "surprise"))
+    """D is out in window 3. Known: the MT before that window sees it. Surprise: it sees a unit that is up. Two units of D, one out from window 2 into
+    window 3: the MT knows the end of what has begun."""
+    chain = {"mtUpdate": "every", "mtUpdateWindows": 2}
+    out = {"start": "2030-01-01 12:00", "end": "2030-01-01 18:00", "share_out": 1.0}
+    known, surprise = (_asked(monkeypatch, _four_windows(out), {"outages": mode}, **chain)[1]["model"][outages.SHEET] for mode in ("known", "surprise"))
     assert known[0]["share_out"] == 1.0 and max(r["share_out"] for r in surprise) < 0.02
     fail, repair = 0.1 * 0.01 / 0.99, 0.1
-    up = 0.01 - 0.01 * (1 - fail - repair) ** np.arange(1, 97)
-    np.testing.assert_allclose([r["share_out"] for r in surprise[:2]], [up[:3].mean(), up[3:6].mean()], rtol=1e-9)
+    up = 0.01 - 0.01 * (1 - fail - repair) ** np.arange(1, 13)
+    np.testing.assert_allclose([r["share_out"] for r in surprise[:2]], [up[:2].mean(), up[2:4].mean()], rtol=1e-9)
 
-    model = _eight_days()
+    model = _four_windows({"start": "2030-01-01 06:00", "end": "2030-01-01 16:00", "share_out": 0.5})
     model["generators"][1]["outage_unit_mw"] = 50.0
-    model[outages.SHEET] = [{"sample": 1, "component": "generators", "name": "D", "start": "2030-01-04 00:00", "end": "2030-01-05 12:00", "share_out": 0.5}]
     begun = _asked(monkeypatch, model, {"outages": "surprise"}, **chain)[1]["model"][outages.SHEET]
-    assert begun[0]["share_out"] == pytest.approx(0.5 + 0.5 * up[:3].mean(), rel=1e-9)
-    assert begun[4]["share_out"] == pytest.approx(0.5 * up[:3].mean() + 0.5 * up[12:15].mean(), rel=1e-9)
+    assert begun[0]["share_out"] == pytest.approx(0.5 + 0.5 * up[:2].mean(), rel=1e-9)
+    assert begun[2]["share_out"] == pytest.approx(0.5 * up[:2].mean() + 0.5 * up[4:6].mean(), rel=1e-9)
 
 
 # ── the market instead of the solve ──────────────────────────────────────────
