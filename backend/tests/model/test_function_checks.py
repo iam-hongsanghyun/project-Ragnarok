@@ -170,13 +170,13 @@ STEPS: dict[str, Step] = {
                       _heat_pump, {"values": {"efficiency": 4, "marginalCost": 2}}, _heat),
     "gas boiler": Step("/api/build/conversion", {"templateId": "gas_boiler", "anchorBus": "b", "pNom": 20, "values": {"fuelCost": 30}}, {
         "values.fuelCost": ("price of the gas", "Add conversion technology")}, _boiler, {"values": {"efficiency": 0.8}}, _heat),
-    "fill discount rate": Step("/api/forge/fill-discount-rate", {"discountRate": RATE}, {"discountRate": ("discountRate",)}, _rate, model=_overnight),
+    "fill discount rate": Step("/api/forge/fill-discount-rate", {"discountRate": RATE}, {"discountRate": ("discountRate", "Settings > Discount rate")}, _rate, model=_overnight),
     "clean bounds": Step("/api/forge/clean-placeholder-bounds", formula=_bounds, model=lambda: one_day(generator={"p_nom_max": 1e12})),
-    "snap to bus": Step("/api/forge/snap", {"sheet": "generators", "bufferKm": 6}, {"bufferKm": ("bufferKm",)}, _snapped, model=_unplaced),
+    "snap to bus": Step("/api/forge/snap", {"sheet": "generators", "bufferKm": 6}, {"bufferKm": ("bufferKm", "Model > Build")}, _snapped, model=_unplaced),
     "weightings from spacing": Step("/api/model/set-weightings-from-spacing", formula=_spacing, model=_every_two_hours, previews=False),
     "storage not cyclic": Step("/api/model/make-noncyclic", formula=_noncyclic, model=_battery, previews=False),
     "new window": Step("/api/session/snapshots/retarget", {"start": "2031-01-01", "end": "2031-01-01 11:00", "stepHours": 1}, {
-        "start": ("start",), "end": ("end",), "stepHours": ("stepHours",)}, _retargeted, previews=False),
+        "start": ("start", "Model > Time"), "end": ("end", "Model > Time"), "stepHours": ("stepHours", "Model > Time")}, _retargeted, previews=False),
     "time units": Step("/api/time-units/set", {"rows": [{"component": "generators", "name": "g", "attribute": "ramp_limit_up", "value": 0.005, "unit": "per_minute"}]}, {
         "rows.0.value": ("value",)}, _written_units, previews=False),
 }
@@ -216,9 +216,9 @@ def test_4_the_numbers_are_those_of_the_formula(desk: Desk, name: str) -> None:
 
 #: function -> (route, body, required field -> words, cost of a day at 10 per MWh with it)
 REDUCTIONS: dict[str, tuple[str, dict[str, Any], dict[str, tuple[str, ...]], float]] = {
-    "resample": ("/api/transform/temporal", {"method": "resample", "offset": "2h"}, {"offset": ("resample", "offset")}, COST * ENERGY),
-    "downsample": ("/api/transform/temporal", {"method": "downsample", "stride": 3}, {"stride": ("downsample", "stride")}, COST * ENERGY),
-    "segment": ("/api/transform/temporal", {"method": "segment", "numSegments": 2}, {"numSegments": ("segment", "num_segments")}, COST * ENERGY),
+    "resample": ("/api/transform/temporal", {"method": "resample", "offset": "2h"}, {"offset": ("offset", "Temporal clustering")}, COST * ENERGY),
+    "downsample": ("/api/transform/temporal", {"method": "downsample", "stride": 3}, {"stride": ("stride", "Temporal clustering")}, COST * ENERGY),
+    "segment": ("/api/transform/temporal", {"method": "segment", "numSegments": 2}, {"numSegments": ("numSegments", "Temporal clustering")}, COST * ENERGY),
     "sample": ("/api/transform/sample", {"options": {"samplingConfig": {"enabled": True, "blockSize": 6, "blockCount": 2}}}, {}, COST * ENERGY),
 }
 

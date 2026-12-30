@@ -174,12 +174,12 @@ def _rated(day: float) -> Callable[[Desk, dict[str, Any]], None]:
 
 STEPS: dict[str, Step] = {
     # the day is in June: s_max_pu = rating / s_nom
-    "rating of the season": Step("/api/transform/seasonal-rating", RATING, {"summerMonths": ("summerMonths", "Line rating"), "ratings.ab.summer": ("summer",)}, _rated(25), {},
+    "rating of the season": Step("/api/transform/seasonal-rating", RATING, {"summerMonths": ("summerMonths", "Line rating"), "ratings.ab.summer": ("summer", "'ab'", "Network > Line rating")}, _rated(25), {},
                                  two_buses, previews=False),
     # s_max_pu' = s_max_pu * rating / s_nom
     "rating on top of the limit": Step("/api/transform/seasonal-rating", {**RATING, "compose": True}, {}, _rated(0.9 * 25), {}, lambda: two_buses(s_max_pu=0.9), previews=False),
     "rating of the month": Step("/api/transform/seasonal-rating", {"ratings": {"ab": {str(m): 40 if m == 6 else 10 for m in range(1, 13)}}, "compose": False}, {
-        "ratings.ab.6": ("ratings", "ab")}, _rated(40), {}, two_buses, previews=False),
+        "ratings.ab.6": ("ratings", "'ab'", " 6 ", "Network > Line rating")}, _rated(40), {}, two_buses, previews=False),
 }
 
 
@@ -258,7 +258,8 @@ def test_4_a_part_of_the_model_has_the_cost_of_the_part(desk: Desk, body: dict[s
 def test_2_a_cluster_needs_its_number(desk: Desk) -> None:
     desk.store(two_buses())
     said = desk.post("/api/transform/cluster")
-    assert said.status_code == 422 and "nClusters" in said.text
+    assert said.status_code == 400 and all(w in said.json()["detail"] for w in ("nClusters", "Network > Reduction")), said.text
+    assert desk.post("/api/transform/cluster", method="single").status_code == 200  # one bus: there is no number to give
 
 
 # ── 5: links ─────────────────────────────────────────────────────────────────

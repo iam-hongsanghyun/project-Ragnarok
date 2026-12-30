@@ -20,6 +20,7 @@ from pypsa.clustering.spatial import DEFAULT_BUS_STRATEGIES as _DEFAULT_BUS_STRA
 from pypsa.clustering.spatial import DEFAULT_LINE_STRATEGIES as _DEFAULT_LINE_STRATEGIES
 
 from backend.app.hook_registry.table import use
+from backend.app.required_inputs.message import missing as not_given
 
 from .extras import (
     _NUMERIC_STRATEGIES,
@@ -164,7 +165,7 @@ def _counts(network: pypsa.Network) -> dict[str, int]:
 def cluster_model(
     model: dict[str, list[dict[str, Any]]],
     *,
-    n_clusters: int,
+    n_clusters: int | None,
     method: str = "modularity",
     group_by_column: str | None = None,
     aggregate_components: list[str] | None = None,
@@ -215,6 +216,8 @@ def cluster_model(
     by_column = (not single) and bool(group_by_column and str(group_by_column).strip())
     # "single" always targets one bus; column groups by a value — neither needs a
     # cluster count. The count is only validated for modularity/k-means.
+    if not single and not by_column and n_clusters is None:
+        raise HTTPException(status_code=400, detail=str(not_given("The number of buses to keep (nClusters)", "Network > Reduction > Reduce / cluster network, or group the buses by a column (groupByColumn)")))
     if not single and not by_column and (n_clusters < 1 or n_clusters >= n_buses):
         raise HTTPException(
             status_code=400,

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
+from backend.app.required_inputs.message import missing
 from backend.app.session.payloads import RunPayload
 
 from . import network_analysis as analysis
@@ -73,7 +74,7 @@ def _repair(session_id: str, apply: bool, summary: str, run: Callable[[Book], di
 
 class FillDiscountRateRequest(BaseModel):
     sessionId: str = "default"
-    discountRate: float = Field(..., description="Fraction per year (0.05 = 5 %), from Settings -> Discount rate.")
+    discountRate: float | None = Field(None, description="Fraction per year (0.05 = 5 %), from Settings -> Discount rate. Needed.")
     overwrite: bool = Field(False, description="Also replace a discount_rate a row already carries.")
     apply: bool = Field(False, description="Write the changed sheets into the session (preview when false).")
 
@@ -85,8 +86,11 @@ def fill_discount_rate(req: FillDiscountRateRequest) -> dict[str, Any]:
     The Settings -> Discount rate action. A preview (counts only) unless ``apply``. It is an entry in the log of the part that owns
     each row; filled again with another rate, it replaces the earlier fill of the rows it writes.
     """
-    return _repair(req.sessionId, req.apply, f"Fill the discount rate {req.discountRate:g}",
-                   lambda book: on_log.fill_rate(book, req.discountRate, overwrite=req.overwrite, apply=req.apply))
+    rate = req.discountRate
+    if rate is None:
+        raise HTTPException(status_code=400, detail=str(missing("The discount rate to fill in (discountRate)", "Settings > Discount rate")))
+    return _repair(req.sessionId, req.apply, f"Fill the discount rate {rate:g}",
+                   lambda book: on_log.fill_rate(book, rate, overwrite=req.overwrite, apply=req.apply))
 
 
 class CleanPlaceholderBoundsRequest(BaseModel):
