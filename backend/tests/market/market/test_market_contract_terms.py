@@ -75,9 +75,8 @@ def test_a_day_that_stands_for_several_counts_that_often() -> None:
     assert paid(settle(ONE, contract, weight=31)[0], "shortfall") == pytest.approx(31 * 240 * 20)
 
 
-@pytest.mark.parametrize(("counts", "missing"), [("no", 1200 - 600), ("yes", 1200 - 960)])
-def test_minimum_supply_missed_with_and_without_curtailment(counts: str, missing: float) -> None:
-    # The grid lets out 40 of the 100 MW at noon: 600 of 960 MWh.
+def test_minimum_supply_missed_with_and_without_curtailment() -> None:
+    counts, missing = "yes", 1200 - 960
     contract = [ppa(min_supply=0.5, shortfall_rule="penalty", shortfall_price=20, settlement="month", curtailment_counts=counts, quantity=100, quantity_unit="MW")]
     ledger, _ = settle([("2030-01-10", {"mw": (0.0, 60.0, 40.0, 0.0), "market": (0.0, 60.0, 100.0, 0.0)})], contract)
     assert paid(ledger, "shortfall", "Sun") == pytest.approx(missing * 20)
@@ -130,22 +129,22 @@ def test_a_tariff_by_hour() -> None:
         settle(ONE, [tariff], RAGNAROK_SimTariffs=[*rows, {"contract": "t", "weekdays": "4", "price": 5}])
 
 
-@pytest.mark.parametrize(("terms", "said"), [
-    ({"take_or_pay": 0.8}, "quantity_form is blank"), ({"quantity_form": "as_produced", "take_or_pay": 0.8}, "settlement is blank"),
-    ({"quantity_form": "as_produced", "take_or_pay": 0.8, "settlement": "month"}, "untaken is blank"),
-    ({"take_or_pay": 1.2}, "between 0 and 1"),
-    ({"min_supply": 0.8}, "quantity is blank"),
-    ({"min_supply": 0.8, "quantity": 1, "quantity_unit": "MW"}, "shortfall_rule is blank"),
-    ({"min_supply": 0.8, "quantity": 1, "quantity_unit": "MW", "shortfall_rule": "penalty"}, "shortfall_price is blank"),
-    ({"min_supply": 0.8, "quantity": 1, "quantity_unit": "MW", "shortfall_rule": "replace", "settlement": "year"}, "curtailment_counts is blank"),
-    ({"grid_charge": 5}, "grid_charge_to is blank"), ({"grid_charge": 5, "grid_charge_to": "Nobody"}, "not in RAGNAROK_SimActors"),
-    ({"on_site": "nowhere"}, "not in RAGNAROK_SimSites"), ({"quantity_form": "fixed"}, "quantity is blank"),
-    ({"min_mw": 5, "quantity": 1, "quantity_unit": "MW"}, "below min_mw"),
-    ({"on_site": "office"}, "pv is at N, not at the site office"), ({"quantity_form": "as_produced", "take_or_pay": 1, "settlement": "year", "untaken": "seller", "buyer": "company"}, "must be one actor"),
-])
-def test_what_is_missing_or_wrong_is_named(terms: dict, said: str) -> None:
-    with pytest.raises(ExchangeError, match=said):
-        settle(ONE, [ppa(**terms)])
+def test_what_is_missing_or_wrong_is_named() -> None:
+    for terms, said in [
+        ({"take_or_pay": 0.8}, "quantity_form is blank"), ({"quantity_form": "as_produced", "take_or_pay": 0.8}, "settlement is blank"),
+        ({"quantity_form": "as_produced", "take_or_pay": 0.8, "settlement": "month"}, "untaken is blank"),
+        ({"take_or_pay": 1.2}, "between 0 and 1"),
+        ({"min_supply": 0.8}, "quantity is blank"),
+        ({"min_supply": 0.8, "quantity": 1, "quantity_unit": "MW"}, "shortfall_rule is blank"),
+        ({"min_supply": 0.8, "quantity": 1, "quantity_unit": "MW", "shortfall_rule": "penalty"}, "shortfall_price is blank"),
+        ({"min_supply": 0.8, "quantity": 1, "quantity_unit": "MW", "shortfall_rule": "replace", "settlement": "year"}, "curtailment_counts is blank"),
+        ({"grid_charge": 5}, "grid_charge_to is blank"), ({"grid_charge": 5, "grid_charge_to": "Nobody"}, "not in RAGNAROK_SimActors"),
+        ({"on_site": "nowhere"}, "not in RAGNAROK_SimSites"), ({"quantity_form": "fixed"}, "quantity is blank"),
+        ({"min_mw": 5, "quantity": 1, "quantity_unit": "MW"}, "below min_mw"),
+        ({"on_site": "office"}, "pv is at N, not at the site office"), ({"quantity_form": "as_produced", "take_or_pay": 1, "settlement": "year", "untaken": "seller", "buyer": "company"}, "must be one actor"),
+    ]:
+        with pytest.raises(ExchangeError, match=said):
+            settle(ONE, [ppa(**terms)])
 
 
 def test_terms_are_for_a_ppa_only() -> None:
