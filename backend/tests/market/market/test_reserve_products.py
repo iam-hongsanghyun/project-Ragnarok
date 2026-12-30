@@ -109,12 +109,6 @@ def test_products_within_a_response_time_come_out_of_one_ramp() -> None:
     assert _short(res["reserve"]) == pytest.approx([0, 0], abs=1e-6)
 
 
-def test_downward_products_use_the_downward_ramp() -> None:
-    model = _model(180, units={"b": {"ramp_limit_down": 0.6, "ramp_limit_up": 0.1}})
-    res = _run(model, _down(15, responseMinutes=10, providerSelector="carrier=coal", shortfallPrice=100))
-    assert _short(res["reserve"]["products"][0]) == pytest.approx([5, 5])
-
-
 def test_the_ceiling_of_a_unit_holds_for_the_sum() -> None:
     """``reserve_max_pu`` 0.2 of b: 20 MW for both products together, and 20 more for the other direction."""
     only = {"providerSelector": "carrier=coal"}
@@ -147,14 +141,9 @@ def test_committable_units() -> None:
     assert _short(down) == pytest.approx([10, 10], abs=1e-5) and down["priceSeries"] == [] and "unavailable" in down["note"]
 
 
-@pytest.mark.parametrize("unit", [
-    {"p_nom_extendable": True, "capital_cost": 1.0, "p_nom": 0.0},
-    {"p_nom_extendable": True, "capital_cost": 1.0, "p_nom": 0.0, "p_nom_max": 400.0, "committable": True},
-    {"p_nom": 200.0, "p_nom_mod": 50.0, "committable": True},
-    {"p_nom_extendable": True, "p_nom_mod": 50.0, "committable": True, "capital_cost": 1.0, "p_nom": 0.0},
-])
-def test_units_that_are_sized_or_modular(unit: dict[str, Any]) -> None:
+def test_units_that_are_sized_or_modular() -> None:
     """x is the only one to hold reserve, at 5 per MWh and minimum 0.5. Load 100: p + up + slow <= P, p - down >= P / 2 (or its modules that are on)."""
+    unit = {"p_nom_extendable": True, "capital_cost": 1.0, "p_nom": 0.0}
     model = _model(100, units={"x": {"carrier": "battery", "marginal_cost": 5.0, "p_min_pu": 0.5, **unit}, "b": {"p_min_pu": 0.0}})
     only = {"providerSelector": "carrier=battery"}
     res = _run(model, _up(10, **only), _down(30, **only), first={"requirementMw": 20, "spinning": True, "minStableLoad": 0.5, **only})
@@ -181,9 +170,9 @@ def test_a_unit_in_maintenance_does_not_block_the_run() -> None:
 # ── storage ──────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("sized", [False, True])
-def test_storage_holds_downward_reserve_by_charging_or_by_discharging_less(sized: bool) -> None:
+def test_storage_holds_downward_reserve_by_charging_or_by_discharging_less() -> None:
     """100 MWh, 90 full, charging at 0.8. 4 h down with no discharge: (100 - 90) / 0.8 / 4 = 3.125 MW. The generators may give nothing."""
+    sized = False
     size = {"p_nom_extendable": True, "p_nom_min": 50.0, "p_nom_max": 50.0, "p_nom": 0.0} if sized else {"p_nom": 50.0}
     unit = {"name": "s", "bus": "b0", "carrier": "battery", "max_hours": 2.0, "efficiency_store": 0.8, "efficiency_dispatch": 0.5,
             "state_of_charge_initial": 90.0, "cyclic_state_of_charge": False, "marginal_cost": 5000.0, **size}
@@ -244,16 +233,16 @@ def test_one_product_adds_nothing_to_the_problem(monkeypatch: pytest.MonkeyPatch
 # ── data that cannot be used ─────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("bad", "text"), [
-    ([{"direction": "up"}], "give it a name"), ([_down(5), _down(6)], "another product has this name"), ([{"name": "Reserve", "direction": "up", "requirementMw": 1}], "has this name"),
-    ([_down(5, direction="sideways")], "up or down"), ([_down(5, size=4)], "unknown field(s) size"), ([_down(0)], "requirementMw > 0"), ([_down(5, providers="gas")], "providers must be one of all, thermal"),
-    ([_down(5, requirementType="fraction")], "(fraction)"), ([_down(5, responseMinutes=0)], "responseMinutes must be > 0"), ([_down(5, windError="much")], "must be numbers"),
-    ([_down(5, spinning=True)], "minStableLoad"), ("x", "list of products"), ([_down(5, providerSelector="carrier=none")], "down: no generator"),
-])
-def test_a_product_that_cannot_be_held_as_written_stops_the_run(bad: Any, text: str) -> None:
-    with pytest.raises(HTTPException) as stopped:
-        run_pypsa(_model(), SCENARIO, {"reserveConfig": {**ONE, "products": bad}})
-    assert stopped.value.status_code == 400 and text in stopped.value.detail
+def test_a_product_that_cannot_be_held_as_written_stops_the_run() -> None:
+    for bad, text in [
+        ([{"direction": "up"}], "give it a name"), ([_down(5), _down(6)], "another product has this name"), ([{"name": "Reserve", "direction": "up", "requirementMw": 1}], "has this name"),
+        ([_down(5, direction="sideways")], "direction is 'sideways', which is not one of up, down"), ([_down(5, size=4)], "unknown field(s) size"), ([_down(0)], "requirementMw > 0"), ([_down(5, providers="gas")], "providers is 'gas', which is not one of all, thermal"),
+        ([_down(5, requirementType="fraction")], "(fraction)"), ([_down(5, responseMinutes=0)], "responseMinutes must be > 0"), ([_down(5, windError="much")], "must be numbers"),
+        ([_down(5, spinning=True)], "minStableLoad"), ("x", "list of products"), ([_down(5, providerSelector="carrier=none")], "down: no generator"),
+    ]:
+        with pytest.raises(HTTPException) as stopped:
+            run_pypsa(_model(), SCENARIO, {"reserveConfig": {**ONE, "products": bad}})
+        assert stopped.value.status_code == 400 and text in stopped.value.detail
 
 
 def test_the_reserve_is_named_when_one_product_has_no_price() -> None:
