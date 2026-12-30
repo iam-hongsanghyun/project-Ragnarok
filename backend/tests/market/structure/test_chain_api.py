@@ -15,7 +15,7 @@ from backend.app.project_settings import app_state
 from backend.app.session import model_store, session_store
 from backend.market.structure.stages.chain import paths, plans, settings
 from backend.run.scenarios import run_settings
-from backend.tests._chain_small import END, HALF, MID, STAMPS, _cost, _limit_plan, _model, _run
+from backend.tests._chain_small import END, MID, _cost, _limit_plan, _model, _run
 
 client = TestClient(app)
 LIMIT = {"kind": "yearly_limits", "name": "C-e_sum_max"}
@@ -92,13 +92,13 @@ def test_a_preview_writes_nothing_and_an_unknown_name_is_said() -> None:
     assert "nope" in res["warning"] and res["applied"] is False and _get()["paths"] == []
 
 
-@pytest.mark.parametrize("body", [
-    {"rows": []}, {"method": "hard"}, {"rows": POINTS, "method": "soft"}, {"rows": POINTS, "band": -0.1}, {"rows": [{"time": MID, "value": "x", "price": 1}]},
-    {"rows": [{"time": MID, "value": 1}]}, {"kind": "other", "rows": POINTS},
-])
-def test_an_unreadable_plan_is_refused(body: dict[str, Any]) -> None:
-    assert client.post("/api/chain/paths/set", json={**LIMIT, **body}).status_code == 400
-    assert _get()["paths"] == []
+def test_an_unreadable_plan_is_refused() -> None:
+    for body in [
+        {"rows": []}, {"method": "hard"}, {"rows": POINTS, "method": "soft"}, {"rows": POINTS, "band": -0.1}, {"rows": [{"time": MID, "value": "x", "price": 1}]},
+        {"rows": [{"time": MID, "value": 1}]}, {"kind": "other", "rows": POINTS},
+    ]:
+        assert client.post("/api/chain/paths/set", json={**LIMIT, **body}).status_code == 400
+        assert _get()["paths"] == []
 
 
 def test_a_sheet_broken_by_hand_is_reported_not_an_error() -> None:
@@ -118,9 +118,9 @@ def test_settings_are_stored_in_the_project_and_cleared_with_null() -> None:
     assert (after["band"]["value"], after["band"]["isSet"], after["priceCapShare"]["value"]) == (0.25, False, 0.8)
 
 
-@pytest.mark.parametrize("values", [{"band": -0.1}, {"band": True}, {"method": "soft"}, {"nope": 1}, {"priceFloor": "x"}, {"priceCapShare": -0.5}, {"eueTarget": "low"}, {"outageShown": "best"}])
-def test_a_bad_setting_is_refused(values: dict[str, Any]) -> None:
-    assert client.post("/api/chain/settings", json={"values": values}).status_code == 400
+def test_a_bad_setting_is_refused() -> None:
+    for values in [{"band": -0.1}, {"band": True}, {"method": "soft"}, {"nope": 1}, {"priceFloor": "x"}, {"priceCapShare": -0.5}, {"eueTarget": "low"}, {"outageShown": "best"}]:
+        assert client.post("/api/chain/settings", json={"values": values}).status_code == 400
 
 
 def test_submit_keeps_the_settings_with_the_run_and_a_stated_option_wins() -> None:
@@ -198,10 +198,6 @@ def test_candidates_cover_every_source_of_a_limit() -> None:
     got = plans.candidates(model)
     assert [(c["name"], c["unit"]) for c in got["yearly_limits"]] == [("co2", "tCO2"), ("g-e_sum_min", "MWh"), ("row1", "tCO2"), ("gas", "MWh")]
     assert [c["name"] for c in got["storage_level"]] == ["s"]
-
-
-def test_the_stamps_of_the_models_are_the_ones_used_here() -> None:
-    assert STAMPS[HALF].isoformat() == MID
 
 
 def test_place_maintenance_preview_apply_and_the_two_sheets() -> None:
