@@ -23,6 +23,7 @@ from .schema import (
     missing_inputs,
     summarize_node_delta,
 )
+from .year import in_year
 
 model_store = use("session.model_store")
 run_store = use("history.run_store")
@@ -87,6 +88,12 @@ def relative_change(before: float, now: float) -> float:
     """
     size = max(abs(before), abs(now))
     return abs(now - before) / size if size else 0.0
+
+
+def _year_of(flow: dict[str, Any], node: dict[str, Any], iteration: str) -> int | None:
+    """The year a box is solved for; ``None`` outside a yearly loop."""
+    loop = _loop_of_node(flow, node)
+    return int(iteration) if loop and loop["loop"]["mode"] == "years" and iteration in _iterations_of_loop(loop) else None
 
 
 def _ancestors(flow: dict[str, Any], node_id: str) -> list[dict[str, Any]]:
@@ -307,6 +314,26 @@ def _resolve_params_with_bindings(
     return params
 
 
+def _whole(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def years_without_a_pass(flow: dict[str, Any], node_ids: set[str]) -> list[str]:
+    """The overrides that state a year in which no solve below their box is made: they would never be used."""
+    out: list[str] = []
+    for node in (n for n in flow["nodes"] if n["id"] in node_ids and n["kind"] == "edit"):
+        below = [n for n in flow["nodes"] if n["kind"] == "solve" and node["id"] in {a["id"] for a in _ancestors(flow, n["id"])}]
+        solved = sorted({y for n in below for i in _iterations_of_loop(_loop_of_node(flow, n)) if (y := _year_of(flow, n, i)) is not None})
+        for i, adj in enumerate(node["params"].get("adjustments") or [], start=1):
+            if adj.get("year") not in (None, "") and _whole(adj["year"]) not in solved:
+                what = f"the years of the loop below it are {', '.join(map(str, solved))}" if solved else "no solve box below it is in a yearly loop"
+                out.append(f"{node['name']}: override {i} is for {adj['year']}, but {what}. Correct the year (Box editor > override {i}).")
+    return out
+
+
 def resolve_branch(
     flow: dict[str, Any],
     node_id: str,
@@ -346,7 +373,10 @@ def resolve_branch(
             if params.get("snapshotWeight") is not None:
                 options["snapshotWeight"] = params["snapshotWeight"]
         elif kind == "edit":
-            adjustments.extend(params.get("adjustments") or [])
+            year = _year_of(flow, path[-1], iteration)
+            adjustments.extend(
+                {k: v for k, v in adj.items() if k != "year"} for adj in params.get("adjustments") or [] if adj.get("year") in (None, "") or _whole(adj["year"]) == year
+            )
         elif kind == "policy":
             if params.get("disableCo2Cap"):
                 co2_cap = None
@@ -767,9 +797,13 @@ class _Walk:
             state["converged"] = state["change"] <= loop["loop"]["tolerance"]
 
     def loops(self, needed: set[str]) -> list[dict[str, Any]]:
-        """How each convergence loop with a box among ``needed`` ended, or how far it is."""
+        """For each loop with a box among ``needed``: how a convergence loop ended or how far it is, and what the years of a yearly one changed."""
         inside = {loop["id"] for i in needed if (loop := _loop_of_node(self.flow, self.by_id[i]))}
-        return [self._ended(g) for g in self.flow["groups"] if g["id"] in inside and g["loop"]["mode"] == "convergence"]
+        return [self._ended(g) if g["loop"]["mode"] == "convergence" else self._years(g) for g in self.flow["groups"] if g["id"] in inside]
+
+    def _years(self, loop: dict[str, Any]) -> dict[str, Any]:
+        entries = [(s.get("cache") or {}).get(i) or {} for i in _iterations_of_loop(loop) for s in _solves_of_loop(self.flow, loop)]
+        return {"loopId": loop["id"], "name": loop["name"], "years": loop["loop"]["years"], "notes": list(dict.fromkeys(n for e in entries for n in e.get("yearNotes") or [])), "problem": None}
 
     def _ended(self, loop: dict[str, Any]) -> dict[str, Any]:
         stop, most = loop["loop"], loop["loop"]["maxIterations"]
@@ -916,8 +950,9 @@ def plan_flow(
     }
 
 
-def _payload_of(session_id: str, model: dict[str, Any], node: dict[str, Any], resolved: dict[str, Any], label: str) -> Any:
-    """What a solve box submits: the edited model, and the project's own settings for all that no box states, checked as any submitted run is.
+def _payload_of(session_id: str, model: dict[str, Any], node: dict[str, Any], resolved: dict[str, Any], label: str, year: int | None) -> tuple[Any, list[str]]:
+    """What a solve box submits: the edited model, as it is in ``year`` where the pass has one, and the project's own settings for all that no box
+    states, checked as any submitted run is. With it, what the year changed.
 
     Raises:
         FlowValidationError: the run would be refused; the message names the box and says why.
@@ -927,12 +962,18 @@ def _payload_of(session_id: str, model: dict[str, Any], node: dict[str, Any], re
     if "carbonPrice" in resolved["scenario"] and "carbonPriceSchedule" not in resolved["options"]:
         options["carbonPriceSchedule"] = []  # the price of the box, not the schedule of the project
     patched = apply_adjustments_to_model(model, resolved["adjustments"], resolved["co2Cap"])
+    notes: list[str] = []
+    if year is not None:
+        try:
+            patched, options, notes = in_year(patched, options, year)
+        except ValueError as exc:
+            raise FlowValidationError(f"{node['name']}: {exc}.") from exc
     try:
         payload = queue_submit.resolve_payload_model(RunPayload(sessionId=session_id, model=patched, scenario=scenario, options=options))
         queue_submit.refuse_invalid_model(payload)
     except HTTPException as exc:
         raise FlowValidationError(f"{node['name']}: {exc.detail}") from exc
-    return payload
+    return payload, notes
 
 
 def execute_flow(
@@ -957,7 +998,7 @@ def execute_flow(
     refresh_results(flow)
     needed = _boxes_of(flow, target_node_ids)
     plan = plan_flow(flow, target_node_ids=target_node_ids, force=force, assumptions=amap)
-    problems = missing_inputs(flow, needed)
+    problems = missing_inputs(flow, needed) + years_without_a_pass(flow, needed)
     unknown = sorted({k for s in plan["steps"] for k, v in (s.get("resolvedAssumptions") or {}).items() if v == {"__missing__": True}})
     if unknown:
         problems.append(f"The assumption(s) {', '.join(unknown)} are used, but not in the table: add them in Flow > Assumptions.")
@@ -1004,6 +1045,8 @@ def _run_boxes(
             evaluations.append(summary)
         if node["kind"] == "extract":
             noted["extracted"] = summary["value"]
+        if said := summary.pop("yearNotes", None):
+            noted["yearNotes"] = said
         if payload := summary.pop("payload", None):
             item, pos = run_queue.enqueue_payload(payload)
             submitted_jobs.append({"nodeId": node["id"], "iteration": it, "jobId": item.id, "position": pos, "label": payload.options["runLabel"]})
@@ -1028,10 +1071,11 @@ def _outcome(
         if not base_model and not dry_run:
             return {"path": resolved["path"], "error": f"No model loaded in session {session_id!r}."}
         label = f"{flow['name']} / {node['name']}" + (f" [{iteration}]" if iteration != "default" else "")
-        payload = _payload_of(session_id, base_model, node, resolved, label) if base_model else None
+        payload, notes = _payload_of(session_id, base_model, node, resolved, label, _year_of(flow, node, iteration)) if base_model else (None, [])
+        said = {"yearNotes": notes} if notes else {}
         if payload is not None and not dry_run and not payload.options.get("dryRun"):
-            return {"payload": payload}
-        return {"dryRun": True, "path": resolved["path"], **{k: resolved[k] for k in ("scenario", "adjustments") if resolved[k]}}
+            return {"payload": payload, **said}
+        return {"dryRun": True, **said, "path": resolved["path"], **{k: resolved[k] for k in ("scenario", "adjustments") if resolved[k]}}
     if kind in ("extract", "feedback"):
         read = next(iter(walk.reads(node, iteration)), None)
         run_name = walk.entry(*read).get("runName") if read else None

@@ -281,6 +281,37 @@ def test_a_loop_starts_each_pass_from_the_result_of_the_one_before(flow: Flow, l
     assert_allclose([p["summary"]["total_cost"] for p in passes], [np.minimum(L, s).sum() * COST + np.maximum(L - s, 0).sum() * LOST for s in size], rtol=1e-6)
 
 
+def test_a_year_of_a_loop_is_solved_with_the_model_of_that_year(flow: Flow) -> None:
+    """g (40 MW) is there until 2040. "late" is built in 2035 and serves the rest. In 2040 only "late" is left. The price of carbon is that of the year."""
+    model = emitting()
+    unit = model["generators"][0]
+    model["generators"] = [{**unit, "build_year": 2030, "lifetime": 10}, {**unit, "name": "late", "build_year": 2035, "lifetime": 30}]
+    flow.open(model)
+    flow.save(box("base", "base"), box("price", "policy", "base", carbonPriceSchedule=[{"year": 2030, "price": 0}, {"year": 2035, "price": 10}, {"year": 2040, "price": 20}]),
+              box("run", "solve", "price", group="loop"), loop={"mode": "years", "years": [2030, 2035, 2040]})
+    cost = [p["summary"]["total_cost"] for p in flow.run()["run"].values()]
+    assert_allclose(cost, [TOTAL, L.sum() * (COST + FACTOR * 10), TOTAL + Q.sum() * FACTOR * 20], rtol=1e-6)
+    notes = " ".join(loop_of(flow)["notes"])
+    assert all(w in notes for w in ("2030: not there by build_year and lifetime: late.", "2040: not there by build_year and lifetime: g.", "2035: the model has no snapshot of that year"))
+
+
+def test_an_override_with_a_year_holds_in_that_pass_alone_and_the_snapshots_are_those_of_the_year(flow: Flow) -> None:
+    """The first 12 hours (30 MW) are in 2030, the last 12 (50 MW) in 2031, where the size is 50 MW."""
+    model = small()
+    for sheet in ("snapshots", "loads-p_set"):
+        model[sheet] = [{**r, "snapshot": r["snapshot"].replace("2030", "2031")} if i >= 12 else r for i, r in enumerate(model[sheet])]
+    flow.open(model)
+    flow.save(box("base", "base"), box("it", "edit", "base", **edits(column="p_nom", value=50, year=2031)), box("run", "solve", "it", group="loop"), loop={"mode": "years", "years": [2030, 2031]})
+    assert_allclose([p["summary"]["total_cost"] for p in flow.run()["run"].values()], [12 * 30 * COST, 12 * 50 * COST], rtol=1e-6)
+    assert [p.model["generators"][0]["p_nom"] for p in flow.sent] == [SIZE, 50]
+
+
+def test_an_override_for_a_year_that_is_not_solved_is_refused(flow: Flow) -> None:
+    flow.open(small())
+    flow.save(box("base", "base"), box("it", "edit", "base", **edits(column="p_nom", value=50, year=2033)), box("run", "solve", "it", group="loop"), loop={"mode": "years", "years": [2030, 2031]})
+    assert "it: override 1 is for 2033, but the years of the loop below it are 2030, 2031" in flow.refused()
+
+
 def settling(flow: Flow, *, damping: float, offset: float, **stop: Any) -> dict[str, dict[str, Any]]:
     """A loop until the cost settles, which hands on ``damping`` x size + ``offset``. The caches, and what the run says of the loop."""
     flow.open(small())

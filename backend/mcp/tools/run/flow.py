@@ -46,7 +46,10 @@ async def get_flow() -> Any:
         "nodes: [{id, groupId, parentId, order, name, kind: base|edit|policy|solve|extract|feedback|evaluate, "
         "params, sideFeeds}]}. loop of a loop group is {mode: years, years: [2030, 2035]} or {mode: convergence, metric, tolerance, maxIterations}: "
         "the loop stops when metric (total_cost, co2_emissions, any KPI) of every solve box in it moved by no more than tolerance (relative) from one pass "
-        "to the next, or after maxIterations passes; all three are required. Nodes (edit, policy, solve, evaluate) may bind RAGNAROK_Assumptions via "
+        "to the next, or after maxIterations passes; all three are required. "
+        "In a yearly loop each solve takes the model of its year: units outside build_year and lifetime are off, the snapshots of that year are used where the "
+        "model has them, else its snapshots stand for the year at the carbon price of the schedule for it; an override of an edit box with year: 2035 "
+        "holds in that pass alone. Nodes (edit, policy, solve, evaluate) may bind RAGNAROK_Assumptions via "
         "assumptionKey, assumptionBindings, ${assumption:<key>}, or @assumption:<key>. Open Flow screens refresh live."
     ),
 )
@@ -85,7 +88,7 @@ async def plan_flow(
         "for solve boxes, extracts duals/KPIs for side-feed arrows, carries loop state from year t to t+1 via Feedback "
         "boxes, and evaluates Collect/Compare boxes (including social-WACC re-annuitisation and checks). A call goes as far as the results reach: "
         "'waiting' names the boxes that need a solve still in the queue; call again when it is done. 'loops' says for each convergence loop how many passes "
-        "it took, the last change and whether it converged (false = maxIterations reached without settling). dry_run=true "
+        "it took, the last change and whether it converged (false = maxIterations reached without settling), and for a yearly loop what each year changed (notes). dry_run=true "
         "checks without queueing solves; force=true ignores cached hashes. Re-call with confirm=true to run."
     ),
 )

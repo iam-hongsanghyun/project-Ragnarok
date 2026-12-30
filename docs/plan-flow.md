@@ -180,6 +180,9 @@ Left (user-defined directories & loops)    Right (aligned boxes & branches insid
   - Stop rule of a convergence loop: `metric`, `tolerance` and `maxIterations` of the loop are the user's and required. After each pass
     `|m_t - m_(t-1)| / max(|m_t|, |m_(t-1)|)` of every solve box in the loop is compared with the tolerance; the pass in which all are within it is the
     last one. `loops` of the plan, of the run and of an evaluate box says how it ended; "not converged" when the highest number of passes came first.
+  - Yearly loop: the pass of a year solves the model of that year (`backend/run/flow/year.py`). A unit outside `build_year <= year < build_year +
+    lifetime` is switched off; the run covers the snapshots of the year where the model has several years, else its snapshots stand for the year and pay
+    the carbon price that the schedule has for it; an override with a `year` holds in that pass alone. `loops[].notes` says what each year changed.
   - Marked with the `Experimental` badge and inline notice when `showExperimental` is on.
 - **Project storage (`docs/project-file.md`)**: stored inside `project.db` (flow definition + node
   run-cache references in `_app_state` under `ragnarok:flow:definition`) so opening the project
