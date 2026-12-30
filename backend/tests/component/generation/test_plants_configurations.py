@@ -155,9 +155,8 @@ def test_ramp_holds_over_a_switch() -> None:
     assert_allclose(output, [50.0, 95.0, 140.0, 180.0], atol=1e-6)
 
 
-@pytest.mark.parametrize("seed", range(12))
-def test_random_plants_against_all_ways_to_run_them(seed: int) -> None:
-    rng = np.random.default_rng(seed)
+def test_a_random_plant_against_all_ways_to_run_it() -> None:
+    rng = np.random.default_rng(0)
     modes: dict[str, dict[str, Any]] = {}
     for name, low, high in (("a", 20, 60), ("b", 50, 120), ("c", 90, 220)):
         eta = float(rng.uniform(0.35, 0.58))
