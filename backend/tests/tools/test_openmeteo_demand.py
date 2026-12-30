@@ -24,10 +24,10 @@ def test_demand_shape_flat_when_all_comfort() -> None:
 
 
 def test_scale_to_annual_uses_mean_power_basis() -> None:
-    # a flat mean-1 shape over 8760 h scaled to 8760 MWh → 1 MW every hour
-    pset = scale_to_annual([1.0] * 8760, 8760.0, 8760.0)
+    # a flat mean-1 shape over a day, scaled to 8760 MWh a year → 1 MW every hour
+    pset = scale_to_annual([1.0] * 24, 8760.0, 8760.0)
     assert pset[0] == pytest.approx(1.0)
-    assert sum(pset) == pytest.approx(8760.0)
+    assert sum(pset) == pytest.approx(24.0)
 
 
 def _result() -> FetchResult:

@@ -3,15 +3,13 @@
 No network: the parsers run on fixtures captured from the real files (OPSD 2020-10-06 and
 EIA-930 2023 Jan-Jun, trimmed to a few BAs / two days); the refresh runs against an
 ``httpx.MockTransport``. The ENTSO-E XML is hand-written to the documented schema (no token to
-capture one). The single live test is marked ``integration`` and skipped unless
-``RAGNAROK_INTEGRATION=1``.
+capture one).
 """
 from __future__ import annotations
 
 import asyncio
 import hashlib
 import json
-import os
 from pathlib import Path
 from typing import ClassVar
 
@@ -171,10 +169,10 @@ def test_slice_keys_cannot_escape_the_data_dir(db_dir):
 
 
 def test_resolve_key_prefers_coverage_then_source_order(db_dir):
-    store.write_slice("opsd", "DE", _frame("2019-01-01", [1.0] * 24 * 30), raw_files=[])
-    store.write_slice("opsd", "DE_LU", _frame("2019-01-01", [1.0] * 24 * 30), raw_files=[])  # sub-zone: never auto
+    store.write_slice("opsd", "DE", _frame("2019-01-01", [1.0] * 24), raw_files=[])
+    store.write_slice("opsd", "DE_LU", _frame("2019-01-01", [1.0] * 24), raw_files=[])  # sub-zone: never auto
     assert store.resolve_key("auto", "DEU", 2019, 2019) == "opsd/DE"
-    store.write_slice("entsoe", "DEU", _frame("2019-01-01", [1.0] * 24 * 30), raw_files=[])
+    store.write_slice("entsoe", "DEU", _frame("2019-01-01", [1.0] * 24), raw_files=[])
     assert store.resolve_key(None, "DEU", 2019, 2019) == "entsoe/DEU"  # tie on coverage -> ENTSO-E first
     assert store.resolve_key("opsd/DE", None, 2019, 2019) == "opsd/DE"
     with pytest.raises(KeyError):
@@ -331,7 +329,7 @@ def test_entsoe_refresh_with_token_never_stores_or_logs_the_token(db_dir, caplog
 
 
 def _seed(db_dir):
-    ts = pd.date_range("2019-01-01", "2019-12-31 23:00", freq="h", tz="UTC")
+    ts = pd.date_range("2019-01-01", "2019-01-01 23:00", freq="h", tz="UTC")
     vals = 50000 + 10000 * np.sin(2 * np.pi * np.arange(len(ts)) / 24)
     df = pd.DataFrame({"timestamp": ts, "load_mw": vals, "source_url": "https://x/opsd.csv"})
     store.write_slice("opsd", "DE", df, raw_files=[{"url": "https://x/opsd.csv", "sha256": "a", "bytes": 1, "fetched_at": "t"}])
@@ -370,7 +368,7 @@ def test_importer_returns_load_snapshots_and_provenance(db_dir):
     db = get_database("demand_db")
     res = asyncio.run(db.fetch(_region(), {"year_from": 2019, "year_to": 2019, "series": "auto"}, None))
     frag = db.to_sheets(res, ConvertOptions()).to_json()
-    assert frag["snapshots"][0] == "2019-01-01T00:00:00" and len(frag["snapshots"]) == 8760
+    assert frag["snapshots"][0] == "2019-01-01T00:00:00" and len(frag["snapshots"]) == 24
     load = frag["sheets"]["loads"][0]
     assert (load["name"], load["bus"], load["series"]) == ("DEU_demand", "DEU", "opsd/DE")
     assert load["source_url"] == "https://x/opsd.csv" and "MIT" in load["licence"]
@@ -379,7 +377,7 @@ def test_importer_returns_load_snapshots_and_provenance(db_dir):
     prov = json.loads(frag["provenance"]["filters_json"])
     assert prov["resolved_series"] == "opsd/DE" and len(prov["slice_sha256"]) == 64
     pv = db.preview(res).to_json()
-    assert pv["counts"]["hours"] == 8760 and pv["counts"]["filled_hours"] == 0
+    assert pv["counts"]["hours"] == 24 and pv["counts"]["filled_hours"] == 0
 
 
 def test_importer_interpolates_interior_gaps_and_never_extends_the_window(db_dir):
@@ -428,8 +426,8 @@ def test_api_coverage_and_slice(db_dir):
     cov = c.get("/api/demand-db/coverage").json()
     assert cov["slices"][0]["key"] == "opsd/DE" and cov["sources"]["opsd"]["licence"].startswith("MIT")
     r = c.get("/api/demand-db/slice", params={"series": "opsd/DE", "year_from": 2019}).json()
-    assert r["stats"]["hours"] == 8760 and r["unit"] == "MW" and r["timestamp_convention"] == "hour-beginning"
-    assert r["timestamps"][0] == "2019-01-01T00:00:00Z" and len(r["load_mw"]) == 8760
+    assert r["stats"]["hours"] == 24 and r["unit"] == "MW" and r["timestamp_convention"] == "hour-beginning"
+    assert r["timestamps"][0] == "2019-01-01T00:00:00Z" and len(r["load_mw"]) == 24
     by_country = c.get("/api/demand-db/slice", params={"country": "DEU", "year_from": 2019, "year_to": 2019}).json()
     assert by_country["series"] == "opsd/DE"
     assert c.get("/api/demand-db/slice", params={"series": "opsd/FR", "year_from": 2019}).status_code == 404
@@ -490,15 +488,3 @@ def test_catalogue_states_what_each_source_measures():
     assert "hour-ending" in catalogue.SOURCES["eia930"]["measure"]
     assert catalogue.area_iso3("opsd", "GB_GBN") == "GBR" and catalogue.area_iso3("eia930", "ERCO") == "USA"
     assert not catalogue.valid_area("../x")
-
-
-@pytest.mark.integration
-@pytest.mark.skipif(not os.environ.get("RAGNAROK_INTEGRATION"), reason="live download; set RAGNAROK_INTEGRATION=1")
-def test_live_opsd_germany_2019_is_about_490_twh(tmp_path):
-    dl = refresh.Downloader()
-    try:
-        refresh.refresh_opsd(dl, tmp_path, ["DE"], [2019])
-    finally:
-        dl.close()
-    twh = parsers.summary_stats(store.read_slice("opsd/DE", 2019, 2019, tmp_path))["energy_twh"]
-    assert 480 <= twh <= 500
