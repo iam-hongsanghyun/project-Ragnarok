@@ -40,12 +40,12 @@ def _units(model: dict[str, Any], g: float = 130.0, dear: list[float] | None = N
 
 
 def _reserve(mw: float = 30, flex: bool = True, products: Any = (), **more: Any) -> dict[str, Any]:
-    first = {"enabled": True, "requirementType": "fixed", "requirementMw": mw, "providerSelector": "carrier=gas", **({"includeFlexDemand": True} if flex else {}), **more}
+    first = {"enabled": True, "requirementType": "fixed", "requirementMw": mw, "providerSelector": "carrier=gas", "reserveDurationHours": 1, **({"includeFlexDemand": True} if flex else {}), **more}
     return {"reserveConfig": {**first, **({"products": list(products)} if products else {})}}
 
 
 def _down(mw: float, **more: Any) -> dict[str, Any]:
-    return {"name": "down", "direction": "down", "requirementMw": mw, "providerSelector": "carrier=gas", "includeFlexDemand": True, "shortfallPrice": 30, **more}
+    return {"name": "down", "direction": "down", "requirementMw": mw, "providerSelector": "carrier=gas", "reserveDurationHours": 1, "includeFlexDemand": True, "shortfallPrice": 30, **more}
 
 
 def _price(block: dict[str, Any]) -> list[float]:
@@ -93,7 +93,7 @@ def test_a_reduction_holds_what_its_power_and_energy_allow() -> None:
 def test_two_products_and_two_resources_never_use_a_mw_twice() -> None:
     """A load of 20 MW with two reductions of 15: they hold 20 together and not 30, for both products together."""
     a, b = ({**CUTS, "name": x, "p_max_mw": 15} for x in "ab")
-    slow = {"name": "slow", "direction": "up", "requirementMw": 25, "providerSelector": "carrier=gas", "includeFlexDemand": True, "shortfallPrice": 20}
+    slow = {"name": "slow", "direction": "up", "requirementMw": 25, "providerSelector": "carrier=gas", "reserveDurationHours": 1, "includeFlexDemand": True, "shortfallPrice": 20}
     got = _run(_units(_model(a, b, load=[20.0] * 4), g=20), **_reserve(15, shortfallPrice=30, products=[slow]))
     held = sum(np.array(_series(got, "generators-" + s, "load_shedding_elastic_" + x)) for s in ("r_flex", "r2_flex") for x in "ab")
     np.testing.assert_allclose(held, 20, atol=1e-6)
@@ -303,7 +303,7 @@ def test_every_stage_of_a_chain_holds_it(store: Path) -> None:  # noqa: F811
     model = _fleet()
     cut["load"] = model["loads"][0]["name"]
     model["RAGNAROK_FlexDemand"] = [job, cut]
-    for (stage, _), run in _runs(store, model, reserveConfig={**RESERVE, "providerSelector": "carrier=coal", "includeFlexDemand": True}).items():
+    for (stage, _), run in _runs(store, model, reserveConfig={**RESERVE, "providerSelector": "carrier=coal", "reserveDurationHours": 1, "includeFlexDemand": True}).items():
         block = run["result"]["reserve"] if "result" in run else run["reserve"]
         assert block["enabled"] and any(x["carrier"] == "Flexible demand" for x in block["byGenerator"]), stage
         assert all(h["value"] >= r["value"] - 1e-5 for h, r in zip(block["providedMwSeries"], block["requirementMwSeries"])), stage

@@ -15,10 +15,12 @@ from backend.app.hook_registry import module_hooks
 from backend.market.structure.stages.chain import mt_update, paths, stages
 from backend.run.engine.results import run_pypsa
 from backend.tests.component.demand.test_flex_demand_time import SCENARIO, _days, _resource, _series
-from backend.tests.market.market.test_fuel_contracts import DAY, costs, one
+from backend.tests.market.market.test_fuel_contracts import costs, one
 from backend.tests.market.market.test_no_contract_baseline import priced
 from backend.tests.market.policy.test_co2_only_baseline import SCENARIO as OWN_SCENARIO
 
+#: The two days of ``priced`` as a part of the year.
+DAY = 48 / 8760.0
 #: Day 2 is the cheapest, day 4 the dearest; inside a day the price rises by the hour.
 PRICES = [base + h for base in (40, 10, 60, 100) for h in range(24)]
 JOB = {"name": "job", "kind": "serve", "bus": "b", "p_max_mw": 20, "energy_mwh": 600}

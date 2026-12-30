@@ -1,7 +1,7 @@
 """Yearly pollutant limits in a whole chain over two investment periods: LT, then MT and ST of each single year (models of test_chain_periods).
 
-``base`` and ``late`` emit 1 kg of dust per MWh of electricity, ``peak`` none. Without a limit they carry 30,000 MWh in 2030 and 60,000 MWh in
-2040. The limits leave 20 t and 45 t in the 200 h of a period, so 20,000 MWh and 45,000 MWh.
+``base`` and ``late`` emit 1 kg of dust per MWh of electricity, ``peak`` none. Without a limit they carry 3,600 MWh in 2030 and 7,200 MWh in
+2040. The limits leave 2.4 t and 5.4 t in the 24 h of a period, so 2,400 MWh and 5,400 MWh.
 """
 from __future__ import annotations
 
@@ -19,13 +19,13 @@ from backend.tests.market.structure.test_chain_periods import (
 )
 from backend.tests.market.structure.test_chain_run import store  # noqa: F401
 
-PER_YEAR = 8760.0 / 200.0
+PER_YEAR = 8760.0 / 24.0
 
 
 def _dusty() -> dict[str, Any]:
     factors = [{"pollutant": "dust", target: name, "factor": f, "unit": "kg/MWh_electric"} for target, name, f in
                (("generator", "base", 1.0), ("generator", "late", 1.0), ("carrier", "gas", 0.0))]
-    rows = [{"name": "dust", "limit": 20.0 * PER_YEAR}, {"name": "dust", "year": 2040, "limit": 45.0 * PER_YEAR, "price": 1000.0}]
+    rows = [{"name": "dust", "limit": 2.4 * PER_YEAR}, {"name": "dust", "year": 2040, "limit": 5.4 * PER_YEAR, "price": 1000.0}]
     return {**_built(), "RAGNAROK_Pollutants": rows, "RAGNAROK_EmissionFactors": factors}
 
 
@@ -40,7 +40,7 @@ def test_every_year_of_a_pathway_keeps_its_own_limit(store: Path, with_lt: bool)
     years, seen = _limited(store, model, chain)
     if with_lt:
         _lt_binds(seen)
-    for year, tonnes in ((2030, 20.0), (2040, 45.0)):
+    for year, tonnes in ((2030, 2.4), (2040, 5.4)):
         run = years[year]
         dust = next(p for p in run["result"]["pollutants"]["pollutants"] if p["name"] == "dust")
         [row] = dust["limits"]

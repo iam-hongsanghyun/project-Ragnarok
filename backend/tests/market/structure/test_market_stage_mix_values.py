@@ -60,6 +60,7 @@ def company(tables: Tables, step: Row) -> Tables:
 def model(**more: Any) -> Tables:
     tables = full(system(RAGNAROK_SimBaseline=settings(last_year=LAST, series_year=None), **more))
     tables["RAGNAROK_Sim_state_accounts"] += [{"actor": a["actor"], "account": "debt", "value": 0, "rate": 0.05} for a in tables["RAGNAROK_SimActors"]]
+    tables["RAGNAROK_SimMarket"] = [*tables["RAGNAROK_SimMarket"], {"name": "shortage_sets_price", "value": "yes"}]
     return tables
 
 
