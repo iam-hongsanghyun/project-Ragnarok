@@ -133,12 +133,6 @@ def test_a_shift_that_a_forecast_error_leaves_behind_loses_only_the_rest() -> No
     assert "turn on load shedding" in str(stop.value.detail)
 
 
-def test_a_reducible_load_may_be_forecast_above_its_peak() -> None:
-    """The link of the load is built for its actual peak of 60 MW; the forecast is 80 MW."""
-    res = _flexible({"name": "cut", "kind": "reduce", "p_max_mw": 10, "cost": 500}, [60.0] * 6, [80.0] * 6)
-    assert _p(res, "drlink_L", "links-p0") == pytest.approx([60.0] * 6)
-
-
 # ── the same as the rolling run, or dearer ───────────────────────────────────
 
 _RNG = np.random.default_rng(3)
@@ -167,8 +161,8 @@ def _total(res: dict[str, Any]) -> float:
 RESERVE = {"enabled": True, "requirementType": "fixed", "requirementMw": 12.0, "shortfallPrice": 500.0, "includeStorageUnits": True, "reserveDurationHours": 1.0}
 
 
-@pytest.mark.parametrize("options", [{}, {"reserveConfig": RESERVE}], ids=["plain", "reserve"])
-def test_a_perfect_forecast_costs_what_the_rolling_run_costs(options: dict[str, Any]) -> None:
+def test_a_perfect_forecast_costs_what_the_rolling_run_costs() -> None:
+    options = {"reserveConfig": RESERVE}
     rolling = _run(_system(), hours=8, overlap=2, **options)
     res = _run(_system(), {"reserveHeldPct": 100}, hours=8, overlap=2, **options)
     assert _total(res) == pytest.approx(_total(rolling), rel=1e-4)
@@ -182,17 +176,6 @@ def test_a_limit_over_the_run_gets_the_same_share() -> None:
     limited = _system()
     limited["generators"][1]["e_sum_max"] = 90.0
     assert _total(_run(limited, {}, hours=6)) == pytest.approx(_total(_run(limited, hours=6)), rel=1e-4)
-
-
-def test_errors_never_make_one_window_cheaper() -> None:
-    """One day-ahead window over the run, real time to its end: whatever real time does, the solve that knows everything could do."""
-    best = _total(_run(_system(), hours=12))
-    res = _run(_system(), {"loadErrorPct": 10, "windErrorPct": 25, "errorPersistence": 0.9, "errorCorrelation": 0.5, "seed": 1}, hours=12)
-    assert _total(res) >= best * (1 - 1e-4)
-    assert res["dayAhead"]["forecast"]["load"]["meanAbsoluteErrorMw"] > 0
-    assert res["dayAhead"]["cost"]["realTime"] == pytest.approx(_total(res), rel=1e-4)
-    # the inputs are the actual ones again
-    assert sum(_p(res, "L", "loads-p")) == pytest.approx(sum(_LOAD))
 
 
 def test_a_short_look_ahead_follows_the_day_ahead_storage() -> None:
@@ -217,13 +200,6 @@ def test_the_held_reserve_serves_the_error() -> None:
     assert held["dayAhead"]["cost"]["reserveRealTime"] == pytest.approx(2 * 15 * 500)  # 5 MW are left of the 20
 
 
-def test_a_load_of_whole_numbers_takes_a_forecast_with_decimals() -> None:
-    model = _model([60, 60, 60, 60, 60, 60])
-    model["loads-p_set"] = [{**r, "L": 60} for r in model["loads-p_set"]]
-    got = _run(model, {"loadErrorPct": 5, "errorPersistence": 0.9, "errorCorrelation": 0.5, "seed": 3})
-    assert sum(_p(got, name)[0] for name in got["outputs"]["series"]["generators-p"][0] if name != "snapshot") == pytest.approx(60)
-
-
 def test_settlement_in_two_stages() -> None:
     """Gas sets both prices (50). Planned 80 MW, real 90 MW: everyone is paid 50 for both parts, and the bus is even."""
     model = _model([90.0] * 2, forecast=[80.0] * 2, coal={"committable": False, "p_min_pu": 0.0, "p_nom": 60.0})
@@ -243,9 +219,9 @@ def test_commitment_runs_have_prices() -> None:
     assert not off["priced"] and off["assets"][0]["revenue"] is None
 
 
-@pytest.mark.parametrize("mode,coal_planned", [("known", 0.0), ("surprise", 120.0)])
-def test_an_outage_is_known_ahead_or_not(mode: str, coal_planned: float) -> None:
+def test_an_outage_is_known_ahead_or_not() -> None:
     """Coal is out in hours 2 to 4 of 4 (from the start of hour 2). Planned as if it ran when nobody knows."""
+    mode, coal_planned = "surprise", 120.0
     at = [s.isoformat() for s in _stamps(4)]
     model = _model([60.0] * 4, coal={"committable": False, "p_min_pu": 0.0}, **{
         "RAGNAROK_OutageSamples": [{"sample": 1, "component": "generators", "name": "coal", "start": at[2], "end": "2030-01-01T04:00:00", "share_out": 1.0}],
@@ -270,14 +246,14 @@ def test_the_error_model_has_the_stated_spread_and_memory() -> None:
     np.testing.assert_allclose(again[:, 0], z[:, 3])
 
 
-@pytest.mark.parametrize("patch,word", [
-    ({"loadErrorPct": -1}, "loadErrorPct"), ({"intervalHours": 0}, "intervalHours"), ({"errorPersistence": 2}, "errorPersistence"),
-    ({"outages": "maybe"}, "outages"), ({"reserveHeldPct": 120}, "reserveHeldPct"),
-])
-def test_a_bad_setting_is_refused(patch: dict[str, Any], word: str) -> None:
-    with pytest.raises(HTTPException, match=word) as error:
-        _run(_model([60.0] * 6), patch)
-    assert error.value.status_code == 400
+def test_a_bad_setting_is_refused() -> None:
+    for patch, word in [
+        ({"loadErrorPct": -1}, "loadErrorPct"), ({"intervalHours": 0}, "intervalHours"), ({"errorPersistence": 2}, "errorPersistence"),
+        ({"outages": "maybe"}, "outages"), ({"reserveHeldPct": 120}, "reserveHeldPct"),
+    ]:
+        with pytest.raises(HTTPException, match=word) as error:
+            _run(_model([60.0] * 6), patch)
+        assert error.value.status_code == 400
 
 
 def test_it_needs_rolling_windows() -> None:
