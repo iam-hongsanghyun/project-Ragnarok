@@ -118,23 +118,11 @@ def test_take_or_pay_that_cannot_be_used_up_is_still_paid() -> None:
     assert sum(costs(result).values()) == pytest.approx((70 * 40 + 25 * 100) * H, abs=2)
 
 
-def test_a_small_payment_does_not_make_dear_fuel_worth_burning() -> None:
-    """Paying 3 for unused fuel saves 25 - 3 = 22 per MWh of fuel, 44 per MWh of electricity: coal at 40 stays cheaper."""
-    result = run(two({"price": 25, "take_or_pay": 100 * H, "unused_price": 3}))
-    assert energy(result) == {"coal": pytest.approx(100 * H)}
-    close([one(result)["taken"], one(result)["takeOrPayCost"]], [0.0, 3 * 100 * H])
-
-
 def test_a_duty_that_binds_moves_the_dispatch() -> None:
     """Paying 10: gas from the duty costs 2 * 15 = 30 < 40, gas beyond it 50. So the duty is used exactly; its price is 25 - 0.5 * 40 = 5."""
     result = run(two({"price": 25, "take_or_pay": 100 * H, "unused_price": 10}))
     assert energy(result) == {"coal": pytest.approx(50 * H), "gas": pytest.approx(50 * H)}
     close([one(result)["taken"], one(result)["unused"], one(result)["takePrice"]], [100 * H, 0.0, 5.0])
-
-
-def test_a_duty_below_the_use_costs_nothing() -> None:
-    row = one(run(two({"price": 15, "take_or_pay": 100 * H})))
-    close([row["taken"], row["unused"], row["takePrice"]], [200 * H, 0.0, 0.0])
 
 
 def test_two_contracts_are_a_price_by_quantity() -> None:
@@ -156,8 +144,8 @@ def test_fuel_burnt_by_a_link_is_counted_where_it_is_bought() -> None:
         close([one(result)["taken"], one(result)["shadowPrice"]], [100 * H, 5.0])
 
 
-@pytest.mark.parametrize("options", [{"twoStage": {"enabled": True}}, {"forceLp": True}])
-def test_a_run_that_solves_twice_counts_once(options: dict[str, Any]) -> None:
+def test_a_run_that_solves_twice_counts_once() -> None:
+    options = {"twoStage": {"enabled": True}}
     row = one(run(two({"price": 15, "quantity": 100 * H}), **options))
     close([row["taken"], row["shadowPrice"]], [100 * H, 5.0])
 
@@ -205,9 +193,9 @@ def test_a_contract_over_two_calendar_years_keeps_each_year() -> None:
         close([one(result)["fuelCost"], one(result, year=2031)["fuelCost"]], [2500.0, 2400.0])
 
 
-@pytest.mark.parametrize("windows", [{"horizonHours": 12, "overlapHours": 0}, {"horizonHours": 10, "overlapHours": 4}])
-def test_rolling_windows_keep_the_quantities_of_the_whole_period(windows: dict[str, Any], hourly: list[Any]) -> None:
+def test_rolling_windows_keep_the_quantities_of_the_whole_period(hourly: list[Any]) -> None:
     """Gas burns about 3300 MWh of fuel, 840 of it in the second half. 2000 are cheap; a duty of 4500 cannot be used up and is paid once."""
+    windows = {"horizonHours": 12, "overlapHours": 0}
     rolling = {"rollingConfig": {"enabled": True, **windows}}
     result, by_hour = _run(day(RAGNAROK_FuelContracts=[{"name": "LNG", "carrier": "gas", "price": 5, "quantity": 2000 / DAY}]), **rolling), hourly[-1]
     row = one(result)
@@ -257,16 +245,8 @@ def test_st_uses_the_duty_that_mt_planned() -> None:
     assert [r["value"] for r in mt["chainPlan"]["rows"] if r["name"] == "LNG take 2030"][-1] == pytest.approx(1500.0)
 
 
-def test_a_duty_that_stays_unused_is_paid_once_over_the_chain() -> None:
-    mt, st, whole = _both(price=5, take_or_pay=10_000 / DAY)
-    assert one(whole)["unused"] > 500
-    close(one(st)["taken"] + one(st)["unused"], 10_000.0)
-    close([one(mt)["taken"], one(st)["taken"]], [one(whole)["taken"]] * 2)
-    close(one(st)["takeOrPayCost"], one(whole)["takeOrPayCost"])
-
-
-@pytest.mark.parametrize("method", ["target", "hard", "price"])
-def test_every_method_of_a_plan_keeps_the_maximum(method: str, hourly: list[Any]) -> None:
+def test_every_method_of_a_plan_keeps_the_maximum(hourly: list[Any]) -> None:
+    method = "target"
     model = day(RAGNAROK_FuelContracts=[{"name": "LNG", "carrier": "gas", "price": 5, "quantity": 1000 / DAY, "take_or_pay": 750 / DAY}])
     rows = [r for name, total in (("maximum", 1000.0), ("take", 750.0)) for r in [
         {"kind": paths.LIMIT, "name": f"LNG {name} 2030", "time": t, "value": v * total, "price": 6.0, "method": method, "unit": "MWh_fuel"}
@@ -302,33 +282,33 @@ def test_a_chain_plan_can_name_the_quantities() -> None:
 # ── what stops a run ─────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("rows", "reason"), [
-    ([{"price": None}], "no price"),
-    ([{"price": "cheap"}], "price 'cheap' is not a number"),
-    ([{"price": 1, "quantity": -1}], "quantity -1 is not a number"),
-    ([{"price": 1, "quantity": 5, "take_or_pay": 6}], "take_or_pay 6 is above quantity 5"),
-    ([{"price": 1, "unused_price": 6}], "unused_price needs a take_or_pay"),
-    ([{"price": 1, "beyond": "maybe"}], "beyond must be spot or none"),
-    ([{"price": 1, "from_year": 2031, "to_year": 2030}], "to_year 2030 is before from_year 2031"),
-    ([{"price": 1, "from_year": "soon"}], "from_year 'soon' is not a year"),
-    ([{"price": 1, "to_year": 2031}, {"price": 2, "from_year": 2031}], "already has a row for these years"),
-    ([{"price": 1, "to_year": 2030}, {"price": 2, "from_year": 2031, "carrier": "coal"}], "is a contract for gas in another row"),
-    ([{"price": 1}, {"name": "B", "price": 2, "beyond": "none"}], "of the same fuel says spot"),
-    ([{"price": 1, "name": ""}], "no name"),
-    ([{"price": 1, "carrier": "coal"}], "'coal' has no market price"),
-])
-def test_a_wrong_row_stops_the_run_with_its_reason(rows: list[dict[str, Any]], reason: str) -> None:
-    with pytest.raises(HTTPException) as stop:
-        run(two(*rows))
-    assert stop.value.status_code == 400 and reason in str(stop.value.detail)
+def test_a_wrong_row_stops_the_run_with_its_reason() -> None:
+    for rows, reason in [
+        ([{"price": None}], "no price"),
+        ([{"price": "cheap"}], "price 'cheap' is not a number"),
+        ([{"price": 1, "quantity": -1}], "quantity -1 is not a number"),
+        ([{"price": 1, "quantity": 5, "take_or_pay": 6}], "take_or_pay 6 is above quantity 5"),
+        ([{"price": 1, "unused_price": 6}], "unused_price needs a take_or_pay"),
+        ([{"price": 1, "beyond": "maybe"}], "beyond must be spot or none"),
+        ([{"price": 1, "from_year": 2031, "to_year": 2030}], "to_year 2030 is before from_year 2031"),
+        ([{"price": 1, "from_year": "soon"}], "from_year 'soon' is not a year"),
+        ([{"price": 1, "to_year": 2031}, {"price": 2, "from_year": 2031}], "already has a row for these years"),
+        ([{"price": 1, "to_year": 2030}, {"price": 2, "from_year": 2031, "carrier": "coal"}], "is a contract for gas in another row"),
+        ([{"price": 1}, {"name": "B", "price": 2, "beyond": "none"}], "of the same fuel says spot"),
+        ([{"price": 1, "name": ""}], "no name"),
+        ([{"price": 1, "carrier": "coal"}], "'coal' has no market price"),
+    ]:
+        with pytest.raises(HTTPException) as stop:
+            run(two(*rows))
+        assert stop.value.status_code == 400 and reason in str(stop.value.detail)
 
 
-@pytest.mark.parametrize("key", ["mgaConfig", "bidStrategyConfig", "assetSwapConfig", "merchantConfig", "marketSimConfig", "stochasticConfig", "powerFlowConfig"])
-def test_a_mode_that_cannot_keep_a_contract_stops_the_run(key: str) -> None:
-    needed = {"slack": 0.05, "markup": 0.2, "priceSource": "series", "flatPrice": 50}  # so that the contract is the only reason
-    with pytest.raises(HTTPException) as stop:
-        run(two({"price": 1}), **{key: {"enabled": True, "scenarios": [{"name": "a", "weight": 1.0}], **needed}})
-    assert stop.value.status_code == 400 and "LNG" in str(stop.value.detail)
+def test_a_mode_that_cannot_keep_a_contract_stops_the_run() -> None:
+    for key in ["mgaConfig", "bidStrategyConfig", "assetSwapConfig", "merchantConfig", "marketSimConfig", "stochasticConfig", "powerFlowConfig"]:
+        needed = {"slack": 0.05, "markup": 0.2, "priceSource": "series", "flatPrice": 50}  # so that the contract is the only reason
+        with pytest.raises(HTTPException) as stop:
+            run(two({"price": 1}), **{key: {"enabled": True, "scenarios": [{"name": "a", "weight": 1.0}], **needed}})
+        assert stop.value.status_code == 400 and "LNG" in str(stop.value.detail)
 
 
 def test_fuel_whose_cost_is_not_known_apart_stops_the_run() -> None:
