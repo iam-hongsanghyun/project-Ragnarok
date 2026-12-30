@@ -30,9 +30,11 @@ run_store = use("history.run_store")
 run_queue = use("queue.queue")
 queue_submit = use("queue.submit")
 RunPayload = use("session.RunPayload")
+number = use("utils.number")
 
 #: Settings of a run that a carry rule can write; any other ``to`` is a column of the units.
 CARRY_SETTINGS = ("carbonPrice", "discountRate", "co2Cap")
+ADJUST_OPS = ("set", "multiply", "add")
 
 #: Sheets that are no part of what a solve reads, by the start of their name: an assumption counts where a box uses it, and the log and the copy of the
 #: settings change with every action; a library of scenarios is no input of a run.
@@ -380,7 +382,7 @@ def resolve_branch(
         elif kind == "edit":
             year = _year_of(flow, path[-1], iteration)
             adjustments.extend(
-                {k: v for k, v in adj.items() if k != "year"} for adj in params.get("adjustments") or [] if adj.get("year") in (None, "") or _whole(adj["year"]) == year
+                {**{k: v for k, v in adj.items() if k != "year"}, "box": step["name"]} for adj in params.get("adjustments") or [] if adj.get("year") in (None, "") or _whole(adj["year"]) == year
             )
         elif kind == "policy":
             if params.get("disableCo2Cap"):
@@ -463,39 +465,54 @@ def project_inputs(session_id: str) -> Callable[[dict[str, Any], dict[str, Any]]
     return inputs
 
 
+def _apply_adjustment(model: dict[str, list[dict[str, Any]]], adj: dict[str, Any]) -> None:
+    """Change the cells that one override names; an override that would change nothing is an error, never passed over."""
+    sheet, col = str(adj.get("sheet") or "").strip(), str(adj.get("column") or "").strip()
+    op, val = str(adj.get("op") or "set").strip().lower(), adj.get("value")
+    where = f"{adj['box']}: " if adj.get("box") else ""
+    if op not in ADJUST_OPS:
+        raise FlowValidationError(f"{where}the operation on {sheet}.{col} is {op!r}, which is not one of {', '.join(ADJUST_OPS)}.")
+    if not isinstance(model.get(sheet), list):
+        raise FlowValidationError(f"{where}the model has no sheet {sheet!r}, so {col} cannot be changed.")
+    rows = [r for r in model[sheet] if isinstance(r, dict)]
+    if not rows:
+        raise FlowValidationError(f"{where}the sheet {sheet} has no row, so there is no {col} to change.")
+    if adj.get("name") not in (None, ""):
+        rows = [r for r in rows if str(r.get("name")) == str(adj["name"])]
+        if not rows:
+            raise FlowValidationError(f"{where}the sheet {sheet} has no row {str(adj['name'])!r}, so its {col} cannot be changed.")
+    carriers = {c.strip().lower(): c.strip() for c in str(adj.get("carrier") or "").split(",") if c.strip()}
+    if carriers:
+        found = {str(r.get("carrier") or "").strip().lower() for r in rows}
+        if missing := [name for key, name in carriers.items() if key not in found]:
+            raise FlowValidationError(f"{where}the sheet {sheet} has no row with the carrier {', '.join(missing)}, so its {col} cannot be changed.")
+        rows = [r for r in rows if str(r.get("carrier") or "").strip().lower() in carriers]
+    if op == "set":
+        for row in rows:
+            row[col] = val
+        return
+    by = number(val, None)
+    if by is None:
+        raise FlowValidationError(f"{where}{val!r} is no number to {op} {sheet}.{col} by.")
+    if blank := [str(r.get("name") or r.get("snapshot") or i) for i, r in enumerate(rows, start=1) if number(r.get(col), None) is None]:
+        raise FlowValidationError(f"{where}{sheet}.{col} has no number to {op} in the row(s) {', '.join(blank)}. Enter it in the model, or use 'set'.")
+    for row in rows:
+        row[col] = number(row[col]) * by if op == "multiply" else number(row[col]) + by
+
+
 def apply_adjustments_to_model(
     model: dict[str, list[dict[str, Any]]],
     adjustments: list[dict[str, Any]],
     co2_cap: float | None,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Return a deep-copied model with Flow edits and CO₂ cap applied."""
+    """Return a deep-copied model with Flow edits and CO₂ cap applied.
+
+    Raises:
+        FlowValidationError: an edit has nothing it can change: no such sheet, unit or carrier, or no number to multiply or add to.
+    """
     out = copy.deepcopy(model)
     for adj in adjustments:
-        sheet = str(adj.get("sheet") or "").strip()
-        col = str(adj.get("column") or "").strip()
-        op = str(adj.get("op") or "set").strip().lower()
-        val = adj.get("value")
-        if not sheet or not col or sheet not in out or not isinstance(out[sheet], list):
-            continue
-        carriers_raw = str(adj.get("carrier") or "").strip()
-        carriers = {c.strip().lower() for c in carriers_raw.split(",") if c.strip()} if carriers_raw else None
-        for row in out[sheet]:
-            if not isinstance(row, dict) or (adj.get("name") is not None and str(row.get("name")) != str(adj["name"])):
-                continue
-            if carriers is not None:
-                row_carrier = str(row.get("carrier") or "").strip().lower()
-                if row_carrier not in carriers:
-                    continue
-            if op == "set":
-                row[col] = val
-            elif op == "multiply":
-                cur = row.get(col)
-                if isinstance(cur, (int, float)) and isinstance(val, (int, float)):
-                    row[col] = cur * val
-            elif op == "add":
-                cur = row.get(col)
-                if isinstance(cur, (int, float)) and isinstance(val, (int, float)):
-                    row[col] = cur + val
+        _apply_adjustment(out, adj)
 
     if co2_cap is not None:
         gcs = list(out.get("global_constraints") or [])
@@ -636,7 +653,10 @@ def apply_feedback_rules(run_name: str, rules: list[dict[str, Any]]) -> dict[str
         ValueError: the run does not have what a rule carries.
     """
     carry: dict[str, Any] = {"adjustments": []}
-    static = (((run_store.get_run(run_name) or {}).get("result") or {}).get("outputs") or {}).get("static") or {}
+    bundle = run_store.get_run(run_name) or {}
+    static = ((bundle.get("result") or {}).get("outputs") or {}).get("static") or {}
+    # The units of the model that took part in the run: not those that the run itself added (lost load), nor those that were switched off.
+    own = {sheet: {str(r.get("name")) for r in rows if isinstance(r, dict) and r.get("active") is not False} for sheet, rows in (bundle.get("model") or {}).items()}
     for rule in rules or []:
         src, dst = str(rule.get("from") or "").strip(), str(rule.get("to") or "").strip()
         damping = float(rule.get("damping") if rule.get("damping") is not None else 1.0)
@@ -646,7 +666,7 @@ def apply_feedback_rules(run_name: str, rules: list[dict[str, Any]]) -> dict[str
                 raise ValueError(f"the run {run_name!r} has no {src!r} to carry into {dst}")
             carry[dst] = value * damping + offset
             continue
-        units = [(sheet, name, row[src]) for sheet, rows in static.items() for name, row in rows.items() if isinstance(row.get(src), (int, float))]
+        units = [(sheet, name, row[src]) for sheet, rows in static.items() for name, row in rows.items() if name in own.get(sheet, ()) and isinstance(row.get(src), (int, float))]
         if not units:
             raise ValueError(f"no unit of the run {run_name!r} has a result {src!r} to carry into {dst}")
         carry["adjustments"] += [{"sheet": sheet, "name": name, "column": dst, "op": "set", "value": value * damping + offset} for sheet, name, value in units]
@@ -907,7 +927,7 @@ class _Walk:
             for later in passes[passes.index(iteration) + 1:][:1]:
                 here = self.carried.setdefault((solve["id"], later), {"adjustments": []})
                 given = entry.get("summary") or {}
-                here["adjustments"] += given.get("adjustments") or []
+                here["adjustments"] += [{**a, "box": node["name"]} for a in given.get("adjustments") or []]
                 here.update({k: v for k, v in given.items() if k in CARRY_SETTINGS})
 
 

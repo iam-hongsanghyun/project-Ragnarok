@@ -182,6 +182,7 @@ def test_resolve_branch_applies_inheritance_side_feeds_and_model_edits() -> None
         "generators": [
             {"name": "pv_1", "carrier": "solar", "discount_rate": 0.08},
             {"name": "gas_1", "carrier": "gas", "discount_rate": 0.06},
+            {"name": "wind_1", "carrier": "wind", "discount_rate": 0.08},
         ],
         "global_constraints": [],
     }

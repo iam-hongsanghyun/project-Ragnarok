@@ -124,7 +124,6 @@ BOXES: dict[str, Box] = {
     "edit adds": Box("edit", edits(column="marginal_cost", op="add", value=2), TOTAL + 2 * Q.sum()),
     "edit multiplies": Box("edit", edits(column="p_nom", op="multiply", value=1.25), L.sum() * COST),
     "edit of a carrier": Box("edit", edits(column="p_nom", carrier="gas", value=50), L.sum() * COST),
-    "edit of another carrier": Box("edit", edits(column="p_nom", carrier="wind", value=50), TOTAL),
     "carbon price": Box("policy", {"carbonPrice": 20}, TOTAL + Q.sum() * FACTOR * 20, emitting()),
     "carbon price by year": Box("policy", {"carbonPriceSchedule": [{"year": 2030, "price": 20}]}, TOTAL + Q.sum() * FACTOR * 20, emitting()),
     # 210 t leave 420 MWh to gas, the rest is lost load
@@ -177,6 +176,27 @@ def test_a_box_names_what_is_missing_before_anything_is_queued(flow: Flow, name:
     flow.save(box("base", "base"), *boxes)
     said = flow.refused()
     assert what in said and where in said and (name == "assumption" or "it: " in said), said
+
+
+IMPOSSIBLE: dict[str, tuple[dict[str, Any], tuple[str, ...]]] = {
+    "sheet": ({"sheet": "turbines", "column": "p_nom", "value": 1}, ("no sheet 'turbines'", "p_nom")),
+    "sheet without a row": ({"sheet": "links", "column": "p_nom", "value": 1}, ("links has no row", "p_nom")),
+    "row": ({"column": "p_nom", "name": "h", "value": 1}, ("generators has no row 'h'", "p_nom")),
+    "carrier": ({"column": "p_nom", "carrier": "gas, wind", "value": 1}, ("generators has no row with the carrier wind", "p_nom")),
+    "multiply an empty cell": ({"column": "p_nom_max", "op": "multiply", "value": 2}, ("generators.p_nom_max has no number to multiply", " g.")),
+    "add to an empty cell": ({"column": "p_nom_max", "op": "add", "value": 2}, ("generators.p_nom_max has no number to add", " g.")),
+    "multiply by a word": ({"column": "p_nom", "op": "multiply", "value": "two"}, ("'two' is no number", "generators.p_nom")),
+    "operation": ({"column": "p_nom", "op": "divide", "value": 2}, ("'divide', which is not one of set, multiply, add", "generators.p_nom")),
+}
+
+
+@pytest.mark.parametrize("name", IMPOSSIBLE)
+def test_an_edit_that_can_change_nothing_is_refused_by_name(flow: Flow, name: str) -> None:
+    change, words = IMPOSSIBLE[name]
+    flow.open({**small(), "links": []})
+    flow.save(box("base", "base"), box("it", "edit", "base", **edits(**change)), box("run", "solve", "it"))
+    said = flow.refused()
+    assert said.startswith("it: ") and all(w in said for w in words), said
 
 
 def test_a_loop_names_its_years(flow: Flow) -> None:
