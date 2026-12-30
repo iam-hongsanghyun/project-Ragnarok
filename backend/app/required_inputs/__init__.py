@@ -10,8 +10,8 @@ An input that is no field of the run options (a column of a sheet, a field of a 
 """
 from __future__ import annotations
 
-from .choices import unknown_choices
+from .choices import choice_refusal, unknown_choices
 from .inputs import INPUTS, OUTAGE_STUDIES, Input, check, input_of, missing_inputs, refuse_unknown, value
 from .message import is_given, listed, missing, required
 
-__all__ = ["INPUTS", "OUTAGE_STUDIES", "Input", "check", "input_of", "is_given", "listed", "missing", "missing_inputs", "refuse_unknown", "required", "unknown_choices", "value"]
+__all__ = ["INPUTS", "OUTAGE_STUDIES", "Input", "check", "choice_refusal", "input_of", "is_given", "listed", "missing", "missing_inputs", "refuse_unknown", "required", "unknown_choices", "value"]

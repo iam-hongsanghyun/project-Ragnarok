@@ -476,7 +476,7 @@ _ANALYTICS_REFERENCE: list[dict[str, Any]] = [
     {
         "optionKey": "convergenceConfig",
         "resultKey": "convergenceSampling",
-        "purpose": "Convergence-controlled sampling — draws the forced-outage Monte Carlo in batches until the target metric's standard error falls below a tolerance; optional maintenance placement.",
+        "purpose": "Convergence-controlled sampling — draws the forced-outage Monte Carlo in batches until the target metric's standard error falls below a tolerance; optional maintenance placement. The result says converged, noShortfall (no member had any) and notSampled (why nothing was drawn, else null).",
         "config": {
             "enabled": "bool",
             "targetMetric": "'eue' | 'lole'",

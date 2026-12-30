@@ -539,7 +539,8 @@ def build_convergence(
             "label": f"{target_metric.upper()} estimate",
             "value": f"{result['estimate']:,.2f} {result['unit']}",
             "detail": (
-                "no shortfall in any member: no estimate, and no confidence interval" if nothing_seen
+                "the supply without outages: nothing was drawn" if result["notSampled"]
+                else "no shortfall in any member: no estimate, and no confidence interval" if nothing_seen
                 else f"{100 * confidence:.4g}% CI [{result['ciLow']:,.2f}, {result['ciHigh']:,.2f}] {result['unit']}"
             ),
         },
@@ -548,6 +549,7 @@ def build_convergence(
             "value": str(result["achievedMembers"]),
             "detail": (
                 f"converged at tolerance {tolerance:.2%}" if result["converged"]
+                else result["notSampled"] if result["notSampled"]
                 else f"stopped at maxMembers={max_members}; no shortfall seen, so nothing to converge on" if nothing_seen
                 else f"stopped at maxMembers={max_members} before converging"
             ),
@@ -560,7 +562,9 @@ def build_convergence(
     ]
 
     notes = [*scope.notes, *([f"{drawn.from_study} generator(s) have the forced outage rate of the study, {study_rate:g}."] if drawn.from_study else [])]
-    if nothing_seen:
+    if result["notSampled"]:
+        notes.append(f"Nothing was drawn, so nothing has converged: {result['notSampled']}.")
+    elif nothing_seen:
         notes.append(
             f"No shortfall in any of the {result['achievedMembers']} members, so there is no {target_metric.upper()} estimate to converge on: "
             "this shows that a shortfall is rare, not that it never happens."
@@ -584,6 +588,8 @@ def build_convergence(
         "tolerance": tolerance,
         "achievedMembers": result["achievedMembers"],
         "converged": result["converged"],
+        "noShortfall": result["noShortfall"],
+        "notSampled": result["notSampled"],
         "estimate": result["estimate"],
         "ciLow": result["ciLow"],
         "ciHigh": result["ciHigh"],

@@ -51,10 +51,17 @@ def _rows() -> list[dict[str, Any]]:
     return list({row["path"]: row for hook in module_hooks.hooks("option_choices") for row in hook.fn()}.values())
 
 
-def _problems(root: str, at: dict[str, Any], below: str = "") -> list[str]:
-    """The unknown words in ``at``, which is ``root`` (``options`` or ``scenario``) or, with ``below``, that block of it."""
+def choice_refusal(field: str, label: str, value: Any, allowed: list[Any]) -> str:
+    """The sentence that refuses ``value``. ``field``: the path in the reference; ``label``: the cell in the words of the caller (``constraints[0].metric``)."""
     from .inputs import input_at
 
+    about = input_at(field.removeprefix("options."))
+    what, where = (about.what, f" in {about.where}") if about else (label, "")
+    return f"{what} is {value!r}, which is not one of {', '.join(map(str, allowed))}. Choose one{where}."
+
+
+def _problems(root: str, at: dict[str, Any], below: str = "") -> list[str]:
+    """The unknown words in ``at``, which is ``root`` (``options`` or ``scenario``) or, with ``below``, that block of it."""
     start, out = f"{root}.{below}." if below else f"{root}.", []
     rows = [r for r in _rows() if r["path"].startswith(start)]
     off = set() if below else {r["path"][len(start):] for r in rows if isinstance(r.get("default"), dict) and r["default"].get("enabled") is False}
@@ -71,9 +78,7 @@ def _problems(root: str, at: dict[str, Any], below: str = "") -> list[str]:
             word = str(value).strip().lower() if field in ANY_CASE else str(value)
             if word in known:
                 continue
-            about = input_at(field.removeprefix("options."))
-            what, where = (about.what, f" in {about.where}") if about else (label, "")
-            out.append(f"{what} is {value!r}, which is not one of {', '.join(map(str, allowed))}. Choose one{where}.")
+            out.append(choice_refusal(field, label, value, allowed))
     return out
 
 

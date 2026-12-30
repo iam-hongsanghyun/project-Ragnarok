@@ -31,7 +31,7 @@ from backend.mcp.server import (
         "Read the working project's Flow (experimental): user-defined process groups (directories and yearly/convergence "
         "Loop containers), individual step/branch/Feedback boxes inside each group, dashed side-feed bindings, "
         "representative value deltas, the current cached vs. stale execution plan (plan.waiting: the boxes that the last run left waiting, each with "
-        "iteration and waitsFor, the boxes it needs a result of), and the project's "
+        "iteration and waitsFor, the boxes it needs a result of; plan.loops: how each loop ended or stands), and the project's "
         "RAGNAROK_Assumptions rows (assumptions) plus status summary (assumptionsSummary)."
     ),
 )
@@ -50,7 +50,8 @@ async def get_flow() -> Any:
         "to the next, or after maxIterations passes; all three are required. "
         "In a yearly loop each solve takes the model of its year: units outside build_year and lifetime are off, the snapshots of that year are used where the "
         "model has them, else its snapshots stand for the year at the carbon price of the schedule for it; an override of an edit box with year: 2035 "
-        "holds in that pass alone. Nodes (edit, policy, solve, evaluate) may bind RAGNAROK_Assumptions via "
+        "holds in that pass alone. An edit box holds adjustments: [{sheet, column, op: set|multiply|add, value, carrier, name, year}] (carrier, name of a row and year are optional); one that can change "
+        "nothing (no such sheet, row or carrier, an empty cell to multiply or add to, a year that is not solved) is refused by run_flow with the box, sheet, row and column. Nodes (edit, policy, solve, evaluate) may bind RAGNAROK_Assumptions via "
         "assumptionKey, assumptionBindings, ${assumption:<key>}, or @assumption:<key>. Open Flow screens refresh live."
     ),
 )
@@ -69,7 +70,7 @@ async def save_flow(flow: dict[str, Any], confirm: bool = False) -> Any:
         "Preview the Flow execution plan without solving (experimental): resolves top-to-bottom branch inheritance, "
         "loop iterations (years or convergence steps), side-feed variable bindings, RAGNAROK_Assumptions bindings "
         "(assumptionKey, assumptionBindings, ${assumption:<key>}, @assumption:<key>; folded into inputHash), "
-        "representative deltas, which boxes are already cached vs. stale, and in waitsFor of each step the boxes "
+        "representative deltas, which boxes are already cached vs. stale (a solve is stale too when the model or a project setting it uses has changed since), in loops how each loop stands, and in waitsFor of each step the boxes "
         "whose result it still needs. Optional flow previews an unsaved Flow; "
         "target_node_ids narrows to one branch."
     ),
@@ -91,7 +92,7 @@ async def plan_flow(
         "boxes, and evaluates Collect/Compare boxes (including social-WACC re-annuitisation and checks). A call goes as far as the results reach: "
         "'waiting' names the boxes that need a solve still in the queue; call again when it is done. 'loops' says for each convergence loop how many passes "
         "it took, the last change and whether it converged (false = maxIterations reached without settling), and for a yearly loop what each year changed (notes). dry_run=true "
-        "checks without queueing solves; force=true ignores cached hashes. Re-call with confirm=true to run."
+        "checks without queueing solves and refuses with the same message as a run; force=true ignores cached hashes. Re-call with confirm=true to run."
     ),
 )
 async def run_flow(

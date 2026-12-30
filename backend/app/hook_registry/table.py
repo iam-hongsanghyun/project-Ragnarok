@@ -720,6 +720,7 @@ TABLE: dict[str, str] = {
     "reliability.store_link_pairs": "backend.results.analysis.reliability.adequacy:store_link_pairs",
     "reporting.routes": "backend.results.results.reporting.routes",
     "required_inputs.OUTAGE_STUDIES": "backend.app.required_inputs:OUTAGE_STUDIES",
+    "required_inputs.choice_refusal": "backend.app.required_inputs:choice_refusal",
     "required_inputs.input_of": "backend.app.required_inputs:input_of",
     "required_inputs.is_given": "backend.app.required_inputs:is_given",
     "required_inputs.listed": "backend.app.required_inputs:listed",

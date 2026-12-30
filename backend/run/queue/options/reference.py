@@ -443,7 +443,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
     "merchantConfig": {
         "enabled": (_B, None, "Run the merchant analysis."),
         "owner": (_S, None, "Owner value whose assets are analysed."),
-        "priceSource": (_S, None, "lmp = the run's system marginal price; series = an exogenous price.", ["lmp", "series"]),
+        "priceSource": (_S, None, "Where the price comes from; required. lmp = the run's system marginal price; series = an exogenous price.", ["lmp", "series"]),
         "flatPrice": (_N, "currency/MWh", "Flat price when priceSource is series."),
         "priceSeries": ("number[]", "currency/MWh", "Optional hourly price overriding flatPrice (series mode)."),
     },
