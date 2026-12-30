@@ -54,6 +54,7 @@ describe('ForgeView', () => {
 
   it('keeps a preview while the other tool of the same page is looked at', async () => {
     const page = (tool: Operation) => <ForgeView currencySymbol="$" tool={tool} model={model as never} onApplySheets={jest.fn()} onClusterPreview={async () => reduced as never} />;
+    window.localStorage.setItem('ui:forge:cluster-n', '1');
     mounted = await mount(page('cluster'));
     const root = mounted.container;
     await click(button(root, 'Preview reduction') as HTMLElement);

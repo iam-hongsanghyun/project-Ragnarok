@@ -42,6 +42,7 @@ it('pushes the model, transforms, and reads the model again', async () => {
 
 it('sends how a seasonal rating acts on the one before', async () => {
   window.localStorage.setItem('ui:forge:seasonal-rating:rows', JSON.stringify({ wire: { summer: '16', winter: '18' } }));
+  window.localStorage.setItem('ui:forge:seasonal-rating:months-text', JSON.stringify('6-8'));
   const sent: SeasonalRatingOptions[] = [];
   mounted = await mount(
     <SeasonalRatingPanel

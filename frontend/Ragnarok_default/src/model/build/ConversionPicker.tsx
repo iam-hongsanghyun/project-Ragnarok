@@ -27,7 +27,7 @@ const NUMBERS: Array<[ConversionNumber, string, string]> = [
   ['fuelCost', 'Fuel price (currency per MWh of fuel)', 'needed without a supply in the model'], ['co2', 'CO2 of the fuel (t per MWh)', '0'],
 ];
 /** What CCGT and OCGT, built as composite plants, need in addition. */
-const PLANT_NEEDS: ConversionNumber[] = ['capitalCost', 'lifetime', 'fuelCost'];
+const PLANT_NEEDS: ConversionNumber[] = ['capitalCost', 'fuelCost'];
 
 interface Props {
   model: WorkbookModel;
