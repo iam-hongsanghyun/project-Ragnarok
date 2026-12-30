@@ -25,6 +25,13 @@ def _hourly_index(n: int, start: str = "2019-01-01") -> pd.DatetimeIndex:
     return pd.date_range(start, periods=n, freq="1h")
 
 
+def _exact(means: list[float], stds: list[float], seed: int, n: int = 24) -> np.ndarray:
+    """``n`` rows of columns with exactly these sample means and standard deviations and no correlation."""
+    z = np.random.default_rng(seed).standard_normal((n, len(means)))
+    q, _ = np.linalg.qr(z - z.mean(axis=0))
+    return np.array(means) + np.array(stds) * math.sqrt(n - 1) * q
+
+
 def _solar(index: pd.DatetimeIndex, peak: float = 0.8) -> np.ndarray:
     """Clear-sky-like diurnal bell: zero at night."""
     return peak * np.clip(np.sin(np.pi * (index.hour - 6) / 12.0), 0.0, None)
@@ -35,8 +42,8 @@ def _solar(index: pd.DatetimeIndex, peak: float = 0.8) -> np.ndarray:
 
 def test_identical_series_correlate_to_one_and_negation_to_minus_one() -> None:
     rng = np.random.default_rng(1)
-    x = rng.random(500)
-    df = pd.DataFrame({"a": x, "b": x, "c": -x}, index=_hourly_index(500))
+    x = rng.random(24)
+    df = pd.DataFrame({"a": x, "b": x, "c": -x}, index=_hourly_index(24))
     for method in ("pearson", "spearman"):
         m = c.correlation_matrix(df, method)
         assert_allclose(m.loc["a", "b"], 1.0, rtol=0, atol=1e-12)
@@ -45,8 +52,8 @@ def test_identical_series_correlate_to_one_and_negation_to_minus_one() -> None:
 
 
 def test_spearman_is_invariant_to_monotone_transform_pearson_is_not() -> None:
-    x = np.linspace(0.01, 1.0, 200)
-    df = pd.DataFrame({"a": x, "b": x**6}, index=_hourly_index(200))
+    x = np.linspace(0.01, 1.0, 24)
+    df = pd.DataFrame({"a": x, "b": x**6}, index=_hourly_index(24))
     assert_allclose(c.correlation_matrix(df, "spearman").loc["a", "b"], 1.0, atol=1e-12)
     assert c.correlation_matrix(df, "pearson").loc["a", "b"] < 0.97
 
@@ -60,8 +67,8 @@ def test_constant_series_has_nan_correlation_and_unknown_method_raises() -> None
 
 def test_reference_correlation_matches_direct_pearson() -> None:
     rng = np.random.default_rng(2)
-    idx = _hourly_index(300)
-    y = pd.Series(rng.random(300), index=idx)
+    idx = _hourly_index(24)
+    y = pd.Series(rng.random(24), index=idx)
     df = pd.DataFrame({"a": 2.0 * y.to_numpy() + 1.0, "b": -y.to_numpy()}, index=idx)
     r = c.reference_correlation(df, y)
     assert_allclose(r["a"], 1.0, atol=1e-12)
@@ -98,20 +105,15 @@ def test_correlation_vs_distance_pairs_are_upper_triangle() -> None:
 
 
 def test_resample_bases_are_means_of_their_buckets() -> None:
-    idx = _hourly_index(24 * 60)  # 2019-01-01 .. 2019-03-01
-    df = pd.DataFrame({"a": np.arange(len(idx), dtype=float)}, index=idx)
-    daily = c.resample_basis(df, "daily")
-    assert len(daily) == 60
-    assert_allclose(daily["a"].iloc[0], np.mean(np.arange(24)), rtol=1e-12)
-    monthly = c.resample_basis(df, "monthly")
-    assert_allclose(monthly["a"].iloc[0], np.mean(np.arange(31 * 24)), rtol=1e-12)
+    """31 January and 1 February, every two hours: rows 0 to 11 and 12 to 23."""
+    idx = pd.date_range("2019-01-31", periods=24, freq="2h")
+    df = pd.DataFrame({"a": np.arange(24.0)}, index=idx)
+    for basis in ("daily", "monthly"):
+        assert_allclose(c.resample_basis(df, basis)["a"], [5.5, 17.5], rtol=1e-12)
     diurnal = c.resample_basis(df, "diurnal")
-    assert len(diurnal) == 24
-    assert_allclose(diurnal["a"].iloc[3], np.mean(np.arange(3, len(idx), 24)), rtol=1e-12)
-    mh = c.resample_basis(df, "month_hour")
-    assert len(mh) == 3 * 24  # Jan, Feb, Mar
-    custom = c.resample_basis(df, "custom", rule="6h")
-    assert_allclose(custom["a"].iloc[0], 2.5, rtol=1e-12)
+    assert_allclose(diurnal["a"], [h / 2 + 6 for h in range(0, 24, 2)], rtol=1e-12)  # the mean of the hour over both days
+    assert len(c.resample_basis(df, "month_hour")) == 2 * 12
+    assert_allclose(c.resample_basis(df, "custom", rule="6h")["a"].iloc[0], 1.0, rtol=1e-12)
     assert c.resample_basis(df, "hourly") is df
     with pytest.raises(ValueError):
         c.resample_basis(df, "custom")
@@ -122,11 +124,11 @@ def test_resample_bases_are_means_of_their_buckets() -> None:
 
 
 def test_seasonal_assigns_december_to_the_djf_that_starts_it() -> None:
-    idx = pd.date_range("2019-12-01", "2020-02-29 23:00", freq="1h")
+    idx = pd.DatetimeIndex(["2019-12-01", "2020-01-01", "2020-02-29"])
     df = pd.DataFrame({"a": np.ones(len(idx))}, index=idx)
     out = c.resample_basis(df, "seasonal")
     assert list(out.index) == ["2019 DJF"]  # Dec 2019 + Jan/Feb 2020 are ONE season
-    year = pd.date_range("2019-01-01", "2019-12-31 23:00", freq="1h")
+    year = pd.date_range("2019-01-01", periods=12, freq="MS")
     full = c.resample_basis(pd.DataFrame({"a": year.month.astype(float)}, index=year), "seasonal")
     assert list(full.index) == ["2018 DJF", "2019 MAM", "2019 JJA", "2019 SON", "2019 DJF"]
     # custom mapping: wet (Jun-Sep) vs dry, other months dropped
@@ -137,32 +139,27 @@ def test_seasonal_assigns_december_to_the_djf_that_starts_it() -> None:
 
 
 def test_filter_window_offset_dates_and_months() -> None:
-    idx = _hourly_index(24 * 365)
-    df = pd.DataFrame({"a": np.zeros(len(idx))}, index=idx)
-    jan = c.filter_window(df, "2019-01-10", "2019-01-10")  # a bare end date keeps the whole day
-    assert len(jan) == 24
-    assert len(c.filter_window(df, months=[6, 7, 8])) == (30 + 31 + 31) * 24
-    shifted = c.filter_window(df, utc_offset_hours=9)
-    assert shifted.index[0] == pd.Timestamp("2019-01-01 09:00")
+    idx = pd.date_range("2019-01-10", periods=24, freq="2h")
+    df = pd.DataFrame({"a": np.zeros(24)}, index=idx)
+    assert len(c.filter_window(df, "2019-01-10", "2019-01-10")) == 12  # a bare end date keeps the whole day
+    assert c.filter_window(df, utc_offset_hours=9).index[0] == pd.Timestamp("2019-01-10 09:00")
+    months = pd.DataFrame({"a": np.zeros(12)}, index=pd.date_range("2019-01-01", periods=12, freq="MS"))
+    assert list(c.filter_window(months, months=[6, 7, 8]).index.month) == [6, 7, 8]
 
 
 # ── anomalies ────────────────────────────────────────────────────────────────
 
 
 def test_pure_cycle_has_zero_anomaly_and_anomaly_removes_the_sun() -> None:
-    idx = _hourly_index(24 * 365)
-    rng = np.random.default_rng(3)
-    shape = _solar(idx)
-    cycle_only = pd.DataFrame({"a": shape}, index=idx)
-    assert_allclose(c.anomalies(cycle_only, by="hour")["a"].to_numpy(), 0.0, atol=1e-12)
+    """Eight days at 0, 8 and 16 o'clock; the clouds of the two sites are columns of a Hadamard matrix, so they have nothing in common."""
+    idx = pd.date_range("2019-01-01", periods=24, freq="8h")
+    shape = np.asarray(_solar(idx))
+    assert_allclose(c.anomalies(pd.DataFrame({"a": shape}, index=idx), by="hour")["a"].to_numpy(), 0.0, atol=1e-12)
 
-    a = shape * (0.6 + 0.4 * rng.random(len(idx)))  # independent cloud noise per site
-    b = shape * (0.6 + 0.4 * rng.random(len(idx)))
-    df = pd.DataFrame({"a": a, "b": b}, index=idx)
-    raw = c.correlation_matrix(df).loc["a", "b"]
-    anom = c.correlation_matrix(c.anomalies(df)).loc["a", "b"]
-    assert raw > 0.7  # looks alike only because the sun rises
-    assert_allclose(anom, 0.0, rtol=0, atol=0.05)
+    clouds = np.repeat(hadamard(8)[:, 1:3], 3, axis=0)
+    df = pd.DataFrame(shape[:, None] * (0.8 + 0.2 * clouds), columns=["a", "b"], index=idx)
+    assert c.correlation_matrix(df).loc["a", "b"] > 0.7  # looks alike only because the sun rises
+    assert_allclose(c.correlation_matrix(c.anomalies(df)).loc["a", "b"], 0.0, rtol=0, atol=1e-12)
     std = c.anomalies(df, standardise=True)
     assert np.isfinite(std.to_numpy()).all()
     assert_allclose(std.groupby(std.index.hour).mean().to_numpy(), 0.0, atol=1e-9)
@@ -173,7 +170,7 @@ def test_pure_cycle_has_zero_anomaly_and_anomaly_removes_the_sun() -> None:
 
 def test_lagged_cross_correlation_peaks_at_the_shift() -> None:
     rng = np.random.default_rng(4)
-    a = np.convolve(rng.standard_normal(1200), np.ones(6) / 6, mode="same")  # smooth AR-like signal
+    a = rng.standard_normal(24)
     b = np.concatenate([np.zeros(3), a[:-3]])  # b_t = a_{t-3}: b follows a by 3 steps
     lags, r = c.lagged_cross_correlation(a, b, 12)
     assert list(lags[[0, -1]]) == [-12, 12]
@@ -207,15 +204,8 @@ def test_two_site_closed_form_weights_and_slsqp_agree() -> None:
     w1, w2 = c.min_variance_weights_two_sites(s1, s2, rho)
     assert_allclose(w1, (s2**2 - rho * s1 * s2) / (s1**2 + s2**2 - 2 * rho * s1 * s2), rtol=1e-14)
     assert_allclose(w1 + w2, 1.0, atol=1e-14)
-    # exact sample with these moments: build standardised, orthogonalised columns
-    rng = np.random.default_rng(5)
-    z = rng.standard_normal((4000, 2))
-    z -= z.mean(axis=0)
-    q, _ = np.linalg.qr(z)  # orthonormal columns
-    q *= math.sqrt(len(q) - 1)  # unit sample variance, zero correlation
-    x1 = q[:, 0]
-    x2 = rho * q[:, 0] + math.sqrt(1 - rho**2) * q[:, 1]
-    df = pd.DataFrame({"a": 0.5 + s1 * x1, "b": 0.5 + s2 * x2}, index=_hourly_index(4000))
+    x = _exact([0.0, 0.0], [1.0, 1.0], seed=5)
+    df = pd.DataFrame({"a": 0.5 + s1 * x[:, 0], "b": 0.5 + s2 * (rho * x[:, 0] + math.sqrt(1 - rho**2) * x[:, 1])}, index=_hourly_index(24))
     assert_allclose(df["a"].std(), s1, rtol=1e-9)
     assert_allclose(df.corr().loc["a", "b"], rho, rtol=1e-9)
     res = c.optimise_portfolio(df, objective="min_variance")
@@ -229,31 +219,17 @@ def test_long_only_clips_the_closed_form_at_the_boundary() -> None:
     s1, s2, rho = 0.10, 0.30, 0.9  # the unconstrained optimum has w1 > 1 (short b)
     w1, _ = c.min_variance_weights_two_sites(s1, s2, rho)
     assert w1 > 1.0
-    rng = np.random.default_rng(6)
-    z = rng.standard_normal((3000, 2))
-    z -= z.mean(axis=0)
-    q, _ = np.linalg.qr(z)
-    q *= math.sqrt(len(q) - 1)
-    df = pd.DataFrame(
-        {"a": 0.4 + s1 * q[:, 0], "b": 0.4 + s2 * (rho * q[:, 0] + math.sqrt(1 - rho**2) * q[:, 1])},
-        index=_hourly_index(3000),
-    )
+    x = _exact([0.0, 0.0], [1.0, 1.0], seed=6)
+    df = pd.DataFrame({"a": 0.4 + s1 * x[:, 0], "b": 0.4 + s2 * (rho * x[:, 0] + math.sqrt(1 - rho**2) * x[:, 1])}, index=_hourly_index(24))
     res = c.optimise_portfolio(df)
     assert_allclose([res["weights"]["a"], res["weights"]["b"]], [1.0, 0.0], atol=1e-6)
 
 
 def test_optimiser_targets_caps_and_infeasibility() -> None:
-    rng = np.random.default_rng(7)
-    idx = _hourly_index(2000)
-    df = pd.DataFrame(
-        {
-            "low_var": 0.30 + 0.02 * rng.standard_normal(2000),
-            "mid": 0.40 + 0.08 * rng.standard_normal(2000),
-            "high_mean": 0.55 + 0.15 * rng.standard_normal(2000),
-        },
-        index=idx,
-    )
+    std = np.array([0.02, 0.08, 0.15])
+    df = pd.DataFrame(_exact([0.30, 0.40, 0.55], list(std), seed=7), columns=["low_var", "mid", "high_mean"], index=_hourly_index(24))
     base = c.optimise_portfolio(df)
+    assert_allclose(list(base["weights"].values()), std**-2 / (std**-2).sum(), atol=1e-5)  # without correlation the weights go by 1 / variance
     target = 0.45
     res = c.optimise_portfolio(df, target_mean=target)
     assert res["meanCf"] >= target - 1e-6
@@ -277,16 +253,10 @@ def test_optimiser_targets_caps_and_infeasibility() -> None:
 
 
 def test_region_caps_and_max_weight_bind() -> None:
-    rng = np.random.default_rng(8)
-    idx = _hourly_index(1500)
-    df = pd.DataFrame(
-        {"n1": 0.35 + 0.05 * rng.standard_normal(1500), "n2": 0.35 + 0.05 * rng.standard_normal(1500),
-         "s1": 0.30 + 0.05 * rng.standard_normal(1500)},
-        index=idx,
-    )
+    df = pd.DataFrame(_exact([0.35, 0.35, 0.30], [0.05] * 3, seed=8), columns=["n1", "n2", "s1"], index=_hourly_index(24))
     regions = {"n1": "north", "n2": "north", "s1": "south"}
     res = c.optimise_portfolio(df, regions=regions, region_caps={"north": 0.4})
-    assert res["weights"]["n1"] + res["weights"]["n2"] <= 0.4 + 1e-6
+    assert_allclose([res["weights"][k] for k in ("n1", "n2", "s1")], [0.2, 0.2, 0.6], atol=1e-5)  # equal weights would give the north two thirds
     capped = c.optimise_portfolio(df, max_weight=0.4)
     assert max(capped["weights"].values()) <= 0.4 + 1e-6
     with pytest.raises(ValueError):
@@ -294,10 +264,10 @@ def test_region_caps_and_max_weight_bind() -> None:
 
 
 def test_portfolio_metrics_on_constructed_series() -> None:
-    idx = _hourly_index(1000)
-    ramp = np.linspace(0.0, 1.0, 1000)
+    idx = _hourly_index(24)
+    ramp = np.linspace(0.0, 1.0, 24)
     df = pd.DataFrame({"a": ramp, "b": ramp, "c": 1.0 - ramp}, index=idx)
-    m = c.portfolio_metrics(df, {"a": 1.0, "b": 1.0}, low_threshold=0.1, worst_n=10)
+    m = c.portfolio_metrics(df, {"a": 1.0, "b": 1.0}, low_threshold=0.1, worst_n=4)
     p = m["portfolio"]
     assert_allclose(sum(m["weights"].values()), 1.0)
     assert_allclose(p["meanCf"], 0.5, rtol=1e-12)
@@ -309,31 +279,31 @@ def test_portfolio_metrics_on_constructed_series() -> None:
     # identical series are coincidentally low exactly as often as each alone
     cl = np.array(m["coincidentLow"]["matrix"])
     assert_allclose(cl[0, 1], cl[0, 0], atol=1e-12)
-    # worst-10 mean of a linear ramp: mean of the 10 smallest values
-    assert_allclose(p["worstNMeanCf"], np.mean(np.sort(ramp)[:10]), rtol=1e-12)
-    assert_allclose(p["worstNLossFrac"], 1 - np.mean(np.sort(ramp)[:10]) / 0.5, rtol=1e-12)
+    # worst-4 mean of a linear ramp: mean of the 4 smallest values
+    assert_allclose(p["worstNMeanCf"], np.mean(np.sort(ramp)[:4]), rtol=1e-12)
+    assert_allclose(p["worstNLossFrac"], 1 - np.mean(np.sort(ramp)[:4]) / 0.5, rtol=1e-12)
     assert_allclose(np.array(m["rampCorrelation"]["matrix"])[0, 1], 1.0, atol=1e-9)
 
     # a and c are perfectly anti-correlated: the 50/50 portfolio is flat at 0.5 -> zero variance, no low hours
-    flat = c.portfolio_metrics(df, {"a": 0.5, "c": 0.5}, low_threshold=0.1, worst_n=100)
+    flat = c.portfolio_metrics(df, {"a": 0.5, "c": 0.5}, low_threshold=0.1, worst_n=24)
     assert_allclose(flat["portfolio"]["std"], 0.0, atol=1e-12)
     assert flat["portfolio"]["lowOutputShare"] == 0.0
     assert flat["portfolio"]["diversificationRatio"] is None
     cl2 = np.array(flat["coincidentLow"]["matrix"])
-    assert cl2[0, 1] == 0.0 and cl2[0, 0] > 0  # never low together though each is low 10 % of the time
+    assert cl2[0, 1] == 0.0 and cl2[0, 0] > 0  # never low together though each is low in 3 of the 24 hours
 
     with pytest.raises(ValueError):
-        c.portfolio_metrics(df, {"zzz": 1.0}, low_threshold=0.1, worst_n=10)
+        c.portfolio_metrics(df, {"zzz": 1.0}, low_threshold=0.1, worst_n=4)
     with pytest.raises(ValueError):
-        c.portfolio_metrics(df, {"a": -1.0}, low_threshold=0.1, worst_n=10)
+        c.portfolio_metrics(df, {"a": -1.0}, low_threshold=0.1, worst_n=4)
     with pytest.raises(ValueError):
-        c.portfolio_metrics(df, {"a": 0.0}, low_threshold=0.1, worst_n=10)
+        c.portfolio_metrics(df, {"a": 0.0}, low_threshold=0.1, worst_n=4)
 
 
 def test_duration_curve_is_sorted_and_capped() -> None:
-    y = np.random.default_rng(9).random(5000)
-    d = c.duration_curve(y, 100)
-    assert len(d["x"]) <= 100 and d["y"] == sorted(d["y"], reverse=True)
+    y = np.random.default_rng(9).random(24)
+    d = c.duration_curve(y, 10)
+    assert len(d["x"]) <= 10 and d["y"] == sorted(d["y"], reverse=True)
     assert_allclose(d["y"][0], y.max(), rtol=0)
     assert_allclose(d["x"][-1], 100.0, rtol=1e-12)
     assert c.duration_curve([], 10) == {"x": [], "y": []}
@@ -343,17 +313,8 @@ def test_duration_curve_is_sorted_and_capped() -> None:
 
 
 def test_clustering_recovers_two_groups_and_orders_them_adjacent() -> None:
-    rng = np.random.default_rng(10)
-    idx = _hourly_index(1500)
-    g1, g2 = rng.standard_normal(1500), rng.standard_normal(1500)
-    df = pd.DataFrame(
-        {
-            "a1": g1 + 0.2 * rng.standard_normal(1500), "b1": g2 + 0.2 * rng.standard_normal(1500),
-            "a2": g1 + 0.2 * rng.standard_normal(1500), "b2": g2 + 0.2 * rng.standard_normal(1500),
-            "a3": g1 + 0.2 * rng.standard_normal(1500),
-        },
-        index=idx,
-    )
+    x = _exact([0.0] * 7, [1.0] * 7, seed=10)  # one factor for a, one for b, and a noise for each site: 1 / 1.04 inside a group, 0 between
+    df = pd.DataFrame({name: x[:, group] + 0.2 * x[:, 2 + i] for i, (name, group) in enumerate([("a1", 0), ("b1", 1), ("a2", 0), ("b2", 1), ("a3", 0)])}, index=_hourly_index(24))
     res = c.cluster_sites(c.correlation_matrix(df), k=2)
     lab = res["labels"]
     assert lab["a1"] == lab["a2"] == lab["a3"] and lab["b1"] == lab["b2"] and lab["a1"] != lab["b1"]
@@ -375,8 +336,8 @@ def test_clustering_recovers_two_groups_and_orders_them_adjacent() -> None:
 
 
 def test_downsample_mean_keeps_the_mean() -> None:
-    df = pd.DataFrame({"a": np.arange(1000.0)}, index=_hourly_index(1000))
-    small = c.downsample_mean(df, 100)
-    assert len(small) == 100
+    df = pd.DataFrame({"a": np.arange(24.0)}, index=_hourly_index(24))
+    small = c.downsample_mean(df, 6)
+    assert len(small) == 6
     assert_allclose(small["a"].mean(), df["a"].mean(), rtol=1e-12)
-    assert c.downsample_mean(df, 5000) is df
+    assert c.downsample_mean(df, 100) is df
