@@ -151,7 +151,7 @@ Examples: `docs/market-exchange/two_regions.json` (market words missing),
 ## Step 3. Required and optional, shown
 
 - The table of the five checks is the source: error messages, the screen and MCP
-  `describe` read it (`backend/run/engine/required_inputs.py` `NEEDS` is the start;
+  `describe` read it (`backend/app/required_inputs/inputs.py` `INPUTS` is the start;
   the other parts wrote their messages by hand).
 - Screen: a mark on required fields, a red outline while empty, a count on the menu
   and tab; an optional field shows its neutral meaning in grey.

@@ -125,7 +125,7 @@ def value_problem(scenario: dict[str, Any] | None) -> str | None:
 def missing_problem(model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:
     """Inputs that a switched-on option needs and nobody entered."""
     _, filled = use("scenarios.presets").fill_unset(scenario, options)
-    return " ".join(use("engine.missing_inputs")(filled, model)) or None
+    return " ".join(use("required_inputs.missing_inputs")(filled, model)) or None
 
 
 def outage_problem(model: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:

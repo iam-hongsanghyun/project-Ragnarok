@@ -35,7 +35,6 @@ from pathlib import Path
 from typing import Any
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis import listed, missing, required
 
 from .entities import (
     EQ_MMI,
@@ -58,6 +57,9 @@ from .entities import (
     UncertaintyResult,
 )
 
+listed = use("required_inputs.listed")
+missing = use("required_inputs.missing")
+required = use("required_inputs.required")
 environ_for_other_python = use("env_file.environ_for_other_python")
 REPO_ROOT = use("paths.REPO_ROOT")
 limits = use("project_settings.limits")

@@ -1,4 +1,4 @@
-"""Settings -> Thresholds (:mod:`backend.app.project_settings.thresholds`): the screen has the same ones, they are saved in the project and reach a run."""
+"""Settings -> Thresholds (:mod:`backend.app.setting_defaults.thresholds`): the screen has the same ones, they are saved in the project and reach a run."""
 from __future__ import annotations
 
 import re
@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.project_settings import thresholds
 from backend.app.session import model_store, session_store
 from backend.app.session.payloads import RunPayload
+from backend.app.setting_defaults import thresholds
 from backend.paths import REPO_ROOT
 
 SID = "default"

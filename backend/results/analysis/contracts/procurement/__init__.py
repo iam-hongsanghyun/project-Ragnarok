@@ -40,7 +40,10 @@ from typing import Any
 import numpy as np
 from scipy.optimize import linprog
 
-from backend.results.analysis import required
+from backend.app.hook_registry.table import use
+
+required = use("required_inputs.required")
+
 
 _PLACE = "Results > Contracts > Procurement"
 

@@ -27,8 +27,9 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis import is_given, required
 
+required_inputs = use("required_inputs.package")
+is_given = use("required_inputs.is_given")
 _owner_generators = use("bidding._owner_generators")
 electricity_bus_scope = use("results_engine.electricity_bus_scope")
 system_price_series = use("results_engine.system_price_series")
@@ -66,9 +67,9 @@ def ppa_terms(config: dict[str, Any] | None) -> PpaTerms:
         raise ValueError(f"ppaConfig.settlement {settlement!r} is not one of {', '.join(SETTLEMENTS)}.")
     cap, shape = cfg.get("capPrice"), tuple(number(v) for v in cfg.get("shape") or ())
     if structure in ("cap", "collar") and cap in (None, ""):
-        raise ValueError(f"A PPA with the structure {structure} needs ppaConfig.capPrice.")
+        raise required_inputs.input_of("ppaConfig", "capPrice").error()
     if settlement == "bus" and not str(cfg.get("settlementBus") or "").strip():
-        raise ValueError("A PPA settled at a named bus needs ppaConfig.settlementBus.")
+        raise required_inputs.input_of("ppaConfig", "settlementBus").error()
     if shape and len(shape) != 24:
         raise ValueError(f"ppaConfig.shape has {len(shape)} values: it needs 24, one for each hour of the day.")
     share = number(cfg["peakShare"]) if is_given(cfg.get("peakShare")) else None
@@ -87,12 +88,10 @@ def check_ppa_inputs(cfg: dict[str, Any]) -> float:
     Raises:
         ValueError: names the missing input and where to enter it.
     """
-    place = "Results > Contracts > PPA (ppaConfig.{})"
-    if str(cfg.get("volumeType") or "generation") == "flat":
-        required(cfg.get("flatMW"), "The block of the contract (MW)", place.format("flatMW"))
-    if str(cfg.get("structure") or "cfd") == "cap" and not is_given(cfg.get("strikePrice")):
+    required_inputs.check("ppaConfig", cfg)
+    if not is_given(cfg.get("strikePrice")):
         return 0.0  # a cap pays above capPrice only: the strike is no part of it
-    return required(cfg.get("strikePrice"), "The strike price (per MWh)", place.format("strikePrice"))
+    return required_inputs.value("ppaConfig", cfg, "strikePrice")
 
 
 def seller_payment(price: np.ndarray, strike: float, terms: PpaTerms) -> np.ndarray:

@@ -13,9 +13,12 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from backend.results.analysis import listed, missing
+from backend.app.hook_registry.table import use
 
 from .entities import Asset, Portfolio
+
+listed = use("required_inputs.listed")
+missing = use("required_inputs.missing")
 
 # Component sheet -> (kind of its assets, size column).
 COMPONENTS: dict[str, tuple[str, str]] = {

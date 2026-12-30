@@ -56,6 +56,9 @@ class Weather(BaseModel):
     dateTo: str = ""
     kinds: dict[str, Literal["", "solar", "wind"]] = Field({}, description="Carrier -> solar or wind, the conversion that fits it.")
     performanceRatio: float | None = Field(None, gt=0, le=1, description="Solar: share of the panel output that is left after losses.")
+    cutIn: float | None = Field(None, ge=0, description="Wind: speed below which the turbine stands still (m/s).")
+    ratedSpeed: float | None = Field(None, gt=0, description="Wind: speed from which the turbine gives its full capacity (m/s).")
+    cutOut: float | None = Field(None, gt=0, description="Wind: speed above which the turbine is switched off (m/s).")
     gridPoints: int | None = Field(None, ge=1, description="Points of a grid over the places; each place takes the nearest. Blank = the weather of each place itself.")
 
 

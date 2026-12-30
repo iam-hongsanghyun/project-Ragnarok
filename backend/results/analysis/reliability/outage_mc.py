@@ -99,7 +99,6 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis import is_given, missing
 from backend.results.analysis.reliability.adequacy import (
     compute_adequacy,
     extract_storage_fleet,
@@ -111,6 +110,8 @@ from backend.results.analysis.reliability.adequacy import (
 )
 from backend.results.analysis.reliability.scope import drawn_units, positive, scope_of, study_outages
 
+required_inputs = use("required_inputs.package")
+is_given = use("required_inputs.is_given")
 maintenance_schedule = use("outages_app.maintenance_schedule")
 sample_outage_masks = use("outages_app.sample_outage_masks")
 is_shedding = use("utils.is_shedding")
@@ -276,8 +277,7 @@ def build_outage_mc(
     study_rate, study_repair = study_outages(cfg)
     include_renewable_ensemble = bool(cfg.get("includeRenewableEnsemble", False))
     variability, autocorr = renewable_spread(cfg)
-    if include_renewable_ensemble and not is_given(cfg.get("readoutVariability")):
-        raise missing("The relative spread of the renewable profiles", "Results > Reliability > Outage Monte Carlo (outageMcConfig.readoutVariability)")
+    required_inputs.check("outageMcConfig", cfg)
 
     scope = scope_of(network, options, model)
     gens = network.generators

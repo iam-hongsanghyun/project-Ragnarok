@@ -266,7 +266,7 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
     found += mode_conflicts(modes)
     if modes.mga_enabled:
         attempt(use("engine.mga_slack"), options["mgaConfig"])
-    found += use("engine.missing_inputs")(options, model)
+    found += use("required_inputs.missing_inputs")(options, model)
     attempt(refuse_stochastic_constraints, modes.stochastic, scenario)
     attempt(refuse_reserve, options.get("reserveConfig") or {}, modes.stochastic)
     attempt(lambda: parse_optimise_options(options, require_installed=False))
@@ -328,13 +328,14 @@ def check(written: dict[str, dict[str, Any]], scenario: dict[str, Any], options:
         model: the session's model (:func:`session_model`), or None when it is not at hand.
 
     Raises:
-        HTTPException: 400 with the run's own message.
+        HTTPException: 400 with the run's own messages, all of the first block that has any.
     """
     if not any(block.get("enabled") for block in written.values()):
         return
-    for problem in problems(scenario, options, model):
-        if problem["setting"] in written:
-            raise _refuse(problem["setting"], problem["reason"])
+    found = problems(scenario, options, model)
+    for setting in written:
+        if reasons := [p["reason"] for p in found if p["setting"] == setting]:
+            raise _refuse(setting, " ".join(reasons))
 
 
 def session_problems(session_id: str) -> list[dict[str, str]]:

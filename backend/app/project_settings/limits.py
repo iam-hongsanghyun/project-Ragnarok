@@ -53,8 +53,7 @@ def clean(limits: Any, key: str) -> int | None:
 def of_session(session_id: str, key: str) -> int | None:
     """The limit as the session's project holds it."""
     model_store = use("session.model_store")
-    from . import run_settings
-
+    run_settings = use("project_settings.run_settings")
     return clean(run_settings.reader().read(model_store.get_app_state(session_id)), key)
 
 

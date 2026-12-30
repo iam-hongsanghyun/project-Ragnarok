@@ -13,8 +13,9 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 
-from . import app_state, run_settings
+from . import app_state
 
+run_settings = use("project_settings.run_settings")
 date_text = use("utils.date_text")
 order_of, to_iso = date_text.order_of, date_text.to_iso
 _SPACED = re.compile(r"^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$", re.ASCII)

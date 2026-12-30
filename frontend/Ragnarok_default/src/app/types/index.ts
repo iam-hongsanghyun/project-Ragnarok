@@ -1146,7 +1146,8 @@ export interface EssBusinessCaseResult {
   maxHours: number;
   roundTripEfficiency: number;
   discountRate: number;
-  lifetimeYears: number;
+  /** null: no end of life. */
+  lifetimeYears: number | null;
   currency: string;
   sizes: EssSizeResult[];
   bestSizeMW: number;

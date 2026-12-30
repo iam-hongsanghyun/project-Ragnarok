@@ -42,6 +42,7 @@ from .flex_network import (
     names_built,
 )
 
+input_of = use("required_inputs.input_of")
 weighted_sum = use("utils.weighted_sum")
 
 
@@ -94,7 +95,7 @@ def elastic_resources(peaks: dict[str, float], fraction: float, wtp_max: float, 
 
 def _needed(value: Any, key: str, switch: str) -> float:
     if value in (None, ""):
-        raise ValueError(f"Demand response: {key} is required while {switch} is on. Enter it under Demand response.")
+        raise input_of("demandResponseConfig", key).error(why=f"{switch} is on")
     return float(value)
 
 

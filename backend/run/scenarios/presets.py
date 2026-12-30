@@ -534,7 +534,7 @@ def fill_unset(scenario: dict[str, Any] | None, options: dict[str, Any] | None) 
 
     A number field the user empties is stored as ``None``. That is "not set", never 0: the run then uses what a new
     project holds for it. A field whose default is itself empty stays ``None``: a run that needs it asks for it
-    (:mod:`backend.run.engine.required_inputs`).
+    (:mod:`backend.app.required_inputs`).
     A key that is absent stays absent: each reader has its own default for it.
     """
     from . import run_settings

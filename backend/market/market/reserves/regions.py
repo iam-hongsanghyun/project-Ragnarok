@@ -163,8 +163,6 @@ def validate(cfg: dict[str, Any]) -> None:
         merged, here = _of_region(cfg, r)
         asks = asks or here
         if here or (not _blank(r.get("requirementType")) and r["requirementType"] != NONE):
-            if merged.get("requirementType") in ("fraction", "both") and _blank(merged.get("fraction")):
-                raise ValueError(f"region {name}: requirementType {merged['requirementType']} needs fraction.")
             try:
                 validate_reserve_config(merged)
             except ValueError as exc:

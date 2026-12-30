@@ -5,6 +5,10 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
+from backend.app.hook_registry.table import use
+
+required_inputs = use("required_inputs.package")
+
 OPTION_KEY = "capacityMarketConfig"
 #: Run option the submit hook fills in: the highest load of the run window (MW), on the workbook's own snapshots.
 PEAK_KEY = "capacityMarketPeakMw"
@@ -74,18 +78,16 @@ def parse(raw: Any) -> Config:
     if not raw.get("enabled"):
         return Config()
 
+    required_inputs.check(OPTION_KEY, raw)
+
     def choice(key: str, allowed: tuple[str, ...]) -> str:
         value = raw.get(key)
-        if not value:
-            raise ValueError(f"{OPTION_KEY}.{key} is not stated: one of {', '.join(allowed)}. Enter it under Market > Capacity market.")
         if value not in allowed:
             raise ValueError(f"{OPTION_KEY}.{key} must be one of {', '.join(allowed)}, got {value!r}.")
         return str(value)
 
-    def amount(key: str, what: str, *, above: bool = False, needed: bool = True) -> float | None:
+    def amount(key: str, *, above: bool = False) -> float | None:
         if raw.get(key) in (None, ""):
-            if needed:
-                raise ValueError(f"{OPTION_KEY}.{key} is not stated: {what}.")
             return None
         value = number(raw[key])
         if value is None or value < 0 or (above and value == 0):
@@ -107,14 +109,14 @@ def parse(raw: Any) -> Config:
             raise ValueError(f"{at}: carrier {carrier} has no credit.")
         credits[carrier] = value
     if mode == FIXED:
-        return Config(True, mode, requirement, payment=amount("payment", "the payment per credited MW and year") or 0.0, credits=credits)
-    price = amount("shortfallPrice", "", above=True, needed=False)
+        return Config(True, mode, requirement, payment=amount("payment") or 0.0, credits=credits)
+    price = amount("shortfallPrice", above=True)
     if requirement == TARGET:
         if price is not None:
             raise ValueError(f"{OPTION_KEY}.shortfallPrice does not go with requirement = {TARGET}: the reliability target must be met. Leave it blank, or state the requirement in MW.")
         return Config(True, mode, requirement, credits=credits)
-    margin = amount("marginPct", "the margin over the highest load (%)") if requirement == PEAK else 0.0
-    mw = amount("requirementMw", "the requirement (MW of credited capacity)", above=True) if requirement == MW else 0.0
+    margin = amount("marginPct") if requirement == PEAK else 0.0
+    mw = amount("requirementMw", above=True) if requirement == MW else 0.0
     return Config(True, mode, requirement, (margin or 0.0) / 100.0, mw or 0.0, price, credits=credits)
 
 

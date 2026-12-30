@@ -80,7 +80,7 @@ def test_stochastic_refuses_what_the_run_refuses_or_would_leave_out() -> None:
 def test_modes_that_exclude_each_other() -> None:
     state = rs.apply({}, {"stochasticConfig": STOCHASTIC})
     refused(state, {"reserveConfig": {"enabled": True, "fraction": 0.1}}, "reserve", "stochastic")
-    refused({}, {"reserveConfig": {"enabled": True}}, "enter fraction", "reserveConfig")
+    refused({}, {"reserveConfig": {"enabled": True}}, "(reserveConfig.fraction)")
     refused(state, {"securityConstrainedConfig": {"enabled": True}}, "SCLOPF")
     refused(state, {"essConfig": {"enabled": True, "maxHours": 4, "capitalCostPerMW": 30000, "minSizeMW": 10, "maxSizeMW": 100}}, "ESS")
     refused({}, {"essConfig": {"enabled": True, "maxHours": 4}}, "capitalCostPerMW", "maxSizeMW")
@@ -92,7 +92,7 @@ def test_modes_that_exclude_each_other() -> None:
 def test_bad_fields_and_rules_are_named() -> None:
     refused({}, {"reserveConfig": {"fractoin": 0.1}}, "fractoin", "requirementType")
     refused({}, {"reserveConfig": {"enabled": "yes"}}, "boolean")
-    refused({}, {"reserveConfig": {"enabled": True, "requirementType": "fixed"}}, "requirementMw > 0")
+    refused({}, {"reserveConfig": {"enabled": True, "requirementType": "fixed"}}, "(reserveConfig.requirementMw)")
     refused({}, {"essConfig": {"maxHours": "four"}}, "maxHours", "number")
     refused({}, {"essConfig": "{"}, "JSON")
     refused({}, {"securityConstrainedConfig": []}, "object")
@@ -243,7 +243,7 @@ def test_day_ahead_is_saved_and_checked_as_a_run_checks_it() -> None:
     refused({}, {"dayAheadConfig": {"enabled": True, "errorPersistence": 2}, "rolling": True}, "errorPersistence", "between 0 and 1")
     state = rs.apply({}, {"rolling": True, "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.5, "errorPersistence": 0.9, "errorCorrelation": 0.5}}, labels=["a", "b"])
     assert options(state)["dayAheadConfig"] == {**presets.default_day_ahead_config(), "enabled": True, "loadErrorPct": 3.5, "errorPersistence": 0.9, "errorCorrelation": 0.5}
-    refused({}, {"rolling": True, "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.5}}, "errorPersistence and errorCorrelation")
+    refused({}, {"rolling": True, "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.5}}, "(dayAheadConfig.errorPersistence)", "(dayAheadConfig.errorCorrelation)")
     kept = rs.apply(state, {"dayAheadConfig": {"lookaheadHours": 6}})
     assert rs.read(kept)["dayAheadConfig"]["loadErrorPct"] == 3.5 and rs.read(kept)["dayAheadConfig"]["lookaheadHours"] == 6
 
@@ -262,8 +262,8 @@ def test_the_auction_is_saved_field_by_field_and_checked() -> None:
 
 def test_retirement_and_the_capacity_market_are_saved_reach_a_run_and_are_checked() -> None:
     assert set(rs.run_modes.MODE_KEYS) <= set(rs._SCENARIO_OPTION_KEYS)  # a saved block that is not in this list never reaches a run
-    refused({}, {"capacityMarketConfig": {"enabled": True}}, "marginPct is not stated")
-    refused({}, {"capacityMarketConfig": {"enabled": True, "mode": "fixed"}}, "payment is not stated")
+    refused({}, {"capacityMarketConfig": {"enabled": True}}, "(capacityMarketConfig.marginPct)")
+    refused({}, {"capacityMarketConfig": {"enabled": True, "mode": "fixed"}}, "(capacityMarketConfig.payment)")
     refused({}, {"retirementConfig": {"enabled": True, "rules": [{"component": "generators", "column": "carrier", "values": []}]}}, "at least one value")
     rules = [{"component": "generators", "column": "carrier", "values": ["coal"]}]
     market = {"enabled": True, "marginPct": 10, "credits": [{"carrier": "coal", "credit": 0.9}]}

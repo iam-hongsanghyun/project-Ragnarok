@@ -41,7 +41,9 @@ The first level is the part, the second the function, the third the sub-function
 backend/
   app/                       what no part owns; not in the menu
     session/                 the working model: session store, project.db store, series windows, sheet statistics, merge of a fragment
-    project_settings/        app state, config files, data folder, dates, limits, how the core reads the run settings
+    project_settings/        app state, config files, data folder, dates, limits
+    setting_defaults/        the defaults of the project settings as every part reads them: thresholds, run settings
+    required_inputs/         the inputs a run option needs while it is in use, each stated once: what it is, where to enter it, when it is needed; and the one error message
     journal/                 history of edits, diff and undo
     log/                     the log of what was applied to the model: originals, entries, the values computed from them; each part registers its rows
     events/                  live messages to open screens, and who made a change
@@ -348,7 +350,6 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `demand/flexible` | `market/reserves` | flexible demand holds reserve |
 | `demand/flexible` | `results/analytics` | its value at the prices of a stored run |
 | `demand/flexible` | `structure/stages` | the use of an earlier stage in a rolling run |
-| `demand/flexible` | `run/scenarios` | the project setting of the steps of the demand curve |
 | `demand/p2x` | `results/history` | result tables of a stored run |
 | `generation/plants` | `market/fuel`, `market/reserves` | a plant with operating configurations holds reserve, and its O&M is told apart from a fuel price on its Link |
 | `generation/plants` | `structure/stages` | the level of a dam follows the plan of an earlier stage |

@@ -17,8 +17,11 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis import is_given, listed, missing
 
+required_inputs = use("required_inputs.package")
+is_given = use("required_inputs.is_given")
+listed = use("required_inputs.listed")
+missing = use("required_inputs.missing")
 electricity_bus_scope = use("results_engine.electricity_bus_scope")
 HOURS_PER_YEAR = use("results_engine.HOURS_PER_YEAR")
 is_on = use("utils.is_on")
@@ -32,43 +35,10 @@ unit_counts = use("outages_app.unit_counts")
 unit_outage_rates = use("outages_app.unit_outage_rates")
 weather_driven = use("utils.weather_driven")
 
-#: Where the two outage inputs are entered, by the block of the study that asks.
-_SCREEN = {"outageMcConfig": "Outage Monte Carlo", "elccConfig": "Capacity credit (ELCC)", "convergenceConfig": "Convergence"}
-
-
-def outage_place(block: str, column: str, field_name: str) -> str:
-    """Where an outage input is entered: per unit, or once for all units of the study."""
-    return f"the column {column} of the generators sheet, or for all units in Results > Reliability > {_SCREEN[block]} ({block}.{field_name})"
-
 
 def study_outages(cfg: dict[str, Any]) -> tuple[float | None, float | None]:
     """``(forced outage rate, mean time to repair in h)`` the study states for units without their own; ``None`` = not given."""
     return tuple(number(cfg[k]) if is_given(cfg.get(k)) else None for k in ("forcedOutageRate", "mttrHours"))  # type: ignore[return-value]
-
-
-def check_outage_inputs(model: dict[str, Any] | None, cfg: dict[str, Any], block: str) -> None:
-    """Refuse a study before the solve when a unit it draws has no outage rate, or no repair time.
-
-    Raises:
-        ValueError: names the units and where to enter the value.
-    """
-    rate, repair = study_outages(cfg)
-    follows = weather_driven((model or {}).get("carriers"))
-    units = [r for r in (model or {}).get("generators") or [] if isinstance(r, dict) and is_given(r.get("name"))
-             and (number(r.get("p_nom")) > 0 or is_on(r.get("p_nom_extendable")))]
-    no_rate, no_repair = [], []
-    for r in units:
-        own = r.get("forced_outage_rate")
-        if not is_given(own) and follows(str(r.get("carrier") or "")):
-            continue  # its profile only
-        if not is_given(own) and rate is None:
-            no_rate.append(str(r["name"]))
-        elif number(own if is_given(own) else rate) > 0 and repair is None and not is_given(r.get("mean_time_to_repair")):
-            no_repair.append(str(r["name"]))
-    if no_rate:
-        raise missing(f"The forced outage rate of {listed(no_rate)}", outage_place(block, "forced_outage_rate", "forcedOutageRate"))
-    if no_repair:
-        raise missing(f"The mean time to repair (h) of {listed(no_repair)}", outage_place(block, "mean_time_to_repair", "mttrHours"))
 
 
 @dataclass
@@ -181,7 +151,7 @@ def drawn_units(
     if study_repair_hours is not None and not study_repair_hours > 0:
         raise ValueError(f"the mean time to repair {study_repair_hours:g} h must be above 0: the chance of a repair is the step over it")
     if study_rate is None and names and (blank := stated(model, "generators", "forced_outage_rate", names, network)).isna().any():
-        raise missing(f"The forced outage rate of {listed(blank.index[blank.isna()])}", outage_place(block, "forced_outage_rate", "forcedOutageRate"))
+        raise required_inputs.input_of(block, "forcedOutageRate").error(of=listed(blank.index[blank.isna()]))
     sheets = [("generators", names, np.asarray(capacity, dtype=float), np.zeros((T, 0)) if pmax is None or not names else pmax[names].to_numpy(dtype=float), study_rate or 0.0)]
     links = scope.converters()
     if links:
@@ -192,7 +162,7 @@ def drawn_units(
             continue
         rates, repairs = unit_outage_rates(network, model, units, default_rate=rate, default_repair_hours=study_repair_hours or np.nan, sheet=sheet)
         if no_repair := [u for u, f, h in zip(units, rates, repairs) if f > 0 and np.isnan(h)]:
-            raise missing(f"The mean time to repair (h) of {listed(no_repair)}", outage_place(block, "mean_time_to_repair", "mttrHours").replace("generators", sheet))
+            raise required_inputs.input_of(block, "mttrHours").error(of=f"{sheet} {listed(no_repair)}")
         third = partial_outages(network, model, units, rates, repairs, sheet=sheet) or PartialOutages(np.zeros(len(units)), np.ones(len(units)), repairs.copy())
         if no_repair := [u for u, q, h in zip(units, third.rate, third.repair_hours) if q > 0 and np.isnan(h)]:
             raise missing(f"The mean length of a partial outage (h) of {listed(no_repair)}", f"the column partial_outage_repair_hours of the {sheet} sheet")

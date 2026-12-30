@@ -61,6 +61,7 @@ import pypsa
 
 from backend.app.hook_registry.table import use
 
+input_of = use("required_inputs.input_of")
 is_variable_renewable = use("utils.is_variable_renewable")
 
 SHEET = "RAGNAROK_TimeUnits"
@@ -202,12 +203,7 @@ def ramp_config_rows(model: dict[str, Any], cfg: dict[str, Any] | None, switched
                 out.append({"component": "generators", "name": name, "attribute": attr, "value": rate, "unit": "per_hour"})
     if missing:
         fields = {"ramp_limit_up": "rampLimitUp", "ramp_limit_down": "rampLimitDown"}
-        raise ValueError(
-            "Ramp-rate limits are on, and these generators state no limit: "
-            + "; ".join(f"{attr}: {', '.join(names)}" for attr, names in missing.items())
-            + f". Enter one rate for all in Ramp-rate limits (rampConfig.{' / '.join(fields[a] for a in missing)}, share of capacity per hour), or one per unit "
-            f"under Time units ({SHEET}); a unit without a limit gets the unit {UNLIMITED!r} there."
-        )
+        raise ValueError(" ".join(str(input_of("rampConfig", fields[attr]).error(of=", ".join(names))) for attr, names in missing.items()))
     return out
 
 

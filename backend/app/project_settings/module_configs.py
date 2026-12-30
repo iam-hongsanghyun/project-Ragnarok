@@ -107,8 +107,7 @@ def complete(key: str, stored: Any) -> dict[str, Any]:
 def of_session(session_id: str, key: str) -> dict[str, Any]:
     """The setting as the session's project holds it."""
     model_store = use("session.model_store")
-    from . import run_settings
-
+    run_settings = use("project_settings.run_settings")
     return complete(key, run_settings.reader().read(model_store.get_app_state(session_id)).get(key))
 
 

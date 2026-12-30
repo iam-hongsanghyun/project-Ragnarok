@@ -21,7 +21,7 @@ from backend.tests.results.analysis.test_ess import _ARGS, _solved_base
 def test_without_terms_the_flow_is_the_level_one() -> None:
     np.testing.assert_allclose(yearly_flows([AssetFlow(100.0, 30.0, 4.0)], FinanceTerms(), 4), [-100, 30, 30, 30, 30], rtol=1e-12)
     assert finance_terms({"gearing": 0.5, "interestRate": 0.05, "tenorYears": 10}) == FinanceTerms() and FinanceTerms().notes() == []
-    with pytest.raises(ValueError, match=r"The interest rate of the loan is not given. Enter it in"):
+    with pytest.raises(ValueError, match=r"The interest rate of the loan .* is not given. Enter it in"):
         finance_terms({"gearing": 0.5})
 
 

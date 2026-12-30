@@ -19,7 +19,7 @@ _PLAN_HELP = (
     "buses {names, carriers, minKv, maxKv} = which take part; "
     "cut {sizeMw: {carrier: MW}, byClass, bestClass: lowest | highest, wholeUnits}; "
     "availability {utcOffset, missing: leave_out | flat, flat: {carrier: 0-1}, fill: other_year | between | none = what snapshots without a value of the series take, needed when there are any}; "
-    "weather {source: open-meteo | pvgis | nasa-power, dateFrom, dateTo, kinds: {carrier: solar | wind}, performanceRatio, gridPoints}; "
+    "weather {source: open-meteo | pvgis | nasa-power, dateFrom, dateTo, kinds: {carrier: solar | wind}, performanceRatio (needed for solar), cutIn, ratedSpeed, cutOut = wind speeds of the turbine in m/s (needed for wind), gridPoints}; "
     "standing {mode: none | column | model, take: best | share} = what is taken off for plants that stand; "
     "mix {on: true = only a stated total enters, and the best places are chosen for it (for existing and market; an expansion run chooses itself), by: all | region = the totals hold for all buses or for each region, "
     "regionColumn: column of the sheet buses, totalMw: {carrier: MW} | regionMw: {region: {carrier: MW}}, generationWeight and residualWeight = how much a high generation and a small residual load count (one alone "

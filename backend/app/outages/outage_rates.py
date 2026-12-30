@@ -73,15 +73,11 @@ def stated(model: dict[str, Any] | None, sheet: str, column: str, names: list[st
 
 
 class NotStatedError(ValueError):
-    """Units that state neither a value of their own nor get one from the study."""
+    """Units that state neither a value of their own nor get one from the study. ``column``: what they lack; ``names``: the units."""
 
-
-def blank_message(sheet: str, column: str, names: list[str]) -> str:
-    """What is missing, for which units, and where it is entered."""
-    what, field = {RATE_COLUMN: ("no forced outage rate (share of time; 0 = never out)", "forcedOutageRate"),
-                   REPAIR_COLUMN: ("no repair time (hours)", "mttrHours")}[column]
-    return (f"These {sheet} state {what}: {', '.join(names)}. Enter it per unit in the column {column} of the {sheet} sheet, "
-            f"or one value for all in the settings of the study ({field}).")
+    def __init__(self, sheet: str, column: str, names: list[str]) -> None:
+        self.column, self.names = column, names
+        super().__init__(f"{column} of {', '.join(names)} is not given. Enter it in the {sheet} sheet.")
 
 
 def unit_outage_rates(
@@ -115,11 +111,11 @@ def unit_outage_rates(
         raise ValueError(f"{sheet} {name}: {REPAIR_COLUMN} = {v:g} must be hours > 0.")
     if default_rate is None:
         if blank := list(rate.index[rate.isna()]):
-            raise NotStatedError(blank_message(sheet, RATE_COLUMN, blank))
+            raise NotStatedError(sheet, RATE_COLUMN, blank)
         default_rate = 0.0
     if default_repair_hours is None:
         if blank := list(repair.index[repair.isna() & (rate.fillna(default_rate) > 0)]):
-            raise NotStatedError(blank_message(sheet, REPAIR_COLUMN, blank))
+            raise NotStatedError(sheet, REPAIR_COLUMN, blank)
         default_repair_hours = 1.0  # never used: every unit that can fail has its own
     return rate.fillna(default_rate).to_numpy(dtype=float, copy=True), repair.fillna(default_repair_hours).to_numpy(dtype=float, copy=True)
 

@@ -150,6 +150,9 @@ export function PlanFields({ potential, plan, onPlan, model, carriers, currency,
               </Line>
             ))}
             <Line label="Performance ratio of solar"><Num label="Performance ratio" value={weather.performanceRatio} onChange={(performanceRatio) => set('weather', { performanceRatio })} /></Line>
+            {Object.values(weather.kinds).includes('wind') && ([['cutIn', 'Cut-in wind speed'], ['ratedSpeed', 'Rated wind speed'], ['cutOut', 'Cut-out wind speed']] as const).map(([key, label]) => (
+              <Line key={key} label={`${label} of the turbine (m/s)`}><Num label={label} value={weather[key] ?? null} onChange={(v) => set('weather', { [key]: v })} /></Line>
+            ))}
             <Line label="Grid points instead of every place"><Num label="Grid points" step="1" value={weather.gridPoints} onChange={(gridPoints) => set('weather', { gridPoints })} /></Line>
             <button className="tb-btn" disabled={busy !== ''} onClick={onWeather}>{busy === 'weather' ? 'Getting the weather...' : 'Get the weather'}</button>
           </div>
