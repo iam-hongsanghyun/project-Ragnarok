@@ -11,6 +11,7 @@ import { FUNCTIONS } from 'app/shell/tabs/registry';
 import { viewsOf, viewsOnOffer } from 'app/shell/tabs/viewsOnOffer';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { useViews } from 'app/shell/useViews';
+import { refusalText } from 'app/utils/postJson';
 import { ExperimentalProjectBanner } from '../ExperimentalBanner';
 import {
   experimentalEntriesUsedByProject,
@@ -33,6 +34,16 @@ beforeEach(() => {
 afterEach(async () => {
   await m?.unmount();
   m = null;
+});
+
+describe('a refused run', () => {
+  const answer = (body: string) => ({ json: async () => JSON.parse(body) }) as unknown as Response;
+
+  it('is shown with the reason of the server', async () => {
+    const said = 'The run was not started: The run uses experimental functions while they are off in this project: Flexible demand (demandResponseConfig).';
+    expect(await refusalText(answer(JSON.stringify({ detail: said })), 'Failed')).toBe(said);
+    expect(await refusalText(answer('<html>'), 'Failed')).toBe('Failed');
+  });
 });
 
 describe('experimental registry and defaults', () => {
@@ -148,7 +159,7 @@ describe('menu bar and function page visibility', () => {
     expect(isExperimentalItem('analysis/bidding', 'merchant')).toBe(false);
   });
 
-  it('keeps a saved project open on an experimental tab runnable when off and offers to enable', async () => {
+  it('keeps a saved project open on an experimental tab when off, says that a run is refused, and offers to enable', async () => {
     window.localStorage.setItem('ui:app:tab', JSON.stringify('PhysicalRisk'));
     let enabled = false;
     const sections = {
@@ -166,6 +177,7 @@ describe('menu bar and function page visibility', () => {
     expect(document.querySelector('output')?.textContent).toBe('risk-view');
     const notice = document.querySelector('.experimental-notice');
     expect(notice?.textContent).toContain('Physical risk');
+    expect(notice?.textContent).toContain('a run that uses it is refused');
     const btn = notice?.querySelector('button') ?? null;
     expect(btn?.textContent).toContain('Enable experimental functions');
     await click(btn);
@@ -207,6 +219,7 @@ describe('menu bar and function page visibility', () => {
     await settle();
     const banner = document.querySelector('.experimental-project-banner');
     expect(banner?.textContent).toContain('Actor market');
+    expect(banner?.textContent).toContain('A run that uses them is refused');
     await click(banner?.querySelector('button') ?? null);
     expect(clicked).toBe(true);
   });

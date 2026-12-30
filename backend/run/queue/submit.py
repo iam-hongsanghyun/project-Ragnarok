@@ -11,6 +11,7 @@ from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
 
 from .files import _payload_to_dict
+from .options.experimental_use import experimental_problem
 
 validate_model = use("network_engine.validate_model")
 module_hooks = use("hook_registry.module_hooks")
@@ -117,6 +118,10 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
     """
     if payload.model is not None:
         model = payload.model
+        if payload.sessionId:  # the settings are those of the project, whatever the request says they are
+            app_state = use("project_settings.app_state")
+            state = model_store.get_app_state(payload.sessionId)
+            model = {**{k: v for k, v in model.items() if k != app_state.SHEET}, **({app_state.SHEET: app_state.to_rows(state)} if state else {})}
     elif payload.sessionId:
         model = model_store.load_full_model(payload.sessionId)
         if not model:
@@ -164,6 +169,8 @@ def _refuse_invalid_model(payload: RunPayload) -> None:
     """
     if unknown := unknown_choices(payload.options, payload.scenario):
         raise HTTPException(status_code=400, detail="The run was not started: " + " ".join(unknown))
+    if experimental := experimental_problem(payload.model, payload.options):
+        raise HTTPException(status_code=400, detail="The run was not started: " + experimental)
     report = validate_model(payload)
     errors = [] if report.get("valid", True) else [str(e) for e in report.get("errors") or []]
     # WA4: the browser-only pre-run guards (empty window, DSL syntax, unresolved

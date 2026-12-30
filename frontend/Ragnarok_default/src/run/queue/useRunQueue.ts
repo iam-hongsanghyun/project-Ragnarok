@@ -9,6 +9,7 @@ import { API_BASE, SETTINGS_DEFAULTS } from 'app/constants';
 import { CustomConstraint, QueueJob, WorkspaceTab } from 'app/types';
 import { useToast } from 'app/components/Toast';
 import { useServerChange } from 'app/hooks/useServerChange';
+import { refusalText } from 'app/utils/postJson';
 
 /** The queue on the backend: polling, notices when a run ends, and the actions on its rows. */
 export function useRunQueue({
@@ -153,7 +154,7 @@ export function useRunQueue({
   const handleRerunQueueItem = useCallback(async (id: string) => {
     try {
       const resp = await fetch(`${API_BASE}/api/queue/${encodeURIComponent(id)}/rerun`, { method: 'POST' });
-      if (!resp.ok) throw new Error(await resp.text());
+      if (!resp.ok) throw new Error(await refusalText(resp, `Failed to rerun queued model (status ${resp.status}).`));
       const { position } = (await resp.json()) as { position?: number };
       const posMsg = position && position > 1 ? ` — position ${position} in queue` : '';
       showToast(`Run queued${posMsg}`, 'info');

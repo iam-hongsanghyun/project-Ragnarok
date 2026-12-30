@@ -6,7 +6,9 @@ out of use, and the relations its result keeps, written as formulas of the input
 """
 from __future__ import annotations
 
+import json
 import math
+import queue
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -17,6 +19,12 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
+from backend.app.project_settings import app_state
+from backend.app.session import model_store as session_store
+from backend.run.queue import files as queue_files
+from backend.run.queue import queue as run_queue
+from backend.run.queue.options import experimental_use
+from backend.run.queue.worker import _solve_worker
 from backend.tests._component_checks import (
     COST,
     DAY,
@@ -437,3 +445,88 @@ def test_the_order_of_entry_does_not_change_the_result(desk: Desk) -> None:
         _all_of_it(result)
     assert_allclose(found, found[0], rtol=1e-6)
     assert math.isfinite(found[0])
+
+
+# ── 5: the switch of the experimental functions ──────────────────────────────
+
+SWITCH_OFF = {app_state.SETTINGS_KEY: json.dumps({"showExperimental": False})}
+#: What the refusal says: the function, the option that uses it, and where the switch is.
+BY_NAME = Lack(("Flexible demand", "demandResponseConfig", "Settings > Project defaults > Experimental functions"), {"options.demandResponseConfig": {"enabled": False}})
+
+
+@pytest.mark.switch_not_stated
+@pytest.mark.parametrize("state", [SWITCH_OFF, {app_state.SETTINGS_KEY: "{}"}], ids=["off", "not stated"])
+@pytest.mark.parametrize("saved", [False, True], ids=["stated by the run", "saved in the project"])
+def test_a_combined_run_with_an_experimental_function_is_refused_by_name_while_the_switch_is_off(desk: Desk, saved: bool, state: dict[str, str]) -> None:
+    """``all on`` uses one: the shiftable demand."""
+    model, options, scenario = PAIRS["all on"].run()
+    if saved:
+        state = {**state, app_state.CONTROLS_KEY: json.dumps({"scenario": {"demandResponseConfig": options.pop("demandResponseConfig")}})}
+    desk.store(model, None, state)
+    said = refusal(desk, options, scenario)
+    assert not named(BY_NAME, said), said
+
+
+def test_a_request_cannot_switch_it_on_by_itself(desk: Desk) -> None:
+    """A model sent with the request may carry settings of its own: those of the project count."""
+    model, options, scenario = PAIRS["all on"].run()
+    desk.store(model, None, SWITCH_OFF)
+    forged = {**model, app_state.SHEET: app_state.to_rows({app_state.SETTINGS_KEY: json.dumps({"showExperimental": True})})}
+    said = desk.client.post("/api/queue", json={"sessionId": "checks", "model": forged, "options": options, "scenario": scenario})
+    assert said.status_code == 400 and not named(BY_NAME, reason(said)) and not desk.sent, said.text
+
+
+def test_the_worker_refuses_a_run_that_was_queued_past_the_check(desk: Desk) -> None:
+    model, options, scenario = PAIRS["all on"].run()
+    desk.store(model)
+    assert desk.submit(options, scenario).status_code == 200
+    sent = desk.sent[-1]
+    sent.model[app_state.SHEET] = app_state.to_rows(SWITCH_OFF)
+    answer: queue.Queue[tuple[str, Any]] = queue.Queue()
+    _solve_worker(sent, answer)
+    status, said = answer.get_nowait()
+    assert status == "err" and not named(BY_NAME, str(said)), said
+
+
+def test_an_item_of_the_queue_follows_the_switch_as_it_is_when_it_is_started_again(desk: Desk) -> None:
+    """Queued with the switch on, switched off since: refused. Queued with it off (by an earlier version), switched on since: it starts, also in the worker."""
+    model, options, scenario = PAIRS["all on"].run()
+    switch_on = {app_state.SETTINGS_KEY: json.dumps({"showExperimental": True})}
+    desk.store(model, None, switch_on)
+    assert desk.submit(options, scenario).status_code == 200
+    sent = desk.sent[-1]
+    item = run_queue._QueueItem(id="again", payload_path=queue_files._write_queue_payload("again", sent), label="", summary={}, submitted_at="", status="done")
+    run_queue._run_queue.append(item)
+    session_store.set_app_state("checks", SWITCH_OFF)
+    said = desk.client.post("/api/queue/again/rerun")
+    assert said.status_code == 400 and not named(BY_NAME, reason(said)) and item.status == "done", said.text
+
+    sent.model[app_state.SHEET] = app_state.to_rows(SWITCH_OFF)
+    queue_files._write_queue_payload("again", sent)
+    session_store.set_app_state("checks", switch_on)
+    assert desk.client.post("/api/queue/again/rerun").status_code == 200 and item.status == "queued"
+    again = queue_files._read_queue_payload(item.payload_path)
+    assert experimental_use.experimental_problem(again.model, again.options) is None
+    run_queue._run_queue.clear()
+
+
+def test_a_stored_run_solved_again_takes_the_switch_of_the_open_project(desk: Desk) -> None:
+    """ST of a chain solved again: ``/api/chain/runs/st-again`` puts the switch of now into the stored model; the other settings stay those of the run."""
+    desk.store({"buses": [{"name": "b"}]}, None, SWITCH_OFF)
+    kept = {"other_key": "kept", app_state.SETTINGS_KEY: json.dumps({"showExperimental": True, "currency": "EUR"})}
+    now = app_state.from_rows(experimental_use.with_switch_of("checks", {app_state.SHEET: app_state.to_rows(kept)})[app_state.SHEET])
+    assert json.loads(now[app_state.SETTINGS_KEY]) == {"showExperimental": False, "currency": "EUR"} and now["other_key"] == "kept"
+
+
+def test_the_rest_of_the_combination_runs_while_the_switch_is_off(desk: Desk) -> None:
+    model, options, scenario = PAIRS["all on"].run(BY_NAME.off)
+    desk.store(model, None, SWITCH_OFF)
+    assert desk.dry_run(options, scenario).status_code == 200
+    assert desk.submit(options, scenario).status_code == 200
+
+
+def test_with_the_switch_on_the_same_run_starts(desk: Desk) -> None:
+    model, options, scenario = PAIRS["all on"].run()
+    desk.store(model, None, {app_state.SETTINGS_KEY: json.dumps({"showExperimental": True})})
+    assert desk.dry_run(options, scenario).status_code == 200
+    _all_of_it(desk.solve(options, scenario))

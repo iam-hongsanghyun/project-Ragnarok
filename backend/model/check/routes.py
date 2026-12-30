@@ -11,12 +11,12 @@ from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
-from backend.app.required_inputs.message import missing
 from backend.app.session.payloads import RunPayload
 
 from . import network_analysis as analysis
 from . import on_log
 
+missing = use("required_inputs.message_missing")
 store = use("log_app.store")
 validate_model = use("network_engine.validate_model")
 model_store = use("session.model_store")
@@ -40,6 +40,8 @@ def validate_case(payload: RunPayload) -> dict[str, Any]:
     run_guards = use("options.guards")
     problems = run_guards.run_input_problems(resolved.model, resolved.scenario, resolved.options, after=report.get("errors") or [])
     run_modes = use("scenarios.run_modes")
+    if experimental := use("options.experimental_problem")(resolved.model, resolved.options):
+        problems.insert(0, experimental)
     problems += [p["reason"] for p in run_modes.problems(resolved.scenario, resolved.options or {}, resolved.model)]
     problems = [p for p in dict.fromkeys(problems) if p not in (report.get("errors") or [])]
     if problems:

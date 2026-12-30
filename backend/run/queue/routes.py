@@ -13,7 +13,8 @@ from backend.app.session.payloads import RunPayload
 
 from . import dry_run, submit
 from . import queue as run_queue
-from .files import _now_iso, _read_queue_payload
+from .files import _now_iso, _read_queue_payload, _write_queue_payload
+from .options.experimental_use import experimental_problem, with_switch_of
 
 BackendError = use("engines.BackendError")
 get_backend = use("engines.get_backend")
@@ -127,7 +128,8 @@ async def rerun_queued(item_id: str) -> dict[str, Any]:
 
     Used by the per-card "Run" button on a staged or finished/cancelled card.
     The SAME card flips back to ``queued`` (no duplicate card, no duplicated
-    model) and the pump picks it up. A running item is left as-is.
+    model) and the pump picks it up. A running item is left as-is. The switch of
+    the experimental functions is that of the open project, not of the snapshot.
     """
     item = run_queue._find_queue_item(item_id)
     if item is None:
@@ -141,6 +143,12 @@ async def rerun_queued(item_id: str) -> dict[str, Any]:
         get_backend((payload.options or {}).get("backend"))
     except BackendError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    model = with_switch_of(payload.sessionId or "default", payload.model)
+    if experimental := experimental_problem(model, payload.options):
+        raise HTTPException(status_code=400, detail="The run was not started: " + experimental)
+    if experimental_problem(payload.model, payload.options):  # switched on since: the worker reads it from the snapshot
+        payload.model = model
+        _write_queue_payload(item.id, payload)
     item.status = "queued"
     item.started_at = None
     item.finished_at = None

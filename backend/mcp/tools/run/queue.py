@@ -143,7 +143,7 @@ async def cancel_solve(item_id: str) -> Any:
 
 @mcp.tool(
     annotations=_MUT,
-    description="Re-run a staged, finished or cancelled queue item in place — the SAME card flips back to queued and its retained model re-solves (no duplicate). Starts minutes of compute, so it is guarded. item_id from get_queue.",
+    description="Re-run a staged, finished or cancelled queue item in place — the SAME card flips back to queued and its retained model re-solves (no duplicate). Starts minutes of compute, so it is guarded. Refused by name when it uses an experimental function while Experimental functions are off in the open project. item_id from get_queue.",
 )
 async def rerun_queue_item(item_id: str, confirm: bool = False) -> Any:
     client = get_client()

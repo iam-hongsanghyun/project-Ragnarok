@@ -13,6 +13,7 @@ import type { Scenarios } from 'run/scenarios/useScenarios';
 import { API_BASE } from 'app/constants';
 import { ScenarioPreset } from 'app/types';
 import { useToast } from 'app/components/Toast';
+import { refusalText } from 'app/utils/postJson';
 import type { RunQueue } from './useRunQueue';
 
 /** Starts work from the live settings: a run, a batch of scenarios, a validation, an LP file. */
@@ -139,6 +140,7 @@ export function useRunSubmit({
         return n === 1 ? label : `${label} #${n}`;
       };
       let queued = 0;
+      const refused = new Set<string>();
       for (const preset of presets) {
         const { scenario, options } = buildRunPayload(preset, { ...uiBase, scenarioLabel: preset.label }, constraintSpecs);
         // runLabel leads the run-name derivation, so a distinct runLabel per run
@@ -150,12 +152,13 @@ export function useRunSubmit({
           body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, scenario, options }),
         });
         if (resp.ok) queued += 1;
+        else refused.add(await refusalText(resp, `Failed to queue run (status ${resp.status}).`));
       }
       void refreshQueue();
       // The queue concurrency is a GLOBAL setting; make its new value explicit so
       // a later single Run isn't surprised to inherit parallel execution.
       setStatus(`Queued ${queued}/${presets.length} scenarios. Queue now runs ${mode === 'sequential' ? 'one at a time (in order)' : `up to ${concurrency} at once`} — change it any time in Run → Queue. Results land in History → Analytics → Comparison.`);
-      showToast(`Queued ${queued} scenario${queued === 1 ? '' : 's'}`, queued === presets.length ? 'success' : 'error');
+      showToast([`Queued ${queued} scenario${queued === 1 ? '' : 's'}.`, ...refused].join(' '), queued === presets.length ? 'success' : 'error');
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Batch run failed.', 'error');
     } finally {
@@ -293,7 +296,7 @@ export function useRunSubmit({
         body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, scenario, options: { ...options, dryRun: false } }),
       });
       if (!resp.ok) {
-        throw new Error((await resp.text()) || `Failed to queue run (status ${resp.status}).`);
+        throw new Error(await refusalText(resp, `Failed to queue run (status ${resp.status}).`));
       }
       const { position } = (await resp.json()) as { id: string; position: number };
       if (staged) {

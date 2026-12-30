@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
 
+from .experimental_use import experimental_problem
 from .reference import RunOption, register_options
 
 optimise_option_catalogue = use("engine.optimise_option_catalogue")
@@ -144,6 +145,8 @@ def export_lp(req: ExportLpRequest) -> dict[str, Any]:
     t0 = time.perf_counter()
     # The queue's own way to a run: what is not stated comes from the project's settings.
     run = submit._resolve_payload_model(RunPayload(sessionId=req.sessionId, scenario=req.scenario or {}, options=req.options or {}))
+    if experimental := experimental_problem(run.model, run.options):
+        raise HTTPException(status_code=400, detail=experimental)
     options = {k: v for k, v in (run.options or {}).items() if k not in _NOT_ONE_PROBLEM}
     info: dict[str, Any] = {}
     try:

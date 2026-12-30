@@ -11,6 +11,7 @@ from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
 
 from .files import _QUEUE_OUTCOME, _read_queue_payload, _write_json_atomic
+from .options.experimental_use import experimental_problem
 from .progress import estimate as run_estimate
 from .progress import solve_progress
 
@@ -79,6 +80,8 @@ def _solve_worker(
         if isinstance(payload, str):
             payload = _read_queue_payload(Path(payload))
         options = payload.options or {}
+        if experimental := experimental_problem(payload.model, options):  # a run queued by an earlier version, or changed on disk
+            raise ValueError("The run was not started: " + experimental)
         # The parent resolved this solve's core budget at dispatch (Auto =
         # cpu // concurrency); pin it so HiGHS uses exactly what the Queue UI
         # shows and concurrent solves don't oversubscribe the machine.

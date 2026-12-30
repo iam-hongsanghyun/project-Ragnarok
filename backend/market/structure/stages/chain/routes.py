@@ -371,6 +371,7 @@ def chain_run_st_again(body: AgainBody) -> dict[str, Any]:
     RunPayload = use("session.RunPayload")
 
     data = report.st_again(body.run, body.definition, body.settings)
+    data["model"] = use("options.with_switch_of")(body.sessionId, data["model"])
     payload = RunPayload(**data)
     submit._refuse_invalid_model(payload)
     chain, used = data["options"][runner.OPTION_KEY], chain_settings.of_run(data["options"])

@@ -46,7 +46,7 @@ export function FunctionPage({ views, sections, children }: { views: Views; sect
 function Page({ fn, views, sections, children }: { fn: FunctionMenu; views: Views; sections: SectionProps; children: React.ReactNode }) {
   const { tab, openItem, showExperimental } = views;
   const visible = showExperimental ? fn.items : fn.items.filter((i) => !isExperimentalItem(fn.id, i.id));
-  // Saved projects that already opened a fully-experimental function keep working even when the switch is off.
+  // Saved projects that already opened a fully-experimental function still show it when the switch is off.
   const shownItems = visible.length > 0 ? visible : fn.items;
   const [last, setLast] = usePersistedState<string>(storageKeyOf(fn), shownItems[0].id);
   // The tab says which whole view is open; the tab of the function itself shows the last section.

@@ -28,6 +28,7 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers", "integration: live network / external-service test, opt in with RAGNAROK_INTEGRATION=1"
     )
+    config.addinivalue_line("markers", "switch_not_stated: the switch of the experimental functions as the app reads it when a project does not state it")
     config.addinivalue_line("markers", "model_s: the chain against one full solve on model S (some minutes); leave out with -m 'not model_s'")
 
 
@@ -44,6 +45,26 @@ def _pin_climada_worker_off(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     if not os.environ.get("RAGNAROK_CLIMADA_WORKER_TEST_REAL"):
         monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER", "off")
+
+
+@pytest.fixture(autouse=True)
+def _experimental_functions_on(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The project of a test that says nothing about the switch of the experimental functions has it on.
+
+    In the app a switch that is not stated is off, and a run with an experimental function is refused. A test of the switch states it in the
+    project's settings; one that checks what "not stated" means takes the mark ``switch_not_stated``.
+    """
+    if request.node.get_closest_marker("switch_not_stated"):
+        return
+    from backend import experimental
+    from backend.run.queue.options import experimental_use
+
+    def on_unless_stated(state: dict[str, object] | None) -> bool:
+        settings = experimental.parsed((state or {}).get(experimental.SETTINGS_KEY))
+        return experimental.switch_is_on(state) or not (isinstance(settings, dict) and "showExperimental" in settings)
+
+    monkeypatch.setattr(experimental_use, "switch_is_on", on_unless_stated)
+
 
 @pytest.fixture(autouse=True)
 def _pandapower_autosetup_off(monkeypatch: pytest.MonkeyPatch) -> None:

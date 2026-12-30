@@ -1,7 +1,7 @@
 /**
  * Banners for experimental functions:
  * - `ExperimentalProjectBanner`: shown when experimental functions are off in Settings
- *   but the open project already uses one or more of them (saved projects keep working).
+ *   but the open project already uses one or more of them: it opens, and a run that uses them is refused.
  * - `ExperimentalFunctionNotice`: shown at the top of an experimental function page.
  */
 import React, { useState } from 'react';
@@ -27,7 +27,7 @@ export function ExperimentalProjectBanner({
     <div className="settings-reload-banner experimental-project-banner" role="status">
       <span className="experimental-badge">Experimental</span>
       <span>
-        This project uses experimental functions ({summary}). They still run while Experimental functions are off in Settings.
+        This project uses experimental functions ({summary}). A run that uses them is refused while Experimental functions are off in Settings.
       </span>
       <button type="button" className="tb-btn" onClick={onEnable}>Enable experimental functions</button>
       <button type="button" className="tb-btn tb-btn--muted" onClick={() => setDismissedKey(key)}>Later</button>
@@ -49,7 +49,7 @@ export function ExperimentalFunctionNotice({
       <span className="experimental-badge">Experimental</span>
       <span className="experimental-notice-text">
         <strong>{entry.label}:</strong> {entry.reason} Verify outputs before relying on them.
-        {!showExperimental && ' Experimental functions are off in Settings, but this saved view stays runnable.'}
+        {!showExperimental && ' Experimental functions are off in Settings: this view stays open, and a run that uses it is refused.'}
       </span>
       {!showExperimental && onEnable && (
         <button type="button" className="tb-btn" onClick={onEnable}>Enable experimental functions</button>

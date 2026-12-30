@@ -22,6 +22,7 @@ cost = 780 * 10 + 200 * 20 + 20 * 50 = 12800
 """
 from __future__ import annotations
 
+import json
 import shutil
 import sqlite3
 from contextlib import closing
@@ -80,8 +81,12 @@ def units(**changed: tuple[float, float]) -> dict[str, tuple[float, float]]:
 
 
 def load_once(part: Part, session: str = "base") -> str:
-    """Puts the model in the server: the one upload."""
+    """Puts the model in the server: the one upload. The person of this project has the experimental functions on, so that a run may use them."""
+    from backend.app.project_settings import app_state
+    from backend.app.session import model_store
+
     part.api("POST", "/api/session/model", {"model": SHEETS, "sessionId": session, "filename": "base.xlsx"})
+    model_store.set_app_state(session, {app_state.SETTINGS_KEY: json.dumps({"showExperimental": True})})
     return session
 
 

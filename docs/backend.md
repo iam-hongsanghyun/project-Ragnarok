@@ -1637,7 +1637,14 @@ the sheet now applies without a browser re-parse.
 and `/api/validate`; ported from the browser's run handler): an empty or inverted snapshot
 window (`snapshotCount` wins, else `snapshotEnd - snapshotStart`), DSL text that does not
 parse, and an enabled `carrier_*` constraint whose carrier no generator uses. Each refuses
-the run with HTTP 400 and a sentence naming what to fix.
+the run with HTTP 400 and a sentence naming what to fix. The same call asks every module in
+use (`module_hooks.guard_refusals`). All reasons are said at once, after the errors of the
+model: a value that one module lacks does not hide what another lacks. A run, a dry run,
+`/api/validate` and the MCP tools `submit_solve` and `validate_model` give the same text.
+
+**A model without any cost.** PyPSA stops when every cost is 0. `backend/run/engine/costless.py`
+starts the objective at 0 instead, so that a carbon price or another charge of a module can be
+the only cost, and a run with no cost at all is solved at cost 0.
 
 **Scenario presets on the backend.** `backend/run/scenarios/presets.py` ports the
 browser's preset, carbon-library and DSL-sheet logic; `/api/scenarios/*` serves it and the

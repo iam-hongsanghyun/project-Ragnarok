@@ -138,15 +138,18 @@ def test_a_combined_run_with_an_experimental_function_is_refused_by_name_while_t
     """``all on`` uses one: the shiftable demand. Stated by the run or saved in the project, sent as a run or as a dry run."""
     model, options, scenario = ALL_ON.run()
     store(desk, model, experimental=False)
+    of_the_app = reason(desk.submit(options, scenario))
+    assert not together.named(together.BY_NAME, of_the_app), of_the_app
     for dry in (False, True):
         said = submit(options, scenario, dry)
-        assert said["status"] == "disabled" and "demandResponseConfig" in said["detail"] and said["howToEnable"], said
-        assert said["features"] == ["Flexible demand"], said
+        assert said["status"] == "disabled" and said["detail"] == of_the_app and said["features"] == ["Flexible demand"], said
+    checked = call("validate_model", options=options, scenario=scenario)
+    assert not checked["valid"] and of_the_app in checked["errors"]
     saved = {"scenario": {"demandResponseConfig": options.pop("demandResponseConfig")}}
     desk.store(model, None, {SETTINGS_KEY: json.dumps({"showExperimental": False}), CONTROLS_KEY: json.dumps(saved)})
     for dry in (False, True):
         said = submit(options, scenario, dry)
-        assert said["status"] == "disabled" and said["savedOptions"] == ["demandResponseConfig"], said
+        assert said["status"] == "disabled" and said["detail"] == of_the_app and said["savedOptions"] == ["demandResponseConfig"], said
     assert not desk.sent
 
 
@@ -163,11 +166,3 @@ def test_the_rest_of_the_combination_runs_while_the_switch_is_off(desk: Desk) ->
     store(desk, model, experimental=False)
     said = submit(options, scenario)
     assert said["status"] == "submitted" and "experimental" not in said, said
-
-
-def test_a_saved_project_with_an_experimental_function_still_runs_from_the_screen(desk: Desk) -> None:
-    """docs/plan-experimental.md: the switch hides on the screen and stops agents; a project that uses the function already keeps running."""
-    model, options, scenario = ALL_ON.run()
-    store(desk, model, experimental=False)
-    assert desk.dry_run(options, scenario).status_code == 200
-    together._all_of_it(desk.solve(options, scenario))

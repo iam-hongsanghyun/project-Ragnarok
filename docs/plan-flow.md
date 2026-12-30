@@ -172,7 +172,7 @@ Left (user-defined directories & loops)    Right (aligned boxes & branches insid
 - **Experimental status**: added to `backend/data/config/experimental.json` from day one
   (`function: "run/flow"`, `items: ["flow"]`, `sheets: ["RAGNAROK_Flow"]`, plus its MCP tools).
   - Hidden in menus and refused by MCP when `showExperimental` is off.
-  - Saved projects that already carry a Flow still open and run with the Experimental banner.
+  - Saved projects that already carry a Flow still open, with the Experimental banner. A solve that uses an experimental option is refused.
   - How a Flow runs: a loop goes through all its boxes pass by pass; a carry box hands the result of a pass to the next one. A solve is queued, so
     one Run goes as far as the results reach and names the boxes that wait (`waiting`); Run again goes on from there. A solve takes the project
     Settings for what no box states and is checked as any other run before the first one is queued. The function checks are in

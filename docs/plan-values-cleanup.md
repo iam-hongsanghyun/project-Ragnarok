@@ -56,6 +56,10 @@ What exists after the first pass (checks 2, part of 1 and 4, on 1 hour):
 capacity market, contracts, fuel price and build limits (only their input reading
 was checked); check 4 'given changes the result'; check 5 entirely.
 
+Check 6: `backend/tests/interaction/test_function_checks_together.py`, and through the MCP
+tools `backend/tests/mcp/test_mcp_together_function_checks.py`. A new combination is one
+more row of `PAIRS`.
+
 ## Step 1. Fixes (from the reports of all sessions)
 
 ### 1a. Bugs the merge leaves (first)
@@ -128,10 +132,11 @@ was checked); check 4 'given changes the result'; check 5 entirely.
 ### 1e. Experimental switch
 
 - Closed on the branch: `submit_solve`, `submit_scenario(s)`, `export_lp`,
-  `rerun_queue_item`, saved options.
-- Open: `run_plugin_*` tools; queue items queued before the change; a registered
-  sheet that already holds data does not block a run; REST routes (open by design:
-  owner decides whether the server refuses them too).
+  `rerun_queue_item`, saved options; `POST /api/queue` with its dry run, chain, Flow
+  solves, LP export and the worker, so queue items from before the change too
+  (owner, 2026-12-30: the switch cannot be bypassed).
+- Open: `run_plugin_*` tools; a registered sheet that already holds data does not
+  block a run.
 
 ## Step 2. Training and examples state their own values
 
