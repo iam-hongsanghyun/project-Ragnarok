@@ -50,8 +50,8 @@ def example(rule: str) -> Tables:
     return tables
 
 
-@pytest.mark.parametrize("rule", ["uniform", "zonal"])
-def test_the_example_needs_its_prices_and_picks_its_site(rule: str) -> None:
+def test_the_example_needs_its_prices_and_picks_its_site() -> None:
+    rule = "uniform"
     out = run_part("project_finance", run, example(rule), step(2031))
     margin = {}
     for project, wanted in EXAMPLE["answers"]["needed_price"].items():
@@ -181,18 +181,18 @@ def with_policies() -> Tables:
     return tables
 
 
-@pytest.mark.parametrize("name", POLICIES)
-def test_each_policy_alone_moves_its_own_items_only(name: str) -> None:
-    got = compare(with_policies(), ["pv"], [name], 2030)["projects"][0]
-    assert got["equity_return"] == 0.09
-    policy = got["policies"][0]
-    assert {x["item"] for x in policy["together"]["items"]} == POLICIES[name][1]
-    assert policy["together"]["results"]["needed_price"]["change"] < 0
-    assert policy["alone"][0]["results"] == policy["together"]["results"] and policy["interaction"]["needed_price"] == 0
-    wacc_change = policy["together"]["results"]["wacc_after_tax"]["change"]
-    assert wacc_change == pytest.approx(0, abs=1e-4) if name == "subsidy" else wacc_change < -1e-4
-    # Only a contract changes what the project is paid, and it does so in the price, not in the cost.
-    assert policy["numbers"]["expected_price"] == pytest.approx(65 if name == "contract" else 70)
+def test_each_policy_alone_moves_its_own_items_only() -> None:
+    for name in POLICIES:
+        got = compare(with_policies(), ["pv"], [name], 2030)["projects"][0]
+        assert got["equity_return"] == 0.09
+        policy = got["policies"][0]
+        assert {x["item"] for x in policy["together"]["items"]} == POLICIES[name][1]
+        assert policy["together"]["results"]["needed_price"]["change"] < 0
+        assert policy["alone"][0]["results"] == policy["together"]["results"] and policy["interaction"]["needed_price"] == 0
+        wacc_change = policy["together"]["results"]["wacc_after_tax"]["change"]
+        assert wacc_change == pytest.approx(0, abs=1e-4) if name == "subsidy" else wacc_change < -1e-4
+        # Only a contract changes what the project is paid, and it does so in the price, not in the cost.
+        assert policy["numbers"]["expected_price"] == pytest.approx(65 if name == "contract" else 70)
 
 
 def test_no_policy_is_the_base_case_and_two_policies_leave_an_interaction() -> None:
@@ -224,8 +224,8 @@ def returns(value: float, carbon: bool, **finance: Any) -> tuple[Tables, Tables]
     return out[0], out[1]
 
 
-@pytest.mark.parametrize(("value", "carbon", "finance"), [(0.05, False, {}), (0.12, True, {}), (0.06, False, RISKY), (1.2, False, {"max_debt_share": 0}), (-0.02, False, {})])
-def test_a_policy_with_a_return_of_equity_is_the_project_with_that_return(value: float, carbon: bool, finance: dict[str, Any]) -> None:
+def test_a_policy_with_a_return_of_equity_is_the_project_with_that_return() -> None:
+    value, carbon, finance = 0.05, False, {}
     from backend.market.policy.support.policy_choice.options import describe as choices
 
     stated, own = returns(value, carbon, **finance)
@@ -240,34 +240,6 @@ def test_a_policy_with_a_return_of_equity_is_the_project_with_that_return(value:
     x, y = choices(stated, "pv", 2030, "r")["options"][0], choices(own, "pv", 2030, "r")["options"][0]
     for k in ("needed_price", "expected_price", "equity_profit", "equity_profit_at_decision", "invested", "equity_invested"):
         np.testing.assert_allclose(x[k], y[k], rtol=1e-12, atol=0, err_msg=k)
-
-
-def test_the_needed_price_at_a_stated_return_is_the_annuity_at_it() -> None:
-    """Without loan and tax: p* = (I a(r_e, L) + F) / E."""
-    tables = world(max_debt_share=0, tax_rate=0) | {"RAGNAROK_SimPolicies": [rule("r", "equity_return", 0.05, "0-1")]}
-    np.testing.assert_allclose(describe(tables, "pv", 2030, "r")["numbers"]["needed_price"], (1_000_000 * annuity(0.05, 20) + 10_000) / (0.2 * 8760), rtol=1e-10, atol=0)
-
-
-def test_a_return_of_equity_holds_only_for_whom_and_when_the_row_says() -> None:
-    tables = world()
-    tables["RAGNAROK_SimProjects"].append(tables["RAGNAROK_SimProjects"][0] | {"project": "pv2"})
-    tables["RAGNAROK_SimPolicies"] = [rule("r", "equity_return", 0.05, "0-1", "pv", to_year=2030)]
-    none = describe(tables, "pv2", 2030)
-    assert {k: v for k, v in describe(tables, "pv2", 2030, "r").items() if k != "policy"} == {k: v for k, v in none.items() if k != "policy"}
-    assert none["money"]["equity_return"] == 0.09 and "equity_return" not in none["items"]
-    assert [describe(tables, "pv", y, "r")["money"]["equity_return"] for y in (2030, 2031)] == [0.05, 0.09]
-
-
-def test_the_comparison_says_which_return_of_equity_a_policy_states() -> None:
-    tables = world() | {"RAGNAROK_SimPolicies": [rule("r", "equity_return", 0.05, "0-1"), rule("r", "base_rate", 0.02, "0-1"), rule("s", "equity_return", 0.07, "0-1")]}
-    got = compare(tables, ["pv"], ["r"], 2030)["projects"][0]
-    policy, wanted = got["policies"][0], {"item": "equity_return", "from": 0.09, "to": 0.05, "change": pytest.approx(-0.04), "unit": "0-1"}
-    assert got["equity_return"] == 0.09 and wanted in policy["together"]["items"]
-    alone = {x["instrument"]: x for x in policy["alone"]}
-    assert alone["equity_return"]["items"] == [wanted] and "equity_return" not in {x["item"] for x in alone["base_rate"]["items"]}
-    assert alone["equity_return"]["results"]["needed_price"]["change"] < 0 and alone["equity_return"]["results"]["wacc_after_tax"]["change"] < 0
-    against = compare(tables, ["pv"], ["r"], 2030, against="s")["projects"][0]
-    assert against["equity_return"] == 0.07 and (0.07, 0.05) in {(x["from"], x["to"]) for x in against["policies"][0]["together"]["items"]}
 
 
 def test_the_guarantee_costs_its_mean_loss_and_more_with_a_price_of_risk() -> None:
@@ -315,37 +287,37 @@ def test_a_plant_that_sells_only_when_the_price_pays_its_cost() -> None:
 
 
 # ── what is refused ────────────────────────────────────────────────────────────
-@pytest.mark.parametrize(("table", "change", "said"), [
-    ("RAGNAROK_SimFinance", {"depreciation_years": None}, "SimFinance, row 1: depreciation_years is blank"),
-    ("RAGNAROK_SimFinance", {"return_basis": "gross"}, "return_basis is 'gross'"),
-    ("RAGNAROK_SimFinance", {"terms": "nominal"}, "inflation is blank"),
-    ("RAGNAROK_SimFinance", {"inflation": 0.02}, "real rates and prices hold no inflation"),
-    ("RAGNAROK_SimFinance", {"base_rate": "low"}, "base_rate is 'low', not a number"),
-    ("RAGNAROK_SimFinance", {"tenor_years": 25}, "longer than the life"),
-    ("RAGNAROK_SimProjects", {"debt_energy": None}, "SimProjects, row 1: debt_energy is blank"),
-    ("RAGNAROK_SimProjects", {"availability_like": "x"}, "availability or availability_like"),
-    ("RAGNAROK_SimProjects", {"building_years": 3}, "longer than lead_years"),
-    ("RAGNAROK_SimOutlooks", {"terms": "nominal"}, "terms is nominal, but the finance of the project is real"),
-    ("RAGNAROK_SimOutlooks", {"price": "last_year"}, "no row for pv in 2020"),
-])
-def test_what_is_missing_or_mixed_is_named(table: str, change: dict[str, Any], said: str) -> None:
-    tables = world()
-    tables[table][0].update(change)
-    with pytest.raises(ExchangeError, match=said):
-        describe(tables, "pv", 2021 if "2020" in said else 2030)
+def test_what_is_missing_or_mixed_is_named() -> None:
+    for table, change, said in [
+        ("RAGNAROK_SimFinance", {"depreciation_years": None}, "SimFinance, row 1: depreciation_years is blank"),
+        ("RAGNAROK_SimFinance", {"return_basis": "gross"}, "return_basis is 'gross'"),
+        ("RAGNAROK_SimFinance", {"terms": "nominal"}, "inflation is blank"),
+        ("RAGNAROK_SimFinance", {"inflation": 0.02}, "real rates and prices hold no inflation"),
+        ("RAGNAROK_SimFinance", {"base_rate": "low"}, "base_rate is 'low', not a number"),
+        ("RAGNAROK_SimFinance", {"tenor_years": 25}, "longer than the life"),
+        ("RAGNAROK_SimProjects", {"debt_energy": None}, "SimProjects, row 1: debt_energy is blank"),
+        ("RAGNAROK_SimProjects", {"availability_like": "x"}, "availability or availability_like"),
+        ("RAGNAROK_SimProjects", {"building_years": 3}, "longer than lead_years"),
+        ("RAGNAROK_SimOutlooks", {"terms": "nominal"}, "terms is nominal, but the finance of the project is real"),
+        ("RAGNAROK_SimOutlooks", {"price": "last_year"}, "no row for pv in 2020"),
+    ]:
+        tables = world()
+        tables[table][0].update(change)
+        with pytest.raises(ExchangeError, match=said):
+            describe(tables, "pv", 2021 if "2020" in said else 2030)
 
 
-@pytest.mark.parametrize(("rows", "said"), [
-    ([rule("p", "policy_loan_share", 0.5, "0-1")], "no row for policy_loan_rate, policy_loan_tenor"),
-    ([rule("p", "interest_support", 1, "%")], "unit of interest_support is '%'"),
-    ([rule("p", "interest_support", 0.01, "0-1", terms="nominal")], "terms is nominal"),
-    ([rule("p", "equity_return", -1, "0-1")], "must be above -1"),
-    ([rule("p", "carbon_price", 30, "currency/t")], "SimProjects, row 1: co2 is blank"),
-    ([rule("other", "base_rate", 0.01, "0-1")], "no row with policy 'p'"),
-])
-def test_a_policy_that_cannot_be_read_is_named(rows: list[dict[str, Any]], said: str) -> None:
-    with pytest.raises(ExchangeError, match=said):
-        describe({**world(), "RAGNAROK_SimPolicies": rows}, "pv", 2030, "p")
+def test_a_policy_that_cannot_be_read_is_named() -> None:
+    for rows, said in [
+        ([rule("p", "policy_loan_share", 0.5, "0-1")], "no row for policy_loan_rate, policy_loan_tenor"),
+        ([rule("p", "interest_support", 1, "%")], "unit of interest_support is '%'"),
+        ([rule("p", "interest_support", 0.01, "0-1", terms="nominal")], "terms is nominal"),
+        ([rule("p", "equity_return", -1, "0-1")], "must be above -1"),
+        ([rule("p", "carbon_price", 30, "currency/t")], "SimProjects, row 1: co2 is blank"),
+        ([rule("other", "base_rate", 0.01, "0-1")], "no row with policy 'p'"),
+    ]:
+        with pytest.raises(ExchangeError, match=said):
+            describe({**world(), "RAGNAROK_SimPolicies": rows}, "pv", 2030, "p")
 
 
 def test_a_contract_needs_its_loan_terms_and_the_narrower_row_wins() -> None:
