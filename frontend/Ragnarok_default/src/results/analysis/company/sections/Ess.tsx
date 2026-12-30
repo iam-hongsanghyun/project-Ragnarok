@@ -133,10 +133,10 @@ export function EssSection(props: EssSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-life">Lifetime (years)</label>
             <NumberDraftInput
-              id="rs-ess-life" min={1} step={1} className="sg-num-input" placeholder="needed" value={cfg.lifetimeYears}
+              id="rs-ess-life" min={1} step={1} className="sg-num-input" placeholder="no end" value={cfg.lifetimeYears}
               onCommit={(lifetimeYears) => set({ lifetimeYears })}
             />
-            <p className="sg-setting-hint">Cash-flow horizon for NPV / IRR / payback.</p>
+            <p className="sg-setting-hint">Cash-flow horizon for NPV / IRR / payback. Empty: the storage has no end of life.</p>
           </div>
 
           <div className="sg-setting-row">

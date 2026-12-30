@@ -5,6 +5,10 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from backend.app.hook_registry.table import use
+
+required_inputs = use("required_inputs.package")
+
 OPTION_KEY = "dayAheadConfig"
 OUTAGES = ("known", "surprise")
 _NUMBERS: dict[str, float | None] = {
@@ -94,10 +98,7 @@ def parse(raw: Any) -> Config:
         if isinstance(pct, bool) or not isinstance(pct, (int, float)) or not math.isfinite(pct) or pct < 0:
             raise ValueError(f"{OPTION_KEY}.carrierErrorPct of {carrier} must be a number of at least 0, got {pct!r}.")
         own.append((str(carrier), float(pct) / 100))
-    empty = [key for key in _SHARES if v[key] is None]
-    if empty and ((own and any(pct > 0 for _, pct in own)) or any(v[key] > 0 for key in ("loadErrorPct", "windErrorPct", "solarErrorPct"))):
-        raise ValueError(f"Day-ahead and real time: a forecast error is stated, so enter {' and '.join(empty)} too (0 to 1; 0 = every hour, or every asset, on its own). "
-                         f"Fields of {OPTION_KEY}; Ragnarok has no value of its own for them.")
+    required_inputs.check(OPTION_KEY, raw)
     mode = str(raw.get("outages", DEFAULTS["outages"]))
     if mode not in OUTAGES:
         raise ValueError(f"{OPTION_KEY}.outages must be one of {', '.join(OUTAGES)}, got {mode!r}.")

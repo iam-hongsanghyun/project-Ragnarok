@@ -34,6 +34,12 @@ Ragnarok is a tool. It holds formulas and empty inputs, not values.
 | 4 | Module selected, each optional value: empty gives the neutral meaning or the Settings default; given, it changes the result in the stated direction | the same |
 | 5 | All modules that can be on together, on together: no error | at most 3 buses, 24 hours |
 
+How much is required follows PyPSA in meaning, not in form: PyPSA requires almost
+nothing (a generator needs a name and a bus) and leaves the rest optional with a
+neutral default. An input of a module is required only when its calculation cannot
+run without it; where a neutral meaning exists it is optional. No table format is
+asked for.
+
 One table drives the checks: for every module its switch, its required inputs (and
 when), its optional inputs with the neutral meaning. The same table is the required
 / optional table of step 3 below. A module missing from the table fails the check.
@@ -145,7 +151,7 @@ Examples: `docs/market-exchange/two_regions.json` (market words missing),
 ## Step 3. Required and optional, shown
 
 - The table of the five checks is the source: error messages, the screen and MCP
-  `describe` read it (`backend/run/engine/required_inputs.py` `NEEDS` is the start;
+  `describe` read it (`backend/app/required_inputs/inputs.py` `INPUTS` is the start;
   the other parts wrote their messages by hand).
 - Screen: a mark on required fields, a red outline while empty, a count on the menu
   and tab; an optional field shows its neutral meaning in grey.
@@ -170,8 +176,17 @@ Examples: `docs/market-exchange/two_regions.json` (market words missing),
   and `rollingMonthStartDay` have no effect in the stages chain.
 - `backend/run/run_modes.py:125-145` still refuses constraints in stochastic runs.
 
+## Last check before `main`: two real projects
+
+Asked by the owner. The 2025 SMP and CON projects of the OEP work are run as they
+are, on a copy and on a check server with its own data folder (never the owner's
+server or data): no error, and the results equal the stored results of the earlier
+run (objective, dispatch by carrier, prices; `np.testing.assert_allclose` with an
+explicit `rtol`). A difference is explained by name (which removed default the
+project relied on), never tuned away. This is the one check that runs a full year.
+
 ## Order
 
 1a and 1b first (the branch must run), then the five checks written from one table,
-then 1c to 1e, step 2, the five checks again, and only then `main`. Steps 3, 4 and 5
+then 1c to 1e, step 2, the five checks again, the two real projects, and only then `main`. Steps 3, 4 and 5
 after that.

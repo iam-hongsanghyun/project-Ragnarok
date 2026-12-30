@@ -4,10 +4,13 @@ plus the /api/forge/*, /api/build/* and /api/session/merge-fragment endpoints.""
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.composites import catalog
+from backend.app.session import model_store
 from backend.model.build import conversions, snap
 from backend.tools.forge import helpers as fh
 
@@ -303,6 +306,10 @@ def test_conversion_endpoints(client) -> None:
     assert r["applied"] is True and r["fragment"]["sheets"]["links"][0]["bus1"] == "H2"
     links = client.get("/api/session/sheet/links", params={"session_id": sid}).json()["rows"]
     assert links[0]["name"] == "electrolyser"
+    model_store.set_app_state(sid, {"project_ragnarok_settings": json.dumps({"discountRate": 0.08})})
+    ask = {"sessionId": sid, "templateId": "electrolyser", "extendable": True, "values": NUMBERS["electrolyser"]}
+    assert client.post("/api/build/conversion", json=ask).json()["fragment"]["sheets"]["links"][0]["discount_rate"] == 0.08  # the rate of the project
+    assert client.post("/api/build/conversion", json={**ask, "discountRate": 0.03}).json()["fragment"]["sheets"]["links"][0]["discount_rate"] == 0.03
     bad = client.post("/api/build/conversion", json={"sessionId": sid, "templateId": "nope"})
     assert bad.status_code == 400
 

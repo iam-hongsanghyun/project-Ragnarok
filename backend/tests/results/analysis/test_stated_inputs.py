@@ -12,7 +12,7 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from backend.results.analysis import is_given, missing, required
+from backend.app.required_inputs import is_given, missing, required
 from backend.results.analysis.bidding.strategic import highest_level
 from backend.results.analysis.climate_risk import worker
 from backend.results.analysis.climate_risk.entities import (
@@ -33,7 +33,7 @@ from backend.run.engine.results import run_pypsa
 from backend.tests.results.analysis.test_ess import _solved_base
 
 SCENARIO = {"discountRate": 0.05, "carbonPrice": 0.0}
-ESS = {"enabled": True, "bus": "b", "maxHours": 1, "maxSizeMW": 6, "capitalCostPerMW": 1000, "lifetimeYears": 15}
+ESS = {"enabled": True, "bus": "b", "maxHours": 1, "minSizeMW": 0, "maxSizeMW": 6, "capitalCostPerMW": 1000}
 SWAP = {"enabled": True, "removeFilters": [{"field": "carrier", "values": ["gas"]}], "addCarrier": "wind", "addCapitalCost": 10, "addMarginalCost": 5}
 RATES = {"enabled": True, "forcedOutageRate": 0.05, "mttrHours": 48}
 
@@ -55,12 +55,12 @@ def _without(cfg: dict[str, Any], *keys: str) -> dict[str, Any]:
 @pytest.mark.parametrize(
     ("options", "name", "field"),
     [
-        ({"outageMcConfig": {"enabled": True}}, "The forced outage rate of", "outageMcConfig.forcedOutageRate"),
+        ({"outageMcConfig": {"enabled": True}}, "The forced outage rate (share of time, 0 = never out) of g1", "outageMcConfig.forcedOutageRate"),
         ({"outageMcConfig": {"enabled": True, "forcedOutageRate": 0.05}}, "The mean time to repair", "outageMcConfig.mttrHours"),
         ({"correlatedSamplingConfig": {"enabled": True}}, "Any sensitivity or spread", "correlatedSamplingConfig"),
-        ({"elccConfig": {"enabled": True}}, "The forced outage rate of", "elccConfig.forcedOutageRate"),
+        ({"elccConfig": {"enabled": True}}, "The forced outage rate (share of time, 0 = never out) of g1", "elccConfig.forcedOutageRate"),
         ({"convergenceConfig": {"enabled": True, "forcedOutageRate": 0.05, "mttrHours": 48, "maintenanceEnabled": True}}, "maintenance", "convergenceConfig.maintenanceWeeks"),
-        *(({"essConfig": _without(ESS, k)}, "", f"essConfig.{k}") for k in ("maxHours", "maxSizeMW", "lifetimeYears", "capitalCostPerMW")),
+        *(({"essConfig": _without(ESS, k)}, "", f"essConfig.{k}") for k in ("maxHours", "minSizeMW", "maxSizeMW", "capitalCostPerMW")),
         *(({"assetSwapConfig": _without(SWAP, k)}, "", f"assetSwapConfig.{k}") for k in ("addCapitalCost", "addMarginalCost")),
         ({"assetSwapConfig": {**SWAP, "addStorageMW": 5}}, "The duration of the paired storage", "assetSwapConfig.addStorageHours"),
         ({"financeConfig": {"enabled": True, "gearing": 0.5}}, "The interest rate of the loan", "financeConfig.interestRate"),
@@ -114,7 +114,8 @@ def test_the_defaults_of_the_reliability_studies() -> None:
 def test_the_defaults_of_the_company_studies() -> None:
     ess = _run(essConfig=ESS)["essBusinessCase"]
     assert (ess["roundTripEfficiency"], ess["standingLoss"], ess["discountRate"]) == (1.0, 0.0, 0.05)  # the rate of the project
-    assert [z["sizeMW"] for z in ess["sizes"]] == pytest.approx([1.2, 2.4, 3.6, 4.8, 6.0])  # six steps from 0, the smallest size when none is stated; 0 MW is no storage
+    assert [z["sizeMW"] for z in ess["sizes"]] == pytest.approx([1.2, 2.4, 3.6, 4.8, 6.0])  # six steps from 0 to 6; 0 MW is no storage
+    assert ess["lifetimeYears"] is None  # not stated: no end of life
     res = _run(assetSwapConfig=SWAP)
     assert res["assetSwap"] is not None and res["assetSwap"].get("paybackYears") is None  # no lifetime stated: no payback time
     # No lifetime anywhere: Acme, the only company, is left out and named; the run itself is not refused.
@@ -139,7 +140,7 @@ def test_a_company_without_a_lifetime_is_named() -> None:
     notes: list[str] = []
     model = {"generators": [{"name": "base1", "owner": "Acme"}]}
     assert build_company_finance(_solved_base(), model, owner_column="owner", discount_rate=0.05, currency="€", run_notes=notes) is None
-    assert any("The lifetime of" in n and "base1" in n and "financeConfig.defaultLifetimeYears" in n for n in notes), notes
+    assert any("The lifetime (years) of base1" in n and "financeConfig.defaultLifetimeYears" in n for n in notes), notes
 
 
 def test_a_statement_without_a_loan_has_no_interest() -> None:

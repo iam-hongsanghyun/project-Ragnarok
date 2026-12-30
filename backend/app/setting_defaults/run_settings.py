@@ -14,7 +14,7 @@ mh = use("hook_registry.module_hooks")
 
 
 class RunSettings(Protocol):
-    """What the core asks of the run settings. ``state`` is the project's app state (:mod:`.app_state`)."""
+    """What the core asks of the run settings. ``state`` is the project's app state (:mod:`backend.app.project_settings.app_state`)."""
 
     def split_from_model(self, model: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
         """``(model without the sheet of the settings, its values or None)``."""

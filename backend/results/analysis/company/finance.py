@@ -45,7 +45,6 @@ import numpy as np
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis import missing
 from backend.results.analysis.company.cashflow import (
     AssetFlow,
     FinanceTerms,
@@ -54,6 +53,7 @@ from backend.results.analysis.company.cashflow import (
     yearly_flows,
 )
 
+required_inputs = use("required_inputs.package")
 carbon_pricing = use("carbon_pricing.package")
 limits = use("project_settings.limits")
 
@@ -105,7 +105,6 @@ def _lifetime(df, name: str, default: float | None = None) -> float:
 
 
 #: Where a lifetime is entered.
-LIFETIME_PLACE = "the column lifetime of its sheet, or for all assets in Results > Company > Company finance (financeConfig.defaultLifetimeYears)"
 
 
 def unit_numbers(model: dict[str, list[dict[str, Any]]], sheet: str, column: str) -> dict[str, float]:
@@ -546,7 +545,7 @@ def build_company_finance(
     if no_life and terms.default_lifetime is not None:
         notes.append(f"Lifetime of {terms.default_lifetime:g} years, stated for all, used for: {named(no_life)}.")
     if endless:
-        lacking = (f"{missing('The lifetime of ' + named(n for v in endless.values() for n in v), LIFETIME_PLACE)} "
+        lacking = (f"{required_inputs.input_of('financeConfig', 'defaultLifetimeYears').error(of=named(n for v in endless.values() for n in v))} "
                    f"No NPV, IRR, payback or DSCR for: {named(endless)}.")
         notes.append(lacking)
         if run_notes is not None:

@@ -165,9 +165,9 @@ def test_the_floor_and_units_that_may_not_retire() -> None:
     (None, RETIRE, {"pathwayConfig": {"enabled": True, "periods": [{"period": 2030}]}}, "investment periods"),
     (None, RETIRE, {"mgaConfig": {"enabled": True, "slack": 0.05}}, "MGA"),
     (None, {**RETIRE, "rules": [{"component": "generators", "column": "carrier", "values": ["oil"]}]}, {}, "no row of generators has carrier = oil"),
-    ({"requirement": "peak"}, RETIRE, {}, "marginPct is not stated"),
-    ({"requirement": "mw"}, RETIRE, {}, "requirementMw is not stated"),
-    ({"mode": "fixed"}, RETIRE, {}, "payment is not stated"),
+    ({"requirement": "peak"}, RETIRE, {}, "(capacityMarketConfig.marginPct)"),
+    ({"requirement": "mw"}, RETIRE, {}, "(capacityMarketConfig.requirementMw)"),
+    ({"mode": "fixed"}, RETIRE, {}, "(capacityMarketConfig.payment)"),
     ({"requirement": "target"}, RETIRE, {}, "adequacyLoop"),
     ({"requirement": "mw", "requirementMw": 100}, None, {}, "nothing can clear"),
     ({"requirement": "mw", "requirementMw": 100, "credits": []}, RETIRE, {}, "no unit has a capacity credit"),
@@ -204,7 +204,7 @@ def test_an_investment_limit_that_would_count_todays_units_is_refused() -> None:
 
 def test_company_results_have_the_income_and_the_fixed_cost() -> None:
     price = 876_000.0
-    res = _run(_model(price), {"requirement": "mw", "requirementMw": 165.0})
+    res = _run(_model(price), {"requirement": "mw", "requirementMw": 165.0}, financeConfig={"defaultLifetimeYears": 20})
     line = {c["company"]: c for c in res["companyStatement"]["companies"]}
     assert line["A"]["capacityIncome"] == pytest.approx(100 * price) and line["B"]["capacityIncome"] == pytest.approx(65 * price)
     assert line["B"]["capexAnnual"] == pytest.approx(65 * price) and line["B"]["ebit"] == pytest.approx(0, abs=1)  # the marginal unit breaks even

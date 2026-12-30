@@ -19,6 +19,7 @@ model_store = use("session.model_store")
 loaded_model = use("session.loaded_model")
 write_sheets = use("session.write_sheets")
 fragment_merge = use("session.fragment_merge")
+run_settings = use("project_settings.run_settings")
 
 snap_router = APIRouter(tags=["forge-build"])
 router = APIRouter(tags=["forge-build"])
@@ -94,11 +95,19 @@ class ConversionRequest(BaseModel):
     name: str | None = None
     pNom: float | None = Field(None, description="MW, needed unless extendable; counted as the template's capacityBasis says: electricity for the gas plants that make power, else the input.")
     extendable: bool = False
-    discountRate: float | None = Field(None, description="Written to the new row as discount_rate (PyPSA annuitises overnight_cost with it). Required when extendable; the UI sends Settings -> Discount rate.")
+    discountRate: float | None = Field(None, description="Written to the new row as discount_rate (PyPSA annuitises overnight_cost with it). Needed when extendable. Blank = the discount rate of the project (Settings -> Discount rate).")
     values: dict[str, float | None] = Field({}, description="Numbers of the technology: efficiency (blank = 1), efficiency2, capitalCost, lifetime (blank = without end), fuelCost, co2, marginalCost, fomPct (blank = 0). One that is needed and left out is refused by name.")
     carrierBuses: dict[str, str] = Field({}, description="Bus to use for a carrier of the template (gas, hydrogen, heat). Blank = the first bus of that carrier, or a new one.")
     model: dict[str, list[dict[str, Any]]] | None = None
     apply: bool = Field(False, description="Merge the fragment into the session model.")
+
+
+def _project_rate(session_id: str) -> float | None:
+    """The discount rate of the project's settings, for a call that states none."""
+    settings = run_settings.reader()
+    stated = {"discountRate": settings.read(model_store.get_app_state(session_id)).get("discountRate")}
+    rate = settings.fill_unset(stated, None)[0].get("discountRate")
+    return None if rate is None else float(rate)
 
 
 @router.post("/api/build/conversion")
@@ -118,7 +127,7 @@ def build_conversion(req: ConversionRequest) -> dict[str, Any]:
     try:
         fragment = conversions.build_conversion_fragment(
             conversions.with_values(template, req.values), anchor_bus=anchor, carrier_buses=req.carrierBuses, p_nom=req.pNom, extendable=req.extendable, name=req.name, model=model,
-            discount_rate=req.discountRate, warnings=warnings,
+            discount_rate=_project_rate(req.sessionId) if req.discountRate is None else req.discountRate, warnings=warnings,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

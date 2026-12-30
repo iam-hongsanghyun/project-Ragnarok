@@ -220,7 +220,7 @@ def test_ramp_config_writes_default_rows_for_thermal_only_and_never_over_an_expl
 
 def test_ramp_config_lists_the_units_that_state_no_limit() -> None:
     m = _model(4)
-    with pytest.raises(ValueError, match=r"ramp_limit_up: g1, peaker; ramp_limit_down: g1, peaker.*Time units"):
+    with pytest.raises(ValueError, match=r"ramp_limit_up.* of g1, peaker is not given.*Time units.*rampConfig.rampLimitUp.*ramp_limit_down.* of g1, peaker is not given.*rampConfig.rampLimitDown"):
         tu.ramp_config_rows(m, {"enabled": True})
     m[tu.SHEET] = [
         *_rows(("ramp_limit_up", 0.3, "per_hour"), ("ramp_limit_down", None, "unlimited")),

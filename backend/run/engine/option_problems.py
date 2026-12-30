@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
-missing_inputs = use("engine.missing_inputs")
+missing_inputs = use("required_inputs.missing_inputs")
 number = use("utils.number")
 schedule_problems = use("emission_charges.schedule_problems")
 parse_pathway_config = use("engine.parse_pathway_config")

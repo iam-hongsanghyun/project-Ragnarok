@@ -58,19 +58,19 @@ export function RampSection(props: RampSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label">Ramp up limit (%/hour)</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} step={1} scale={100} value={cfg.rampLimitUp} placeholder="no limit"
+              className="sg-number-input" min={0} step={1} scale={100} value={cfg.rampLimitUp} placeholder="needed"
               onCommit={(rampLimitUp) => set({ rampLimitUp })}
             />
-            <p className="sg-setting-hint">Max upward ramp, as a fraction of capacity per hour.</p>
+            <p className="sg-setting-hint">Max upward ramp, as a share of capacity per hour. Needed unless every unit has its own; a unit without a limit gets the unit "unlimited" in RAGNAROK_TimeUnits.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Ramp down limit (%/hour)</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} step={1} scale={100} value={cfg.rampLimitDown} placeholder="no limit"
+              className="sg-number-input" min={0} step={1} scale={100} value={cfg.rampLimitDown} placeholder="needed"
               onCommit={(rampLimitDown) => set({ rampLimitDown })}
             />
-            <p className="sg-setting-hint">Max downward ramp, as a fraction of capacity per hour.</p>
+            <p className="sg-setting-hint">Max downward ramp, as a share of capacity per hour. Needed unless every unit has its own.</p>
           </div>
 
           <div className="sg-setting-row">

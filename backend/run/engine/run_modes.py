@@ -19,6 +19,7 @@ from .rolling import RollingHorizonConfig
 from .sampling import SamplingConfig
 from .stochastic_config import StochasticConfig
 
+required_inputs = use("required_inputs.package")
 parse_pathway_config = use("engine.parse_pathway_config")
 parse_rolling_config = use("engine.parse_rolling_config")
 parse_sampling_config = use("engine.parse_sampling_config")
@@ -106,9 +107,10 @@ def mga_slack(config: dict[str, Any]) -> float:
     except (TypeError, ValueError):
         slack = float("nan")
     if not math.isfinite(slack) or slack < 0:
-        said = "is not set" if raw is None or raw == "" else f"is {raw!r}"
+        if raw is None or raw == "":
+            raise HTTPException(status_code=400, detail=str(required_inputs.input_of("mgaConfig", "slack").error()))
         raise HTTPException(status_code=400, detail=(
-            f"Near-optimal alternatives (MGA): the cost slack {said}. State a share of the least cost, 0 or more: 0.02 = up to 2 % dearer."))
+            f"Near-optimal alternatives (MGA): the cost slack is {raw!r}. State a share of the least cost, 0 or more: 0.02 = up to 2 % dearer."))
     return slack
 
 

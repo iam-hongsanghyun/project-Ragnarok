@@ -38,9 +38,13 @@ def _asked(places: list[Place], rule: Weather) -> None:
     kinds = {p.carrier for p in places}
     lost = [c for c in sorted(kinds) if not rule.kinds.get(c)]
     need = [x for x, ok in (("the weather source", rule.source), ("the first day", rule.dateFrom), ("the last day", rule.dateTo),
-                            (f"solar or wind for {', '.join(lost)}", not lost), ("the performance ratio of solar", rule.performanceRatio or not any(rule.kinds.get(c) == "solar" for c in kinds))) if not ok]
+                            (f"solar or wind for {', '.join(lost)}", not lost), *((what, value is not None or not any(rule.kinds.get(c) == kind for c in kinds)) for what, kind, value in (
+                                ("the performance ratio of solar (weather.performanceRatio)", "solar", rule.performanceRatio),
+                                ("the cut-in wind speed of the turbine (m/s, weather.cutIn)", "wind", rule.cutIn),
+                                ("the rated wind speed of the turbine (m/s, weather.ratedSpeed)", "wind", rule.ratedSpeed),
+                                ("the cut-out wind speed of the turbine (m/s, weather.cutOut)", "wind", rule.cutOut)))) if not ok]
     if need:
-        raise PotentialError(f"State {', '.join(need)}.")
+        raise PotentialError(f"State {', '.join(need)}. Enter it in Component > Renewables > Siting, with the weather for places without a series.")
     if rule.source not in SOURCES:
         raise PotentialError(f"{rule.source!r} is no weather source; there are {', '.join(sorted(SOURCES))}.")
     try:
@@ -99,7 +103,7 @@ async def fill(places: list[Place], rule: Weather, session: str) -> tuple[pd.Dat
         if isinstance(w, BaseException) or not w.get("time"):
             continue
         kind = rule.kinds[p.carrier]
-        cf = solar_cf(w.get("ghi") or [], rule.performanceRatio or 1.0) if kind == "solar" else wind_cf(w.get("wind_ms") or [])
+        cf = solar_cf(w.get("ghi") or [], rule.performanceRatio or 1.0) if kind == "solar" else wind_cf(w.get("wind_ms") or [], rule.cutIn, rule.ratedSpeed, rule.cutOut)
         times = pd.to_datetime(list(w["time"])[: len(cf)])
         columns[str(p.row)] = pd.Series(cf[: len(times)], index=times, dtype=float)
         made[str(p.row)] = {"lat": p.lat, "lon": p.lon, "kind": kind}

@@ -45,6 +45,7 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
+required_inputs = use("required_inputs.package")
 tz_highs = use("engine.tz_highs")
 parse_piecewise_options = use("network_engine.parse_piecewise_options")
 
@@ -367,13 +368,10 @@ def parse_optimise_options(options: dict[str, Any] | None, *, require_installed:
     risk = options.get("riskPreference") or {}
     alpha = omega = None
     if risk:
-        empty = [says for key, says in (("alpha", "alpha (confidence level, 0 to 1)"), ("omega", "omega (weight of the CVaR term, 0 to 1)"))
-                 if risk.get(key) in (None, "")]
-        if empty:
-            raise HTTPException(
-                status_code=400,
-                detail=f"CVaR risk preference: enter {' and '.join(empty)}. It is empty in riskPreference, and Ragnarok has no value of its own for it.",
-            )
+        try:
+            required_inputs.check("riskPreference", risk)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
         alpha, omega = float(risk["alpha"]), float(risk["omega"])
         if not 0.0 < alpha < 1.0 or not 0.0 <= omega <= 1.0:
             raise HTTPException(

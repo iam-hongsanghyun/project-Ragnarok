@@ -55,7 +55,7 @@ export interface Plan {
   buses: { names: string[]; carriers: string[]; minKv: number | null; maxKv: number | null };
   cut: { sizeMw: Record<string, number>; byClass: boolean; bestClass: '' | 'lowest' | 'highest'; wholeUnits: boolean };
   availability: { utcOffset: number | null; missing: '' | 'leave_out' | 'flat'; fill?: '' | 'other_year' | 'between' | 'none'; flat: Record<string, number> };
-  weather: { source: string; dateFrom: string; dateTo: string; kinds: Record<string, string>; performanceRatio: number | null; gridPoints: number | null };
+  weather: { source: string; dateFrom: string; dateTo: string; kinds: Record<string, string>; performanceRatio: number | null; cutIn?: number | null; ratedSpeed?: number | null; cutOut?: number | null; gridPoints: number | null };
   standing: { mode: '' | 'none' | 'column' | 'model'; take: '' | 'best' | 'share' };
   mix: Mix;
   entry: { way: '' | 'expansion' | 'existing' | 'market'; years: number[]; terms: Record<string, Partial<Terms>>; connectionCostPerMwKm: number | null; discountRate: number | null };

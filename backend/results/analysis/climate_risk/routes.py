@@ -29,7 +29,6 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis import required
 
 from . import worker
 from .entities import (
@@ -46,6 +45,7 @@ from .seed import portfolio_from_model
 from .store import store
 from .transition import TransitionResult, compute_transition_risk
 
+required = use("required_inputs.required")
 project_currency = use("project_settings.currency")
 actor_context = use("events.actor_context")
 limits = use("project_settings.limits")

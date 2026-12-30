@@ -12,7 +12,7 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.exchange import Row, Tables
+from backend.app.exchange import Tables
 from backend.app.hook_registry.table import use as from_table
 
 from ..market_baseline.inputs import settings_of
@@ -151,7 +151,7 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     return {"ok": not found.problems, "stages": list(stages), "optimised": list(optimised(settings)), "problems": found.problems, "notes": found.notes, "tables": counts, "steps": steps, "connected": there}
 
 
-def _must(sheets: Tables, name: str, step: Row, settings: dict[str, Any]) -> bool:
+def _must(sheets: Tables, name: str, step: dict[str, Any], settings: dict[str, Any]) -> bool:
     """Whether a run needs this market rule: always, or because of the other rules of the step."""
     if name in needed():
         return True

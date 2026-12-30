@@ -23,7 +23,8 @@ energy bought at the price plus ``buy_adder``; ``v`` variable cost (currency/MWh
 discharged in the window (MWh); 8760 or the hours per year the user states; ``P`` power (MW); ``E = P·max_hours``
 energy (MWh); ``c_P`` capital cost per MW **per year** (annualised — the PyPSA
 ``capital_cost`` convention) and ``c_E`` per MWh **per year**; ``o`` fixed O&M
-(currency/MW/yr); ``r`` discount rate; ``L`` lifetime (years); CRF the capital
+(currency/MW/yr); ``r`` discount rate; ``L`` lifetime (years, blank = without end: CRF = r and
+``NPV = M/r - C_0``); CRF the capital
 recovery factor, so the overnight cost ``C_0`` is the annualised cost divided by CRF.
 
 ``arbitrageRevenue`` and ``energyMWh`` in the per-size rows stay on the
@@ -49,12 +50,13 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis import is_given, missing, required
-from backend.results.analysis.company.cashflow import AssetFlow, FinanceTerms, yearly_flows
-from backend.results.analysis.company.finance import project_irr, rounded_payback
+from backend.results.analysis.company.cashflow import AssetFlow, FinanceTerms, endless_worth, yearly_flows
+from backend.results.analysis.company.finance import project_irr
 
+missing = use("required_inputs.missing")
 capital_recovery_factor = use("discounting.capital_recovery_factor")
 present_value = use("discounting.present_value")
+payback_years = use("discounting.payback_years")
 limits = use("project_settings.limits")
 electricity_buses = use("utils.electricity_buses")
 number = use("utils.number")
@@ -70,25 +72,6 @@ _EPS = 1e-9
 _STATED = {"charge_efficiency": "chargeEfficiency", "discharge_efficiency": "dischargeEfficiency", "buy_adder": "buyAdder", "sell_deduction": "sellDeduction"}
 
 
-_PLACE = "Results > Company > Storage business case (essConfig.{})"
-#: The inputs without which there is no business case.
-_NEEDED = {key: (name, _PLACE.format(key)) for key, name in (
-    ("maxHours", "The storage duration (h)"), ("maxSizeMW", "The largest size to try (MW)"), ("lifetimeYears", "The lifetime of the storage (years)"),
-)}
-
-
-def check_ess_inputs(cfg: dict[str, Any]) -> None:
-    """Refuse a business case without its size, duration, lifetime or cost.
-
-    Raises:
-        ValueError: names the input and where to enter it.
-    """
-    for key, (name, where) in _NEEDED.items():
-        required(cfg.get(key), name, where)
-    if not is_given(cfg.get("capitalCostPerMW")) and not is_given(cfg.get("capitalCostPerMWh")):
-        raise missing("The capital cost of the storage (per MW and year, or per MWh and year)", _PLACE.format("capitalCostPerMW or capitalCostPerMWh"))
-
-
 def ess_cost_kwargs(cfg: dict[str, Any]) -> dict[str, Any]:
     """Keyword arguments for the cost / lifetime / loss inputs of ``essConfig``.
 
@@ -99,7 +82,7 @@ def ess_cost_kwargs(cfg: dict[str, Any]) -> dict[str, Any]:
         capitalCostPerMWh   annualised capital cost of energy capacity, per MWh per year
         fixedOmPerMWYear    fixed O&M, per MW per year
         variableCostPerMWh  cost per MWh discharged
-        lifetimeYears       project life; required
+        lifetimeYears       project life; blank = without end
         standingLoss        fraction of stored energy lost per hour (0-1)
     """
     def _num(key: str) -> float:
@@ -161,7 +144,7 @@ def build_ess_business_case(
             currency per MWh per year (0 = none).
         fixed_om_per_mw_year: fixed O&M, currency per MW per year.
         variable_cost_per_mwh: cost per MWh discharged (PyPSA ``marginal_cost``).
-        lifetime_years: project life; the study has no result without one.
+        lifetime_years: project life; ``None`` = no end of life.
         standing_loss: fraction of stored energy lost per hour (0-1).
         charge_efficiency, discharge_efficiency: replace the square root of the round trip, each where it is stated.
         buy_adder, sell_deduction: currency/MWh on top of the price for charging, off the price for discharging.
@@ -215,9 +198,13 @@ def build_ess_business_case(
     if eta > 1:
         notes.append(f"The round-trip efficiency is {eta:.4g}, above 1: the store gives back more than it takes. Used as entered.")
     r = float(discount_rate or 0.0)
-    if not lifetime_years or not float(lifetime_years) > 0:
-        return nothing(str(missing(*_NEEDED["lifetimeYears"])))
-    life = float(lifetime_years)
+    life = float(lifetime_years) if lifetime_years and float(lifetime_years) > 0 else math.inf  # not stated: no end of life
+    if math.isinf(life):
+        try:
+            endless_worth(0.0, 0.0, r, terms)
+        except ValueError as exc:
+            return nothing(f"{exc}. Enter a lifetime (essConfig.lifetimeYears) or another discount rate")
+        notes.append("No lifetime is stated: the storage has no end of life, and its cost and margin are counted for ever.")
     loss = float(standing_loss or 0.0)
     if loss > 1:
         return nothing("a standing loss above 1 per hour takes more than the store holds")
@@ -308,9 +295,11 @@ def build_ess_business_case(
         overnight = annualised_capex / capital_recovery_factor(r, life) if annualised_capex else 0.0
         annual_revenue = revenue * annualize
         margin = annual_revenue - var_cost * discharged * annualize - fixed_om * size
-        cashflows = yearly_flows([AssetFlow(overnight, margin, life)], terms, round(life))
-        npv = present_value(r, cashflows)
-        irr = project_irr(cashflows)
+        if math.isinf(life):
+            npv, irr, payback = endless_worth(overnight, margin, r, terms)
+        else:
+            cashflows = yearly_flows([AssetFlow(overnight, margin, life)], terms, round(life))
+            npv, irr, payback = present_value(r, cashflows), project_irr(cashflows), payback_years(cashflows)
         sizes.append({
             # energyMWh / arbitrageRevenue / throughputMWh are WINDOW totals
             # (H represented hours), not annual figures.
@@ -324,7 +313,7 @@ def build_ess_business_case(
             "annualisedCapex": round(annualised_capex, 2),
             "npv": round(npv, 2),
             "irr": round(irr, 5) if irr is not None else None,
-            "paybackYears": rounded_payback(cashflows),
+            "paybackYears": round(payback, 2) if payback is not None else None,
             "energyCapacityMWh": round(energy_mwh, 2),
             "chargedMWh": round(charged, 1),
             "throughputMWh": round(discharged, 1),
@@ -340,7 +329,7 @@ def build_ess_business_case(
         notes.append(f"Not solved, so not in the table: {', '.join(failed)}.")
     if not sizes:
         return nothing("no size was solved" + (f": {', '.join(failed)}" if failed else ""))
-    if life != round(life):
+    if math.isfinite(life) and life != round(life):
         notes.append(f"Cash flows are yearly, so the lifetime of {life:g} years is counted as {round(life)}.")
     best = max(sizes, key=lambda s: s["npv"])
     _log.info("ESS business case: %d sizes on bus %r, best %.1f MW (NPV %.0f)", len(sizes), bus, best["sizeMW"], best["npv"])
@@ -350,7 +339,7 @@ def build_ess_business_case(
         "roundTripEfficiency": eta,
         "standingLoss": loss,
         "discountRate": r,
-        "lifetimeYears": life,
+        "lifetimeYears": life if math.isfinite(life) else None,  # None: no end of life
         "currency": currency,
         "windowHours": round(H, 2),
         "annualisationFactor": round(annualize, 4),

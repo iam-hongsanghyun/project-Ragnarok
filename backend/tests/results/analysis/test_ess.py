@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from backend.results.analysis.company.cashflow import FinanceTerms
 from backend.run.engine.results import run_pypsa
 
 SCENARIO = {"discountRate": 0.07, "carbonPrice": 0.0}
@@ -112,7 +113,13 @@ def test_ess_costs_lifetime_and_standing_loss_inputs() -> None:
     ref = build_ess_business_case(base, **_ARGS)
     assert ref is not None
     unstated = build_ess_business_case(base, **{**_ARGS, "lifetime_years": None})
-    assert unstated is None or not unstated["sizes"]  # no lifetime of its own
+    assert unstated is not None and unstated["lifetimeYears"] is None
+    endless, capex = unstated["sizes"][0], 30000 * 10
+    assert endless["npv"] == pytest.approx((endless["annualMargin"] - capex) / 0.07, rel=1e-6)  # M / r - A / r: no end of life
+    taxed = build_ess_business_case(base, **{**_ARGS, "lifetime_years": None}, terms=FinanceTerms(margin_growth=0.02))
+    assert taxed is not None and taxed["sizes"][0]["npv"] == pytest.approx(endless["annualMargin"] / (0.07 - 0.02) - capex / 0.07, rel=1e-6)
+    free = build_ess_business_case(base, **{**_ARGS, "lifetime_years": None, "discount_rate": 0.0})
+    assert free is None  # for ever at a rate of 0: the worth has no finite value
     with_costs = build_ess_business_case(
         base, **{**_ARGS, "lifetime_years": 10.0}, fixed_om_per_mw_year=1000.0, capital_cost_per_mwh=500.0,
     )

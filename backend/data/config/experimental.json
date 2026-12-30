@@ -527,7 +527,6 @@
       "options": ["rfnboConfig"],
       "studies": [],
       "mcp_tools": [
-        "list_p2x_technologies",
         "preview_p2x_chain",
         "get_p2x_results",
         "build_p2x_chain",

@@ -1,6 +1,6 @@
 /**
  * Settings → Thresholds: where a check says "too much" or "too little", and the terms of the automatic storage price. An empty box
- * takes the start value shown in it. The keys and start values match the server's (`backend/app/project_settings/thresholds.py`).
+ * takes the start value shown in it. The keys and start values match the server's (`backend/app/setting_defaults/thresholds.py`).
  */
 import { SETTINGS_CONFIG } from 'app/constants';
 

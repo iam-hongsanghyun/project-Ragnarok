@@ -387,7 +387,7 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
               </div>
               <div className="sg-setting-row">
                 <label className="sg-setting-label">
-                  {strategic.strategy === 'markup' ? 'Max bid adder (per MWh)' : 'Max withheld fraction'}
+                  {strategic.strategy === 'markup' ? 'Max bid adder (per MWh, required)' : 'Max withheld share, 0 to 1 (required)'}
                 </label>
                 <div className="sg-btn-row" style={{ gap: 8 }}>
                   {strategic.strategy === 'markup' ? (
@@ -402,11 +402,11 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
                     />
                   )}
                   <NumberDraftInput
-                    className="sg-number-input" min={2} step={1} integer value={strategic.steps} aria-label="Strategy levels" placeholder="needed"
+                    className="sg-number-input" min={2} step={1} integer value={strategic.steps} aria-label="Strategy levels" whenEmpty={12}
                     onCommit={(steps) => setStrategic({ steps })}
                   />
                 </div>
-                <p className="sg-setting-hint">Grid top and number of strategy levels swept.</p>
+                <p className="sg-setting-hint">The highest value to try, which has no default, and the number of levels up to it.</p>
               </div>
               <div className="sg-setting-row">
                 <label className="sg-setting-label">Rival owner (optional)</label>
@@ -416,7 +416,7 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
                   onChange={(e) => setStrategic({ rivalOwner: e.target.value })}
                 />
                 {strategic.rivalOwner && <NumberDraftInput
-                  className="sg-number-input" min={1} step={1} integer value={strategic.rounds} aria-label="Rounds of best responses" placeholder="rounds needed"
+                  className="sg-number-input" min={1} step={1} integer value={strategic.rounds} aria-label="Rounds of best responses" whenEmpty={4}
                   onCommit={(rounds) => setStrategic({ rounds })}
                 />}
                 <p className="sg-setting-hint">
