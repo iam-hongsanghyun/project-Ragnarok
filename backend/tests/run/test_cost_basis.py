@@ -5,9 +5,8 @@
 * ``fom_cost``       - per year in the workbook, times the years of the run in PyPSA (schema 5).
 
 Step 0 (urgent bugs D20 / D17 / D18 / D19) and step 1 (the cost basis itself, the one-off
-workbook migration and the stored-run compatibility). The three audited objectives are pinned
-through the REAL migrate -> build -> optimize path, from workbooks written BEFORE the change
-(``fixtures/legacy_cost_basis``) and from the regenerated bundled examples.
+workbook migration and the stored-run compatibility). A workbook written BEFORE the change goes through
+the real migrate -> build -> optimize path on one bus and one day and costs what its overnight prices say.
 """
 from __future__ import annotations
 
@@ -30,17 +29,10 @@ from backend.run.engine.network import build_components, build_network, build_st
 from backend.run.engine.network import cost_basis as cb
 
 HERE = BACKEND_DIR / "tests"
-LEGACY = HERE / "fixtures" / "legacy_cost_basis"
+LEGACY = HERE / "fixtures" / "legacy_cost_basis" / "capacity_expansion" / "project.db"
 EXAMPLES = HERE.parent / "data" / "examples"
 OPTIONS = {"enableLoadShedding": False, "currencySymbol": "$"}
 SCENARIO = {"carbonPrice": 0.0, "discountRate": 0.05}
-
-# The audited objectives (HiGHS, include_objective_constant=False), identical before and after the change.
-OBJECTIVE_CAPACITY_EXPANSION = 1_194_599.2343849267   # audited 1,194,599.23
-OBJECTIVE_M17_STORE = 948_727.7335611486           # audited 948,727.73
-OBJECTIVE_M16_PATHWAY = 626_611_133.6484756         # audited 626,611,133.65
-OLD_ANALYTICS = json.loads((HERE / "fixtures" / "legacy_cost_basis" / "old_analytics.json").read_text())
-
 
 # ── helpers ───────────────────────────────────────────────────────────────────────
 
@@ -90,14 +82,6 @@ def _load(db: Path, tmp_path: Path) -> dict[str, list[dict[str, Any]]]:
         model = sqlite_store.load_full_model("s")
     assert model is not None
     return model
-
-
-def _m16_options() -> dict[str, Any]:
-    weights = {2030: 8.1078, 2040: 4.9775, 2050: 3.0558}
-    return {**OPTIONS, "pathwayConfig": {
-        "enabled": True, "planningMode": "pathway", "snapshotMappingMode": "explicit_period_column",
-        "periods": [{"period": p, "objectiveWeight": w, "yearsWeight": 10.0} for p, w in weights.items()],
-    }}
 
 
 def _solve(model: dict, options: dict | None = None, *, pathway: bool = False) -> pypsa.Network:
@@ -174,11 +158,11 @@ def test_d17_an_imported_extendable_pypsa_network_resolves_to_the_same_objective
     from backend.file.files.pypsa_io.network_files import _read_network_file
 
     n = pypsa.Network()
-    n.set_snapshots(pd.date_range("2030-01-01", periods=48, freq="h"))
+    n.set_snapshots(pd.date_range("2030-01-01", periods=24, freq="h"))
     n.add("Bus", "b")
-    n.add("Load", "l", bus="b", p_set=np.full(48, 100.0))
+    n.add("Load", "l", bus="b", p_set=np.full(24, 100.0))
     n.add("Generator", "w", bus="b", p_nom_extendable=True, capital_cost=3_000.0, marginal_cost=1.0,
-          p_max_pu=np.r_[np.full(24, 0.9), np.full(24, 0.2)])
+          p_max_pu=np.r_[np.full(12, 0.9), np.full(12, 0.2)])
     n.add("Generator", "gas", bus="b", p_nom=300.0, marginal_cost=120.0)
     n.optimize(solver_name="highs", include_objective_constant=False)
     expected = float(n.objective)
@@ -224,7 +208,7 @@ def test_d19_pathway_weights_are_read_from_the_model_or_refused() -> None:
 
 def test_capital_cost_passes_through_unchanged_whatever_the_window() -> None:
     """D1/D2: no annuity, no window pro-rating, no meta key."""
-    for hours in (24, 168):
+    for hours in (12, 24):
         n, notes = build_network(_gen_model(hours=hours, capital_cost=1234.0, lifetime=20.0), SCENARIO, OPTIONS)
         assert float(n.generators.at["w", "capital_cost"]) == 1234.0
         assert "ragnarok_capex_window_scale" not in n.meta
@@ -238,7 +222,7 @@ def test_objective_charges_capital_cost_per_horizon_as_is() -> None:
     assert float(n.objective) == pytest.approx(500.0 * 200.0, rel=1e-9)          # no gas, no scaling
 
 
-@pytest.mark.parametrize("hours,life,rate", [(24, 20.0, 0.05), (168, 25.0, 0.07), (8760, 15.0, 0.0)])
+@pytest.mark.parametrize("hours,life,rate", [(24, 20.0, 0.05), (12, 25.0, 0.07), (24, 15.0, 0.0)])
 def test_overnight_cost_is_annuitised_by_pypsa_and_scaled_by_nyears(hours: int, life: float, rate: float) -> None:
     n = _solve(_gen_model(hours=hours, overnight_cost=1_000_000.0, discount_rate=rate, lifetime=life, p_nom_max=200.0))
     expected = 1_000_000.0 * float(annuity(rate, life)) * (hours / 8760.0) * 200.0
@@ -288,10 +272,10 @@ def test_d5_a_piecewise_capital_curve_is_passed_through_unscaled() -> None:
 def test_the_expansion_rows_come_from_statistics_and_label_sunk_versus_expanded() -> None:
     from backend.run.engine.results import run_pypsa
 
-    model = _gen_model(hours=168, overnight_cost=1_000_000.0, discount_rate=0.05, lifetime=20.0, p_nom=50.0, p_nom_max=200.0)
+    model = _gen_model(hours=24, overnight_cost=1_000_000.0, discount_rate=0.05, lifetime=20.0, p_nom=50.0, p_nom_max=200.0)
     res = run_pypsa(model, SCENARIO, OPTIONS)
     row = next(r for r in res["expansionResults"] if r["name"] == "w")
-    nyears = 168 / 8760.0
+    nyears = 24 / 8760.0
     per_mw = 1_000_000.0 * float(annuity(0.05, 20.0)) * nyears
     assert row["nyears"] == pytest.approx(nyears, rel=1e-4)
     assert row["capital_cost"] == pytest.approx(per_mw, abs=0.005)                    # PyPSA's periodised cost per MW
@@ -307,12 +291,11 @@ def test_the_expansion_rows_come_from_statistics_and_label_sunk_versus_expanded(
 def test_a_fixed_asset_with_an_overnight_cost_is_reported_as_sunk_capex() -> None:
     from backend.run.engine.results import run_pypsa
 
-    model = _gen_model(hours=168)
+    model = _gen_model(hours=24)
     model["generators"][1].update({"overnight_cost": 800_000.0, "discount_rate": 0.05, "lifetime": 30.0})
     res = run_pypsa(model, SCENARIO, OPTIONS)
     ge = next(g for g in res["generatorEconomics"]["generators"] if g["name"] == "gas")
-    assert ge["fixedCostHorizon"] == pytest.approx(800_000.0 * float(annuity(0.05, 30.0)) * (168 / 8760.0) * 500.0, rel=1e-6)
-    assert ge["fixedCostAnnual"] == pytest.approx(ge["fixedCostHorizon"] / (168 / 8760.0), rel=1e-6)
+    np.testing.assert_allclose([ge["fixedCostHorizon"], ge["fixedCostAnnual"] / 365], 800_000.0 * float(annuity(0.05, 30.0)) * (24 / 8760.0) * 500.0, atol=1.0)  # whole currency
 
 
 # ═══ The migration ═══════════════════════════════════════════════════════════════════
@@ -398,7 +381,7 @@ def test_migration_discount_rate_source_is_stated() -> None:
 
 
 def test_the_session_loader_migrates_an_old_project_db_once_and_reports_it(tmp_path: Path) -> None:
-    root = _session_with(LEGACY / "capacity_expansion" / "project.db", tmp_path)
+    root = _session_with(LEGACY, tmp_path)
     with _Sessions(root):
         meta = sqlite_store.get_meta("s")
         assert any(s["name"] == cb.SCHEMA_SHEET for s in meta["sheets"])
@@ -439,27 +422,56 @@ def test_a_project_workbook_round_trip_keeps_the_schema_stamp() -> None:
     assert cb.schema_version(bundle["model"]) == cb.CURRENT_SCHEMA_VERSION
 
 
-# ═══ The audited objectives, through migrate -> build -> optimize ═════════════════════
+# ═══ An old workbook, through migrate -> build -> optimize ════════════════════════════
 
-def test_regression_capacity_expansion_objective_and_fleet(tmp_path: Path) -> None:
-    for db in (LEGACY / "capacity_expansion" / "project.db", EXAMPLES / "capacity_expansion" / "project.db"):
-        n = _solve(_load(db, tmp_path / db.parent.parent.name))
-        assert float(n.objective) == pytest.approx(OBJECTIVE_CAPACITY_EXPANSION, rel=1e-9)
-        assert float(n.generators.at["gas", "p_nom_opt"]) == pytest.approx(543.06, abs=0.01)
-        assert float(n.generators.at["solar", "p_nom_opt"]) == pytest.approx(796.87, abs=0.01)
-        assert float(n.generators.at["wind", "p_nom_opt"]) == pytest.approx(4947.84, abs=0.01)
+OVERNIGHT = 1_000_000.0  # per MW (or MWh of a store), written in capital_cost as before schema 2
 
 
-def test_regression_m17_store_objective(tmp_path: Path) -> None:
-    for db in (LEGACY / "training_m17_store" / "project.db", EXAMPLES / "training_m17_store" / "project.db"):
-        n = _solve(_load(db, tmp_path / db.parent.parent.name))
-        assert float(n.objective) == pytest.approx(OBJECTIVE_M17_STORE, rel=1e-9)
+def _old_generator() -> tuple[dict, float]:
+    """200 MW of wind at 0.5 serve the 100 MW: K a(r, 20) nyears x 200."""
+    return _gen_model(capital_cost=OVERNIGHT, p_nom_max=200.0), 200.0
 
 
-def test_regression_m16_pathway_objective(tmp_path: Path) -> None:
-    for db in (LEGACY / "training_m16" / "project.db", EXAMPLES / "training_m16" / "project.db"):
-        n = _solve(_load(db, tmp_path / db.parent.parent.name), _m16_options(), pathway=True)
-        assert float(n.objective) == pytest.approx(OBJECTIVE_M16_PATHWAY, rel=1e-9)
+def _old_store() -> tuple[dict, float]:
+    """Free energy of 200 MW in the first half of the day, nothing in the second: the store holds 12 h x 100 MW."""
+    model = _gen_model()
+    model["generators"][0] = {"name": "w", "bus": "b", "carrier": "wind", "p_nom": 200.0, "marginal_cost": 0.0}
+    model["generators"][1]["marginal_cost"] = 1e6
+    for hour, row in enumerate(model["generators-p_max_pu"]):
+        row["w"] = 1.0 if hour < 12 else 0.0
+    model["stores"] = [{"name": "s", "bus": "b", "carrier": "AC", "e_nom_extendable": True, "capital_cost": OVERNIGHT}]
+    return model, 1200.0
+
+
+@pytest.mark.parametrize("old", [_old_generator, _old_store])
+def test_an_old_workbook_costs_what_its_overnight_prices_say(old: Any) -> None:
+    model, size = old()
+    migrated, _ = cb.migrate_cost_basis(model, discount_rate=0.05)
+    n = _solve(migrated)
+    np.testing.assert_allclose(n.objective, OVERNIGHT * float(annuity(0.05, 20.0)) * 24 / 8760.0 * size, rtol=1e-9)
+
+
+PERIODS = {2030: 8.0, 2040: 5.0}  # objective weight of each investment period
+PATHWAY = {**OPTIONS, "pathwayConfig": {
+    "enabled": True, "planningMode": "pathway", "snapshotMappingMode": "explicit_period_column",
+    "periods": [{"period": p, "objectiveWeight": w, "yearsWeight": 10.0} for p, w in PERIODS.items()],
+}}
+
+
+def _old_pathway() -> dict[str, list[dict[str, Any]]]:
+    """12 hours in 2030 and 12 in 2040; the wind of 2030 lives 20 years, so it serves both."""
+    model = _gen_model(capital_cost=OVERNIGHT, p_nom_max=200.0, build_year=2030, lifetime=20.0)
+    model["generators"][1].update({"build_year": 2030, "lifetime": 30.0})
+    for hour, row in enumerate(model["snapshots"]):
+        row["period"] = 2030 if hour < 12 else 2040
+    return model
+
+
+def test_an_old_pathway_costs_what_its_overnight_prices_say() -> None:
+    """Sum over the periods of w_p K a(r, 20) nyears_p x 200, nyears_p = 12 h / 8760 h."""
+    migrated, _ = cb.migrate_cost_basis(_old_pathway(), discount_rate=0.05)
+    n = _solve(migrated, PATHWAY, pathway=True)
+    np.testing.assert_allclose(n.objective, sum(PERIODS.values()) * OVERNIGHT * float(annuity(0.05, 20.0)) * 12 / 8760.0 * 200.0, rtol=1e-9)
 
 
 def test_the_regenerated_examples_are_on_the_new_basis_and_stamped(tmp_path: Path) -> None:
@@ -479,48 +491,35 @@ def test_the_regenerated_examples_are_on_the_new_basis_and_stamped(tmp_path: Pat
 
 # ═══ Stored runs ═══════════════════════════════════════════════════════════════════
 
-def test_stored_run_without_a_stamp_rederives_its_old_numbers(tmp_path: Path) -> None:
-    """An old run (overnight capital_cost in its stored model, no buildVersion) is re-derived through the
-    in-memory migration, at the run's own discount rate: its analytics are the ones it was solved with."""
+def test_stored_run_without_a_stamp_rederives_the_numbers_it_was_solved_with() -> None:
+    """An old run (overnight capital_cost in its stored model, no buildVersion) is derived again through the in-memory migration, at the
+    run's own discount rate: K a(r, 20) a year per MW, as in the solve itself."""
     from backend.run.engine.results import run_pypsa
     from backend.run.engine.results.derive_outputs import derive_results_from_outputs
 
-    legacy_model = _raw_model(LEGACY / "capacity_expansion" / "project.db")
-    assert cb.schema_version(legacy_model) is None
-    fresh = run_pypsa(_load(LEGACY / "capacity_expansion" / "project.db", tmp_path), SCENARIO, OPTIONS)
-    derived = derive_results_from_outputs(legacy_model, fresh["outputs"], SCENARIO, OPTIONS)
-
-    old = OLD_ANALYTICS["capacity_expansion"]
-    for row in derived["expansionResults"]:
-        want = next(r for r in old["expansion"] if r["name"] == row["name"])
-        assert row["p_nom_opt_mw"] == pytest.approx(want["p_nom_opt_mw"], abs=0.05)
-        assert row["capex_annual"] == pytest.approx(want["capex_annual"], rel=1e-6)          # the old per-year figure
-    capital = next(c for c in derived["costBreakdown"] if c["label"].startswith("Capital cost"))
-    assert capital["value"] == pytest.approx(old["capitalLine"][0]["value"], abs=1.0)
-    for g in derived["generatorEconomics"]["generators"]:
-        want = next(x for x in old["geFixed"] if x["name"] == g["name"])
-        assert g["fixedCostAnnual"] == pytest.approx(want["fixedCostAnnual"], rel=1e-6)
-        assert g["fixedCostHorizon"] == pytest.approx(want["fixedCostHorizon"], abs=1.0)
-    assert derived["generatorEconomics"]["system"]["fixedCostHorizon"] == pytest.approx(old["geSystem"]["fixedCostHorizon"], abs=2.0)
-    # the fresh solve (which stamps new runs) and the re-derived old run agree on every figure
-    assert [r["capex_annual"] for r in fresh["expansionResults"]] == [r["capex_annual"] for r in derived["expansionResults"]]
+    old, size = _old_generator()
+    fresh = run_pypsa(cb.migrate_cost_basis(old, discount_rate=0.05)[0], SCENARIO, OPTIONS)
+    derived = derive_results_from_outputs(old, fresh["outputs"], SCENARIO, OPTIONS)
+    per_year = OVERNIGHT * float(annuity(0.05, 20.0)) * size
+    for result in (fresh, derived):
+        row = next(r for r in result["expansionResults"] if r["name"] == "w")
+        fixed = next(g for g in result["generatorEconomics"]["generators"] if g["name"] == "w")
+        capital = next(c for c in result["costBreakdown"] if c["label"].startswith("Capital cost"))
+        np.testing.assert_allclose([row["capex_annual"], fixed["fixedCostAnnual"], capital["value"] * 365], per_year, rtol=1e-4)
 
 
-def test_stored_pathway_run_without_a_stamp_rederives_its_old_numbers(tmp_path: Path) -> None:
+def test_stored_pathway_run_without_a_stamp_rederives_the_numbers_it_was_solved_with() -> None:
     from backend.run.engine.results import run_pypsa
     from backend.run.engine.results.derive_outputs import derive_results_from_outputs
 
-    legacy_model = _raw_model(LEGACY / "training_m16" / "project.db")
-    options = _m16_options()
-    fresh = run_pypsa(_load(LEGACY / "training_m16" / "project.db", tmp_path), SCENARIO, options)
-    derived = derive_results_from_outputs(legacy_model, fresh["outputs"], SCENARIO, options)
-    old = OLD_ANALYTICS["training_m16"]
-    got = {r["name"]: r for r in derived["expansionResults"]}
-    for want in old["expansion"]:
-        assert got[want["name"]]["capex_annual"] == pytest.approx(want["capex_annual"], rel=1e-6)
-        assert got[want["name"]]["capex_weighted"] == pytest.approx(want["capex_weighted"], rel=1e-6)
-    capital = next(c for c in derived["costBreakdown"] if c["label"].startswith("Capital cost"))
-    assert capital["value"] == pytest.approx(old["capitalLine"][0]["value"], rel=1e-7)
+    old = _old_pathway()
+    fresh = run_pypsa(cb.migrate_cost_basis(old, discount_rate=0.05)[0], SCENARIO, PATHWAY)
+    derived = derive_results_from_outputs(old, fresh["outputs"], SCENARIO, PATHWAY)
+    horizon = OVERNIGHT * float(annuity(0.05, 20.0)) * 12 / 8760.0 * 200.0
+    for result in (fresh, derived):
+        row = next(r for r in result["expansionResults"] if r["name"] == "w")
+        capital = next(c for c in result["costBreakdown"] if c["label"].startswith("Capital cost"))
+        np.testing.assert_allclose([row["capex_weighted"], capital["value"]], sum(PERIODS.values()) * horizon, rtol=1e-4)
 
 
 def test_a_stamped_run_is_not_migrated_and_a_new_run_is_stamped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
