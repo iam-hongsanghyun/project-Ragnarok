@@ -31,12 +31,14 @@ Algorithm (per company, summed over its assets and snapshots t with weights w):
     Symbols: π = nodal price [currency/MWh], p = dispatch [MW], e_a = electrical
     emission factor [tCO2/MWh] (co2/η), P_CO2 = carbon price [currency/tCO2],
     opex = (8760/H)·Σ w·mc·p [currency/yr], capex_annual = (n.statistics.capex +
-    n.statistics.fom) / n.nyears [currency/yr], H = Σ w [h], i = interest rate [-].
+    n.statistics.fom) / n.nyears · Y/8760 [currency/yr], H = Σ w [h], i = interest rate [-],
+    Y = the hours per year the user states [h], which stands for 8760 in the factors 8760/H above.
 
 Basis: the solve covers a window of H represented hours, not a year, so every
 flow line (revenue, carbon, fuel/VOM, energy, emissions) is annualised by
-× 8760/H to sit on the same **annual** basis as ``capexAnnual`` — the statement
-is a genuine annual P&L as titled. Interest is charged on the outstanding debt
+× Y/H to sit on the same **annual** basis as ``capexAnnual`` — the statement
+is a genuine annual P&L as titled. What is stated per year of 8760 h (fixed cost, capacity and
+other income) counts Y/8760, as in the solve: with Y = H every line is that of the window. Interest is charged on the outstanding debt
 principal (gearing × overnight capex ≈ gearing × (capexAnnual − fom) / CRF(i, tenor)),
 not on the annuity itself; it needs ``tenorYears`` > 0 to reconstruct the
 principal and is otherwise omitted (0).
@@ -112,8 +114,8 @@ def build_company_statement(
     if mp is None or mp.empty:
         return None
     weights = network.snapshot_weightings["objective"].to_numpy()
-    # Modelled window (represented hours): window flows × 8760/H = annual, the
-    # basis capexAnnual is already on.
+    # Modelled window (represented hours): window flows × Y/H = annual, the
+    # basis of capexAnnual.
     H = float(weights.sum())
     if H <= 0:
         return None
@@ -235,11 +237,14 @@ def build_company_statement(
     if not acc:
         return None
 
-    # Annualise the window flow lines onto capexAnnual's basis (× 8760/H).
+    # Every line in currency per year of Y hours: window flows × Y/H, amounts per year of 8760 h × Y/8760.
     for v in acc.values():
         for key in ("revenue", "energyMWh", "carbonCost", "pollutantCost", "fuelVomCost", "emissionsTonnes"):
             v[key] *= annualize
+        for key in ("capexAnnual", "fomAnnual"):
+            v[key] *= terms.year_share
 
+    capacity, other = (None if yearly is None else {k: v * terms.year_share for k, v in yearly.items()} for yearly in (capacity, other))
     reserve = None if reserve is None else {k: v * annualize for k, v in reserve.items()}
     companies: list[dict[str, Any]] = []
     for company, v in acc.items():

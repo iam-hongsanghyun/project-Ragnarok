@@ -16,6 +16,7 @@ validate_model = use("network_engine.validate_model")
 module_hooks = use("hook_registry.module_hooks")
 project_currency = use("project_settings.currency")
 model_store = use("session.model_store")
+unknown_choices = use("required_inputs.unknown_choices")
 
 
 def _model_with_session_series(
@@ -148,7 +149,9 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
     # overrides, the DSL precedence (constraintSpecs > customDsl > the RAGNAROK_CustomDSL sheet), the opt-in
     # physical-risk outage uplift and the session's P2X RFNBO settings. They run HERE, at submit time, so the
     # queued snapshot carries exactly what it will solve with; /api/queue and /api/validate both call this.
-    data = module_hooks.run_submit(data)
+    # The hooks read the options: with a word that is no choice they are left out, and the check below or /api/validate names it.
+    if not unknown_choices(data.get("options"), data.get("scenario")):
+        data = module_hooks.run_submit(data)
     return RunPayload(**data)
 
 
@@ -159,6 +162,8 @@ def _refuse_invalid_model(payload: RunPayload) -> None:
     broken (duplicate names, dangling bus references, …) solved into wrong
     results instead of stopping.
     """
+    if unknown := unknown_choices(payload.options, payload.scenario):
+        raise HTTPException(status_code=400, detail="The run was not started: " + " ".join(unknown))
     report = validate_model(payload)
     if not report.get("valid", True):
         errors = [str(e) for e in report.get("errors") or []]

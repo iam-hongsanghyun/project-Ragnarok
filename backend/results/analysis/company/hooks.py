@@ -10,6 +10,7 @@ from backend.app.hook_registry.table import use
 
 from .cashflow import finance_terms
 from .company import _owner_map
+from .options import OPTIONS
 
 required_inputs = use("required_inputs.package")
 is_given = use("required_inputs.is_given")
@@ -18,6 +19,7 @@ refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
 number = use("utils.number")
 
 MODULE = "company"
+mh.register("option_choices", "company", lambda: OPTIONS, module=MODULE)
 
 
 def _guard_asset_swap(ctx: mh.RunContext) -> None:

@@ -1323,7 +1323,8 @@ export interface MerchantConfig {
   /** Owner value whose assets to analyse (a value found in the owner column). */
   owner: string;
   /** `lmp` = stage-1 system marginal price; `series` = exogenous user price. */
-  priceSource: 'lmp' | 'series';
+  /** Blank until the user chooses: a run asks for it. */
+  priceSource: 'lmp' | 'series' | '';
   /** Flat price (run currency / MWh) used when priceSource = `series`. */
   flatPrice: number | null;
   /** Optional hourly price overriding `flatPrice` in series mode. */

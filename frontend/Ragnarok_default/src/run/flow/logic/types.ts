@@ -7,9 +7,17 @@ export type FlowNodeKind = 'base' | 'edit' | 'policy' | 'solve' | 'extract' | 'f
 export interface FlowLoopConfig {
   mode: FlowLoopMode;
   years: number[];
+  /** What has to settle in a convergence loop. Empty until the user states it, like the two below: a run asks for all three. */
   metric?: string | null;
-  tolerance: number;
-  maxIterations: number;
+  tolerance: number | null;
+  maxIterations: number | null;
+}
+
+/** How a loop stands: `message` for a convergence loop, `notes` (what each year changed in the model) for a yearly one. */
+export interface FlowLoopState {
+  loopId: string;
+  message?: string;
+  notes?: string[];
 }
 
 export interface FlowGroup {
@@ -46,6 +54,8 @@ export interface FlowAdjustment {
   sheet: string;
   column: string;
   carrier?: string;
+  /** The override holds in the pass of this year alone; absent = in every pass. */
+  year?: number;
   op: 'set' | 'multiply' | 'add';
   value: number | string;
   assumptionKey?: string;
@@ -110,8 +120,19 @@ export interface FlowPlanStep {
   deltas: string[];
   inputHash: string;
   status: 'cached' | 'stale';
+  /** Names of the boxes whose result this one needs and that have none yet. */
+  waitsFor?: string[];
   runName?: string | null;
   resolvedAssumptions?: Record<string, unknown>;
+}
+
+/** A box that a run left for later: `waitsFor` names the boxes it needs a result of. */
+export interface FlowWaiting {
+  nodeId: string;
+  name: string;
+  /** The pass of its loop, or `default`. */
+  iteration: string;
+  waitsFor: string[];
 }
 
 export interface FlowPlan {
@@ -121,6 +142,8 @@ export interface FlowPlan {
   cachedCount: number;
   staleCount: number;
   variables: Record<string, unknown>;
+  waiting?: FlowWaiting[];
+  loops?: FlowLoopState[];
   steps: FlowPlanStep[];
 }
 

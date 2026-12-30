@@ -31,6 +31,9 @@ model_check_router = APIRouter()
 @validate_router.post("/api/validate")
 def validate_case(payload: RunPayload) -> dict[str, Any]:
     resolved = submit._resolve_payload_model(payload)
+    if unknown := use("required_inputs.unknown_choices")(resolved.options, resolved.scenario):
+        report = validate_model(resolved.model_copy(update={"options": {}}))  # what a word stands for is not known, so the model alone is looked at
+        return {**report, "valid": False, "errors": [*(report.get("errors") or []), *unknown]}
     report = validate_model(resolved)
     # The same pre-run guards a run is refused for (WA4), so validating first
     # tells an MCP client what submit would reject.

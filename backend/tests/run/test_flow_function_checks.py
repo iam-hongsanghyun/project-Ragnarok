@@ -19,7 +19,8 @@ from backend.app.session import model_store
 from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
 from backend.run.queue import queue as run_queue
-from backend.tests._function_checks import COST, LOAD, LOST, OUTPUT, SHORT, SID, SIZE, Project, small
+from backend.run.scenarios import run_settings
+from backend.tests._function_checks import COST, HOURS, LOAD, LOST, OUTPUT, SHORT, SID, SIZE, Project, small
 
 Q, L = np.array(OUTPUT), np.array(LOAD)
 TOTAL = float(Q.sum() * COST + (L - Q).sum() * LOST)
@@ -123,7 +124,6 @@ BOXES: dict[str, Box] = {
     "edit adds": Box("edit", edits(column="marginal_cost", op="add", value=2), TOTAL + 2 * Q.sum()),
     "edit multiplies": Box("edit", edits(column="p_nom", op="multiply", value=1.25), L.sum() * COST),
     "edit of a carrier": Box("edit", edits(column="p_nom", carrier="gas", value=50), L.sum() * COST),
-    "edit of another carrier": Box("edit", edits(column="p_nom", carrier="wind", value=50), TOTAL),
     "carbon price": Box("policy", {"carbonPrice": 20}, TOTAL + Q.sum() * FACTOR * 20, emitting()),
     "carbon price by year": Box("policy", {"carbonPriceSchedule": [{"year": 2030, "price": 20}]}, TOTAL + Q.sum() * FACTOR * 20, emitting()),
     # 210 t leave 420 MWh to gas, the rest is lost load
@@ -178,10 +178,40 @@ def test_a_box_names_what_is_missing_before_anything_is_queued(flow: Flow, name:
     assert what in said and where in said and (name == "assumption" or "it: " in said), said
 
 
+IMPOSSIBLE: dict[str, tuple[dict[str, Any], tuple[str, ...]]] = {
+    "sheet": ({"sheet": "turbines", "column": "p_nom", "value": 1}, ("no sheet 'turbines'", "p_nom")),
+    "sheet without a row": ({"sheet": "links", "column": "p_nom", "value": 1}, ("links has no row", "p_nom")),
+    "row": ({"column": "p_nom", "name": "h", "value": 1}, ("generators has no row 'h'", "p_nom")),
+    "carrier": ({"column": "p_nom", "carrier": "gas, wind", "value": 1}, ("generators has no row with the carrier wind", "p_nom")),
+    "multiply an empty cell": ({"column": "p_nom_max", "op": "multiply", "value": 2}, ("generators.p_nom_max has no number to multiply", " g.")),
+    "add to an empty cell": ({"column": "p_nom_max", "op": "add", "value": 2}, ("generators.p_nom_max has no number to add", " g.")),
+    "multiply by a word": ({"column": "p_nom", "op": "multiply", "value": "two"}, ("'two' is no number", "generators.p_nom")),
+    "operation": ({"column": "p_nom", "op": "divide", "value": 2}, ("'divide', which is not one of set, multiply, add", "generators.p_nom")),
+}
+
+
+@pytest.mark.parametrize("name", IMPOSSIBLE)
+def test_an_edit_that_can_change_nothing_is_refused_by_name(flow: Flow, name: str) -> None:
+    change, words = IMPOSSIBLE[name]
+    flow.open({**small(), "links": []})
+    flow.save(box("base", "base"), box("it", "edit", "base", **edits(**change)), box("run", "solve", "it"))
+    said = flow.refused()
+    assert said.startswith("it: ") and all(w in said for w in words), said
+
+
 def test_a_loop_names_its_years(flow: Flow) -> None:
     flow.open(small())
     flow.save(box("base", "base"), box("it", "solve", "base", group="loop"), loop={"mode": "years", "years": []})
     assert "enter the years of the loop" in flow.refused()
+
+
+@pytest.mark.parametrize(("key", "words"), [("metric", "the metric that has to settle"), ("tolerance", "the tolerance"), ("maxIterations", "the highest number of passes")])
+def test_a_loop_until_a_metric_settles_names_what_it_needs(flow: Flow, key: str, words: str) -> None:
+    flow.open(small())
+    given = {"metric": "total_cost", "tolerance": 0.1, "maxIterations": 3}
+    flow.save(box("base", "base"), box("it", "solve", "base", group="loop"), loop={"mode": "convergence", **{k: v for k, v in given.items() if k != key}})
+    said = flow.refused()
+    assert "Loop: enter " + words in said and "Loop stop rule" in said, said
 
 
 # ── 3 and 4: the boxes with only their own values, and what they do ──────────
@@ -262,7 +292,7 @@ def test_the_price_of_a_cap_becomes_the_carbon_price_of_the_next_run(flow: Flow)
     assert_allclose(cache["second"]["default"]["summary"]["total_cost"], TOTAL + Q.sum() * FACTOR * dual / 10, rtol=1e-6)
 
 
-@pytest.mark.parametrize("loop", [{"mode": "years", "years": [2030, 2035, 2040]}, {"mode": "convergence", "maxIterations": 3}])
+@pytest.mark.parametrize("loop", [{"mode": "years", "years": [2030, 2035, 2040]}, {"mode": "convergence", "metric": "total_cost", "tolerance": 0, "maxIterations": 3}])
 def test_a_loop_starts_each_pass_from_the_result_of_the_one_before(flow: Flow, loop: dict[str, Any]) -> None:
     """Half of the size is carried on: 40, 20, 10 MW."""
     flow.open(small())
@@ -270,6 +300,100 @@ def test_a_loop_starts_each_pass_from_the_result_of_the_one_before(flow: Flow, l
     passes = flow.run()["run"].values()
     size = SIZE * 0.5 ** np.arange(3)
     assert_allclose([p["summary"]["total_cost"] for p in passes], [np.minimum(L, s).sum() * COST + np.maximum(L - s, 0).sum() * LOST for s in size], rtol=1e-6)
+
+
+def test_a_year_of_a_loop_is_solved_with_the_model_of_that_year(flow: Flow) -> None:
+    """g (40 MW) is there until 2040. "late" is built in 2035 and serves the rest. In 2040 only "late" is left. The price of carbon is that of the year."""
+    model = emitting()
+    unit = model["generators"][0]
+    model["generators"] = [{**unit, "build_year": 2030, "lifetime": 10}, {**unit, "name": "late", "build_year": 2035, "lifetime": 30}]
+    flow.open(model)
+    flow.save(box("base", "base"), box("price", "policy", "base", carbonPriceSchedule=[{"year": 2030, "price": 0}, {"year": 2035, "price": 10}, {"year": 2040, "price": 20}]),
+              box("run", "solve", "price", group="loop"), loop={"mode": "years", "years": [2030, 2035, 2040]})
+    cost = [p["summary"]["total_cost"] for p in flow.run()["run"].values()]
+    assert_allclose(cost, [TOTAL, L.sum() * (COST + FACTOR * 10), TOTAL + Q.sum() * FACTOR * 20], rtol=1e-6)
+    notes = " ".join(loop_of(flow)["notes"])
+    assert all(w in notes for w in ("2030: not there by build_year and lifetime: late.", "2040: not there by build_year and lifetime: g.", "2035: the model has no snapshot of that year"))
+
+
+def test_an_override_with_a_year_holds_in_that_pass_alone_and_the_snapshots_are_those_of_the_year(flow: Flow) -> None:
+    """The first 12 hours (30 MW) are in 2030, the last 12 (50 MW) in 2031, where the size is 50 MW."""
+    model = small()
+    for sheet in ("snapshots", "loads-p_set"):
+        model[sheet] = [{**r, "snapshot": r["snapshot"].replace("2030", "2031")} if i >= 12 else r for i, r in enumerate(model[sheet])]
+    flow.open(model)
+    flow.save(box("base", "base"), box("it", "edit", "base", **edits(column="p_nom", value=50, year=2031)), box("run", "solve", "it", group="loop"), loop={"mode": "years", "years": [2030, 2031]})
+    assert_allclose([p["summary"]["total_cost"] for p in flow.run()["run"].values()], [12 * 30 * COST, 12 * 50 * COST], rtol=1e-6)
+    assert [p.model["generators"][0]["p_nom"] for p in flow.sent] == [SIZE, 50]
+
+
+def test_an_override_for_a_year_that_is_not_solved_is_refused(flow: Flow) -> None:
+    flow.open(small())
+    flow.save(box("base", "base"), box("it", "edit", "base", **edits(column="p_nom", value=50, year=2033)), box("run", "solve", "it", group="loop"), loop={"mode": "years", "years": [2030, 2031]})
+    assert "it: override 1 is for 2033, but the years of the loop below it are 2030, 2031" in flow.refused()
+
+
+def settling(flow: Flow, *, damping: float, offset: float, **stop: Any) -> dict[str, dict[str, Any]]:
+    """A loop until the cost settles, which hands on ``damping`` x size + ``offset``. The caches, and what the run says of the loop."""
+    flow.open(small())
+    flow.save(box("base", "base"), box("run", "solve", "base", group="loop"),
+              box("carry", "feedback", "run", group="loop", rules=[{"from": "p_nom_opt", "to": "p_nom", "damping": damping, "offset": offset}]),
+              box("read", "extract", "run", source="total_cost", targetVar="x"), box("eval", "evaluate"),
+              loop={"mode": "convergence", "metric": "total_cost", "tolerance": 0.01, "maxIterations": 4, **stop})
+    return flow.run()
+
+
+def test_the_boxes_that_wait_are_in_every_answer(flow: Flow) -> None:
+    flow.open(small())
+    flow.save(box("base", "base"), box("run", "solve", "base"), box("read", "extract", "run", source="total_cost", targetVar="x"))
+    expected = [{"nodeId": "read", "name": "read", "iteration": "default", "waitsFor": ["run"]}]
+    assert flow.client.post("/api/flow/plan", json={"sessionId": SID}).json()["waiting"] == []  # no run has left it yet
+    ran = flow.ask().json()
+    assert ran["waiting"] == expected
+    flow.found["job1"].status, solved = "running", flow.found["job1"].status
+    plans = [flow.client.get("/api/flow", params={"session_id": SID}).json()["plan"], flow.client.post("/api/flow/plan", json={"sessionId": SID}).json()]
+    assert [p["waiting"] for p in plans] == [expected] * 2
+    assert [{s["nodeId"]: s["waitsFor"] for s in p["steps"]} for p in plans] == [{"base": [], "run": [], "read": ["run"]}] * 2
+    flow.found["job1"].status = solved
+    flow.run()
+    assert flow.client.get("/api/flow", params={"session_id": SID}).json()["plan"]["waiting"] == []
+
+
+def loop_of(flow: Flow) -> dict[str, Any]:
+    """What the plan and the run say of the loop: the same."""
+    planned, ran = flow.client.post("/api/flow/plan", json={"sessionId": SID}).json()["loops"], flow.ask().json()["loops"]
+    assert planned == ran and len(ran) == 1
+    return ran[0]
+
+
+def test_a_loop_stops_in_the_pass_in_which_the_metric_has_settled(flow: Flow) -> None:
+    """The size is 40, then 50 and 50 MW: the cost of the third pass is that of the second, so the fourth is not solved."""
+    cache = settling(flow, damping=0, offset=50)
+    served = L.sum() * COST
+    assert_allclose([p["summary"]["total_cost"] for p in cache["run"].values()], [TOTAL, served, served], rtol=1e-6)
+    assert len(flow.sent) == 3 and list(cache["run"]) == list(cache["carry"]) == ["iter-1", "iter-2", "iter-3"]
+    said = loop_of(flow)
+    assert (said["passes"], said["converged"], said["change"]) == (3, True, 0) and "Converged after 3 passes" in said["message"]
+    assert_allclose(cache["read"]["default"]["extracted"], served, rtol=1e-6)  # a reader outside the loop sees the last pass
+    assert len(cache["eval"]["default"]["summary"]["rows"]) == 3
+
+
+def test_a_loop_that_does_not_settle_says_so_in_its_result(flow: Flow) -> None:
+    """40, 20, 10 MW: the change of the last pass is |C3 - C2| / C3."""
+    cache = settling(flow, damping=0.5, offset=0, maxIterations=3)
+    cost = [np.minimum(L, s).sum() * COST + np.maximum(L - s, 0).sum() * LOST for s in (20, 10)]
+    said = loop_of(flow)
+    assert (said["passes"], said["converged"]) == (3, False) and "Not converged after 3 pass(es), the highest number allowed" in said["message"]
+    assert_allclose(said["change"], (cost[1] - cost[0]) / cost[1], rtol=1e-6)
+    assert cache["eval"]["default"]["summary"]["loops"] == [said]
+
+
+def test_a_metric_that_the_runs_do_not_have_is_named(flow: Flow) -> None:
+    flow.open(small())
+    flow.save(box("base", "base"), box("it", "solve", "base", group="loop"), loop={"mode": "convergence", "metric": "colour", "tolerance": 0.1, "maxIterations": 3})
+    assert flow.ask().status_code == 200
+    answer = flow.ask()
+    assert answer.status_code == 400 and "the run of it has no 'colour'" in answer.json()["detail"] and len(flow.sent) == 1
 
 
 def test_a_loop_carries_a_setting(flow: Flow) -> None:
@@ -287,6 +411,31 @@ def test_an_assumption_is_used_and_a_new_value_of_it_is_followed(flow: Flow) -> 
     assert_allclose(flow.run()["solve"]["default"]["summary"]["total_cost"], TOTAL + 10 * Q.sum(), rtol=1e-6)
     model_store.merge_static_model(SID, {"RAGNAROK_Assumptions": [{"key": "fuel", "value": 30}]})
     assert_allclose(flow.run()["solve"]["default"]["summary"]["total_cost"], TOTAL + 20 * Q.sum(), rtol=1e-6)
+
+
+def test_a_change_of_the_model_or_of_the_settings_makes_the_solves_that_use_it_stale(flow: Flow) -> None:
+    """The box of "own" states its cost of lost load, so the setting is no input of it; the model is one of both."""
+    flow.open(small())
+    flow.save(box("base", "base"), box("run", "solve", "base"), box("own", "solve", "base", options={"loadSheddingCost": 300}), box("read", "extract", "run", source="total_cost", targetVar="x"))
+
+    def stale() -> set[str]:
+        seen = flow.client.get("/api/flow", params={"session_id": SID}).json()["plan"]["steps"]
+        assert seen == flow.client.post("/api/flow/plan", json={"sessionId": SID}).json()["steps"]
+        return {s["nodeId"] for s in seen if s["status"] == "stale"}
+
+    flow.run()
+    assert stale() == set()
+    model_store.merge_static_model(SID, {"RAGNAROK_Assumptions": [{"key": "unused", "value": 1}]})
+    assert stale() == set()
+    model_store.set_app_state(SID, run_settings.apply(model_store.get_app_state(SID), {"loadSheddingCost": 200}, labels=HOURS), replace=True)
+    assert stale() == {"run", "read"}
+    lost = (L - Q).sum()
+    assert_allclose(flow.run()["read"]["default"]["extracted"], TOTAL + 100 * lost, rtol=1e-6)
+    assert len(flow.sent) == 3 and stale() == set()
+    model_store.patch_sheet(SID, "generators", [{"op": "set", "row": 0, "column": "marginal_cost", "value": 20}])
+    assert stale() == {"run", "own", "read"}
+    cache = flow.run()
+    assert_allclose([cache[n]["default"]["summary"]["total_cost"] for n in ("run", "own")], [20 * Q.sum() + 200 * lost, 20 * Q.sum() + 300 * lost], rtol=1e-6)
 
 
 def test_the_discount_rate_of_the_project_is_that_of_a_solve_unless_a_box_states_one(flow: Flow) -> None:

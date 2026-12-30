@@ -55,6 +55,12 @@ class FinanceTerms:
     income_column: str = ""
 
     @property
+    def year_share(self) -> float:
+        """What a year of ``hours_per_year`` carries of an amount stated per year of 8760 h: Y / 8760. The solve charges a window of H hours H / 8760 of a
+        yearly cost, so with it costs and margins are both those of Y hours."""
+        return self.hours_per_year / HOURS_PER_YEAR
+
+    @property
     def level(self) -> bool:
         """Every year has the same margin and no tax, as before there were terms."""
         return not (self.tax_rate or self.margin_growth or self.salvage or self.by_build_year)
@@ -63,7 +69,7 @@ class FinanceTerms:
         """What the user stated, in words, for the notes of a result."""
         out = []
         if self.hours_per_year != HOURS_PER_YEAR:
-            out.append(f"Window totals are made yearly with {self.hours_per_year:g} hours per year.")
+            out.append(f"Window totals are made yearly with {self.hours_per_year:g} hours per year, and an amount per year counts for {self.year_share:.4g} of it, as in the solve.")
         if self.tax_rate:
             years = "the lifetime" if self.depreciation_years is None else f"{self.depreciation_years:g} years"
             losses = {"carry": "a loss is carried forward", "refund": "a loss gives tax back", "lost": "a loss gives nothing back"}[self.tax_losses]
@@ -81,10 +87,7 @@ def finance_terms(config: dict[str, Any] | None) -> FinanceTerms:
     """The terms of a run's ``financeConfig``. An unknown word is refused: another method is never taken instead."""
     cfg = config or {}
     losses, repayment = str(cfg.get("taxLosses") or "carry"), str(cfg.get("repayment") or "annuity")
-    if losses not in LOSSES:
-        raise ValueError(f"financeConfig.taxLosses {losses!r} is not one of {', '.join(LOSSES)}.")
-    if repayment not in REPAYMENTS:
-        raise ValueError(f"financeConfig.repayment {repayment!r} is not one of {', '.join(REPAYMENTS)}.")
+    required_inputs.refuse_unknown("financeConfig", cfg)
     hours = number(cfg.get("hoursPerYear"), HOURS_PER_YEAR)
     life = number(cfg["defaultLifetimeYears"]) if is_given(cfg.get("defaultLifetimeYears")) else None
     if hours <= 0 or (life is not None and life <= 0):

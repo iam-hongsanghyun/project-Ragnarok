@@ -216,7 +216,7 @@ export function defaultMgaConfig(): MgaConfig {
 }
 
 export function defaultMerchantConfig(): MerchantConfig {
-  return { enabled: false, owner: '', priceSource: 'lmp', flatPrice: null };
+  return { enabled: false, owner: '', priceSource: '', flatPrice: null };
 }
 
 export function defaultBidStrategyConfig(): BidStrategyConfig {

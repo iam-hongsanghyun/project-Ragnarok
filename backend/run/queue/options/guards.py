@@ -128,9 +128,9 @@ def value_problem(scenario: dict[str, Any] | None) -> str | None:
 
 
 def missing_problem(model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:
-    """Inputs that a switched-on option needs and nobody entered."""
-    _, filled = use("scenarios.presets").fill_unset(scenario, options)
-    return " ".join(use("required_inputs.missing_inputs")(filled, model)) or None
+    """Inputs that a switched-on option needs and nobody entered, and words that are none of the choices."""
+    scenario, filled = use("scenarios.presets").fill_unset(scenario, options)
+    return " ".join(use("required_inputs.missing_inputs")(filled, model, scenario)) or None
 
 
 def outage_problem(model: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:
@@ -162,11 +162,11 @@ def start_problem(model: dict[str, Any] | None, scenario: dict[str, Any] | None,
     module_hooks = use("hook_registry.module_hooks")
     scenario, options = use("scenarios.presets").fill_unset(scenario, options)
     try:
+        if problems := use("engine.option_problems")(options, model, scenario):
+            return " ".join(problems)
         modes = use("engine.read_run_modes")(options)
         extras = use("engine.parse_optimise_options")(options)
         use("engine.refuse_mode_combinations")(modes)
-        if problems := use("engine.option_problems")(options, model):
-            return " ".join(problems)
         module_hooks.run_guards(module_hooks.RunContext(
             model=model or {}, scenario=scenario, options=options, oo=extras, pathway=modes.pathway, rolling=modes.rolling,
             stochastic=modes.stochastic, sampling=modes.sampling, sclopf_enabled=modes.sclopf_enabled, pf_enabled=modes.pf_enabled,

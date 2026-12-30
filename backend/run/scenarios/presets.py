@@ -295,7 +295,7 @@ def default_mga_config() -> dict[str, Any]:
 
 
 def default_merchant_config() -> dict[str, Any]:
-    return {"enabled": False, "owner": "", "priceSource": "lmp", "flatPrice": None}
+    return {"enabled": False, "owner": "", "priceSource": "", "flatPrice": None}
 
 
 def default_bid_strategy_config() -> dict[str, Any]:

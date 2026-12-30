@@ -128,6 +128,8 @@ export function MerchantSection(props: MerchantSectionProps) {
             <p className="sg-setting-hint">
               {cfg.priceSource === 'lmp'
                 ? 'Two-stage: the owner sees the system marginal price from the cost-min run — the standard merchant-investor model.'
+                : cfg.priceSource === ''
+                ? 'Needed: choose where the price comes from.'
                 : 'The owner optimises against a flat exogenous price you set (not tied to the modelled system).'}
             </p>
           </div>

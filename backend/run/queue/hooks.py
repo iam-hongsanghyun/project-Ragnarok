@@ -7,6 +7,7 @@ from typing import Any
 from backend.app.hook_registry.table import use
 
 from . import queue
+from .options import reference
 
 mh = use("hook_registry.module_hooks")
 
@@ -26,4 +27,6 @@ def _health() -> tuple[str, dict[str, Any], bool]:
     return "queue", block, not pump_alive
 
 
+# The words that every documented option may hold (backend/app/required_inputs/choices.py).
+mh.register("option_choices", "reference", lambda: [e.to_dict() for e in reference.all_entries()], module="run-queue")
 mh.register("health", "queue", _health, module="run-queue", order=20)

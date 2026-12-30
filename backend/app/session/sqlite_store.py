@@ -32,6 +32,7 @@ Selected via ``RAGNAROK_STORE=sqlite`` (see :func:`backend.app.session.model_sto
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -867,6 +868,37 @@ def load_full_model(
             cur = conn.execute(f"SELECT d FROM {tbl} ORDER BY __row")
             model[name] = [json.loads(r[0]) for r in cur.fetchall()]
     return model
+
+
+#: The last fingerprint of each project file: ``(file, leave_out) -> (state of the file, fingerprint)``.
+_FINGERPRINTS: dict[tuple[str, tuple[str, ...]], tuple[Any, str]] = {}
+
+
+def model_fingerprint(session_id: str, leave_out: tuple[str, ...] = ()) -> str | None:
+    """A hash of the content of every sheet, but those whose name starts with one of ``leave_out``; ``None`` without a project.
+
+    The rows are hashed as they are stored, and only when the file has changed since the last time.
+    """
+    meta = _raw_meta(session_id)
+    if meta is None:
+        return None
+    path = _db_path(session_id)
+    files = [p for p in (path, path.with_name(path.name + "-wal")) if p.exists()]
+    state = [(p.name, s.st_mtime_ns, s.st_size) for p in files for s in [p.stat()]]
+    key = (str(path), leave_out)
+    if (kept := _FINGERPRINTS.get(key)) and kept[0] == state:
+        return kept[1]
+    digest = hashlib.sha256()
+    with _connect(session_id) as conn:
+        for name, tbl in sorted(_tables(conn).items()):
+            if leave_out and name.startswith(leave_out):
+                continue
+            digest.update(f"\x00{name}\x00".encode())
+            for (row,) in conn.execute(f"SELECT d FROM {tbl} ORDER BY __row"):
+                digest.update(str(row).encode("utf-8"))
+                digest.update(b"\n")
+    _FINGERPRINTS[key] = (state, digest.hexdigest())
+    return digest.hexdigest()
 
 
 # ── app state (every app setting, verbatim; see app_state.py) ─────────────────

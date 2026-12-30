@@ -54,7 +54,7 @@ def get_flow(session_id: str = Query("default")) -> dict[str, Any]:
     return {
         "saved": store.has_saved_flow(session_id),
         "flow": flow,
-        "plan": engine.plan_flow(flow, assumptions=amap),
+        "plan": engine.plan_flow(flow, assumptions=amap, session_id=session_id),
         "assumptions": assumption_rows,
         "assumptionsSummary": schema.summarize_assumptions(assumption_rows),
         "templates": [
@@ -71,7 +71,7 @@ def put_flow(body: SaveFlowBody) -> dict[str, Any]:
     except schema.FlowValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     amap = engine.load_session_assumptions(body.sessionId)
-    return {"saved": True, "flow": saved, "plan": engine.plan_flow(saved, assumptions=amap)}
+    return {"saved": True, "flow": saved, "plan": engine.plan_flow(saved, assumptions=amap, session_id=body.sessionId)}
 
 
 @router.post("/plan")
@@ -82,7 +82,7 @@ def post_plan_flow(body: PlanFlowBody) -> dict[str, Any]:
     except schema.FlowValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     amap = engine.load_session_assumptions(body.sessionId)
-    return engine.plan_flow(flow, target_node_ids=body.targetNodeIds, force=body.force, assumptions=amap)
+    return engine.plan_flow(flow, target_node_ids=body.targetNodeIds, force=body.force, assumptions=amap, session_id=body.sessionId)
 
 
 @router.post("/run")
@@ -120,4 +120,4 @@ def post_import_flow(body: ImportFlowBody) -> dict[str, Any]:
     except schema.FlowValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     amap = engine.load_session_assumptions(body.sessionId)
-    return {**out, "plan": engine.plan_flow(out["flow"], assumptions=amap)}
+    return {**out, "plan": engine.plan_flow(out["flow"], assumptions=amap, session_id=body.sessionId)}
