@@ -106,11 +106,11 @@ def read(model: dict[str, Any]) -> list[Scenario]:
         raise _bad(f"the setting inflowScenarios is on, but no scenario is stated (sheet {SHEET}). Add one, or switch it off.")
     blank = [_blank(r.get("probability")) for r in rows]
     if any(blank) and not all(blank):
-        raise _bad("give every scenario a probability, or none of them (all equal then).")
+        raise _bad(f"give every scenario a probability, or none of them (all equal then). Enter it in the column probability of the sheet {SHEET}.")
     for i, r in enumerate(rows, start=1):
         name = "" if _blank(r.get("name")) else str(r["name"]).strip()
         if not name or SEPARATOR in name:
-            raise _bad(f"row {i}: a name without '{SEPARATOR}' is needed, got {r.get('name')!r}.")
+            raise _bad(f"row {i}: a name without '{SEPARATOR}' is needed, got {r.get('name')!r}. Enter it in the column name of the sheet {SHEET}.")
         if name in names:
             raise _bad(f"the name '{name}' is used twice.")
         names.add(name)
@@ -120,7 +120,7 @@ def read(model: dict[str, Any]) -> list[Scenario]:
         year = None
         if source == "year":
             if _blank(r.get("year")):
-                raise _bad(f"'{name}': source year needs the year.")
+                raise _bad(f"'{name}': source year needs the year. Enter it in the column year of the sheet {SHEET}.")
             value = _number(r["year"], f"'{name}': year")
             if value != int(value):
                 raise _bad(f"'{name}': year must be a whole number, got {r['year']!r}.")

@@ -323,6 +323,24 @@ def _rules(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
         found.notes.append(f"demand is not decided on the first day, because no price of an earlier day is stated ({OPENING}seen, name price, time a snapshot)")
 
 
+def _without_offer(sheets: Tables, settings: dict[str, Any], step: dict[str, Any], found: _Found) -> None:
+    """Generators for which nobody makes an offer although they are dispatched by it: the first day would stop at them."""
+    if market_value(sheets, "offer_rule", step, needed=False) != "offer" or market_value(sheets, "missing_price", step, needed=False) == "at_cost":
+        return
+    runs = {str(r["asset"]): r.get("status") == "running" for r in opening_rows(sheets, "state_assets")}
+    units = [g for g in sheets.get("generators", []) if not is_blank(g.get("name")) and not is_blank(g.get("p_nom")) and float(g["p_nom"]) > 0 and runs.get(str(g["name"]), True)]
+    if settings.get("actors") == TABLE:
+        there = {str(d.get("subject")) for d in opening_rows(sheets, "decisions") if d.get("kind") == "offer" and not is_blank(d.get("price"))}
+        silent, how = [str(g["name"]) for g in units if str(g["name"]) not in there], f"State an offer with a price in {OPENING}decisions"
+    elif settings.get("actors") == pack.NAME:
+        offering = deciders(sheets, "ST", "offer")
+        silent, how = [str(g["name"]) for g in units if g.get("owner") not in offering], "Give the owner a rule for stage ST and decision offer in RAGNAROK_SimRules"
+    else:
+        return  # what another source of decisions will say is not known here
+    if silent:
+        found.problems.append(f"RAGNAROK_SimMarket: offer_rule is offer, and nobody makes an offer for {', '.join(silent)}. {how}, or state missing_price = at_cost in RAGNAROK_SimMarket")
+
+
 def _offer_limits(sheets: Tables, found: _Found) -> None:
     """Rules of companies that can lead to an offer beyond ``price_cap`` or ``price_floor``, which stops the run."""
     offers = deciders(sheets, "ST", "offer")
@@ -381,6 +399,8 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
                 found.attempt(lambda e=e: in_force(sheets, e.year, settings.get("policy")))  # type: ignore[misc]
                 found.attempt(lambda e=e: check_year(sheets, e.year))  # type: ignore[misc]
                 found.attempt(lambda e=e: _tariffs(sheets, e.year))  # type: ignore[misc]
+    if "ST" in simulated(settings) and (day := next((e for e in entries if e.stage == "ST"), None)):
+        found.attempt(lambda: _without_offer(sheets, settings, step_row(day, "check", settings), found))
     for r in sheets.get("RAGNAROK_SimMarket", []):
         if r.get("name") in ("offers_published", "offers_published_after_days") and "ST" in simulated(settings):
             other = "offers_published" if r["name"] == "offers_published_after_days" else "offers_published_after_days"

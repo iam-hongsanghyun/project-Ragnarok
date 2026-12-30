@@ -152,10 +152,11 @@ def check_stops(function: Function, path: str, said: str) -> None:
 
 
 @contextlib.contextmanager
-def without_module(name: str) -> Iterator[None]:
-    """The program as it is when the hooks of one module are not loaded."""
-    kept = [h for kind in mh.registered() for h in mh.hooks(kind) if h.module != name]
-    assert len(kept) < sum(len(mh.hooks(kind)) for kind in mh.registered()), f"no module is called {name}"
+def without_module(*names: str) -> Iterator[None]:
+    """The program as it is when the hooks of these modules are not loaded."""
+    there = [h for kind in mh.registered() for h in mh.hooks(kind)]
+    assert not (unknown := set(names) - {h.module for h in there}), f"no module is called {unknown}"
+    kept = [h for h in there if h.module not in names]
     with mh.isolated(empty=True):
         for h in kept:
             mh.register(h.kind, h.hook_id, h.fn, module=h.module, order=h.order, payload_keys=h.payload_keys)
