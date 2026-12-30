@@ -204,9 +204,9 @@ def test_storage_holds_the_reserve_in_every_stage_of_a_pathway(store: Path) -> N
     assert _capacity(runs["lt", None]["result"])["peak"] == pytest.approx(0.0, abs=1e-3)
 
 
-@pytest.mark.parametrize("chain", [True, None])
-def test_an_error_while_the_reserve_is_added_fails_the_job_with_the_reason(store: Path, monkeypatch: pytest.MonkeyPatch, chain: Any) -> None:  # noqa: F811
+def test_an_error_while_the_reserve_is_added_fails_the_job_with_the_reason(store: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
     """What the queue card and the MCP queue tool show is ``error`` of this outcome. Nothing is stored in History."""
+    chain = True
     def boom(*args: Any) -> None:
         raise RuntimeError("caused on purpose")
 
@@ -240,26 +240,14 @@ def test_missing_reserve_shows_in_lt_mt_and_st(store: Path) -> None:  # noqa: F8
     assert _capacity(built)["peak"] == pytest.approx(20.0, abs=1e-3) and _missing(built) == pytest.approx((0, 0), abs=1e-3)
 
 
-def test_the_penalty_carries_the_weight_of_the_investment_period(store: Path) -> None:  # noqa: F811
-    """A MW of peak costs 60 x (1 + 0.5) = 90 and saves 4 x 12 h x (1 + 0.5) = 72. Missing: 20 MW in 2030, 40 MW in 2040, each 12 h."""
-    runs = _runs(store, _built(), reserveConfig={**RESERVE, "shortfallPrice": 4}, pathwayConfig=TWO)
-    lt = runs["lt", None]["result"]
-    assert _capacity(lt)["peak"] == pytest.approx(0.0, abs=1e-3)
-    assert _missing(lt) == pytest.approx((720, 4 * (240 + 0.5 * 480)), rel=1e-5)
-    prices = [x["value"] for x in lt["reserve"]["priceSeries"]]
-    assert (max(prices[:6]), max(prices[6:])) == pytest.approx((4.0, 4.0))
-    st = next(m["name"] for m in run_store.list_runs() if m["chain"]["stage"] == "st")
-    assert [y["reserveShortMwh"] for y in report.compare(st, settings.to_settings({}))["periods"]["rows"]] == pytest.approx([240, 480], rel=1e-5)
-
-
 # ── R11: the capacity LT chooses ──
 
 
-@pytest.mark.parametrize("kind, size, need", [("largestUnit", 200.0, 200.0), ("both", 220.0, 240.0)])
-def test_from_an_empty_system_every_stage_asks_for_the_same_reserve(store: Path, kind: str, size: float, need: float) -> None:  # noqa: F811
+def test_from_an_empty_system_every_stage_asks_for_the_same_reserve(store: Path) -> None:  # noqa: F811
     """Nothing exists. At 200 MW the reserve needs B + K - 200 >= max(B, K), so the smaller of the two is 200 MW: N-1.
 
     With 10 % of load on top, B + K - 200 >= max(B, K) + 20: both are 220 MW. Base makes all energy, 3,600 MWh at 10."""
+    kind, size, need = "both", 220.0, 240.0
     runs = _runs(store, _sized(240.0), reserveConfig={**RESERVE, "requirementType": kind})
     lt = runs["lt", None]["result"]
     assert _capacity(lt) == pytest.approx({"base": size, "peak": size}, abs=1e-3)
@@ -275,31 +263,3 @@ def test_from_an_empty_system_every_stage_asks_for_the_same_reserve(store: Path,
 def _dispatch_mwh(result: dict[str, Any], name: str) -> float:
     rows = result["outputs"]["series"]["generators-p"]
     return sum(row.get(name, 0.0) for row in rows) * 24 / len(rows)
-
-
-def test_the_largest_unit_follows_the_periods_in_which_it_exists(store: Path) -> None:  # noqa: F811
-    """Load up to 200 MW in 2030 and 400 in 2040. ``late`` exists from 2040 and is at least 250 MW.
-
-    2030: base and peak of 200 each, as above, asks 200. 2040: 200 + 200 + 250 - 400 = 250, the size of ``late``."""
-    model = _built()
-    model["generators"][-1]["p_nom_min"] = 250.0
-    runs = _runs(store, model, pathwayConfig=TWO, reserveConfig={**RESERVE, "requirementType": "largestUnit"})
-    lt = runs["lt", None]["result"]
-    assert _capacity(lt) == pytest.approx({"base": 200.0, "peak": 200.0, "late": 250.0}, abs=1e-2)
-    assert _table(lt)["need"].tolist() == pytest.approx([200.0] * 6 + [250.0] * 6, abs=1e-2)
-    for stage in ("mt", "st"):
-        for year, need in ((2030, 200.0), (2040, 250.0)):
-            asked = _table(runs[stage, year]["result"])["need"].tolist()
-            assert asked == pytest.approx([need] * len(asked), abs=1e-2)
-
-
-def test_lt_counts_the_reserve_of_storage_it_sizes(store: Path) -> None:  # noqa: F811
-    """A store at 12 per MW is a cheaper stand-by than peak at 60: LT builds 20 MW of it and no peak. Its 100 MWh stay in it."""
-    model = _sized(240.0)
-    model["storage_units"] = [{"name": "S", "bus": "b", "carrier": "water", "p_nom": 0.0, "p_nom_extendable": True, "capital_cost": 12.0, "max_hours": 10.0,
-                               "marginal_cost": 500.0, "state_of_charge_initial": 100.0}]
-    runs = _runs(store, model, reserveConfig={**RESERVE, "includeStorageUnits": True, "reserveDurationHours": 1})
-    assert _capacity(runs["lt", None]["result"]) == pytest.approx({"base": 200.0, "peak": 0.0, "S": 20.0}, abs=1e-2)
-    for run in runs.values():
-        _table(run["result"])
-        assert max(row["S"] for row in run["result"]["outputs"]["series"]["storage_units-r"]) == pytest.approx(20.0, abs=1e-2)

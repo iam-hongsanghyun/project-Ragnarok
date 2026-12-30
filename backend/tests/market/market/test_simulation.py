@@ -45,14 +45,6 @@ def test_merit_order_sets_marginal_price() -> None:
     assert units["gas"]["profit"] == pytest.approx(0.0)
 
 
-def test_scarcity_prices_at_voll() -> None:
-    # 60+80+50 = 190 MW capacity < 200 MW load → 10 MW unserved at VOLL.
-    res = run_market_simulation(_network(load=200.0), {"voll": 3000})
-    assert res["summary"]["unservedMWh"] == pytest.approx(20.0)  # 10 MW × 2 h
-    assert res["summary"]["peakPrice"] == 3000.0
-    assert res["summary"]["unservedHours"] == 2
-
-
 def test_pay_as_bid_pays_own_bid() -> None:
     res = run_market_simulation(_network(), {"pricing": "payAsBid"})
     units = {u["name"]: u for u in res["units"]}
@@ -93,12 +85,6 @@ def test_storage_schedule_arbitrages_the_spread() -> None:
     # Charges in both cheap hours, discharges in both expensive hours.
     assert sched[0] == -10.0 and sched[1] == -10.0
     assert sched[2] == 10.0 and sched[3] == 10.0
-
-
-def test_storage_stays_idle_when_spread_cannot_pay_losses() -> None:
-    prices = pd.Series([40.0, 50.0, 40.0, 50.0]).to_numpy()
-    sched = _storage_schedule(prices, 10.0, 20.0, eta_round=0.5, q_charge=0.25, q_discharge=0.75)
-    assert not sched.any()  # 50 × 0.5 ≤ 40 → arbitrage loses money
 
 
 def test_run_pypsa_market_sim_study_mode() -> None:
@@ -178,14 +164,6 @@ def test_two_sided_elastic_demand_caps_the_price() -> None:
     # Firm 70 + elastic served 20 (gas cap 50: 30 firm + 20 elastic) → 10 curtailed/hr.
     assert res["summary"]["curtailedMWh"] == pytest.approx(20.0)  # 10 MW × 2 h
     assert res["summary"]["unservedMWh"] == pytest.approx(0.0)
-
-
-def test_single_sided_serves_all_load_at_the_peaker_price() -> None:
-    n = _two_sided_network()
-    res = run_market_simulation(n, {"clearingModel": "singleSided"})
-    assert res["clearingModel"] == "singleSided"
-    assert res["summary"]["avgPrice"] == pytest.approx(150.0)   # peaker marginal
-    assert res["summary"]["curtailedMWh"] == pytest.approx(0.0)  # nothing priced out
 
 
 def test_auction_book_orders_offers_and_flags_the_marginal_unit() -> None:

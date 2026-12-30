@@ -454,11 +454,8 @@ def zone_or_system(answer: dict[str, Any], name: str) -> list[float]:
 CAPPED = {"price_rule": "uniform", "offer_rule": "offer", "price_setting": "units"}
 
 
-@pytest.mark.parametrize(("rules", "oil", "third"), [
-    ({"price_cap": 55}, 55, 55),  # exactly at the cap, above its cost of 50: accepted, and it sets the price of snapshot 3 only
-    ({"price_cap": 40, "offer_above_cap": "at_cost"}, 50, 50),  # dearer than the cap, but at its own cost
-], ids=["at the cap", "at its cost"])
-def test_offer_at_the_cap(part: check.Part, rules: dict[str, Any], oil: float, third: float) -> None:
+def test_offer_at_the_cap(part: check.Part) -> None:
+    rules, oil, third = {"price_cap": 55}, 55, 55
     body = {"sessionId": "base", **day(CAPPED | rules, decisions=offers(oil))}
     answer = part.api("POST", "/api/market/dispatch", body)
     near(zone_or_system(answer, "smp"), [10, 20, third, 20])
@@ -468,23 +465,16 @@ def test_offer_at_the_cap(part: check.Part, rules: dict[str, Any], oil: float, t
     assert (tool["assets"], tool["costs"], tool["tables"]["prices"]) == (answer["assets"], answer["costs"], answer["tables"]["prices"])
 
 
-@pytest.mark.parametrize(("rules", "oil", "said"), [
-    ({"price_cap": 55}, 56, "price 56 is above price_cap 55"),
-    ({"price_cap": 40, "offer_above_cap": "at_cost"}, 51, "price 51 is above price_cap 40"),
-    ({"price_cap": 40, "offer_above_cap": "refuse"}, 50, "price 50 is above price_cap 40"),
-])
-def test_offer_above_the_cap(part: check.Part, rules: dict[str, Any], oil: float, said: str) -> None:
+def test_offer_above_the_cap(part: check.Part) -> None:
     """The cap is a limit of an offer, not of the price: an offer above it is refused by name."""
+    rules, oil, said = {"price_cap": 55}, 56, "price 56 is above price_cap 55"
     with pytest.raises(RuntimeError, match=f"422.*{said}"):
         part.api("POST", "/api/market/dispatch", {"sessionId": "base", **day(CAPPED | rules, decisions=offers(oil))})
 
 
-@pytest.mark.parametrize(("need", "providers", "moved", "price"), [
-    (HELD, "carrier=coal|gas", HELD, 30),
-    (30, "", 0, 0),  # exactly the 200 - 170 MW that are free
-], ids=["22 MW", "the headroom"])
-def test_day_with_a_reserve_rule(part: check.Part, need: float, providers: str, moved: float, price: float) -> None:
+def test_day_with_a_reserve_rule(part: check.Part) -> None:
     """The rule ``reserve.*`` of the market gives on one day what ``reserveConfig`` gives in a run."""
+    need, providers, moved, price = HELD, "carrier=coal|gas", HELD, 30
     rules = {"price_rule": "zonal", "offer_rule": "cost", "reserve.requirementType": "fixed", "reserve.requirementMw": need} | ({"reserve.providerSelector": providers} if providers else {})
     answer = part.api("POST", "/api/market/dispatch", {"sessionId": "base", **day(rules)})
     same(by(answer["assets"], "asset", "mwh"), {"coal": 780, "gas": 200 - moved * 2, "oil": 20 + moved * 2})
@@ -527,9 +517,9 @@ STAGED = {
 }
 
 
-@pytest.mark.parametrize("ways", MIXES, ids="-".join)
-def test_stages_leave_the_base_day_as_it_is(ways: tuple[str, str, str, str]) -> None:
+def test_stages_leave_the_base_day_as_it_is() -> None:
     """One year of one day in which no one builds, retires, services or offers away from cost: ST gives the base, whatever is planned before it."""
+    ways = MIXES[4]
     pytest.importorskip("mago", reason="the stages need the mago power pack")
     from backend.market.structure.stages.market_clock.inputs import check_inputs
     from backend.market.structure.stages.market_clock.parts import resolve

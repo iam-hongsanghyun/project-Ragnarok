@@ -32,6 +32,8 @@ def _rows(
 
 def _bounds(n: Any, start: pd.Timestamp | None, end: pd.Timestamp | None) -> tuple[pd.Timestamp, pd.DatetimeIndex, pd.Timestamp]:
     ends = end_instants(n.snapshots)
+    if len(ends) == 1 and end is not None:
+        ends = pd.DatetimeIndex([end])  # one block does not say how long it is
     end = ends[-1] if end is None else end
     return (n.snapshots[0] if start is None else start), ends.where(ends <= end, end), end
 

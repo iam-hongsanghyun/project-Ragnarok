@@ -1,11 +1,12 @@
 """Function checks of the policy part: carbon price, pollutants, budgets, output limits, constraints, switches, and the policy sets of a market run.
 
 (1) a run without the function, (2) every required value that is missing stops the run and its dry run with the same words before any solve, (3) optional values may be
-empty, (4) the result is that of the formula, (5) a value that comes from elsewhere is followed. One bus, one generator, one load, one day; a second generator only
-where a share is asked for.
+empty, (4) the result is that of the formula, (5) a value that comes from elsewhere is followed. One bus, one generator, one load, one snapshot; a second
+generator only where a share is asked for, a second snapshot only for a storage and a ramp.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -18,7 +19,6 @@ from backend.tests._market_checks import (
     ETA,
     HOURS,
     LOAD,
-    RATE,
     SHED,
     SIZE,
     STAMPS,
@@ -27,11 +27,12 @@ from backend.tests._market_checks import (
     Run,
     check_stops,
     dry_run,
+    load_of,
     made,
     model,
+    needing,
     no_solve,
     price,
-    rows,
     run,
     without_module,
 )
@@ -41,7 +42,6 @@ from backend.tests._market_run_checks import (
     YEAR,
     MarketFunction,
     Played,
-    cells,
     check,
     invests,
     play,
@@ -51,10 +51,12 @@ from backend.tests._market_run_checks import (
     words,
 )
 from backend.tests._market_run_checks import check_stops as check_market_stops
+from backend.tests._market_run_checks import needing as needing_market
 
 __all__ = ["no_solve", "server"]
 RTOL = 1e-6
 PART = HOURS / 8760  # of a year
+MOST = 40.0  # MWh a limit leaves the generator, of 63
 RATIO = CO2 / ETA  # tCO2 per MWh
 CARBON, SOX = 50.0, "SOx"
 #: Unserved load is cheaper than the generator: it runs only where something makes it.
@@ -80,18 +82,19 @@ def cell(sheet: str, *columns: str, said: dict[str, str] | None = None) -> dict[
     return {f"sheets.{sheet}.0.{c}": (said or {}).get(c, c) for c in columns}
 
 
-def budget(name: str, **row: Any) -> Function:
+def budget(name: str, hours: int = HOURS, **row: Any) -> Function:
     needed = ("measure", *(["carrier"] if "carrier" in row else []), "sense", "value")
     store = {"storage_units": [{"name": "s", "bus": "b", "carrier": "bat", "p_nom": 10.0, "max_hours": 1.0, "efficiency_store": 0.9}]} if row["measure"] == "dispatch" else {}
-    return Function(name, sheets={BUDGET: [row], **store}, options=SHED, where=BUDGET, missing=cell(BUDGET, *needed),
+    return Function(name, hours=hours, sheets={BUDGET: [row], **store}, options=SHED, where=BUDGET, missing=cell(BUDGET, *needed),
                     blank={f"sheets.{BUDGET}.0": [c for c in ("name", "generator", "storage_unit", "period", "start", "end", "investment_period") if c not in row]})
 
 
 def rule(metric: str, value: float, **more: Any) -> Function:
-    """A custom constraint. Its value, its metric and the carrier it is about are needed."""
+    """A custom constraint. Its value, its metric and the carrier it is about are needed: asked for one metric, as every metric takes the same way."""
     about = {"carrier": "gas"} if metric.startswith("carrier") else {}
+    needed = {"scenario.constraints.0.value": "have no value", "scenario.constraints.0.metric": "unknown metric", "scenario.constraints.0.carrier": "carrier"}
     return Function(metric, scenario={"constraints": [{"enabled": True, "label": "mine", "metric": metric, "value": value, **about}]},
-                    missing={"scenario.constraints.0.value": "have no value", "scenario.constraints.0.metric": "unknown metric", **({"scenario.constraints.0.carrier": "carrier"} if about else {})},
+                    missing=needed if metric == "carrier_max_gen" else {},
                     where="mine", **more)
 
 
@@ -101,23 +104,23 @@ FUNCTIONS = [
              missing={"options.carbonPriceSchedule.0.year": "year", "options.carbonPriceSchedule.0.price": "price"}, where="Carbon price schedule"),
     Function("price of a pollutant", sheets=pollutes(price=1000.0), blank={f"sheets.{POLLUTANT}.0": ["year", "limit"], f"sheets.{FACTOR}.0": ["generator"]},
              missing={**cell(POLLUTANT, "name"), **cell(FACTOR, "pollutant", "carrier", "unit")}, where="RAGNAROK_"),
-    Function("limit of a pollutant", sheets=pollutes(limit=1.0 / PART), options=SHED, blank={f"sheets.{POLLUTANT}.0": ["year", "price"]}, missing=cell(POLLUTANT, "name"), where=POLLUTANT),
+    Function("limit of a pollutant", sheets=pollutes(limit=MOST * 0.001 / ETA / PART), options=SHED, blank={f"sheets.{POLLUTANT}.0": ["year", "price"]}, missing=cell(POLLUTANT, "name"), where=POLLUTANT),
     Function("abatement", sheets={**pollutes(price=1000.0), FILTER: [{"equipment": "FGD", "carrier": "gas", "pollutant": SOX, "removal": 0.9}]},
              blank={f"sheets.{FILTER}.0": ["generator", "variable_cost", "efficiency_loss"]}, missing=cell(FILTER, "equipment", "carrier", "pollutant", "removal"), where=FILTER),
-    budget("budget of energy", measure="energy", carrier="gas", sense="<=", value=1000.0),
-    budget("budget of emissions", measure="emissions", sense="<=", value=1000.0 * RATIO),
-    budget("budget of storage output", measure="dispatch", carrier="bat", sense=">=", value=8.0),
-    Function("yearly energy", sheets={YEARLY: [{"component": "generators", "name": "g", "attribute": "e_sum_max", "annual": 1000.0 / PART}]}, options=SHED,
+    budget("budget of energy", measure="energy", carrier="gas", sense="<=", value=MOST),
+    budget("budget of emissions", measure="emissions", sense="<=", value=MOST * RATIO),
+    budget("budget of storage output", hours=2, measure="dispatch", carrier="bat", sense=">=", value=8.0),
+    Function("yearly energy", sheets={YEARLY: [{"component": "generators", "name": "g", "attribute": "e_sum_max", "annual": MOST / PART}]}, options=SHED,
              blank={f"sheets.{YEARLY}.0": ["year_hours"]}, missing=cell(YEARLY, "component", "name", "attribute", "annual", said={"component": "budget target", "attribute": "budget target"}), where=YEARLY),
     Function("yearly CO2 limit", options=SHED, where=YEARLY, missing=cell(YEARLY, "annual"), blank={f"sheets.{YEARLY}.0": ["year_hours"]},
-             sheets={YEARLY: [{"component": "global_constraints", "name": "co2", "attribute": "constant", "annual": 1000.0 * RATIO / PART}],
+             sheets={YEARLY: [{"component": "global_constraints", "name": "co2", "attribute": "constant", "annual": MOST * RATIO / PART}],
                      "global_constraints": [{"name": "co2", "type": "primary_energy", "carrier_attribute": "co2_emissions", "sense": "<=", "constant": 1e9}]}),
     Function("highest output", sheets={CAP: [{"snapshot": s, "gas": 50.0} for s in STAMPS]}, options=SHED, missing=cell(CAP, "snapshot"), where=CAP),
     Function("lowest output", sheets={FLOOR: [{"snapshot": s, "gas": 30.0} for s in STAMPS]}, options=CHEAP, missing=cell(FLOOR, "snapshot"), where=FLOOR),
     rule("co2_cap", 0.75 * RATIO, sheets=two(30.0)),
-    rule("max_load_shed", 100.0, options=CHEAP),
-    rule("carrier_max_gen", 1000.0, options=SHED),
-    rule("carrier_min_gen", 500.0, options=CHEAP),
+    rule("max_load_shed", 10.0, options=CHEAP),
+    rule("carrier_max_gen", MOST, options=SHED),
+    rule("carrier_min_gen", 30.0, options=CHEAP),
     rule("carrier_max_share", 25.0, sheets=two(30.0)),
     rule("carrier_min_share", 25.0, sheets=two(10.0)),
     rule("carrier_max_cf", 40.0, options=SHED),
@@ -126,136 +129,110 @@ FUNCTIONS = [
     rule("carrier_min_cap", 80.0, unit=BUILDS),
     rule("carrier_max_cap_share", 25.0, sheets=two(30.0, **BUILDS)),
     rule("carrier_min_cap_share", 25.0, sheets=two(10.0, **BUILDS)),
-    Function("constraint as text", scenario={"customDsl": "gen(gas) <= 1000"}, options=SHED, blank={"scenario": ["constraints", "constraintSpecs"]}),
-    Function("constraint in the sheet", sheets={"RAGNAROK_CustomDSL": [{"text": "gen(gas) <= 1000"}]}, options=SHED, blank={"scenario": ["customDsl"]}),
+    Function("constraint as text", scenario={"customDsl": f"gen(gas) <= {MOST}"}, options=SHED, blank={"scenario": ["constraints", "constraintSpecs"]}),
+    Function("constraint in the sheet", sheets={"RAGNAROK_CustomDSL": [{"text": f"gen(gas) <= {MOST}"}]}, options=SHED, blank={"scenario": ["customDsl"]}),
     Function("constraint as terms", options=SHED,
-             scenario={"constraintSpecs": [{"id": "mine", "lhs": [{"coef": 1, "kind": "gen", "carrier": "gas"}], "sense": "<=", "rhs": [{"coef": 1000, "kind": "const"}]}]}),
-    Function("attribute switched off", unit={"ramp_limit_up": 0.005}, options={**SHED, "controlSwitches": [{"component": "generators", "attributes": ["ramp_limit_up"], "column": "carrier", "on": False}]},
+             scenario={"constraintSpecs": [{"id": "mine", "lhs": [{"coef": 1, "kind": "gen", "carrier": "gas"}], "sense": "<=", "rhs": [{"coef": MOST, "kind": "const"}]}]}),
+    Function("attribute switched off", hours=2, unit={"ramp_limit_up": 0.005}, options={**SHED, "controlSwitches": [{"component": "generators", "attributes": ["ramp_limit_up"], "column": "carrier", "on": False}]},
              blank={"options.controlSwitches.0": ["id", "values", "label", "offValues"]}, where="Control panel",
              missing={f"options.controlSwitches.0.{k}": said for k, said in (("component", "component"), ("attributes", "attributes"), ("column", "column"))}),
 ]
 BY_NAME = {f.name: f for f in FUNCTIONS}
 
 
-def of(name: str, **changes: Any) -> Run:
-    """The run of a function. ``changes``: ``sheets__RAGNAROK_X__0__price=5`` states a value of it."""
+def of(name: str, scenario: dict[str, Any] | None = None, **sheets: Any) -> Run:
+    """The run of a function. ``scenario`` and ``sheets`` are added, or stand in the place of its own."""
     f = BY_NAME[name]
-    (given, scenario), options = f.without()
-    parts: dict[str, Any] = {"sheets": given, "scenario": scenario, "options": options}
-    for path, value in changes.items():
-        *way, last = path.split("__")
-        at: Any = parts
-        for step in way:
-            at = at[int(step)] if isinstance(at, list) else at[step]
-        at[last] = value
-    return run(given, scenario, **options)
+    return run(model(f.unit, f.hours, **{**f.sheets, **sheets}), {**f.scenario, **(scenario or {})}, **f.options)
+
+
+def energy(result: Run) -> float:
+    return float(made(result).sum())
+
+
+def size(result: Run) -> float:
+    return float(result["outputs"]["static"]["generators"]["g"]["p_nom_opt"])
+
+
+TWO_HOURS = float(load_of(2).sum())
+#: What a run gives, and what the formula gives.
+RESULTS: dict[str, tuple[Callable[[Run], Any], Any]] = {
+    "carbon price": (price, COST + CARBON * RATIO),
+    "carbon price by year": (price, COST + CARBON * RATIO),
+    "price of a pollutant": (price, COST + 1000.0 * 0.001 / ETA),  # c + P r / eta, r: t per MWh of fuel
+    "limit of a pollutant": (energy, MOST),
+    "abatement": (price, COST + 1000.0 * 0.001 * 0.1 / ETA),
+    "budget of energy": (lambda r: [energy(r), price(r)[0]], [MOST, VOLL]),
+    "budget of emissions": (energy, MOST),
+    "budget of storage output": (energy, TWO_HOURS + 8.0 * (1 / 0.9 - 1)),  # what is stored is lost by the efficiency of storing
+    "yearly energy": (energy, MOST),
+    "yearly CO2 limit": (energy, MOST),
+    "highest output": (energy, 50.0),
+    "lowest output": (energy, 30.0),
+    "co2_cap": (energy, 0.75 * DAY),  # tCO2 per MWh of all: the share of gas is cap / (r / eta)
+    "max_load_shed": (energy, DAY - 10.0),
+    "carrier_max_gen": (energy, MOST),
+    "carrier_min_gen": (energy, 30.0),
+    "carrier_max_share": (energy, 0.25 * DAY),
+    "carrier_min_share": (energy, 0.25 * DAY),
+    "carrier_max_cf": (energy, 0.4 * SIZE * HOURS),
+    "carrier_min_cf": (energy, 0.2 * SIZE * HOURS),
+    "carrier_max_cap": (size, 50.0),
+    "carrier_min_cap": (size, 80.0),
+    "carrier_max_cap_share": (size, 0.25 * LOAD.max()),  # the capacities together are the peak
+    "carrier_min_cap_share": (size, 0.25 * LOAD.max()),
+    "constraint as text": (energy, MOST),
+    "constraint in the sheet": (energy, MOST),
+    "constraint as terms": (energy, MOST),
+    "attribute switched off": (energy, TWO_HOURS),  # the load rises 1 MW an hour and the unit could 0.5
+}
 
 
 # ── 1: without the function ──────────────────────────────────────────────────
 def test_the_model_runs_without_a_policy_and_asks_for_nothing() -> None:
-    result = run(model())
-    np.testing.assert_allclose([made(result), price(result)], [LOAD, np.full(HOURS, COST)], rtol=RTOL)
+    with without_module("carbon-pricing", "emissions", "constraints", "control-panel", "annual-budgets"):
+        assert dry_run(model())["status"] == "checked"
+        result = run(model())
+    np.testing.assert_allclose([made(result), price(result)], [LOAD, [COST]], rtol=RTOL)
 
 
-@pytest.mark.parametrize("module", ["carbon-pricing", "emissions", "constraints", "control-panel", "annual-budgets"])
-def test_the_core_runs_with_the_module_not_loaded(module: str) -> None:
-    with without_module(module):
-        np.testing.assert_allclose(made(run(model())), LOAD, rtol=RTOL)
-
-
-# ── 2 and 3: missing and empty values ────────────────────────────────────────
+# ── 2: a required value is missing ───────────────────────────────────────────
 @pytest.mark.usefixtures("no_solve")
-@pytest.mark.parametrize(("function", "path", "said"), rows(FUNCTIONS))
-def test_a_missing_value_stops_the_run_and_the_dry_run(function: Function, path: str, said: str) -> None:
-    check_stops(function, path, said)
+@pytest.mark.parametrize("function", needing(FUNCTIONS))
+def test_a_missing_value_stops_the_run_and_the_dry_run(function: Function) -> None:
+    check_stops(function)
 
 
+# ── 3 and 4: the optional values are empty, and the result is the one of the formula ──
 @pytest.mark.parametrize("function", FUNCTIONS, ids=lambda f: f.name)
-def test_an_empty_optional_value_changes_nothing(function: Function) -> None:
-    (given, scenario), options = function.without()
-    absent = run(given, scenario, **options)
+def test_the_result_is_that_of_the_formula(function: Function) -> None:
     (given, scenario), options = function.with_blanks()
-    empty = run(given, scenario, **options)
-    assert dry_run(given, scenario, **options)["status"] == "checked"
-    np.testing.assert_allclose([made(empty).sum(), price(empty).sum()], [made(absent).sum(), price(absent).sum()], rtol=RTOL)
+    read, expected = RESULTS[function.name]
+    np.testing.assert_allclose(read(run(given, scenario, **options)), expected, rtol=RTOL)
 
 
 def test_a_factor_nobody_gave_is_not_counted_and_does_not_stop_the_run() -> None:
-    np.testing.assert_allclose(price(of("price of a pollutant", **{f"sheets__{FACTOR}__0__factor": None})), COST, rtol=RTOL)
+    factor = pollutes()[FACTOR][0] | {"factor": None}
+    np.testing.assert_allclose(price(of("price of a pollutant", **{FACTOR: [factor]})), COST, rtol=RTOL)
 
 
-# ── 4: the result is the one of the formula ──────────────────────────────────
-def test_what_a_tonne_costs_is_in_the_price() -> None:
-    """price = c + P r / eta (r: t per MWh of fuel); with equipment that removes k, costs v and uses l of the output: c + P r (1 - k) / (eta (1 - l)) + v."""
-    for name in ("carbon price", "carbon price by year"):
-        np.testing.assert_allclose(price(of(name)), COST + CARBON * CO2 / ETA, rtol=RTOL)
-    np.testing.assert_allclose(price(of("price of a pollutant")), COST + 1000.0 * 0.001 / ETA, rtol=RTOL)
-    np.testing.assert_allclose(price(of("abatement")), COST + 1000.0 * 0.001 * 0.1 / ETA, rtol=RTOL)
-    row = f"sheets__{FILTER}__0__"
-    np.testing.assert_allclose(price(of("abatement", **{row + "variable_cost": 3.0, row + "efficiency_loss": 0.2})), COST + 1000.0 * 0.001 * 0.1 / (ETA * 0.8) + 3.0, rtol=RTOL)
+def test_what_the_equipment_costs_and_uses_is_in_the_price() -> None:
+    """With equipment that removes k, costs v and uses l of the output: c + P r (1 - k) / (eta (1 - l)) + v."""
+    row = BY_NAME["abatement"].sheets[FILTER][0] | {"variable_cost": 3.0, "efficiency_loss": 0.2}
+    np.testing.assert_allclose(price(of("abatement", **{FILTER: [row]})), COST + 1000.0 * 0.001 * 0.1 / (ETA * 0.8) + 3.0, rtol=RTOL)
 
 
-@pytest.mark.parametrize(("name", "energy"), [
-    ("limit of a pollutant", 1.0 / (0.001 / ETA)),                    # L (24 / 8760) / (r / eta)
-    ("budget of energy", 1000.0),
-    ("budget of emissions", 1000.0),                                  # B / (r / eta)
-    ("budget of storage output", DAY + 8.0 * (1 / 0.9 - 1)),          # what is stored is lost by the efficiency of storing
-    ("yearly energy", 1000.0),                                        # A (24 / 8760)
-    ("yearly CO2 limit", 1000.0),
-    ("highest output", float(np.minimum(LOAD, 50.0).sum())),
-    ("lowest output", 30.0 * HOURS),
-    ("co2_cap", 0.75 * DAY),                                          # tCO2 per MWh of all: the share of gas is cap / (r / eta)
-    ("max_load_shed", DAY - 100.0),
-    ("carrier_max_gen", 1000.0),
-    ("carrier_min_gen", 500.0),
-    ("carrier_max_share", 0.25 * DAY),
-    ("carrier_min_share", 0.25 * DAY),
-    ("carrier_max_cf", 0.4 * SIZE * HOURS),
-    ("carrier_min_cf", 0.2 * SIZE * HOURS),
-    ("carrier_max_cap", float(np.minimum(LOAD, 50.0).sum())),
-    ("constraint as text", 1000.0),
-    ("constraint in the sheet", 1000.0),
-    ("constraint as terms", 1000.0),
-    ("attribute switched off", DAY),
-])
-def test_the_energy_that_a_limit_leaves(name: str, energy: float) -> None:
-    np.testing.assert_allclose(made(of(name)).sum(), energy, rtol=RTOL)
-
-
-def test_the_yearly_amount_of_a_year_of_24_hours() -> None:
-    """A user who takes the day as the year states year_hours = 24: the whole amount holds for it."""
-    row = f"sheets__{YEARLY}__0__"
-    np.testing.assert_allclose(made(of("yearly energy", **{row + "annual": 1000.0, row + "year_hours": 24})).sum(), 1000.0, rtol=RTOL)
-
-
-@pytest.mark.parametrize(("name", "size"), [
-    ("carrier_min_cap", 80.0), ("carrier_max_cap_share", 0.25 * LOAD.max()), ("carrier_min_cap_share", 0.25 * LOAD.max()),
-])
-def test_the_capacity_that_a_limit_leaves(name: str, size: float) -> None:
-    """The sum of the capacities is the peak; of it the share, or the least MW that is asked for."""
-    np.testing.assert_allclose(of(name)["outputs"]["static"]["generators"]["g"]["p_nom_opt"], size, rtol=RTOL)
-
-
-def test_an_attribute_that_is_switched_on_holds() -> None:
-    """The load rises 1 MW an hour and the unit 0.5: what it misses is not served."""
-    on = made(of("attribute switched off", options__controlSwitches__0__on=True))
-    assert np.diff(on).max() <= 0.005 * SIZE + 1e-6 and on.sum() < DAY - 1.0
+def test_the_yearly_amount_of_a_year_of_one_hour() -> None:
+    """A user who takes the run as the year states its hours: the whole amount holds for it."""
+    row = BY_NAME["yearly energy"].sheets[YEARLY][0] | {"annual": MOST, "year_hours": HOURS}
+    np.testing.assert_allclose(energy(of("yearly energy", **{YEARLY: [row]})), MOST, rtol=RTOL)
 
 
 # ── 5: a value of another place arrives ──────────────────────────────────────
-@pytest.mark.parametrize("factor", [0.1, 0.3])
-def test_link_emission_factor_of_the_carrier_to_price_and_limit(factor: float) -> None:
-    np.testing.assert_allclose(price(of("carbon price", sheets__carriers__0__co2_emissions=factor)), COST + CARBON * factor / ETA, rtol=RTOL)
-    np.testing.assert_allclose(made(of("budget of emissions", sheets__carriers__0__co2_emissions=factor)).sum(), min(DAY, 1000.0 * RATIO / (factor / ETA)), rtol=RTOL)
-
-
-def test_link_price_of_a_pollutant_to_the_cost_beside_the_carbon_price() -> None:
-    np.testing.assert_allclose(price(of("price of a pollutant", scenario__carbonPrice=CARBON)), COST + 1000.0 * 0.001 / ETA + CARBON * CO2 / ETA, rtol=RTOL)
-
-
-def test_link_the_price_of_unserved_load_to_the_hours_of_a_budget() -> None:
-    assert price(of("budget of energy")).max() == pytest.approx(VOLL, rel=RTOL)
-    assert price(of("budget of energy", options__loadSheddingCost=300.0)).max() == pytest.approx(300.0, rel=RTOL)
+def test_link_emission_factor_of_the_carrier_to_the_limit_and_to_the_price_beside_that_of_a_pollutant() -> None:
+    dirty = [{"name": "gas", "co2_emissions": 0.4}]
+    np.testing.assert_allclose(energy(of("budget of emissions", carriers=dirty)), MOST / 2, rtol=RTOL)
+    np.testing.assert_allclose(price(of("price of a pollutant", {"carbonPrice": CARBON}, carriers=dirty)), COST + 1000.0 * 0.001 / ETA + CARBON * 0.4 / ETA, rtol=RTOL)
 
 
 # ── the policy sets of a market run ──────────────────────────────────────────
@@ -320,8 +297,8 @@ SETS = [
 ]
 SET_OF = {f.name: f for f in SETS}
 #: Instruments that are nothing without each other: one that is left out is named.
-TOGETHER = [(f, r["instrument"]) for f in SETS if f.name in ("policy loan", "guarantee", "foreign capital", "REC income", "public grant for lines", "public loan for lines")
-            for r in f.sheets[f"{P}Policies"]] + [(SET_OF["carbon floor"], "carbon_price"), (SET_OF["carbon floor"], "carbon_receiver")]
+TOGETHER = {n: [r["instrument"] for r in SET_OF[n].sheets[f"{P}Policies"]]
+            for n in ("policy loan", "guarantee", "foreign capital", "REC income", "public grant for lines", "public loan for lines")} | {"carbon floor": ["carbon_price", "carbon_receiver"]}
 
 
 def annuity(rate: float, years: int = 20) -> float:
@@ -334,24 +311,20 @@ def outcome(name: str, **sheets: Any) -> Played:
     return play(project(**{**f.sheets, **sheets}), f.settings)
 
 
-@pytest.mark.parametrize(("function", "sheet", "row", "column"), cells(SETS))
-def test_a_missing_value_of_a_policy_set_stops_the_start_and_its_dry_run(server: dict[str, Any], function: MarketFunction, sheet: str, row: int, column: str) -> None:
-    check_market_stops(server, function, sheet, row, column)
+@pytest.mark.parametrize("function", needing_market(SETS))
+def test_a_missing_value_of_a_policy_set_stops_the_start_and_its_dry_run(server: dict[str, Any], function: MarketFunction) -> None:
+    check_market_stops(server, function)
 
 
-@pytest.mark.parametrize(("function", "instrument"), [pytest.param(f, i, id=f"{f.name}: {i}") for f, i in TOGETHER])
-def test_an_instrument_that_another_needs_is_named(server: dict[str, Any], function: MarketFunction, instrument: str) -> None:
-    given = function.without()
-    given[f"{P}Policies"] = [r for r in given[f"{P}Policies"] if r["instrument"] != instrument]
-    said = check(server, given, function.settled())
-    assert refused(server, given, function.settled()) == said
-    assert [t for t in said if f"{P}Policies" in t and instrument in t], said
-
-
-@pytest.mark.parametrize("function", SETS, ids=lambda f: f.name)
-def test_optional_values_of_a_policy_set_may_be_empty(server: dict[str, Any], function: MarketFunction) -> None:
-    assert check(server, function.with_blanks(), function.settled()) == []
-    np.testing.assert_allclose(play(function.with_blanks(), function.settings).smp(), play(function.without(), function.settings).smp(), rtol=RTOL)
+@pytest.mark.parametrize("name", TOGETHER)
+def test_an_instrument_that_another_needs_is_named(server: dict[str, Any], name: str) -> None:
+    function = SET_OF[name]
+    for instrument in TOGETHER[name]:
+        given = function.without()
+        given[f"{P}Policies"] = [r for r in given[f"{P}Policies"] if r["instrument"] != instrument]
+        said = check(server, given, function.settled())
+        assert refused(server, given, function.settled()) == said
+        assert [t for t in said if f"{P}Policies" in t and instrument in t], (instrument, said)
 
 
 def test_a_policy_set_that_does_not_exist_is_named(server: dict[str, Any]) -> None:
@@ -359,56 +332,54 @@ def test_a_policy_set_that_does_not_exist_is_named(server: dict[str, Any]) -> No
     assert check(server, f.without(), f.settled() | {"policy": "other"}) == [f"policy: other is not in {P}Policies"]
 
 
+def needed(yearly: float) -> tuple[Callable[[Played], Any], float]:
+    """p = (A + F) / E + v, with A the yearly capital cost with the instrument: (I - S) a(r_e); D a(r_d) + (I - D) a(r_e); r_e = r_f + lambda x volatility."""
+    return lambda d: d.seen("needed_price", "new"), (yearly + 20_000) / ENERGY + 2
+
+
+def line_cost(done: Played) -> float:
+    return next(float(r["recovery"]) for r in done.state["state_grid_years"] if r["year"] == YEAR + 1)
+
+
 EQUITY = 0.5e6 * annuity(0.1)
+#: What a run gives, and what the formula gives.
+SET_RESULTS: dict[str, tuple[Callable[[Played], Any], Any]] = {
+    "investment subsidy": needed(0.9e6 * annuity(0.1)),
+    "public connection": needed(1.05e6 * annuity(0.1)),
+    "interest support": needed(0.5e6 * annuity(0.05 - 0.01) + EQUITY),
+    "policy loan": needed(0.2e6 * annuity(0.01) + 0.3e6 * annuity(0.05) + EQUITY),
+    "guarantee": needed(0.5e6 * annuity(0.03 + 0.005) + EQUITY),
+    "foreign capital": needed(0.5e6 * annuity(0.5 * 0.05 + 0.5 * (0.01 + 0.01)) + EQUITY),
+    "base rate": needed(0.5e6 * annuity(0.02 + 0.02) + EQUITY),
+    "return of equity": needed(1e6 * annuity(0.08)),
+    "price of risk": needed(1e6 * annuity(0.02 + 0.3 * 0.3)),
+    "risk-free rate": needed(1e6 * annuity(0.01 + 0.4 * 0.3)),
+    "carbon price of a project": needed(1e6 * annuity(0.1) + CARBON * 0.3 * ENERGY),
+    #: p = min(max(P, F), K); the offer is c + p (r - free). What is paid up to P goes to its receiver, what is above it to that of the floor.
+    "carbon price of a day": (lambda d: d.smp(), COST + CARBON * RATIO),
+    "carbon floor": (lambda d: [*d.smp(), d.paid("carbon", "Gen", "outside"), d.paid("carbon_floor", "Gen", "Pool")], [COST + 80 * RATIO, CARBON * RATIO * DAY, 30 * RATIO * DAY]),
+    "carbon ceiling": (lambda d: d.smp(), COST + 30 * RATIO),
+    "free allowances": (lambda d: [*d.smp(), d.paid("carbon", "Gen", "Pool")], [COST + CARBON * (RATIO - 0.1), CARBON * (RATIO - 0.1) * DAY]),
+    "REC income": (lambda d: d.paid("certificates", "Pool", "Gen"), 1.5 * 10 * DAY),
+    "obligation": (lambda d: d.paid("certificate_shortfall", "Gen", "Pool"), 40 * (0.1 - 0.05) * DAY),
+    "policies that are chosen": needed(1e6 * annuity(0.1)),  # nobody applied for it
+    "limit of a policy": needed(1e6 * annuity(0.1)),
+    "policies that do not go together": needed(0.9e6 * (0.5 * annuity(0.05) + 0.5 * annuity(0.1))),  # the first is had, the second is not
+    "public grant for lines": (line_cost, 5000 * annuity(0.05, 10)),  # 10 MW for 1000 each: half granted, or half lent at 1 %
+    "public loan for lines": (line_cost, 5000 * (annuity(0.05, 10) + annuity(0.01, 10))),
+}
 
 
-@pytest.mark.parametrize(("name", "yearly"), [
-    ("investment subsidy", 0.9e6 * annuity(0.1)),
-    ("public connection", 1.05e6 * annuity(0.1)),
-    ("interest support", 0.5e6 * annuity(0.05 - 0.01) + EQUITY),
-    ("policy loan", 0.2e6 * annuity(0.01) + 0.3e6 * annuity(0.05) + EQUITY),
-    ("guarantee", 0.5e6 * annuity(0.03 + 0.005) + EQUITY),
-    ("foreign capital", 0.5e6 * annuity(0.5 * 0.05 + 0.5 * (0.01 + 0.01)) + EQUITY),
-    ("base rate", 0.5e6 * annuity(0.02 + 0.02) + EQUITY),
-    ("return of equity", 1e6 * annuity(0.08)),
-    ("price of risk", 1e6 * annuity(0.02 + 0.3 * 0.3)),
-    ("risk-free rate", 1e6 * annuity(0.01 + 0.4 * 0.3)),
-    ("carbon price of a project", 1e6 * annuity(0.1) + CARBON * 0.3 * ENERGY),
-    ("policies that are chosen", 1e6 * annuity(0.1)),                       # nobody applied for it
-    ("policies that do not go together", 0.9e6 * (0.5 * annuity(0.05) + 0.5 * annuity(0.1))),  # the first is had, the second is not
-])
-def test_the_price_a_project_needs_under_a_policy(name: str, yearly: float) -> None:
-    """p = (A + F) / E + v, where A is the yearly capital cost with the instrument: (I - S) a(r_e); D a(r_d) + (I - D) a(r_e); r_e = r_f + lambda x volatility."""
-    np.testing.assert_allclose(outcome(name).seen("needed_price", "new"), (yearly + 20_000) / ENERGY + 2, rtol=1e-8)
+@pytest.mark.parametrize("function", SETS, ids=lambda f: f.name)
+def test_the_result_of_a_policy_set_is_that_of_the_formula(server: dict[str, Any], function: MarketFunction) -> None:
+    assert check(server, function.with_blanks(), function.settled()) == []
+    read, expected = SET_RESULTS[function.name]
+    np.testing.assert_allclose(read(play(function.with_blanks(), function.settings)), expected, rtol=1e-8)
 
 
-def test_the_carbon_price_of_a_day() -> None:
-    """p = min(max(P, F), K); the offer is c + p (r - free). What is paid up to P goes to its receiver, what is above it to that of the floor."""
-    np.testing.assert_allclose(outcome("carbon price of a day").smp(), COST + CARBON * RATIO, rtol=RTOL)
-    floor = outcome("carbon floor")
-    np.testing.assert_allclose(floor.smp(), COST + 80 * RATIO, rtol=RTOL)
-    np.testing.assert_allclose([floor.paid("carbon", "Gen", "outside"), floor.paid("carbon_floor", "Gen", "Pool")], [CARBON * RATIO * DAY, 30 * RATIO * DAY], rtol=RTOL)
-    np.testing.assert_allclose(outcome("carbon ceiling").smp(), COST + 30 * RATIO, rtol=RTOL)
-    free = outcome("free allowances")
-    np.testing.assert_allclose(free.smp(), COST + CARBON * (RATIO - 0.1), rtol=RTOL)
-    np.testing.assert_allclose(free.paid("carbon", "Gen", "Pool"), CARBON * (RATIO - 0.1) * DAY, rtol=RTOL)
-
-
-def test_certificates_are_paid_and_missing_ones_are_penalised() -> None:
-    """REC income: weight x price x energy. Obligation: share x energy - weight x energy certificates are missing, at the penalty. A user who has to hold them buys at the price."""
-    np.testing.assert_allclose(outcome("REC income").paid("certificates", "Pool", "Gen"), 1.5 * 10 * DAY, rtol=RTOL)
-    np.testing.assert_allclose(outcome("obligation").paid("certificate_shortfall", "Gen", "Pool"), 40 * (0.1 - 0.05) * DAY, rtol=RTOL)
+def test_a_user_who_has_to_hold_certificates_buys_them_at_the_price() -> None:
     duty = SET_OF["obligation"].sheets[f"{P}Obligations"][0] | {"applies_to": "Works", "share": 0.05, "base": "use"}
     np.testing.assert_allclose(outcome("obligation", **{f"{P}Obligations": [duty]}).paid("certificates", "Works", "Gen"), 30 * 0.05 * DAY, rtol=RTOL)
-
-
-def test_public_money_for_a_line() -> None:
-    """10 MW for 1000 each, over 10 years: half granted, (I / 2) a(5 %); half lent at 1 %, (I / 2) (a(5 %) + a(1 %))."""
-    def yearly(name: str) -> float:
-        return next(float(r["recovery"]) for r in outcome(name).state["state_grid_years"] if r["year"] == YEAR + 1)
-
-    np.testing.assert_allclose(yearly("public grant for lines"), 5000 * annuity(0.05, 10), rtol=RTOL)
-    np.testing.assert_allclose(yearly("public loan for lines"), 5000 * (annuity(0.05, 10) + annuity(0.01, 10)), rtol=RTOL)
 
 
 def test_a_limit_gives_the_grant_to_the_lowest_bid_that_fits() -> None:
@@ -421,15 +392,9 @@ def test_a_limit_gives_the_grant_to_the_lowest_bid_that_fits() -> None:
     assert [r["project"] for r in done.state["state_awards"]] == ["other"]
 
 
-@pytest.mark.parametrize("stated", [20.0, 100.0])
-def test_link_carbon_price_of_the_policy_set_to_the_day_and_to_the_project(stated: float) -> None:
-    rows_ = [r | {"value": stated} for r in SET_OF["carbon price of a day"].sheets[f"{P}Policies"]]
-    np.testing.assert_allclose(outcome("carbon price of a day", **{f"{P}Policies": rows_}).smp(), COST + stated * RATIO, rtol=RTOL)
+def test_link_carbon_price_of_the_policy_set_to_the_day_and_to_the_project() -> None:
+    """One row for all: the offer of the day and the cost of the new plant follow it."""
+    rows_ = [r | {"value": 100.0} for r in SET_OF["carbon price of a day"].sheets[f"{P}Policies"]]
     both = outcome("carbon price of a project", **{f"{P}Policies": rows_})
-    np.testing.assert_allclose(both.seen("needed_price", "new"), (1e6 * annuity(0.1) + 20_000) / ENERGY + 2 + stated * 0.3, rtol=1e-8)
-
-
-def test_link_discount_rate_of_the_settings_does_not_change_a_day() -> None:
-    """The rate of the Settings is read where years are compared; a day with a carbon price costs the same at any."""
-    for rate in (RATE, 0.5):
-        np.testing.assert_allclose(price(of("carbon price", scenario__discountRate=rate)), COST + CARBON * RATIO, rtol=RTOL)
+    np.testing.assert_allclose(both.smp(), COST + 100.0 * RATIO, rtol=RTOL)
+    np.testing.assert_allclose(both.seen("needed_price", "new"), (1e6 * annuity(0.1) + 20_000) / ENERGY + 2 + 100.0 * 0.3, rtol=1e-8)

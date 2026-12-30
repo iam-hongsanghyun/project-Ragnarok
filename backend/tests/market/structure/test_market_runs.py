@@ -186,15 +186,15 @@ def test_the_check_names_a_wrong_payment_or_publishing_rule() -> None:
     assert "offers_published_after_days is '0', not a whole number from 1 up" in problems
 
 
-@pytest.mark.parametrize(("orders", "said"), [((None, None), "have no order"), ((1, 1), "have the same order"), ((1, 2), None)])
-def test_the_check_names_builders_that_do_not_know_of_each_other(orders: tuple[int | None, int | None], said: str | None) -> None:
-    tables = sheets()
-    tables["RAGNAROK_SimActors"].append({"actor": "Second", "type": "entrant"})
-    rule = next(r for r in tables["RAGNAROK_SimRules"] if r["decision"] == "build")
-    tables["RAGNAROK_SimRules"] += [rule | {"applies_to": a, "order": o} for a, o in zip(("Entrant", "Second"), orders)]
-    notes = [n for n in check_inputs(tables, SETTINGS)["notes"] if "column order" in n]
-    assert len(notes) == (0 if said is None else 2)
-    assert said is None or (f"row 4, 5, column order: Entrant, Second may all build wind_n (RAGNAROK_SimProjects, row 1) and {said}" in notes[0])
+def test_the_check_names_builders_that_do_not_know_of_each_other() -> None:
+    for orders, said in [((None, None), "have no order"), ((1, 1), "have the same order"), ((1, 2), None)]:
+        tables = sheets()
+        tables["RAGNAROK_SimActors"].append({"actor": "Second", "type": "entrant"})
+        rule = next(r for r in tables["RAGNAROK_SimRules"] if r["decision"] == "build")
+        tables["RAGNAROK_SimRules"] += [rule | {"applies_to": a, "order": o} for a, o in zip(("Entrant", "Second"), orders)]
+        notes = [n for n in check_inputs(tables, SETTINGS)["notes"] if "column order" in n]
+        assert len(notes) == (0 if said is None else 2)
+        assert said is None or (f"row 4, 5, column order: Entrant, Second may all build wind_n (RAGNAROK_SimProjects, row 1) and {said}" in notes[0])
 
 
 def test_a_missing_or_old_power_pack_is_named(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:

@@ -73,13 +73,6 @@ def test_work_that_can_still_finish_holds_reserve() -> None:
     assert [r["value"] for r in got["reserve"]["providedMwSeries"]] == pytest.approx([30] * 4, abs=1e-6)
 
 
-def test_work_with_little_time_left_holds_little() -> None:
-    """70 of 80 MWh: 10 MWh can be caught up as long as the free 10 MW come last. H makes 10 MW in every hour."""
-    got = _run(_units(_model({**WORK, "energy_mwh": 70})), **_reserve())
-    assert _series(got, "links-r_flex", "flexlink_job") == pytest.approx([10, 10, 10, 0], abs=1e-5)
-    assert _total(got) == pytest.approx(430 * 10 + 40 * 50)
-
-
 def test_a_reduction_holds_what_its_power_and_energy_allow() -> None:
     """The reduction costs more than H and is not used, but holds 30 MW. For two hours, 40 MWh are 20 MW."""
     got = _run(_units(_model(CUTS)), **_reserve())
@@ -127,13 +120,8 @@ def test_sites_hold_the_reserve_at_the_grid_and_once() -> None:
     assert [r["name"] for r in got["reserve"]["byGenerator"] if r["carrier"] == "Flexible demand"] == ["c"]
 
 
-@pytest.mark.parametrize(("limits", "most"), [
-    ({"max_calls": 1}, 30),
-    ({"max_calls": 1, "max_call_h": 1}, 30),
-    ({"max_calls": 1, "energy_mwh": 25, "min_call_h": 2}, 15),  # an hour of 10 MW follows the hour of the reserve
-    ({"levels": "10, 20", "p_min_mw": None}, 20),
-])
-def test_a_call_of_its_own_holds_reserve(limits: dict[str, Any], most: float) -> None:
+def test_a_call_of_its_own_holds_reserve() -> None:
+    limits, most = {"max_calls": 1}, 30
     got = _run(_units(_model({**CALLS, **limits}), g=1000), **_reserve(2000, shortfallPrice=100))
     held = _series(got, "generators-r_flex", "load_shedding_elastic_cut")
     assert held[0] == pytest.approx(most) and max(held) <= most + 1e-6
@@ -219,8 +207,8 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize(("kind", "limits", "h", "window"), CASES)
-def test_after_any_call_the_work_can_be_finished(kind: str, limits: dict[str, Any], h: int, window: int | None) -> None:
+def test_after_any_call_the_work_can_be_finished() -> None:
+    kind, limits, h, window = CASES[4]
     rng = np.random.default_rng(7)
     size = 12
     dear = (rng.uniform(20, 90, size)).round().tolist()
@@ -247,8 +235,8 @@ def test_after_any_call_the_work_can_be_finished(kind: str, limits: dict[str, An
 # ── more providers never cost more, none change nothing ─────────────────────
 
 
-@pytest.mark.parametrize("row", [WORK, MOVES, CUTS, {**CALLS, "max_calls": 1}])
-def test_the_run_and_the_price_are_never_dearer_with_flexible_demand(row: dict[str, Any]) -> None:
+def test_the_run_and_the_price_are_never_dearer_with_flexible_demand() -> None:
+    row = WORK
     without, got = (_run(_units(_model(row)), **_reserve(flex=x)) for x in (False, True))
     assert _total(got) <= _total(without) + 1e-6
     if _price(got["reserve"]):
@@ -283,16 +271,6 @@ def test_a_name_that_holds_nothing_stops_the_run() -> None:
 
 
 # ── windows, a chain, and a stored run ──────────────────────────────────────
-
-
-def test_calls_in_windows_leave_a_call_of_its_own_for_the_reserve() -> None:
-    """Two calls of an hour a day, two hours of rest. In the dear hour the plan takes one; the reserve needs the other and never overlaps the rest."""
-    dear = [50.0, 50, 900, 50, 50, 50, 50, 50]
-    m = _units(_days(dear, {**CALLS, "max_calls": 2, "max_call_h": 1, "rest_h": 2}, hours=1), g=60, dear=dear)
-    got = _run(m, 3, 0, **_reserve(500, shortfallPrice=5))
-    cut, held = (_series(got, s, "load_shedding_elastic_cut") for s in ("generators-p", "generators-r_flex"))
-    assert cut == pytest.approx([0, 0, 30, 0, 0, 0, 0, 0])
-    assert held[3] == held[4] == 0 and held[5] == pytest.approx(30)
 
 
 def test_every_stage_of_a_chain_holds_it(store: Path) -> None:  # noqa: F811

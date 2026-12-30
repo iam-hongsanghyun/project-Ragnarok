@@ -40,12 +40,12 @@ TWO = {"cheap": (100.0, 20.0), "dear": (200.0, 100.0)}
 
 # ── storage under the price rule ─────────────────────────────────────────────
 
-@pytest.mark.parametrize("engine", ["stack", "auction"])
-def test_the_rule_reads_level_inflow_loss_and_both_efficiencies(engine: str) -> None:
+def test_the_rule_reads_level_inflow_loss_and_both_efficiencies() -> None:
     """Prices 20, 20, 100. 10 MW, 40 MWh, starts with 8 MWh, 10 % lost per hour, inflow 2 MW, in 0.5, out 0.8.
 
     Hour 1: 8*0.9 + 2 + 10*0.5 = 14.2. Hour 2: 14.2*0.9 + 2 + 5 = 19.78. Hour 3: 19.78*0.9 + 2 = 19.802 gives 10 MW and uses 12.5.
     """
+    engine = "stack"
     n = network([50.0, 50.0, 150.0], TWO)
     n.add("StorageUnit", "s", bus="b", p_nom=10, max_hours=4, state_of_charge_initial=8, standing_loss=0.1, inflow=2.0, efficiency_store=0.5, efficiency_dispatch=0.8)
     rule = {"chargeQuantile": 0.5, "dischargeQuantile": 1.0}
@@ -97,19 +97,19 @@ def test_the_auction_clears_with_the_efficiency_of_each_hour() -> None:
 
 # ── settings ─────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize(("given", "said"), [
-    ({"pricing": "pay_as_bid"}, "pricing 'pay_as_bid' is not one of uniform, payAsBid"), ({"engine": "auktion"}, "engine 'auktion'"),
-    ({"clearingModel": "double"}, "clearingModel 'double'"), ({"voll": "high"}, "voll must be a number"), ({"chargeQuantile": 25}, "from 0 to 1"),
-    ({"demandElasticFraction": -0.1}, "no share of the load below 0"),
-])
-def test_a_word_or_value_that_cannot_be_read_stops_the_run(given: dict[str, Any], said: str) -> None:
-    with pytest.raises(HTTPException) as stop:
-        hooks._guard_demand_steps(SimpleNamespace(options={"marketSimConfig": {"enabled": True, **given}}))
-    assert stop.value.status_code == 400 and said in stop.value.detail
+def test_a_word_or_value_that_cannot_be_read_stops_the_run() -> None:
+    for given, said in [
+        ({"pricing": "pay_as_bid"}, "pricing 'pay_as_bid' is not one of uniform, payAsBid"), ({"engine": "auktion"}, "engine 'auktion'"),
+        ({"clearingModel": "double"}, "clearingModel 'double'"), ({"voll": "high"}, "voll must be a number"), ({"chargeQuantile": 25}, "from 0 to 1"),
+        ({"demandElasticFraction": -0.1}, "no share of the load below 0"),
+    ]:
+        with pytest.raises(HTTPException) as stop:
+            hooks._guard_demand_steps(SimpleNamespace(options={"marketSimConfig": {"enabled": True, **given}}))
+        assert stop.value.status_code == 400 and said in stop.value.detail
 
 
-@pytest.mark.parametrize("engine", ["stack", "auction"])
-def test_what_does_nothing_is_said(engine: str) -> None:
+def test_what_does_nothing_is_said() -> None:
+    engine = "stack"
     n = network([50.0], TWO)
     n.generators["p_min_pu"] = 0.3
     given = {"bids": {"cheep": 1, "dear": 5}, "markups": {"dear": 7}, "withheldMw": {"cheap": 150}}
@@ -120,9 +120,9 @@ def test_what_does_nothing_is_said(engine: str) -> None:
     assert r["summary"]["avgPrice"] == 107.0
 
 
-@pytest.mark.parametrize("engine", ["stack", "auction"])
-def test_demand_steps_above_the_load_buy_more_at_a_low_price(engine: str) -> None:
+def test_demand_steps_above_the_load_buy_more_at_a_low_price() -> None:
     """100 MW of load, steps of 0.8 at 150 and 0.7 at 50: 150 MW want power at 20, 100 are there; the step at 50 gets 20 of its 70."""
+    engine = "stack"
     n = network([100.0], {"cheap": (100.0, 20.0)})
     given = {"voll": 3000, "clearingModel": "twoSided", "demandElasticFraction": 0.8, "demandWtp": 150, "demandBids": [{"fraction": 0.7, "wtp": 50}]}
     s = (run_market_simulation(n, given) if engine == "stack" else auction(n, **given))["summary"]

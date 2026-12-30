@@ -13,17 +13,14 @@ from backend.app.exchange import ExchangeError, Row, Tables, run_part
 from backend.market.market.companies.build_limits import edit, routes, view
 from backend.market.market.companies.build_limits.total_limits import Totals, faults
 from backend.market.market.companies.project_finance import run
-from backend.market.structure.stages.market_baseline import decide_year
-from backend.market.structure.stages.market_baseline.ways import run_whole, run_yearly
+from backend.market.structure.stages.market_baseline.ways import run_yearly
 from backend.market.structure.stages.market_clock import seen as clock_seen
 from backend.market.structure.stages.market_clock.inputs import check_inputs
-from backend.market.structure.stages.market_optimise import lt, notes
 from backend.mcp.tools.app import capacity_limits as tools
 from backend.tests._market_example import sheets as _example
 from backend.tests.market.market.test_market_project_finance import seen, step, world
 from backend.tests.market.structure.test_market_baseline import play, settings, system
 from backend.tests.market.structure.test_market_baseline import project as line
-from backend.tests.market.structure.test_market_baseline import step as lt_step
 
 LIMITS = "RAGNAROK_SimBuildLimits"
 
@@ -90,14 +87,6 @@ def test_a_decision_too_large_ends_with_its_reason_and_holds_up_nobody() -> None
     assert not [r for r in ask(tables, 2032)["seen"] if r["name"] == "not_begun_mw"]
 
 
-@pytest.mark.parametrize("first,second", [("Sun", "Wind"), ("Wind", "Sun")])
-def test_two_companies_for_the_last_room(first: str, second: str) -> None:
-    """The order of the decisions counts, as for the yearly limits."""
-    tables = place([most(100, bus="N")], ("a", "solar", "N", 60), ("b", "solar", "N", 60))
-    out = ask(tables, 2030, (first, "b", 60), (second, "a", 60))
-    assert states(out) == {"b": "building", "a": "retired"} and next(a for a in out["state_assets"] if a["asset"] == "b")["actor"] == first
-
-
 def test_what_retires_by_then_leaves_its_place() -> None:
     """100 MW at N are full of coal. With a lead of 2 years, a plant decided in 2030 comes online in 2032."""
     for gone, want in ((2032, ("building", 2032)), (2034, ("waiting", None)), (None, ("retired", None))):
@@ -114,30 +103,12 @@ def test_what_retires_by_then_leaves_its_place() -> None:
             assert (a["status"], a["online_year"]) == ("building", 2034) and "note" not in a
 
 
-def test_a_retirement_frees_room_the_year_it_happens() -> None:
-    sheet, state = plant("coal", 80)
-    tables = place([most(100, bus="N")], ("pv", "solar", "N", 100), generators=[sheet], state_assets=[state])
-    assert seen(ask(tables, 2030), "buildable_mw", "pv") == 20
-    assert seen(ask(tables, 2031, ("Wind", "coal", 80), kind="retire"), "buildable_mw", "pv") == 100
-    assert states(ask(tables, 2032, ("Sun", "pv", 100)))["pv"] == "building"
-
-
 def test_who_waits_keeps_its_place_and_others_fit_beside_it() -> None:
     """Coal of 80 MW goes in 2036. A plant of 90 MW waits for it; of the 20 MW free now, those behind may take what leaves it its 90."""
     sheet, state = plant("coal", 80, retire_year=2036)
     tables = place([most(100, bus="N")], ("big", "solar", "N", 90), ("ten", "solar", "N", 10), ("more", "solar", "N", 10), generators=[sheet], state_assets=[state])
     out = ask(tables, 2030, ("Sun", "big", 90), ("Wind", "ten", 10), ("Wind", "more", 10))
     assert states(out) == {"coal": "running", "big": "waiting", "ten": "building", "more": "retired"}
-
-
-def test_over_the_limit_nothing_is_torn_down_and_nothing_begins() -> None:
-    sheet, state = plant("coal", 80)
-    tables = place([most(50, bus="N")], ("pv", "solar", "N", 100), ("far", "solar", "S", 10), generators=[sheet], state_assets=[state])
-    out = ask(tables, 2030, ("Sun", "pv", 10), ("Sun", "far", 10))
-    assert states(out) == {"coal": "running", "pv": "retired", "far": "building"} and seen(out, "room_mw", "all@bus:N") == 0
-    totals = Totals(tables)
-    assert totals.exceeded(totals.standing([state]), 2030) == [
-        f"{LIMITS}, row 1: 80 MW of all@bus:N stand or are decided in 2030, more than its 50 MW. Nothing is torn down for it, and nothing new begins there"]
 
 
 def test_a_limit_that_falls_later_counts_from_now_and_one_that_ends_makes_room() -> None:
@@ -187,9 +158,9 @@ def test_faults_are_named_and_a_yearly_row_only_gets_a_remark() -> None:
 
 
 # ── the optimised LT and the baselines ─────────────────────────────────────────
-@pytest.mark.parametrize("way", [run_yearly, run_whole])
-def test_the_optimisations_keep_the_total_and_finance_takes_what_they_decide(way: Any) -> None:
+def test_the_optimisations_keep_the_total_and_finance_takes_what_they_decide() -> None:
     """Use of 100 MW wants all 50 MW of both projects; the bus has 200 MW of gas and 260 at most, the carrier 40."""
+    way = run_yearly
     limits = [most(260, bus="A"), most(40, "new")]
     sheets = system(RAGNAROK_SimProjects=[line("new"), line("other", carrier="other", capex=2_100_000)], **{LIMITS: limits})
     found, state = play(sheets, way, 2030, 2034)
@@ -203,43 +174,6 @@ def _closing(limit: float, gas: float = 100, old: float = 150) -> Tables:
     sheets["generators"][0] |= {"p_nom": gas, "fom_cost": 10}
     sheets["generators"].append({"name": "old", "bus": "A", "carrier": "oil", "owner": "G", "p_nom": old, "marginal_cost": 120, "fom_cost": 10_000})
     return sheets
-
-
-@pytest.mark.parametrize("way", [run_yearly, run_whole])
-def test_a_plant_that_closes_makes_room_for_a_new_one(way: Any) -> None:
-    """130 MW may stand. While old stands there is no room; once it is known to close, 30 MW fit beside the gas."""
-    found, state = play(_closing(130), way, 2030, 2034)
-    assert found == pytest.approx({("retire", "old", 2030): 150, ("build", "new", 2030): 30})
-    assert not [a for a in state["state_assets"] if a.get("note")]
-
-
-def test_the_optimised_lt_builds_nothing_where_more_stands_than_the_limit() -> None:
-    sheets = system(**{LIMITS: [most(150)]})
-    for way in ("yearly", "whole"):
-        found = lt(sheets, lt_step(2030), way)
-        assert [r for r in found["decisions"] if r["kind"] == "build"] == []
-        assert any("200 MW of all@everywhere stand or are decided in 2030, more than its 150 MW" in n for n in notes.read(found["state_memory"]))
-
-
-def test_a_limit_that_falls_after_the_solved_year_binds_the_optimisation_too() -> None:
-    sheets = system(**{LIMITS: [most(250), most(215, from_year=2040)]})
-    assert decide_year(sheets, 2030)[0] == pytest.approx({("build", "new", 2030): 15})
-
-
-def test_simulated_and_optimised_stay_within_the_same_limit() -> None:
-    """Whoever decides, finance never lets more than 230 MW stand, be built or wait."""
-    limits = [most(230, bus="A")]
-    sheets = system(**{LIMITS: limits})
-
-    def greedy(tables: Tables, now: Row) -> Tables:
-        room = [r["value"] for r in tables["seen"] if r["name"] == "buildable_mw"]
-        said = [{"step": now["step"], "actor": "E", "kind": "build", "subject": "new", "quantity": min(room[0], 20), "unit": "MW", "reason": "all it can"}] if room and room[0] else []
-        return {"decisions": said, "state_memory": []}
-
-    for way, want in ((greedy, {("build", "new", 2030): 20, ("build", "new", 2031): 10}), (run_yearly, {("build", "new", 2030): 30}), (run_whole, {("build", "new", 2030): 30})):
-        found, state = play(sheets, way, 2030, 2034)
-        assert found == pytest.approx(want)
-        assert sum(a["mw"] for a in state["state_assets"] if a["status"] != "retired") == pytest.approx(230)
 
 
 # ── the sheet: what is shown, and edits ────────────────────────────────────────

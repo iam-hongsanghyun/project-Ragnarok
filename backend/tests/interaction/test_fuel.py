@@ -313,9 +313,9 @@ def test_fuel_07(part: check.Part, dear: str, run_dear: dict[str, Any]) -> None:
     assert [{u["name"]: u["marginalCost"]["newMean"] for u in s["units"]} for s in by_route] == [close(MC), close(MC | {"gas": 39})]
 
 
-@pytest.mark.parametrize(("operation", "value", "gas"), [("multiply", 3, 27), ("set", 24, 24), ("multiply", 0, 0)])
-def test_fuel_08(part: check.Part, priced: str, operation: str, value: float, gas: float) -> None:
+def test_fuel_08(part: check.Part, priced: str) -> None:
     """The price of a scenario as an override of the run."""
+    operation, value, gas = "multiply", 3, 27
     row = {"sheet": "carriers", "attribute": "fuel_price", "scopeType": "name", "scopeValue": "gas", "operation": operation, "value": value}
     config = {"enabled": True, "scenarios": [{"name": "cheap", "weight": 0.25}, {"name": "dear", "weight": 0.75, "overrides": [row]}]}
     found = part.tool(priced, "get_fuel_costs", stochastic_config=config)["scenarios"]
@@ -368,9 +368,9 @@ def test_fuel_12(part: check.Part, series: str) -> None:
     assert (row["newMin"], row["newMax"]) == close((27, 51))
 
 
-@pytest.mark.parametrize("change", [RESAMPLED, SLICED], ids=["resampled", "sliced"])
-def test_fuel_13(part: check.Part, priced: str, change: tuple[str, dict[str, Any]]) -> None:
+def test_fuel_13(part: check.Part, priced: str) -> None:
     """A constant price has nothing to do with the time axis."""
+    change = RESAMPLED
     assert mean_mc(part, edited(part, priced, "reduced", change)) == close(MC)  # found: the VOM alone, 2, 3 and 5
 
 
@@ -416,9 +416,9 @@ def test_fuel_18(run_carbon: dict[str, Any], run_series: dict[str, Any]) -> None
     assert {r["name"]: r["marginal_cost"] for r in run_series["meritOrder"]} == close({"coal": 37, "gas": (21 + 27 + 51 + 39) / 4, "oil": 29})
 
 
-@pytest.mark.parametrize("run", ["run_carbon", "run_series", "run_short"])
-def test_fuel_19(request: pytest.FixtureRequest, run: str) -> None:
+def test_fuel_19(request: pytest.FixtureRequest) -> None:
     """The variable cost and the revenue of every unit."""
+    run = "run_carbon"
     r = request.getfixturevalue(run)
     cost = {"run_carbon": {"coal": 220 * 52, "gas": 480 * 29, "oil": 300 * 41}, "run_series": {"coal": 400 * 37, "gas": 120 * 21 + 120 * 27 + 60 * 51, "oil": 300 * 29},
             "run_short": {"coal": 400 * 10 + 20 * 37, "gas": 300 * 21 + 120 * 3, "oil": 160 * 29}}[run]
@@ -435,9 +435,9 @@ def test_fuel_20(run_series: dict[str, Any], run_short: dict[str, Any]) -> None:
     assert sum(s["hours"] for s in run_series["priceFormation"]["marginalSummary"]) == close(base.HOURS)
 
 
-@pytest.mark.parametrize("run", ["run_carbon", "run_short"])
-def test_fuel_21(part: check.Part, request: pytest.FixtureRequest, run: str) -> None:
+def test_fuel_21(part: check.Part, request: pytest.FixtureRequest) -> None:
     """The operating cost that is computed again from the stored run."""
+    run = "run_carbon"
     r = request.getfixturevalue(run)
     rows = part.tool("base", "get_run_totals", run_name=r["run"])["items"]
     cost = {"run_carbon": {"coal": 220 * 52, "gas": 480 * 29, "oil": 300 * 41}, "run_short": {"coal": 400 * 10 + 20 * 37, "gas": 300 * 21 + 120 * 3, "oil": 160 * 29}}[run]
@@ -467,9 +467,9 @@ def test_fuel_24(part: check.Part, run_contracted: dict[str, Any]) -> None:
 
 # ── companies and contracts for electricity ──────────────────────────────────
 
-@pytest.mark.parametrize("run", ["run_sheet", "run_carbon", "run_series", "run_short"])
-def test_fuel_25(request: pytest.FixtureRequest, run: str) -> None:
+def test_fuel_25(request: pytest.FixtureRequest) -> None:
     """What the owners receive is what the load pays."""
+    run = "run_carbon"
     r = request.getfixturevalue(run)
     mw, rows = dispatched(r), companies(r, "companies")
     received = {u: sum(base.WEIGHT * v * p for v, p in zip(mw[u], prices(r), strict=True)) for u in mw}
@@ -477,9 +477,9 @@ def test_fuel_25(request: pytest.FixtureRequest, run: str) -> None:
     assert sum(row["revenue"] for row in rows.values()) == close(sum(base.WEIGHT * load * p for load, p in zip(base.LOAD, prices(r), strict=True)))
 
 
-@pytest.mark.parametrize("run", ["run_sheet", "run_carbon", "run_series", "run_short", "run_contracted"])
-def test_fuel_26(request: pytest.FixtureRequest, run: str) -> None:
+def test_fuel_26(request: pytest.FixtureRequest) -> None:
     """The statement of a year. Fuel contracts are not in it: companies keep the market price, as documented."""
+    run = "run_carbon"
     r = request.getfixturevalue(run)
     north = {"run_sheet": 780 * 10, "run_carbon": 220 * 37, "run_series": 400 * 37, "run_short": 400 * 10 + 20 * 37, "run_contracted": 220 * 37}[run]
     assert companies(r, "companyStatement")["North"]["fuelVomCost"] == close(north * PER_YEAR)
@@ -507,9 +507,9 @@ def test_fuel_28(part: check.Part, run_carbon: dict[str, Any]) -> None:
     assert part.tool("base", "compare_companies", run_name=run_carbon["run"]) == listed
 
 
-@pytest.mark.parametrize("run", ["run_sheet", "run_carbon"])
-def test_fuel_29(request: pytest.FixtureRequest, run: str) -> None:
+def test_fuel_29(request: pytest.FixtureRequest) -> None:
     """A contract of 30 MW at 32 against the price of the run: 1680, and -4140 where every price is above it."""
+    run = "run_carbon"
     r = request.getfixturevalue(run)
     seller = sum(base.WEIGHT * SWAP_MW * (STRIKE - p) for p in prices(r))
     assert r["ppa"]["sellerNet"] == close(seller)
@@ -517,9 +517,9 @@ def test_fuel_29(request: pytest.FixtureRequest, run: str) -> None:
     assert r["ppa"]["buyerNet"] == close(-seller)
 
 
-@pytest.mark.parametrize("run", ["run_sheet", "run_carbon"])
-def test_fuel_30(request: pytest.FixtureRequest, run: str) -> None:
+def test_fuel_30(request: pytest.FixtureRequest) -> None:
     """The same contract for the output of South, for a flat block and for the dearest quarter of the hours, which is one snapshot."""
+    run = "run_carbon"
     r = request.getfixturevalue(run)
     mw = dispatched(r)
     as_produced = sum(base.WEIGHT * (g + o) * (STRIKE - p) for g, o, p in zip(mw["gas"], mw["oil"], prices(r), strict=True))

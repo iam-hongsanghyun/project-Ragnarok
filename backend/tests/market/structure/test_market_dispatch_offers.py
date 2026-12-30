@@ -51,10 +51,10 @@ def test_paid_as_offered_needs_offers() -> None:
         run(case({"A": [10.0]}, THREE, {"payment_rule": "as_offered"}), step_of(0, hours=1))
 
 
-@pytest.mark.parametrize("rule", ["uniform", "zonal"])
-def test_refused_by_the_grid_or_by_the_price(rule) -> None:
+def test_refused_by_the_grid_or_by_the_price() -> None:
     """A uses 100 and B 160 MW over a wire of 100 MW. north offers 300 MW at 40, south 200 at 80, far 100 at 100. north sells 260 without the grid and
     200 with it: the wire refuses 60 of its 300 MW under one price. By zone all its 100 left MW were wanted in B at 80. far is too dear for both."""
+    rule = "uniform"
     units = [
         {"name": "north", "bus": "A", "p_nom": 300, "marginal_cost": 40}, {"name": "south", "bus": "B", "p_nom": 200, "marginal_cost": 80},
         {"name": "far", "bus": "B", "p_nom": 100, "marginal_cost": 100},

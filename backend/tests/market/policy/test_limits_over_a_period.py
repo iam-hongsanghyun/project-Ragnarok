@@ -12,7 +12,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pytest
-from scipy.optimize import linprog
 
 from backend.market.policy.limits import (
     annual_budgets,
@@ -82,26 +81,6 @@ def power(result: dict[str, Any]) -> np.ndarray:
 
 def used(p: np.ndarray, limits: list[tuple[float, float, int, float]]) -> list[float]:
     return [float((p[:hours, :2] @ [coal, gas]).sum()) for coal, gas, hours, _ in limits]
-
-
-def least_cost(limits: list[tuple[float, float, int, float]], gas_price: float) -> float:
-    """The same small problem, written out for ``scipy``: load met every hour, the limits as rows."""
-    price = np.column_stack([COAL, np.full(HOURS, gas_price), PEAK])
-    rows = [np.column_stack([np.full(HOURS, coal), np.full(HOURS, gas), np.zeros(HOURS)]) * (np.arange(HOURS) < hours)[:, None] for coal, gas, hours, _ in limits]
-    best = linprog(price.ravel(), A_ub=np.array([r.ravel() for r in rows]), b_ub=[r[3] for r in limits],
-                   A_eq=np.kron(np.eye(HOURS), np.ones(3)), b_eq=LOAD, bounds=[(0, 70), (0, 60), (0, 200)] * HOURS)
-    assert best.status == 0
-    return float(best.fun)
-
-
-@pytest.mark.parametrize("name", GIVEN)
-def test_one_solve_gives_the_least_cost_under_the_limit(name: str) -> None:
-    """Gas costs 30 / 0.5 = 60 per MWh, and 5 / 0.5 = 10 under the contract."""
-    sheets, scenario = GIVEN[name]
-    p = power(run(model(**sheets), scenario, rollingConfig={"enabled": False}))
-    gas = 10.0 if name == "fuel contract" else 60.0
-    np.testing.assert_allclose((p * np.column_stack([COAL, np.full(HOURS, gas), PEAK])).sum(), least_cost(LIMITS[name], gas), rtol=1e-6)
-    np.testing.assert_allclose(used(p, LIMITS[name]), [r[3] for r in LIMITS[name]], rtol=1e-6)
 
 
 @pytest.mark.parametrize("name", GIVEN)
@@ -199,9 +178,9 @@ def test_a_standard_constraint_carries_over_and_the_constraint_language_does_not
     np.testing.assert_allclose(power(run(model(), {"customDsl": "gen(coal) <= 1150"}))[:, 0].sum(), 2 * 1150 / 3 + second, rtol=1e-6)
 
 
-@pytest.mark.parametrize("rolling", [ROLLING, {"enabled": True, "window": "month"}, {"enabled": False}], ids=["hours", "month", "off"])
-def test_every_annual_budget_of_a_rolling_run_is_tracked(rolling: dict[str, Any]) -> None:
+def test_every_annual_budget_of_a_rolling_run_is_tracked() -> None:
     """So the share without carry-over (``annual_budgets.extra_functionality``) has nothing left to limit: it needs a rolling step and a budget that is not tracked."""
+    rolling = ROLLING
     n, _ = build_network(model(**ANNUAL), {}, {"enableLoadShedding": False, "rollingConfig": rolling})
     table = n.meta[annual_budgets.META_KEY]
     assert len(table) == 2

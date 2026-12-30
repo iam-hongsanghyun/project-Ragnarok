@@ -68,20 +68,20 @@ def test_a_renamed_contract_says_who_still_names_it() -> None:
     assert apply(tables, "state", sheet="contracts", row=1, values={"contract": "t2"})[1] == ["RAGNAROK_SimTariffs, row 1 still names the contract t"]
 
 
-@pytest.mark.parametrize(("choice", "said"), [
-    ({"sheet": "contracts", "values": {"contract": "x", "seller": "Nobody"}}, "seller: there is no Nobody"),
-    ({"sheet": "contracts", "values": {"contract": "x", "take_or_pay": 2}}, "2 must be 0 or more and 1 or less"),
-    ({"sheet": "contracts", "values": {"contract": "x", "colour": 2}}, "no column colour"),
-    ({"sheet": "contracts", "row": 1, "values": {"contract": "old"}}, "row 2 has the same contract"),
-    ({"sheet": "contracts", "row": 9, "values": {"price": 1}}, "no row 9"),
-    ({"sheet": "contracts", "values": {"price": 1}}, "contract is blank"),
-    ({"sheet": "tariffs", "values": {"contract": "t", "hours": "0-25"}}, "hours"),
-    ({"sheet": "offers", "values": {"offer": "o", "years": 1.5}}, "not a whole number"),
-    ({"sheet": "sun", "values": {}}, "not one of contracts"),
-])
-def test_what_does_not_fit_is_refused(choice: dict[str, Any], said: str) -> None:
-    with pytest.raises(ExchangeError, match=said):
-        edit.state(project(), choice)
+def test_what_does_not_fit_is_refused() -> None:
+    for choice, said in [
+        ({"sheet": "contracts", "values": {"contract": "x", "seller": "Nobody"}}, "seller: there is no Nobody"),
+        ({"sheet": "contracts", "values": {"contract": "x", "take_or_pay": 2}}, "2 must be 0 or more and 1 or less"),
+        ({"sheet": "contracts", "values": {"contract": "x", "colour": 2}}, "no column colour"),
+        ({"sheet": "contracts", "row": 1, "values": {"contract": "old"}}, "row 2 has the same contract"),
+        ({"sheet": "contracts", "row": 9, "values": {"price": 1}}, "no row 9"),
+        ({"sheet": "contracts", "values": {"price": 1}}, "contract is blank"),
+        ({"sheet": "tariffs", "values": {"contract": "t", "hours": "0-25"}}, "hours"),
+        ({"sheet": "offers", "values": {"offer": "o", "years": 1.5}}, "not a whole number"),
+        ({"sheet": "sun", "values": {}}, "not one of contracts"),
+    ]:
+        with pytest.raises(ExchangeError, match=said):
+            edit.state(project(), choice)
 
 
 def ready() -> Tables:

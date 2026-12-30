@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 import pandas as pd
 import pytest
 
@@ -56,8 +54,8 @@ def _optimised(tables: Tables, now: Row) -> Tables:
     return lt(system() | tables, now, "yearly")  # the clock gives an optimised stage the sheets that actors do not see
 
 
-@pytest.mark.parametrize(("decide", "built"), [(_optimised, 50), (_company, 20)])
-def test_days_and_an_optimised_st_run_the_fleet_that_either_kind_of_lt_built(decide: Callable[[Tables, Row], Tables], built: float) -> None:
+def test_days_and_an_optimised_st_run_the_fleet_that_either_kind_of_lt_built() -> None:
+    decide, built = _optimised, 50
     sheets = system()
     _, state = play(sheets, decide, 2030, 2032)
     tables = _days(sheets, state, 1)

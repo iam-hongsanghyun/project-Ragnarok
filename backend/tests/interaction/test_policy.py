@@ -264,13 +264,13 @@ def pathway(app: App) -> Run:
     return app.solve(s)
 
 
-@pytest.mark.parametrize("year", STAGES)
-def test_each_period_has_its_own_carbon_price(pathway: Run, year: int) -> None:
-    result = pathway.get(f"period/{year}")["result"]
-    mw, _ = dispatch(offers(STAGES[year]["price"]))
-    assert [r["value"] for r in result["systemPriceSeries"]] == near_list({2030: [25, 28, 62, 28], 2040: [40, 40, 74, 40]}[year])
-    for name in SIZE:
-        assert [r["values"].get(name, 0.0) for r in result["dispatchSeries"]] == near_list(mw[name]), name
+def test_each_period_has_its_own_carbon_price(pathway: Run) -> None:
+    for year in STAGES:
+        result = pathway.get(f"period/{year}")["result"]
+        mw, _ = dispatch(offers(STAGES[year]["price"]))
+        assert [r["value"] for r in result["systemPriceSeries"]] == near_list({2030: [25, 28, 62, 28], 2040: [40, 40, 74, 40]}[year])
+        for name in SIZE:
+            assert [r["values"].get(name, 0.0) for r in result["dispatchSeries"]] == near_list(mw[name]), name
 
 
 def test_repeated_snapshots_keep_their_hours(pathway: Run) -> None:

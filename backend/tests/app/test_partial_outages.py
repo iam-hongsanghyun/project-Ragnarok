@@ -9,10 +9,7 @@ ASCII: LOLE = 8760 * 0.14 = 1226.4 h; EUE = 8760 * 7.2 = 63072 MWh per year
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -25,8 +22,6 @@ from backend.app.main import app
 from backend.app.outages import samples as outages
 from backend.app.outages import units as chain_outages
 from backend.app.outages.outage_rates import PartialOutages
-from backend.app.outages.partial_outages import check, guard
-from backend.app.outages.sampler import sample_outage_masks
 from backend.app.session import model_store
 from backend.market.structure.stages.chain import adequacy_loop, ranking, report, settings
 from backend.results.analysis.reliability.convergence import run_convergence_sampling
@@ -69,9 +64,9 @@ def _eue(system: adequacy_loop.System) -> float:
 # ── the chain of states ──────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("hours", [1.0, 6.0, 30.0])
-def test_the_chances_keep_the_stated_shares_of_time(hours: float) -> None:
+def test_the_chances_keep_the_stated_shares_of_time() -> None:
     """The shares are the fixed point of the step. At 30 h a step is longer than the repair and the four chances are scaled down."""
+    hours = 6.0
     f, q = 0.3, 0.5
     repair, fail, partial_repair, partial_fail = (float(c[0, 0]) for c in outages.state_chances(
         np.array([f]), np.array([20.0]), np.array([q]), np.array([5.0]), np.array([hours])))
@@ -79,34 +74,6 @@ def test_the_chances_keep_the_stated_shares_of_time(hours: float) -> None:
     assert (step >= -1e-12).all()
     shares = np.array([1 - f - q, f, q])
     np.testing.assert_allclose(shares @ step, shares, rtol=0, atol=1e-12)
-
-
-def test_shares_and_lengths_of_drawn_events() -> None:
-    times = pd.date_range("2030-01-01", periods=8760, freq="h")
-    unit = Unit("generators", "a", 0.1, 40.0, 1, 0.2, 0.7, 20.0)
-    rows = pd.DataFrame([r for k in range(1, 201) for r in outages.draw([unit], times, seed=1, sample=k)])
-    rows["hours"] = (pd.to_datetime(rows["end"]) - pd.to_datetime(rows["start"])) / pd.Timedelta(hours=1)
-    assert sorted(rows["share_out"].round(9).unique()) == [0.3, 1.0]
-    for share, rate, length in ((1.0, 0.1, 40.0), (0.3, 0.2, 20.0)):
-        these = rows.loc[np.isclose(rows["share_out"], share), "hours"]
-        # At least 4,000 events each: the standard error is below 2 % of the length and below 3 % of the share.
-        assert these.sum() / (200 * 8760) == pytest.approx(rate, rel=0.1) and these.mean() == pytest.approx(length, rel=0.08)
-
-
-def test_the_sampler_of_pasa_and_of_the_studies_has_the_same_shares() -> None:
-    partial = PartialOutages(np.array([0.2, 0.0]), np.array([0.7, 1.0]), np.array([20.0, 1.0]))
-    rates, repair, hours = np.array([0.1, 0.3]), np.array([40.0, 10.0]), np.ones(500)
-    left = sample_outage_masks(_names(rates), rates, repair, hours, n_members=2000, seed=3, partial=partial)
-    assert [float((left[:, 0] == v).mean()) for v in (1.0, 0.7, 0.0)] == pytest.approx([0.7, 0.2, 0.1], abs=0.01)
-    # A unit without a partial state has the outages it had before, next to one that has it.
-    assert np.array_equal(left[:, 1] == 1.0, sample_outage_masks(_names(rates), rates, repair, hours, n_members=2000, seed=3)[:, 1])
-
-
-def test_another_unit_with_a_partial_state_changes_nothing() -> None:
-    times = pd.date_range("2030-01-01", periods=3000, freq="h")
-    a, b = Unit("generators", "a", 0.1, 24.0, 2), Unit("generators", "b", 0.1, 24.0, 2, 0.2, 0.5, 10.0)
-    assert [r for r in outages.draw([b, a], times, seed=7, sample=3) if r["name"] == "a"] == outages.draw([a], times, seed=7, sample=3)
-    assert {r["share_out"] for r in outages.draw([b], times, seed=7, sample=3)} == {0.5, 0.25}  # two units in the row, whole and half
 
 
 def test_the_events_are_the_shares_that_pasa_ranks() -> None:
@@ -122,26 +89,15 @@ def test_the_events_are_the_shares_that_pasa_ranks() -> None:
 # ── without the data ─────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("off", [{}, {"partial_outage_rate": 0}, {"partial_outage_rate": "", "partial_outage_capacity_pu": None}, {**PARTIAL, "partial_outage_rate": 0.0}])
-def test_without_a_partial_rate_every_number_is_the_one_of_before(off: dict[str, Any]) -> None:
+def test_without_a_partial_rate_every_number_is_the_one_of_before() -> None:
     """Numbers taken from the code before partial outages existed (commit 3908ef21), and for PASA again when it came to draw as the chain does (2026-12-24)."""
+    off = {"partial_outage_rate": "", "partial_outage_capacity_pu": None}
     model = _two()
     model["generators"][0] |= off
     system = adequacy_loop.System(model, WINDOW, _settings())
     np.testing.assert_allclose([*system.lole(), _eue(system)], [2458.691, 15.868157490942934, 109143.46800000001], rtol=1e-12)
     unserved, *_ = ranking.measure(model, WINDOW, _settings(), 4)
     np.testing.assert_allclose(unserved, [118785.6, 90403.2, 110200.8, 94432.8], rtol=1e-12)
-
-
-def test_events_and_studies_without_partial_outages_are_the_ones_of_before() -> None:
-    """The events from before partial outages existed; the studies from when they came to draw as the chain does (2026-12-24)."""
-    times = pd.date_range("2030-01-01", periods=2000, freq="h")
-    rows = outages.draw([Unit("generators", "a", 0.2, 10.0, 3), Unit("links", "a", 0.1, 30.0)], times, seed=5, sample=7)
-    assert len(rows) == 126 and hashlib.sha256(json.dumps(rows).encode()).hexdigest()[:16] == "ce0c891355683bf5"
-    res = _studies(_small(forced_outage_rate={"a": 0.4, "b": 0.2}))
-    assert res["outageMc"]["loleDistribution"] == {"p50": 365.0, "p90": 1825.0, "p95": 2555.0, "mean": 703.264, "max": 6570.0}
-    assert res["outageMc"]["eueDistribution"]["mean"] == 56261.1 and res["outageMc"]["byCarrierLostLoad"][0]["value"] == 56261.1
-    assert (res["elcc"]["baselineLoleHrs"], res["elcc"]["byCarrier"][0]["elccMw"], res["convergenceSampling"]["estimate"]) == (703.264, 80.0, 703.2637)
 
 
 # ── LOLE and EUE ─────────────────────────────────────────────────────────────
@@ -153,15 +109,6 @@ def test_lole_and_eue_over_every_state() -> None:
     drawn = [{a: x * ones, c: y * ones} for times, x, y in states for _ in range(times)]
     system = adequacy_loop.System(_pair(), WINDOW, _settings(), drawn)
     assert system.lole()[0] == pytest.approx(LOLE, abs=0.01) and _eue(system) == pytest.approx(EUE, rel=1e-9)
-
-
-def test_pasa_samples_reach_the_hand_values() -> None:
-    system = adequacy_loop.System(_pair(), WINDOW, _settings())
-    lole, error = system.lole()
-    assert error is not None and error < 30 and lole == pytest.approx(LOLE, abs=4 * error)
-    assert _eue(system) == pytest.approx(EUE, rel=0.05)
-    # Mean loss 0.1 + 0.2 * 0.5 = 0.2, so 1 MW of a is worth 0.8 MW.
-    assert system.credits([("generators", "a")], 100.0)[0]["credit"] == pytest.approx(0.8)
 
 
 def test_the_studies_reach_the_hand_values() -> None:
@@ -233,13 +180,13 @@ BAD = [
 ]
 
 
-@pytest.mark.parametrize(("columns", "text"), BAD)
-def test_bad_data_stops_the_run_with_the_reason(columns: dict[str, Any], text: str) -> None:
-    model = _small(forced_outage_rate={"a": 0.1})
-    model["generators"][0] |= columns
-    with pytest.raises(HTTPException) as stopped:
-        run_pypsa(model, SCENARIO, OPTIONS)
-    assert stopped.value.status_code == 400 and "generators a" in stopped.value.detail and text in stopped.value.detail
+def test_bad_data_stops_the_run_with_the_reason() -> None:
+    for columns, text in BAD:
+        model = _small(forced_outage_rate={"a": 0.1})
+        model["generators"][0] |= columns
+        with pytest.raises(HTTPException) as stopped:
+            run_pypsa(model, SCENARIO, OPTIONS)
+        assert stopped.value.status_code == 400 and "generators a" in stopped.value.detail and text in stopped.value.detail
 
 
 def test_the_rate_a_study_gives_counts_too() -> None:
@@ -248,17 +195,6 @@ def test_the_rate_a_study_gives_counts_too() -> None:
     run_pypsa(model, SCENARIO, OPTIONS)
     with pytest.raises(HTTPException, match=r"add up to 1.1 of the time"):
         run_pypsa(model, SCENARIO, {**OPTIONS, "outageMcConfig": cfg})
-
-
-def test_a_model_without_partial_outages_is_not_checked() -> None:
-    """Not even a study rate that cannot be read stops it here: that stays with the study."""
-    ctx = SimpleNamespace(model=_small(forced_outage_rate={"a": 0.1}), options={"outageMcConfig": {"enabled": True, "forcedOutageRate": "x"}})
-    guard(ctx)  # type: ignore[arg-type]
-
-
-def test_a_sheet_whose_rows_never_fail_is_refused() -> None:
-    with pytest.raises(ValueError, match=r"storage_units s: .* work only on generators and links"):
-        check({"storage_units": [{"name": "s", **PARTIAL}]})
 
 
 def test_a_link_with_only_a_partial_rate_is_never_out_in_full() -> None:

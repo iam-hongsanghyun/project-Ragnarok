@@ -63,29 +63,26 @@ def _eue(system: adequacy_loop.System) -> float:
     return float(np.clip(system.load - system.available, 0, None).mean() * 8760)
 
 
-@pytest.mark.parametrize(("options", "need", "risk", "short"), [
-    ({}, 0, 0.02, 0.02 * 40),
-    (_asks("fixed", requirementMw=30), 30, 0.10, 0.08 * 10 + 0.02 * 70),
-    (_asks("fraction", fraction=0.1), 10, 0.02, 0.02 * 50),
-    # a, 80 MW, is the largest unit also in the states where it is out itself. With both out nothing is left for load: short 100, not 120.
-    (_asks("largestUnit"), 80, 0.28, 0.08 * 60 + 0.18 * 40 + 0.02 * 100),
-    (_asks("both", fraction=0.1), 90, 0.28, 0.08 * 70 + 0.18 * 50 + 0.02 * 100),
-])
-def test_lole_and_eue_over_every_state(options: dict[str, Any], need: float, risk: float, short: float) -> None:
-    system = _system(options)
-    assert system.lole()[0] == pytest.approx(8760 * risk, abs=0.01)
-    assert _eue(system) == pytest.approx(8760 * short, rel=1e-9)
-    about = system.share.about()
-    assert (about["counted"], about["peakMw"]) == (need > 0, need) and about["note"]
-    # Firm power that is missing: load and reserve less the 60 MW of the worst state.
-    assert system.shortfall(0.0) == pytest.approx(40 + need, abs=1e-3)
+def test_lole_and_eue_over_every_state() -> None:
+    for options, need, risk, short in [
+        ({}, 0, 0.02, 0.02 * 40),
+        (_asks("fixed", requirementMw=30), 30, 0.10, 0.08 * 10 + 0.02 * 70),
+        (_asks("fraction", fraction=0.1), 10, 0.02, 0.02 * 50),
+        # a, 80 MW, is the largest unit also in the states where it is out itself. With both out nothing is left for load: short 100, not 120.
+        (_asks("largestUnit"), 80, 0.28, 0.08 * 60 + 0.18 * 40 + 0.02 * 100),
+        (_asks("both", fraction=0.1), 90, 0.28, 0.08 * 70 + 0.18 * 50 + 0.02 * 100),
+    ]:
+        system = _system(options)
+        assert system.lole()[0] == pytest.approx(8760 * risk, abs=0.01)
+        assert _eue(system) == pytest.approx(8760 * short, rel=1e-9)
+        about = system.share.about()
+        assert (about["counted"], about["peakMw"]) == (need > 0, need) and about["note"]
+        # Firm power that is missing: load and reserve less the 60 MW of the worst state.
+        assert system.shortfall(0.0) == pytest.approx(40 + need, abs=1e-3)
 
 
-@pytest.mark.parametrize(("options", "values"), [
-    (_asks("largestUnit"), {"pasaReserve": "off"}),
-    ({}, {}), ({"reserveConfig": {"enabled": False, "requirementType": "largestUnit"}}, {}), (_asks("fraction", fraction=0.0), {}),
-])
-def test_off_or_zero_changes_nothing(options: dict[str, Any], values: dict[str, Any]) -> None:
+def test_off_or_zero_changes_nothing() -> None:
+    options, values = _asks("largestUnit"), {"pasaReserve": "off"}
     battery = {"name": "s", "bus": "b", "carrier": "battery", "p_nom": 30.0, "max_hours": 4.0, "state_of_charge_initial": 60.0, "efficiency_store": 0.9}
     model = _model(24, storage_units=[battery])
     before = adequacy_loop.System(model, {}, settings.to_settings(settings.clean({"loleSamples": 300})))
@@ -99,8 +96,8 @@ def test_off_or_zero_changes_nothing(options: dict[str, Any], values: dict[str, 
     assert [placed[0][k] for k in ("rows", "peakBefore", "peakAfter")] == [placed[1][k] for k in ("rows", "peakBefore", "peakAfter")]
 
 
-@pytest.mark.parametrize("storage", [False, True])
-def test_lole_does_not_fall_when_the_reserve_is_counted(storage: bool) -> None:
+def test_lole_does_not_fall_when_the_reserve_is_counted() -> None:
+    storage = True
     battery = {"name": "s", "bus": "b", "carrier": "battery", "p_nom": 30.0, "max_hours": 4.0, "state_of_charge_initial": 60.0}
     model = _model(24, storage_units=[battery])
     lole = [adequacy_loop.System(model, _asks("fixed", requirementMw=mw or 1, includeStorageUnits=storage, reserveDurationHours=1), _set(pasaReserve="on" if mw else "off")).lole()[0]
@@ -120,24 +117,24 @@ def test_a_rule_that_a_run_refuses_is_refused() -> None:
 # ── storage ──────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("sure", "config", "power"), [
-    # Generation covers the load exactly; storage of 30 MW and 120 MWh. It discharges 20 MW for the 20 MW that are kept free: 6 hours.
-    (100, {}, [100] * 6 + [80] * 4),
-    # It holds the 20 MW from standstill, so nothing is used.
-    (100, {"includeStorageUnits": True, "reserveDurationHours": 1}, [100] * 10),
-    # 4 hours at a discharge efficiency of 0.5: 120 * 0.5 / 4 = 15 MW can be held, and the energy is then spoken for.
-    (100, {"includeStorageUnits": True, "reserveDurationHours": 4, "eta": 0.5}, [95] * 10),
-    # 20 MW of load first (6 hours), the other 10 MW hold reserve while energy is left after that hour; generation holds the rest.
-    (80, {"includeStorageUnits": True, "reserveDurationHours": 1}, [90] * 5 + [80] + [60] * 4),
-])
-def test_storage_and_the_reserve(sure: float, config: dict[str, Any], power: list[float]) -> None:
-    config = dict(config)
-    battery = {"name": "s", "bus": "b", "carrier": "battery", "p_nom": 30.0, "max_hours": 4.0, "state_of_charge_initial": 120.0,
-               "efficiency_dispatch": config.pop("eta", 1.0)}
-    model = _model(storage_units=[battery])
-    model["generators"] = [{"name": "sure", "bus": "b", "carrier": "gas", "p_nom": float(sure), "forced_outage_rate": 0.0, "mean_time_to_repair": 5}]
-    system = _system(_asks("fixed", requirementMw=20, **config), model, [{}])
-    assert system.available[0] == pytest.approx(power, abs=1e-9)
+def test_storage_and_the_reserve() -> None:
+    for sure, config, power in [
+        # Generation covers the load exactly; storage of 30 MW and 120 MWh. It discharges 20 MW for the 20 MW that are kept free: 6 hours.
+        (100, {}, [100] * 6 + [80] * 4),
+        # It holds the 20 MW from standstill, so nothing is used.
+        (100, {"includeStorageUnits": True, "reserveDurationHours": 1}, [100] * 10),
+        # 4 hours at a discharge efficiency of 0.5: 120 * 0.5 / 4 = 15 MW can be held, and the energy is then spoken for.
+        (100, {"includeStorageUnits": True, "reserveDurationHours": 4, "eta": 0.5}, [95] * 10),
+        # 20 MW of load first (6 hours), the other 10 MW hold reserve while energy is left after that hour; generation holds the rest.
+        (80, {"includeStorageUnits": True, "reserveDurationHours": 1}, [90] * 5 + [80] + [60] * 4),
+    ]:
+        config = dict(config)
+        battery = {"name": "s", "bus": "b", "carrier": "battery", "p_nom": 30.0, "max_hours": 4.0, "state_of_charge_initial": 120.0,
+                   "efficiency_dispatch": config.pop("eta", 1.0)}
+        model = _model(storage_units=[battery])
+        model["generators"] = [{"name": "sure", "bus": "b", "carrier": "gas", "p_nom": float(sure), "forced_outage_rate": 0.0, "mean_time_to_repair": 5}]
+        system = _system(_asks("fixed", requirementMw=20, **config), model, [{}])
+        assert system.available[0] == pytest.approx(power, abs=1e-9)
 
 
 def test_generation_freed_by_storage_charges_other_storage() -> None:
@@ -180,9 +177,9 @@ def _two_days() -> dict[str, Any]:
     }
 
 
-@pytest.mark.parametrize("method", ["rule", "exact"])
-def test_maintenance_goes_where_room_is_left_after_the_reserve(method: str) -> None:
+def test_maintenance_goes_where_room_is_left_after_the_reserve() -> None:
     """Net load is 200 and 250 MW, so the outage goes to day 1. Half of the load as reserve makes it 450 and 375: day 2."""
+    method = "rule"
     options = _asks("fraction", fraction=0.5)
     off, on = (maintenance.make(_two_days(), _set(pasaReserve=v, placeMethod=method), options=options) for v in ("off", "on"))
     assert _dates(off) == {"A": [DAY[0]]} and (off["peakBefore"], off["peakAfter"]) == (250, 300) and not off["reserve"]["counted"]

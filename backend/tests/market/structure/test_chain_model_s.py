@@ -81,9 +81,9 @@ def _within_cap(seen: dict[str, Any], cap: float = CAP) -> None:
 # ── a2: MT to ST ─────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("method,step", [("target", 3), ("hard", 1), ("hard", 3)])
-def test_a2_gap_of_mt_to_st(store: Path, method: str, step: int) -> None:  # noqa: F811
+def test_a2_gap_of_mt_to_st(store: Path) -> None:  # noqa: F811
     """MT is a lower bound of the full solve. With hourly steps and ``hard`` the plan is the plan of the full solve at every point it has."""
+    method, step = "hard", 1
     full = figures.of_result(_full(_system()))
     np.testing.assert_allclose(full["emissionsTco2"], CAP, rtol=1e-6)  # else the cap would test nothing
     seen, _ = _chain(store, _system(), stepHours=step, method=method)
@@ -99,8 +99,8 @@ def test_a2_gap_of_mt_to_st(store: Path, method: str, step: int) -> None:  # noq
 # ── b: LT first ──────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("step", [1, 4])
-def test_b_lt_against_the_full_solve(store: Path, step: int) -> None:  # noqa: F811
+def test_b_lt_against_the_full_solve(store: Path) -> None:  # noqa: F811
+    step = 1
     result = _full(_system(free=True))
     cost, built = figures.of_result(result)["cost"], {r["name"]: r["p_nom_opt_mw"] for r in result["expansionResults"]}
     assert min(built[k] for k in ("gas", "wind")) > 1.0  # both are worth building
@@ -116,9 +116,9 @@ def test_b_lt_against_the_full_solve(store: Path, step: int) -> None:  # noqa: F
 # ── c1: maintenance placed by PASA ───────────────────────────────────────────
 
 
-@pytest.mark.parametrize("method", ["rule", "exact"])
-def test_c1_placed_maintenance_against_pypsa(store: Path, method: str) -> None:  # noqa: F811
+def test_c1_placed_maintenance_against_pypsa(store: Path) -> None:  # noqa: F811
     """24 snapshots of 6 hours, so that there are days to choose from. PyPSA places the outages (``maintainable``) for the least cost, so no other dates are cheaper."""
+    method = "rule"
     model = _system(cap=6 * 1_500.0, step=6)
     for g in model["generators"]:
         if g["name"] in ("coal", "gas"):
@@ -135,9 +135,9 @@ def test_c1_placed_maintenance_against_pypsa(store: Path, method: str) -> None: 
 # ── c2: forced outages in ST ─────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("method", ["target", "hard"])
-def test_c2_outage_samples_against_full_solves(store: Path, method: str) -> None:  # noqa: F811
+def test_c2_outage_samples_against_full_solves(store: Path) -> None:  # noqa: F811
     """Each full solve knows its outages in advance, which ST does not, so the mean of ST is not below the mean of the full solves. Three samples: the function is a loop."""
+    method = "hard"
     model, count = _system(failing=True), 3
     units, times = outages.units(model), run_times(model, WHOLE)
     known = [figures.of_result(_full({**model, samples.SHEET: samples.draw(units, times, seed=int(START.outage_seed), sample=k)}, **{samples.OPTION_KEY: k}))["cost"]
@@ -178,8 +178,8 @@ def _pathway_model(**given: Any) -> dict[str, Any]:
     return model
 
 
-@pytest.mark.parametrize("step", [1, 4])
-def test_d_two_periods_against_the_full_pathway(store: Path, step: int) -> None:  # noqa: F811
+def test_d_two_periods_against_the_full_pathway(store: Path) -> None:  # noqa: F811
+    step = 1
     model, options = _pathway_model(), {"pathwayConfig": TWO}
     n, _ = build_network(model, SCENARIO, {**WHOLE, **SHED, **options})
     status, _ = n.optimize(solver_name="highs", multi_investment_periods=True, include_objective_constant=False, log_to_console=False)

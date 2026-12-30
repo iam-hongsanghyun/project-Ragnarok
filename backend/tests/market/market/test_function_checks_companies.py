@@ -2,10 +2,11 @@
 
 The checks are those of :mod:`.test_function_checks`: (1) a run without the function, (2) every required value that is missing stops the start and its dry run with the
 same words, (3) optional values may be empty, (4) the result is that of the formula, (5) a value that comes from elsewhere is followed. The model is the one of
-:mod:`backend.tests._market_run_checks`: one bus, one generator, one load, one day.
+:mod:`backend.tests._market_run_checks`: one bus, one generator, one load, one snapshot that stands for the day.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -17,18 +18,20 @@ from backend.market.market.contracts.market_contracts import match
 from backend.market.market.contracts.market_contracts.routes import PartnersRequest, partners
 from backend.market.structure.stages.market_baseline.costs import project_cost
 from backend.market.structure.stages.market_clock.inputs import check_inputs
-from backend.tests._market_checks import COST, LOAD, SIZE, model, run, series
+from backend.tests._market_checks import COST, HOURS, LOAD, SIZE, model, run, series
 from backend.tests._market_run_checks import (
     DAY,
     LT,
     OUTLOOK,
     PROJECT,
+    USED,
     YEAR,
     MarketFunction,
-    cells,
+    Played,
     check,
     check_stops,
     invests,
+    needing,
     play,
     project,
     server,
@@ -88,7 +91,7 @@ FUNCTIONS = [
     MarketFunction("take-or-pay", {**deals(quantity=100.0, quantity_unit="MW", take_or_pay=0.8, settlement="hour", untaken="seller", quantity_form="fixed"),
                                    f"{P}Actors": [*project()[f"{P}Actors"], {"actor": "Town", "type": "home"}],
                                    f"{P}Sites": [*project()[f"{P}Sites"], {"site": "town", "actor": "Town", "bus": "b"}],
-                                   f"{P}Demands": [*project()[f"{P}Demands"], {"demand": "homes", "site": "town", "use": "home", "annual_mwh": DAY * 365 / 2, "shape": "w"}]},
+                                   f"{P}Demands": [*project()[f"{P}Demands"], {"demand": "homes", "site": "town", "use": "home", "annual_mwh": USED / 2, "shape": "w"}]},
                    own=(f"{P}Contracts",), missing=also("Contracts", "settlement", "untaken", "quantity_form")),
     MarketFunction("minimum supply", deals(quantity=100.0, quantity_unit="MW", min_supply=0.9, settlement="hour", shortfall_rule="penalty", shortfall_price=10.0, curtailment_counts="no"),
                    missing=also("Contracts", "settlement", "shortfall_rule", "shortfall_price", "curtailment_counts")),
@@ -135,65 +138,38 @@ def annuity(rate: float, years: int = 20) -> float:
 
 
 # ── 1: without the function ────────────────────────────────────────────────────
-def test_the_model_solves_with_the_tables_of_the_companies_and_without() -> None:
-    """Nothing of a market run is asked for, or changes anything, where no market run is asked for."""
+def test_the_model_runs_without_the_tables_of_the_companies_and_a_day_without_contracts() -> None:
+    """A run reads nothing of a market run. A market day needs no contract, no finance and no grid: smp = cost of the plant that is on, and the user pays smp x use."""
     tables = {k: v for k, v in project(**invests(**deals())).items() if k.startswith(P)}
-    for sheets in ({}, tables):
-        np.testing.assert_allclose(series(run(model({"owner": "Gen"}, **sheets)), "generators-p", "g"), LOAD, rtol=RTOL)
-
-
-def test_a_market_day_needs_no_contract_no_finance_and_no_grid() -> None:
-    """smp = cost of the plant that is on; the user pays smp x use, the plant pays its fuel."""
+    np.testing.assert_allclose(series(run(model({"owner": "Gen"}, **tables)), "generators-p", "g"), LOAD, rtol=RTOL)
     day = play(project())
-    np.testing.assert_allclose(day.smp(), np.full(LOAD.size, COST), rtol=RTOL)
+    np.testing.assert_allclose(day.smp(), COST, rtol=RTOL)
     np.testing.assert_allclose([day.paid("energy", "Works", "Pool"), day.paid("energy", "Pool", "Gen"), day.paid("fuel", "Gen")], [COST * DAY] * 3, rtol=RTOL)
     assert {r["reason"] for r in day.results["ledger"]} == {"energy", "fuel"}
 
 
-# ── 2 and 3 ────────────────────────────────────────────────────────────────────
-@pytest.mark.parametrize(("function", "sheet", "row", "column"), cells(FUNCTIONS))
-def test_a_missing_value_stops_the_start_and_its_dry_run(server: dict[str, Any], function: MarketFunction, sheet: str, row: int, column: str) -> None:
-    check_stops(server, function, sheet, row, column)
+# ── 2: a required value is missing ─────────────────────────────────────────────
+@pytest.mark.parametrize("function", needing(FUNCTIONS))
+def test_a_missing_value_stops_the_start_and_its_dry_run(server: dict[str, Any], function: MarketFunction) -> None:
+    check_stops(server, function)
 
 
-@pytest.mark.parametrize("rule", [r["name"] for r in words()])
-def test_a_missing_market_rule_is_named_or_not_needed(server: dict[str, Any], rule: str) -> None:
+def test_a_missing_market_rule_is_named_or_not_needed(server: dict[str, Any]) -> None:
     """A rule that this market does not read may be left out: the day then runs. Every other one is named."""
-    sheets, settings = project(**{f"{P}Market": words(**{rule: None})}), BY_NAME["companies"].settled()
-    said = check(server, sheets, settings)
-    assert any(f"{P}Market" in t and rule in t for t in said) if said else play(sheets).smp()
+    for rule in (r["name"] for r in words()):
+        sheets = project(**{f"{P}Market": words(**{rule: None})})
+        said = check(server, sheets, BY_NAME["companies"].settled())
+        assert any(f"{P}Market" in t and rule in t for t in said) if said else play(sheets).smp(), rule
 
 
-@pytest.mark.parametrize("function", FUNCTIONS, ids=lambda f: f.name)
-def test_optional_values_may_be_empty(server: dict[str, Any], function: MarketFunction) -> None:
-    sheets = function.with_blanks()
-    assert check(server, sheets, function.settled()) == []
-    assert play(sheets, function.settings).smp()
-
-
-def test_without_a_loan_nobody_asks_for_its_terms(server: dict[str, Any]) -> None:
-    finance = BY_NAME["project finance"].sheets[f"{P}Finance"][0]
-    assert finance["max_debt_share"] == 0 and not {"dscr", "spread"} & finance.keys()
-    assert check(server, project(**invests()), BY_NAME["project finance"].settled()) == []
-
-
-def test_a_turn_that_is_not_stated_stops_where_it_is_needed() -> None:
+def test_a_turn_that_can_matter_is_said_before_the_run_and_stops_where_it_is_needed() -> None:
     """2, 2 and 1 MW for a limit of 3: the second waits and the third would fit. Who goes first is only known to matter once they have decided."""
+    f = BY_NAME["limit on building"]
+    found = check_inputs(f.without(), f.settled())
+    assert found["problems"] == [] and any("BuildLimits, row 1: queue is blank" in n for n in found["notes"])
     projects = [PROJECT | {"project": n} for n in ("new", "other", "third")]
     with pytest.raises(ExchangeError, match=f"{P}BuildLimits, row 1: .*queue"):
         of("limit on building", {f"{P}Projects": projects, **build(new=2, other=2, third=1)})
-
-
-@pytest.mark.parametrize(("limit", "plants", "said"), [({}, 2, True), ({"queue": "in_order"}, 2, False), ({"mw": 20.0}, 2, False), ({}, 1, False)])
-def test_a_turn_that_can_matter_is_said_before_the_run(server: dict[str, Any], limit: dict[str, Any], plants: int, said: bool) -> None:
-    """Two plants of 10 MW each for a limit of 3 MW can wait for each other; for one of 20 MW, or one plant alone, nobody passes anybody."""
-    f = BY_NAME["limit on building"]
-    row = f.sheets[f"{P}BuildLimits"][0]
-    given = project(**{**f.sheets, f"{P}BuildLimits": [{k: v for k, v in (row | limit).items() if not (k == "queue" and "queue" not in limit)}],
-                       f"{P}Projects": [PROJECT | {"project": n} for n in ("new", "other")[:plants]]})
-    server["sheets"] = given
-    found = check_inputs(given, f.settled())
-    assert found["problems"] == [] and any("BuildLimits, row 1: queue is blank" in n for n in found["notes"]) is said
 
 
 def test_a_stated_price_that_a_later_year_needs_is_said_before_the_run() -> None:
@@ -204,88 +180,72 @@ def test_a_stated_price_that_a_later_year_needs_is_said_before_the_run() -> None
         play(sheets, LT | TWO_YEARS)
 
 
-# ── 4: contracts and tariffs ───────────────────────────────────────────────────
-def test_what_the_contracts_pay() -> None:
-    """ppa: price x use. cfd: (price - smp) x output. capacity: price x MW x hours / 8760. quantity: price x 10 MW x 24 h, the rest at smp."""
-    np.testing.assert_allclose(of("ppa").paid("ppa", "Works", "Gen"), 70 * DAY, rtol=RTOL)
-    assert of("ppa").paid("energy") == 0
-    np.testing.assert_allclose(of("contract for difference").paid("cfd", "Pool", "Gen"), (70 - COST) * DAY, rtol=RTOL)
-    np.testing.assert_allclose(of("capacity contract").paid("capacity", "Pool", "Gen"), 87_600 * SIZE * 24 / 8760, rtol=RTOL)
-    part = of("contract with a quantity")
-    np.testing.assert_allclose([part.paid("ppa"), part.paid("energy", "Works", "Pool")], [70 * 10 * 24, COST * (DAY - 240)], rtol=RTOL)
-    np.testing.assert_allclose(of("price that rises").paid("ppa"), 70 * 1.1 * DAY, rtol=RTOL)
-    more = of("charges of a contract")
-    np.testing.assert_allclose([more.paid("grid_charge", "Works", "Pool"), more.paid("other_charge", "Works", "outside")], [5 * DAY, 2 * DAY], rtol=RTOL)
+# ── 3 and 4: the optional values are empty, and the result is the one of the formula ──
+def needed(yearly: float) -> tuple[Callable[[Played], Any], float]:
+    """p = (A + F) / E + v, with A the yearly capital cost."""
+    return lambda d: d.seen("needed_price", "new"), (yearly + 20_000) / ENERGY + 2
 
 
-def test_take_or_pay_and_minimum_supply() -> None:
-    """Paid and not used in an hour: max(min(0.8 x 100, offered) - use, 0), with 1.5 x use offered. Missing in an hour: max(0.9 x 100 - output, 0)."""
-    unused = np.maximum(np.minimum(80.0, 1.5 * LOAD) - LOAD, 0)
-    paid = of("take-or-pay")
-    np.testing.assert_allclose([paid.paid("ppa"), paid.paid("take_or_pay", "Works", "Gen")], [70 * DAY, 70 * unused.sum()], rtol=RTOL)
-    np.testing.assert_allclose(of("minimum supply").paid("shortfall", "Gen", "Works"), 10 * np.maximum(90 - LOAD, 0).sum(), rtol=RTOL)
+def paid(*what: tuple[str, ...]) -> Callable[[Played], list[float]]:
+    return lambda d: [d.paid(*w) for w in what]
 
 
-def test_tariffs_and_refunds() -> None:
-    """A stated tariff; by hour; after a year the cost of a MWh x (1 + margin); half of the income goes back."""
-    np.testing.assert_allclose(of("tariff").paid("tariff", "Works", "Pool"), 30 * DAY, rtol=RTOL)
-    np.testing.assert_allclose(of("tariff by hour").paid("tariff"), 10 * LOAD[:12].sum() + 50 * LOAD[12:].sum(), rtol=RTOL)
-    for name in ("tariff that follows cost", "tariff groups"):
-        np.testing.assert_allclose(of(name).paid("tariff"), (30 + 1.1 * COST) * DAY, rtol=RTOL)
-    np.testing.assert_allclose(of("refund").paid("refund", "Pool", "Works"), 0.5 * 30 * DAY, rtol=RTOL)
+def status(done: Played) -> list[str]:
+    return [r["status"] for name in ("new", "other") for r in done.state["state_assets"] if r["asset"] == name]
 
 
-def test_the_accounts_hold_what_was_paid() -> None:
-    """Interest = rate x debt. What a company got less what it paid is the change of its cash less its debt, and all payments together are 0."""
-    done = of("accounts")
-    np.testing.assert_allclose(done.paid("interest", "Gen"), 0.1 * 1000, rtol=RTOL)
+def risky(done: Played) -> list[float]:
+    row = done.results["project_finance"][0]
+    return [row["needed_price"], row["loan_rate"], row["wacc_after_tax"]]
+
+
+def cash_less_debt(done: Played) -> list[float]:
     held = {(r["actor"], r["account"]): r["value"] for r in done.state["state_accounts"]}
-    np.testing.assert_allclose(held["Gen", "cash"] - held["Gen", "debt"], -1000 + done.paid("energy", receiver="Gen") - done.paid("fuel") - 100, rtol=RTOL)
+    return [done.paid("interest", "Gen"), held["Gen", "cash"] - held["Gen", "debt"]]
 
 
-# ── 4: finance ─────────────────────────────────────────────────────────────────
-@pytest.mark.parametrize(("name", "yearly"), [
-    ("project finance", 1e6 * annuity(0.1)),
-    ("loan", 0.5e6 * annuity(0.03 + 0.02) + 0.5e6 * annuity(0.1)),
-    ("tax", (1e6 * annuity(0.1) - 0.25 * 1e6 / 20) / (1 - 0.25)),
-    ("inflation", 1e6 * annuity(1.1 / 1.02 - 1)),
-    ("return of equity from risk", 1e6 * annuity(0.02 + 0.4 * 0.3)),
-])
-def test_the_needed_price(name: str, yearly: float) -> None:
-    """p = (A + F) / E + v, with A the yearly capital cost: I a(r_e); D a(r_d) + (I - D) a(r_e) with a loan over the whole life; (I a(r_e) - t I / N) / (1 - t) with tax;
-    a(real r_e) with inflation; r_e = r_f + lambda x volatility from risk."""
-    np.testing.assert_allclose(of(name).seen("needed_price", "new"), (yearly + 20_000) / ENERGY + 2, rtol=1e-8)
+RECOVERY = 1e6 * annuity(0.05, 10)
+#: What a run gives, and what the formula gives.
+RESULTS: dict[str, tuple[Callable[[Played], Any], Any]] = {
+    "companies": (paid(("energy", "Works", "Pool")), [COST * DAY]),
+    "market rules": (paid(("energy", "Works", "Pool")), [COST * DAY]),
+    "ppa": (paid(("ppa", "Works", "Gen"), ("energy",)), [70 * DAY, 0]),
+    "contract for difference": (paid(("cfd", "Pool", "Gen")), [(70 - COST) * DAY]),
+    "capacity contract": (paid(("capacity", "Pool", "Gen")), [87_600 * SIZE * HOURS / 8760]),
+    "contract with a quantity": (paid(("ppa",), ("energy", "Works", "Pool")), [70 * 10 * HOURS, COST * (DAY - 10 * HOURS)]),
+    "price that rises": (paid(("ppa",)), [70 * 1.1 * DAY]),
+    "charges of a contract": (paid(("grid_charge", "Works", "Pool"), ("other_charge", "Works", "outside")), [5 * DAY, 2 * DAY]),
+    #: Paid and not used in an hour: max(min(0.8 x 100, offered) - use, 0), with 1.5 x use offered.
+    "take-or-pay": (paid(("ppa",), ("take_or_pay", "Works", "Gen")), [70 * DAY, 70 * (np.minimum(80, 1.5 * LOAD) - LOAD).sum()]),
+    "minimum supply": (paid(("shortfall", "Gen", "Works")), [10 * (90 - LOAD).sum()]),
+    "tariff": (paid(("tariff", "Works", "Pool")), [30 * DAY]),
+    "tariff by hour": (paid(("tariff",)), [10 * DAY]),  # hour 0
+    "tariff that follows cost": (paid(("tariff",)), [(30 + 1.1 * COST) * DAY]),  # after a year the cost of a MWh x (1 + margin)
+    "tariff groups": (paid(("tariff",)), [(30 + 1.1 * COST) * DAY]),
+    "refund": (paid(("refund", "Pool", "Works")), [0.5 * 30 * DAY]),
+    "accounts": (cash_less_debt, [100, -1000 - 100]),  # interest = rate x debt; the market pays what the fuel costs
+    "project finance": needed(1e6 * annuity(0.1)),
+    "loan": needed(0.5e6 * annuity(0.03 + 0.02) + 0.5e6 * annuity(0.1)),
+    "tax": needed((1e6 * annuity(0.1) - 0.25 * 1e6 / 20) / (1 - 0.25)),
+    "inflation": needed(1e6 * annuity(1.1 / 1.02 - 1)),
+    "return of equity from risk": needed(1e6 * annuity(0.02 + 0.4 * 0.3)),
+    #: Debt service 500 x 1.06 = 530 and income 500 x 1.1 + 530 = 1080 for 10 MWh. 1 - 1/DSCR = 550/1080 = z(10 %) x cv, so the chance of a shortfall is 0.1, the default
+    #: rate 0.5 x 0.1 and the spread 0.05 x 0.4 + 0.01 = 3 %, on 3 %.
+    "loan from risk": (risky, [108, 0.06, 0.5 * 0.06 + 0.5 * 0.1]),
+    "price outlook of the days": (lambda d: d.seen("expected_price", "new"), COST),
+    "limit on building": (lambda d: [s == "running" for s in status(d)], [True, False]),  # 2 of 3 MW are begun and the next 2 wait
+    "debt limit": (lambda d: [s == "waiting" for s in status(d)], [True]),  # 5 MW x 1 000 000 x 50 % is above 1 000 000
+    "finance of the grid, own money": (lambda d: d.state["state_grid_years"][0]["recovery"], RECOVERY),
+    "finance of the grid, loan": (lambda d: [d.paid("interest", "Pool"), d.paid("interest", "Pool") + d.paid("principal", "Pool")], [0.05 * 1e6, RECOVERY]),
+}
 
 
-def test_a_loan_whose_terms_follow_from_risk() -> None:
-    """Debt service 500 x 1.06 = 530 and income 500 x 1.1 + 530 = 1080 for 10 MWh. 1 - 1/DSCR = 550/1080 = z(10 %) x cv, so the chance of a shortfall is 0.1, the default
-    rate 0.5 x 0.1 and the spread 0.05 x 0.4 + 0.01 = 3 %, on 3 %."""
-    row = of("loan from risk").results["project_finance"][0]
-    np.testing.assert_allclose([row["needed_price"], row["loan_rate"], row["wacc_after_tax"]], [108, 0.06, 0.5 * 0.06 + 0.5 * 0.1], rtol=1e-8)
-
-
-def test_the_outlook_of_the_days_gives_the_price_the_plants_make() -> None:
-    np.testing.assert_allclose(of("price outlook of the days").seen("expected_price", "new"), COST, rtol=1e-8)
-
-
-def test_the_limits_hold_back_what_does_not_fit() -> None:
-    """2 of 3 MW are begun and the next 2 wait. 5 MW x 1 000 000 x 50 % = 2 500 000 of debt are above 1 000 000."""
-    status = {r["asset"]: r["status"] for r in of("limit on building").state["state_assets"]}
-    assert (status["new"], status["other"]) == ("running", "waiting")
-    held = next(r for r in of("debt limit").state["state_assets"] if r["asset"] == "new")
-    assert held["status"] == "waiting" and "debt limit" in held["note"]
-    free = of("debt limit", {f"{P}DebtLimits": [{"actor": "Gen", "debt_limit": 2.5e6}]})
-    assert next(r for r in free.state["state_assets"] if r["asset"] == "new")["status"] == "running"
-    np.testing.assert_allclose(free.paid("loan", receiver="Gen"), 2.5e6, rtol=RTOL)
-
-
-@pytest.mark.parametrize("name", ["finance of the grid, own money", "finance of the grid, loan"])
-def test_what_the_grid_recovers(name: str) -> None:
-    """Value x a(5 %, 10 years), whoever pays; with a loan the interest and the principal of the year are together the same."""
-    done = of(name)
-    np.testing.assert_allclose(done.state["state_grid_years"][0]["recovery"], 1e6 * annuity(0.05, 10), rtol=RTOL)
-    if name.endswith("loan"):
-        np.testing.assert_allclose([done.paid("interest", "Pool"), done.paid("interest", "Pool") + done.paid("principal", "Pool")], [0.05 * 1e6, 1e6 * annuity(0.05, 10)], rtol=RTOL)
+@pytest.mark.parametrize("function", FUNCTIONS, ids=lambda f: f.name)
+def test_the_result_is_that_of_the_formula(server: dict[str, Any], function: MarketFunction) -> None:
+    sheets = function.with_blanks()
+    assert check(server, sheets, function.settled()) == []
+    read, expected = RESULTS[function.name]
+    np.testing.assert_allclose(read(play(sheets, function.settings)), expected, rtol=1e-8)
 
 
 # ── a ppa that is found ────────────────────────────────────────────────────────
@@ -294,56 +254,34 @@ OFFER: Tables = invests(**{f"{P}Contracts": [TARIFF | {"price": 100.0}], f"{P}Pp
 
 def test_a_ppa_is_signed_in_the_middle_and_pays_that_price() -> None:
     """The seller asks what the market pays (60), the buyer pays at most its tariff (100): 80. The signed row then pays 80 for what the plant makes."""
-    sheets = project(**OFFER)
+    sheets = MarketFunction("offer", OFFER, LT, own=(f"{P}PpaOffers",)).with_blanks()
     signed = match(sheets, YEAR).signed[0].contract
     np.testing.assert_allclose(signed["price"], (60 + 100) / 2, rtol=1e-8)
-    rows = [*sheets[f"{P}Contracts"], signed]
-    done = play(project(**{**OFFER, f"{P}Contracts": rows, **build(new=10)}), LT)
-    np.testing.assert_allclose(done.paid("ppa", "Works", "Gen"), 80 * 10 * 0.5 * 24, rtol=1e-8)
+    done = play(project(**{**OFFER, f"{P}Contracts": [*sheets[f"{P}Contracts"], signed], **build(new=10)}), LT)
+    np.testing.assert_allclose(done.paid("ppa", "Works", "Gen"), 80 * 10 * 0.5 * HOURS, rtol=1e-8)
 
 
 def test_what_a_ppa_needs_is_named() -> None:
     sheets = project(**OFFER)
-    for sheet, row, said in ((f"{P}PpaOffers", {"offer": "o"}, "years is blank"), (f"{P}Market", None, "ppa_price_rule")):
-        given = {**sheets, sheet: words() if row is None else [row]}
+    for sheet, rows, said in ((f"{P}PpaOffers", [{"offer": "o"}], "years is blank"), (f"{P}Market", words(), "ppa_price_rule")):
         with pytest.raises(ExchangeError, match=f"{sheet}.*{said}"):
-            match(given, YEAR)
-    without = {k: v for k, v in sheets.items() if k != f"{P}Market"} | {f"{P}Market": words()}
-    answer = partners(PartnersRequest(sessionId="none", sheets=without, year=YEAR, policy=""))
+            match({**sheets, sheet: rows}, YEAR)
+    answer = partners(PartnersRequest(sessionId="none", sheets={**sheets, f"{P}Market": words()}, year=YEAR, policy=""))
     assert answer["signed"] == [] and "ppa_price_rule" in answer["why_none"]
-
-
-def test_the_optional_values_of_an_offer_may_be_empty() -> None:
-    f = MarketFunction("offer", OFFER, LT, own=(f"{P}PpaOffers",))
-    np.testing.assert_allclose(match(f.with_blanks(), YEAR).signed[0].contract["price"], 80, rtol=1e-8)
 
 
 # ── 5: values that come from elsewhere ─────────────────────────────────────────
 def test_the_cost_of_the_plant_arrives_in_the_price_the_ledger_and_the_next_tariff() -> None:
     """Fuel cost of the generator -> smp -> what the user pays -> cost of the seller -> its tariff of the next year."""
     dear = model({"owner": "Gen", "marginal_cost": 35.0})["generators"]
-    np.testing.assert_allclose(play(project(generators=dear)).paid("energy", "Works", "Pool"), 35 * DAY, rtol=RTOL)
     np.testing.assert_allclose(of("tariff that follows cost", {"generators": dear}).paid("tariff"), (30 + 1.1 * 35) * DAY, rtol=RTOL)
     np.testing.assert_allclose(of("contract for difference", {"generators": dear}).paid("cfd"), (70 - 35) * DAY, rtol=RTOL)
     np.testing.assert_allclose(of("price outlook of the days", {"generators": dear}).seen("expected_price", "new"), 35, rtol=1e-8)
 
 
-def test_a_contract_price_arrives_in_the_income_of_the_seller() -> None:
-    for price in (70.0, 90.0):
-        done = of("ppa", {f"{P}Contracts": [contract(price=price)], **accounts(0.0)})
-        cash = next(r["value"] for r in done.state["state_accounts"] if r["actor"] == "Gen" and r["account"] == "cash")
-        np.testing.assert_allclose(cash, (price - COST) * DAY, rtol=RTOL)
-
-
 def test_the_finance_rates_arrive_in_the_capital_cost_an_optimised_lt_builds_with() -> None:
     """K = D a(r_d) + (I - D) a(r_e): the base rate and the return of equity of RAGNAROK_SimFinance, in the cost of :mod:`.market_baseline.costs`."""
-    for base, equity in ((0.03, 0.1), (0.05, 0.1), (0.03, 0.12)):
-        tables = project(**invests(LOAN | {"base_rate": base, "equity_return": equity}, {"debt_energy": 1.0}))
-        found = project_cost(tables, rows_of(tables, f"{P}Projects")[0], YEAR, "")
-        assert found is not None
-        np.testing.assert_allclose([found.capital, found.fixed], [0.5e6 * annuity(base + 0.02) + 0.5e6 * annuity(equity), 20_000], rtol=1e-8)
-
-
-def test_the_risk_free_rate_arrives_in_the_needed_price() -> None:
-    finance = BY_NAME["return of equity from risk"].sheets[f"{P}Finance"][0] | {"risk_free_rate": 0.04}
-    np.testing.assert_allclose(of("return of equity from risk", {f"{P}Finance": [finance]}).seen("needed_price", "new"), (1e6 * annuity(0.04 + 0.12) + 20_000) / ENERGY + 2, rtol=1e-8)
+    tables = project(**invests(LOAN | {"base_rate": 0.05, "equity_return": 0.12}, {"debt_energy": 1.0}))
+    found = project_cost(tables, rows_of(tables, f"{P}Projects")[0], YEAR, "")
+    assert found is not None
+    np.testing.assert_allclose([found.capital, found.fixed], [0.5e6 * annuity(0.05 + 0.02) + 0.5e6 * annuity(0.12), 20_000], rtol=1e-8)

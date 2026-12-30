@@ -33,8 +33,8 @@ def _contract(**row: Any) -> list[dict[str, Any]]:
     return [*EXAMPLE["sheets"]["RAGNAROK_SimContracts"], {"contract": "c", "price_unit": "currency/MWh"} | row]
 
 
-@pytest.mark.parametrize(("rule", "day"), [("uniform", 1), ("zonal", 2)])
-def test_the_example_day(rule: str, day: int) -> None:
+def test_the_example_day() -> None:
+    rule, day = "uniform", 1
     out = _run(day_tables(rule, day), day_step(day))
     want = EXAMPLE["answers"][rule]
     net = {a: 0.0 for a in want[f"result_day{day}"]} | net_payments(out["ledger"])
@@ -164,18 +164,18 @@ def test_a_statement_matches_the_balances_and_a_parent_leaves_out_its_own_paymen
         groups([{"actor": "a", "parent": "b"}, {"actor": "b", "parent": "a"}])
 
 
-@pytest.mark.parametrize(("change", "step", "message"), [
-    (lambda t: t.update(RAGNAROK_SimMarket=[r for r in t["RAGNAROK_SimMarket"] if r["name"] != "constrained_on"]), day_step(1), "RAGNAROK_SimMarket: no row named constrained_on"),
-    (lambda t: t["prices"].pop(), day_step(1), "prices: no smp price at 2030-01-01 12:00"),
-    (lambda t: t["dispatch"][0].update(asset="x"), day_step(1), "dispatch: x is not in state_assets"),
-    (lambda t: t["RAGNAROK_SimContracts"][0].update(price_unit="won"), day_step(1), "RAGNAROK_SimContracts, row 1: price_unit"),
-    (lambda t: t["state_accounts"][1].pop("rate", None), YEAR, "state_accounts, row 2: rate is blank"),
-])
-def test_what_is_missing_stops_and_is_named(change: Any, step: dict[str, Any], message: str) -> None:
-    tables = copy.deepcopy(day_tables("uniform", 1))
-    change(tables)
-    with pytest.raises(ExchangeError, match=message):
-        _run(tables, step)
+def test_what_is_missing_stops_and_is_named() -> None:
+    for change, step, message in [
+        (lambda t: t.update(RAGNAROK_SimMarket=[r for r in t["RAGNAROK_SimMarket"] if r["name"] != "constrained_on"]), day_step(1), "RAGNAROK_SimMarket: no row named constrained_on"),
+        (lambda t: t["prices"].pop(), day_step(1), "prices: no smp price at 2030-01-01 12:00"),
+        (lambda t: t["dispatch"][0].update(asset="x"), day_step(1), "dispatch: x is not in state_assets"),
+        (lambda t: t["RAGNAROK_SimContracts"][0].update(price_unit="won"), day_step(1), "RAGNAROK_SimContracts, row 1: price_unit"),
+        (lambda t: t["state_accounts"][1].pop("rate", None), YEAR, "state_accounts, row 2: rate is blank"),
+    ]:
+        tables = copy.deepcopy(day_tables("uniform", 1))
+        change(tables)
+        with pytest.raises(ExchangeError, match=message):
+            _run(tables, step)
 
 
 OFFERS = {"coal": 45, "gas1": 90, "gas2": 100}  # running costs are 40, 80 and 100

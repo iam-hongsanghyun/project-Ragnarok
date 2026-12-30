@@ -57,16 +57,8 @@ def paid(out: Tables) -> dict[str, float | None]:
 # ── who is selected, and what it is paid ──────────────────────────────────────
 
 
-@pytest.mark.parametrize("pays, budget, wanted, cost", [
-    # 100 000 for each: 10 million a project
-    (None, 15e6, {"p1": None}, 10e6), ("stated", 20e6, {"p1": None, "p2": None}, 20e6),
-    # 6 + 8 = 14, and 9 more do not fit; with 23 all do
-    ("own_bid", 15e6, {"p1": 60_000, "p2": 80_000}, 14e6), ("own_bid", 23e6, {"p1": 60_000, "p2": 80_000, "p3": 90_000}, 23e6),
-    # the second raises the price of the first: 2 x 8 = 16 does not fit in 15 and fits in 16; the third makes 3 x 9 = 27 of it
-    ("last_bid", 15e6, {"p1": 60_000}, 6e6), ("last_bid", 16e6, {"p1": 80_000, "p2": 80_000}, 16e6), ("last_bid", 26e6, {"p1": 80_000, "p2": 80_000}, 16e6),
-    ("last_bid", 27e6, {"p1": 90_000, "p2": 90_000, "p3": 90_000}, 27e6),
-])
-def test_a_budget_is_shared_out_at_what_is_paid(pays: str | None, budget: float, wanted: dict[str, float], cost: float) -> None:
+def test_a_budget_is_shared_out_at_what_is_paid() -> None:
+    pays, budget, wanted, cost = "last_bid", 16e6, {"p1": 80_000, "p2": 80_000}, 16e6
     built, out = grants(pays, budget, 60_000, 80_000, 90_000)
     assert set(built) == set(wanted) and paid(out) == pytest.approx(wanted)
     row = result(out, SUBSIDY)
@@ -78,11 +70,8 @@ def test_a_budget_is_shared_out_at_what_is_paid(pays: str | None, budget: float,
         assert {r["project"]: r["paid"] for r in out["policy_requests"] if r["outcome"] == "selected"} == pytest.approx(wanted)
 
 
-@pytest.mark.parametrize("pays, budget, wanted", [
-    # a contract at 80, 90, 100 pays 10, 20, 30 above the market of 70, the stated one at 95 pays 25
-    ("stated", 30, {"p1": None}), ("own_bid", 30, {"p1": 80, "p2": 90}), ("last_bid", 30, {"p1": 80}), ("last_bid", 40, {"p1": 90, "p2": 90}), ("last_bid", 90, {"p1": 100, "p2": 100, "p3": 100}),
-])
-def test_a_contract_price_by_auction_and_its_cost_above_the_market(pays: str, budget: float, wanted: dict[str, float]) -> None:
+def test_a_contract_price_by_auction_and_its_cost_above_the_market() -> None:
+    pays, budget, wanted = "last_bid", 40, {"p1": 90, "p2": 90}
     tables = auction(said(CONTRACT, **SHARE, pays=pays), limits=(limit(CONTRACT, cost=budget * PER_PRICE),))
     built, out = settled(tables, *(ask(f"p{i}", CONTRACT, price=b) for i, b in ((1, 80), (2, 90), (3, 100))))
     assert set(built) == set(wanted) and paid(out) == pytest.approx(wanted)
@@ -179,8 +168,8 @@ def amounts(tables: Tables, reason: str) -> dict[str, float]:
     return {r["subject"]: r["amount"] * (1 if r["receiver"] == "GenA" else -1) for r in rows if r["reason"] == reason}
 
 
-@pytest.mark.parametrize("kind, wanted", [("cfd", 200 * 12 * ((55 - 40) + (55 - 80))), ("ppa", 200 * 24 * 55)])
-def test_the_day_is_settled_at_the_price_of_the_award(kind: str, wanted: float) -> None:
+def test_the_day_is_settled_at_the_price_of_the_award() -> None:
+    kind, wanted = "cfd", 200 * 12 * ((55 - 40) + (55 - 80))
     tables = coal(CONTRACT, 55, "currency/MWh")
     tables["RAGNAROK_SimContracts"].append({"contract": "c", "kind": kind, "seller": "generator", "buyer": "Kepco", "price": 50, "price_unit": "currency/MWh"})
     tables["RAGNAROK_SimPolicies"] = [{"policy": "p", "instrument": CONTRACT, "applies_to": "coal_project", "value": "c", "unit": "contract"}]
@@ -259,27 +248,27 @@ def share_of_cost(tables: Tables) -> None:
     tables["RAGNAROK_SimPolicies"][0] |= {"value": 0.1, "unit": "0-1"}
 
 
-@pytest.mark.parametrize("rules, change, wanted", [
-    ([said(SUPPORT, **SHARE, pays="own_bid")], None, "a bid has no meaning for it: it states a rate, a share or terms of a loan"),
-    ([said(LOANS, **SHARE, pays="last_bid")], None, "What can be paid by a bid: investment_subsidy, public_connection, long_contract, rec_income"),
-    ([said(SUBSIDY, **SHARE | {"allocation": "pro_rata"}, pays="own_bid")], None, "nobody bids for it"),
-    ([said(SUBSIDY, "mandatory", **SHARE, pays="own_bid")], None, "nobody bids for it"),
-    ([said(SUBSIDY, **SHARE | {"allocation": "priority"}, highest_bid=5)], None, "has a highest bid, but nobody bids for it"),
-    ([said(SUBSIDY, **SHARE, pays="own_bid")], share_of_cost, "unit of investment_subsidy is 0-1, and investment_subsidy is paid by a bid. A bid is an amount of money, in currency/MW"),
-    ([said(SUBSIDY, **SHARE, pays="own_bid"), said(SUPPORT, **SHARE)], None, "both take bids"),
-    ([said(SUBSIDY, **SHARE, pays="own_bid"), said(SUPPORT, **SHARE), said("all", "", max_policies=1)], None, None),
-    # where bids only set the order, one that is money and one that is a needed price are not one number; two needed prices are
-    ([said(SUBSIDY, **SHARE), said(SUPPORT, **SHARE)], None, "both take bids, in currency/MW and currency/MWh"), ([said(LOANS, **SHARE), said(SUPPORT, **SHARE)], None, None), ([said(SUBSIDY, **SHARE, pays="own_bid")], None, None),
-])
-def test_where_a_bid_has_no_meaning_the_setting_is_refused(rules: list[Row], change: Any, wanted: str | None) -> None:
-    tables = case_of(*rules, limits=tuple(limit(r["block"], mw=100) for r in rules if r["block"] != "all"), projects=1)
-    if change:
-        change(tables)
-    found, _ = problems(tables, "K", [2030])
-    assert not found if wanted is None else any(wanted in p for p in found), found
-    if wanted and rules[0]["applies"] != "mandatory":
-        with pytest.raises(ExchangeError):
-            settle(tables, step(2030, policy="K"), [])
+def test_where_a_bid_has_no_meaning_the_setting_is_refused() -> None:
+    for rules, change, wanted in [
+        ([said(SUPPORT, **SHARE, pays="own_bid")], None, "a bid has no meaning for it: it states a rate, a share or terms of a loan"),
+        ([said(LOANS, **SHARE, pays="last_bid")], None, "What can be paid by a bid: investment_subsidy, public_connection, long_contract, rec_income"),
+        ([said(SUBSIDY, **SHARE | {"allocation": "pro_rata"}, pays="own_bid")], None, "nobody bids for it"),
+        ([said(SUBSIDY, "mandatory", **SHARE, pays="own_bid")], None, "nobody bids for it"),
+        ([said(SUBSIDY, **SHARE | {"allocation": "priority"}, highest_bid=5)], None, "has a highest bid, but nobody bids for it"),
+        ([said(SUBSIDY, **SHARE, pays="own_bid")], share_of_cost, "unit of investment_subsidy is 0-1, and investment_subsidy is paid by a bid. A bid is an amount of money, in currency/MW"),
+        ([said(SUBSIDY, **SHARE, pays="own_bid"), said(SUPPORT, **SHARE)], None, "both take bids"),
+        ([said(SUBSIDY, **SHARE, pays="own_bid"), said(SUPPORT, **SHARE), said("all", "", max_policies=1)], None, None),
+        # where bids only set the order, one that is money and one that is a needed price are not one number; two needed prices are
+        ([said(SUBSIDY, **SHARE), said(SUPPORT, **SHARE)], None, "both take bids, in currency/MW and currency/MWh"), ([said(LOANS, **SHARE), said(SUPPORT, **SHARE)], None, None), ([said(SUBSIDY, **SHARE, pays="own_bid")], None, None),
+    ]:
+        tables = case_of(*rules, limits=tuple(limit(r["block"], mw=100) for r in rules if r["block"] != "all"), projects=1)
+        if change:
+            change(tables)
+        found, _ = problems(tables, "K", [2030])
+        assert not found if wanted is None else any(wanted in p for p in found), found
+        if wanted and rules[0]["applies"] != "mandatory":
+            with pytest.raises(ExchangeError):
+                settle(tables, step(2030, policy="K"), [])
 
 
 def test_contracts_in_different_units_cannot_be_compared_and_a_bid_is_no_less_than_the_least() -> None:

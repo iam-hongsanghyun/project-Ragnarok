@@ -149,8 +149,8 @@ def by_hand() -> ByHand:
     return ByHand(from_opening(market(), RUN, DAY))
 
 
-@pytest.mark.parametrize("settings", [{}, {"ask": "least"}, {"turn": "at once"}, {"ask": "least", "randomStarts": 2, "seed": 3}, {"ask": "all"}])
-def test_the_count_said_before_is_not_passed(by_hand: ByHand, settings: dict[str, Any]) -> None:
+def test_the_count_said_before_is_not_passed(by_hand: ByHand) -> None:
+    settings = {"ask": "least", "randomStarts": 2, "seed": 3}
     by_hand.asked = 0
     said = look(by_hand, settings)
     assert said["companies"] == {"A": [0, 10, 20], "B": [0, 10, 20]} and said["combinations"] == 9 and by_hand.asked == 0

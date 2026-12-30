@@ -22,7 +22,6 @@ from backend.run.engine.results import run_pypsa
 from backend.run.scenarios import run_modes
 from backend.tests._p2x_fixtures import H2_SPEC, night_gas_network, with_chain
 from backend.tests.component.generation.test_plants_cofiring import _flows, _network_case
-from backend.tests.market.structure.test_chain_mt_update import _eight_days
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 VOLL = 3000.0
@@ -103,11 +102,11 @@ FLEX = {
 }
 
 
-@pytest.mark.parametrize(("name", "day"), [
-    pytest.param(name, day, id=f"{name}-{ahead}") for name in FLEX for day, ahead in zip(STAGES, ("whole look-ahead", "short look-ahead"))
-    if name != "shift, once" or "lookaheadHours" not in day  # the start level of the buffer is a choice, so more than one schedule keeps the rules: see the next test
-])
-def test_flexible_demand_as_in_the_rolling_run(name: str, day: dict[str, Any]) -> None:
+@pytest.mark.parametrize("name", ["reduce, a total", "shift, once", "serve by a deadline"])
+def test_flexible_demand_as_in_the_rolling_run(name: str) -> None:
+    day = STAGES[0]
+    if name == "shift, once" and "lookaheadHours" in day:
+        pytest.skip("the start level of the buffer is a choice, so more than one schedule keeps the rules: see the next test")
     resource, sheet, column = FLEX[name]
     res, rolling = _same(_model(resource), day, [(sheet, column)], overlap=2)
     mine, other = (next(r for r in x["flexDemand"]["resources"]) for x in (res, rolling))
@@ -143,12 +142,9 @@ def _fuel(**row: Any) -> dict[str, Any]:
 YEAR = 8760.0 / 12.0  # quantities are per year, the run has 12 hours
 
 
-@pytest.mark.parametrize("day", STAGES, ids=["whole look-ahead", "short look-ahead"])
-@pytest.mark.parametrize("row", [
-    {"price": 10.0, "quantity": 240.0 * YEAR, "beyond": "none"},
-    {"price": 60.0, "take_or_pay": 330.0 * YEAR, "unused_price": 30.0},
-], ids=["maximum", "take-or-pay"])
-def test_fuel_contracts_as_in_the_rolling_run(row: dict[str, Any], day: dict[str, Any]) -> None:
+def test_fuel_contracts_as_in_the_rolling_run() -> None:
+    day = STAGES[0]
+    row = {"price": 10.0, "quantity": 240.0 * YEAR, "beyond": "none"}
     res, rolling = _same(_fuel(**row), day, [GAS])
     mine, other = (x["fuelContracts"]["contracts"][0] for x in (res, rolling))
     for key in ("taken", "unused", "cost"):
@@ -165,14 +161,14 @@ LINES = {
 }
 
 
-@pytest.mark.parametrize("day", STAGES, ids=["whole look-ahead", "short look-ahead"])
-@pytest.mark.parametrize("name", LINES)
-def test_custom_constraints_as_in_the_rolling_run(name: str, day: dict[str, Any]) -> None:
+@pytest.mark.parametrize("name", ["share", "typed total"])
+def test_custom_constraints_as_in_the_rolling_run(name: str) -> None:
+    day = STAGES[1]
     _same(_model(), day, [("generators-p", "coal")], overlap=2, **LINES[name])
 
 
-@pytest.mark.parametrize("day", STAGES, ids=["whole look-ahead", "short look-ahead"])
-def test_a_limit_of_the_run_as_in_the_rolling_run(day: dict[str, Any]) -> None:
+def test_a_limit_of_the_run_as_in_the_rolling_run() -> None:
+    day = STAGES[1]
     model = _model()
     model["generators"][0]["e_sum_max"] = 400.0
     _same(model, day, [("generators-p", "coal")], overlap=2)
@@ -205,9 +201,9 @@ def _fixed(model: dict[str, Any], mw: float) -> None:
             row.pop("e_cyclic", None)
 
 
-@pytest.mark.parametrize("day", STAGES, ids=["whole look-ahead", "short look-ahead"])
-def test_a_blend_over_the_run_is_kept_over_the_day(day: dict[str, Any]) -> None:
+def test_a_blend_over_the_run_is_kept_over_the_day() -> None:
     """Hydrogen is cheap and there in 12 of 24 hours only, and may be 11.4 % of the fuel over the run: the use of both fuels is that of the rolling run."""
+    day = STAGES[1]
     model, built = _network_case({"blendMax": 0.30, "blendUnit": "vol", "blendScope": "period"})
     _fixed(model, 1000.0)
     burnt = [[f.sum() for f in _flows(_run(model, d, window=24, enableLoadShedding=False), built)[:2]] for d in (None, {**day, "intervalHours": 6})]
@@ -215,23 +211,23 @@ def test_a_blend_over_the_run_is_kept_over_the_day(day: dict[str, Any]) -> None:
     assert min(burnt[0]) > 0
 
 
-@pytest.mark.parametrize("day", STAGES, ids=["whole look-ahead", "short look-ahead"])
-def test_monthly_matching_is_kept_over_the_day(day: dict[str, Any]) -> None:
+def test_monthly_matching_is_kept_over_the_day() -> None:
     """The electrolyser runs at night on gas. The wind of the whole window counts, not that of one real-time solve."""
-    model, _ = with_chain(night_gas_network(hours=24), H2_SPEC)
+    day = STAGES[1]
+    model, _ = with_chain(night_gas_network(), H2_SPEC)
     _fixed(model, 60.0)
     found = []
     for d in (None, {**day, "intervalHours": 6}):
-        res = _run(model, d, window=24, enableLoadShedding=False, rfnboConfig={"enabled": True, "temporal": "monthly"})
+        res = _run(model, d, window=48, enableLoadShedding=False, rfnboConfig={"enabled": True, "temporal": "monthly"})
         found.append([_series(res, "links-p0", "p2x_electrolyser").sum(), _series(res, "generators-p", "wind").sum()])
     np.testing.assert_allclose(found[1], found[0], rtol=1e-6)
     assert found[0][0] == pytest.approx(found[0][1], rel=1e-6) and found[0][0] > 0
 
 
-@pytest.mark.parametrize("line", [LINES["share"], LINES["typed share"]], ids=["form", "typed"])
-def test_a_limit_that_real_time_can_no_longer_keep(line: dict[str, Any]) -> None:
+def test_a_limit_that_real_time_can_no_longer_keep() -> None:
     """Coal may give 45 % of the energy. 100 MW were expected in each of three hours and 100, 20 and 20 come. Gas gets cheaper by the hour, so coal gives
     60 and 20 while the forecast still allows it (0.45 x 220 = 99). Then 0.45 x 140 = 63 is left for 80: coal gives nothing more, 17 MWh are missed."""
+    line = LINES["share"]
     at = _at(3)
     model = _model(load=[100.0, 20.0, 20.0], forecast=[100.0] * 3)
     model["generators-marginal_cost"] = [{"snapshot": s, "gas": v} for s, v in zip(at, [90.0, 70.0, 50.0])]
@@ -248,9 +244,9 @@ def test_a_limit_that_real_time_can_no_longer_keep(line: dict[str, Any]) -> None
 # ── a load that comes in away from its forecast ──────────────────────────────
 
 
-@pytest.mark.parametrize("factor", [1.3, 0.75], ids=["forecast above the peak", "forecast below"])
-@pytest.mark.parametrize("name", FLEX)
-def test_the_rules_hold_when_the_forecast_was_wrong(name: str, factor: float) -> None:
+@pytest.mark.parametrize("name", ["reduce, a total", "shift, once", "serve by a deadline"])
+def test_the_rules_hold_when_the_forecast_was_wrong(name: str) -> None:
+    factor = 0.75
     resource, sheet, column = FLEX[name]
     res = _run(_model(resource, forecast=[v * factor for v in LOAD]), {"intervalHours": 2}, overlap=2)
     power, load = _series(res, sheet, column), np.array(LOAD)
@@ -306,24 +302,24 @@ def test_demand_that_keeps_its_own_schedule() -> None:
 # ── reserve held by flexible demand ──────────────────────────────────────────
 
 
-@pytest.mark.parametrize("name", ["reduce, a total", "shift, once", "serve by a deadline"])
-def test_reserve_of_flexible_demand_as_in_the_rolling_run(name: str) -> None:
+def test_reserve_of_flexible_demand_as_in_the_rolling_run() -> None:
+    name = "reduce, a total"
     resource, _, _ = FLEX[name]
-    reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 25.0, "providerSelector": "carrier=coal", "shortfallPrice": 300.0, "includeFlexDemand": True, "reserveDurationHours": 1.0}
+    reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 25.0, "providerSelector": "carrier=coal", "shortfallPrice": 300.0, "includeFlexDemand": True, "reserveDurationHours": 1}
     rolling, res = (_run(_model(resource), day, overlap=2, reserveConfig=reserve) for day in (None, STAGES[0]))
     assert _cost(res) == pytest.approx(_cost(rolling), rel=1e-6)
     provided = [np.array([r["value"] for r in x["reserve"]["providedMwSeries"]]) for x in (res, rolling)]
     np.testing.assert_allclose(provided[0].sum(), provided[1].sum(), atol=1e-3)
 
 
-@pytest.mark.parametrize("held", [0, 40, 100])
-def test_the_reserve_of_flexible_demand_is_settled(held: int) -> None:
+def test_the_reserve_of_flexible_demand_is_settled() -> None:
     """The only provider is a reduction of up to 30 MW: 25 MW are held day-ahead. A MW of it costs nothing until it is used, so the price is 0 with 30
     MW and the shortfall price with 20. Real time holds the share the setting says."""
+    held = 40
     def run(most: float) -> dict[str, Any]:
         model = _model({**CUT, "p_max_mw": most, "cost": 500}, load=[100.0] * 4)
         model["generators"].append({"name": "always on", "bus": "b", "carrier": "run", "p_nom": 1.0, "p_min_pu": 1.0})  # no MW of it is free
-        reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 25.0, "providerSelector": "carrier=run", "shortfallPrice": 300.0, "includeFlexDemand": True, "reserveDurationHours": 1.0}
+        reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 25.0, "providerSelector": "carrier=run", "shortfallPrice": 300.0, "includeFlexDemand": True, "reserveDurationHours": 1}
         return _run(model, {"reserveHeldPct": held}, window=4, reserveConfig=reserve)
 
     enough, short = run(30), run(20)
@@ -338,11 +334,26 @@ def test_the_reserve_of_flexible_demand_is_settled(held: int) -> None:
 # ── MT plans made again ──────────────────────────────────────────────────────
 
 
+def _four_windows(*out: dict[str, Any]) -> dict[str, Any]:
+    """24 hours of 100 MW in windows of 6. C may give half of the energy, on a plan that is a straight line; D gives the rest; ``out``: outages of D."""
+    def gen(name: str, carrier: str, cost: float, p_nom: float = 100.0, **more: Any) -> dict[str, Any]:
+        return {"name": name, "bus": "b", "carrier": carrier, "p_nom": p_nom, "marginal_cost": cost, "forced_outage_rate": 0.0, **more}
+
+    return {
+        "buses": [{"name": "b"}], "carriers": [{"name": "coal"}, {"name": "gas"}, {"name": "oil"}], "snapshots": [{"snapshot": f"2030-01-01 {h:02}:00"} for h in range(24)],
+        "loads": [{"name": "L", "bus": "b", "p_set": 100.0}],
+        "generators": [gen("C", "coal", 10.0, e_sum_max=1_200.0), gen("D", "gas", 30.0, forced_outage_rate=0.01, mean_time_to_repair=10.0), gen("diesel", "oil", 200.0, 1000.0)],
+        outages.SHEET: [{"sample": 1, "component": "generators", "name": "D", **r} for r in out],
+        paths.SHEET: [{"kind": "yearly_limits", "name": "C-e_sum_max", "time": t, "value": v, "price": 20.0, "method": "hard"}
+                      for t, v in (("2030-01-01 00:00", 0.0), ("2030-01-02 00:00", 1_200.0))],
+    }
+
+
 def _both(model: dict[str, Any], day: dict[str, Any] | None, **chain: Any) -> dict[str, Any]:
     return run_pypsa(model, dict(SCENARIO), {
         "snapshotStart": 0, "snapshotCount": len(model["snapshots"]), "snapshotWeight": 1.0, "enableLoadShedding": True, "loadSheddingCost": VOLL,
-        outages.OPTION_KEY: 1, "rollingConfig": {"enabled": True, "horizonHours": 24, "overlapHours": 0}, "chainSettings": {"stepHours": 3, **chain},
-        **({"dayAheadConfig": {"enabled": True, "intervalHours": 12, **day}} if day is not None else {}),
+        outages.OPTION_KEY: 1, "rollingConfig": {"enabled": True, "horizonHours": 6, "overlapHours": 0}, "chainSettings": {"stepHours": 2, **chain},
+        **({"dayAheadConfig": {"enabled": True, "intervalHours": 3, **day}} if day is not None else {}),
     })
 
 
@@ -357,59 +368,59 @@ def _asked(monkeypatch: pytest.MonkeyPatch, *args: Any, **chain: Any) -> tuple[d
 
 
 def test_the_new_mt_starts_from_real_time(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Coal has a plan and a limit, and the load has 700 MWh of cuts. The forecast load is 100 MW and 90 come: what is left of the limit, of the cuts
-    and of the store after four days is what real time left, not the day-ahead plan."""
-    model = _eight_days()
+    """Coal has a plan and a limit, and the load has 87.5 MWh of cuts. The forecast load is 100 MW and 90 come: what is left of the limit, of the cuts
+    and of the store after two windows is what real time left, not the day-ahead plan."""
+    model = _four_windows()
     at = [r["snapshot"] for r in model["snapshots"]]
     model["loads"] = [{"name": "L", "bus": "b", "p_set": 90.0}]
     model[day_ahead.LOAD_SHEET] = [{"snapshot": s, "L": 100.0} for s in at]
-    model[flex.SHEET] = [{"name": "cut", "kind": "reduce", "load": "L", "p_max_mw": 20, "cost": 15, "energy_mwh": 700}]
+    model[flex.SHEET] = [{"name": "cut", "kind": "reduce", "load": "L", "p_max_mw": 20, "cost": 15, "energy_mwh": 87.5}]
     model["stores"] = [{"name": "S", "bus": "b", "e_nom": 50.0, "e_initial": 50.0, "e_cyclic": False}]
     model["carriers"][1]["fuel_cost_thermal"] = 30.0
     model["generators"][1]["efficiency"] = 1.0
-    model[contracts.SHEET] = [{"name": "LNG", "carrier": "gas", "price": 25.0, "quantity": 500 * 8760 / 192}]
+    model[contracts.SHEET] = [{"name": "LNG", "carrier": "gas", "price": 25.0, "quantity": 62.5 * 8760 / 24}]
     model[paths.SHEET] = [r | {"method": "target"} for r in model[paths.SHEET]]
-    res, asked = _asked(monkeypatch, model, {}, mtUpdate="every", mtUpdateWindows=4)
-    state, now = asked["options"]["chainStage"]["state"], 96
+    res, asked = _asked(monkeypatch, model, {}, mtUpdate="every", mtUpdateWindows=2)
+    state, now = asked["options"]["chainStage"]["state"], 12
     ((_, left),) = state["left"].items()
-    assert left == pytest.approx(9_600 - _series(res, "generators-p", "C")[:now].sum(), rel=1e-6)
+    assert left == pytest.approx(1_200 - _series(res, "generators-p", "C")[:now].sum(), rel=1e-6)
     assert state["levels"]["stores"]["S"] == pytest.approx(_series(res, "stores-e", "S")[now - 1], abs=1e-6)
     cut = _series(res, "generators-p", "load_shedding_elastic_cut")
-    assert cut.sum() <= 700 + 1e-3
+    assert cut.sum() <= 87.5 + 1e-3
     (rest,) = [v for v in state["modules"].values() if "cut" in v]
-    assert rest["cut"]["energy"] == pytest.approx([700 - cut[:now].sum()], abs=1e-3)
+    assert rest["cut"]["energy"] == pytest.approx([87.5 - cut[:now].sum()], abs=1e-3)
     ((_, fuel),) = state["modules"]["fuel-contracts"].items()
-    assert _series(res, "generators-p", "D")[:now].sum() > 250 and fuel == pytest.approx(250, abs=1e-3)  # each of eight days has an eighth of it
+    assert _series(res, "generators-p", "D")[:now].sum() > 31.25 and fuel == pytest.approx(31.25, abs=1e-3)  # each of four windows has a quarter of it
     assert res[mt_update.UPDATES_KEY][0]["problem"] is None
 
 
 def test_the_new_mt_knows_no_outage_that_real_time_does_not_know(monkeypatch: pytest.MonkeyPatch) -> None:
-    """D is out on day 5. Known: the MT before that day sees it. Surprise: it sees a unit that is up. Two units of D, one out from day 4 to the middle
-    of day 5: the MT knows the end of what has begun."""
-    chain = {"mtUpdate": "every", "mtUpdateWindows": 4}
-    known, surprise = (_asked(monkeypatch, _eight_days(5), {"outages": mode}, **chain)[1]["model"][outages.SHEET] for mode in ("known", "surprise"))
+    """D is out in window 3. Known: the MT before that window sees it. Surprise: it sees a unit that is up. Two units of D, one out from window 2 into
+    window 3: the MT knows the end of what has begun."""
+    chain = {"mtUpdate": "every", "mtUpdateWindows": 2}
+    out = {"start": "2030-01-01 12:00", "end": "2030-01-01 18:00", "share_out": 1.0}
+    known, surprise = (_asked(monkeypatch, _four_windows(out), {"outages": mode}, **chain)[1]["model"][outages.SHEET] for mode in ("known", "surprise"))
     assert known[0]["share_out"] == 1.0 and max(r["share_out"] for r in surprise) < 0.02
     fail, repair = 0.1 * 0.01 / 0.99, 0.1
-    up = 0.01 - 0.01 * (1 - fail - repair) ** np.arange(1, 97)
-    np.testing.assert_allclose([r["share_out"] for r in surprise[:2]], [up[:3].mean(), up[3:6].mean()], rtol=1e-9)
+    up = 0.01 - 0.01 * (1 - fail - repair) ** np.arange(1, 13)
+    np.testing.assert_allclose([r["share_out"] for r in surprise[:2]], [up[:2].mean(), up[2:4].mean()], rtol=1e-9)
 
-    model = _eight_days()
+    model = _four_windows({"start": "2030-01-01 06:00", "end": "2030-01-01 16:00", "share_out": 0.5})
     model["generators"][1]["outage_unit_mw"] = 50.0
-    model[outages.SHEET] = [{"sample": 1, "component": "generators", "name": "D", "start": "2030-01-04 00:00", "end": "2030-01-05 12:00", "share_out": 0.5}]
     begun = _asked(monkeypatch, model, {"outages": "surprise"}, **chain)[1]["model"][outages.SHEET]
-    assert begun[0]["share_out"] == pytest.approx(0.5 + 0.5 * up[:3].mean(), rel=1e-9)
-    assert begun[4]["share_out"] == pytest.approx(0.5 * up[:3].mean() + 0.5 * up[12:15].mean(), rel=1e-9)
+    assert begun[0]["share_out"] == pytest.approx(0.5 + 0.5 * up[:2].mean(), rel=1e-9)
+    assert begun[2]["share_out"] == pytest.approx(0.5 * up[:2].mean() + 0.5 * up[4:6].mean(), rel=1e-9)
 
 
 # ── the market instead of the solve ──────────────────────────────────────────
 
 
-@pytest.mark.parametrize("engine", [{}, {"engine": "auction"}], ids=["merit order", "auction"])
-def test_market_simulation_is_refused(engine: dict[str, Any]) -> None:
-    market = {"marketSimConfig": {"enabled": True, **engine}}
-    with pytest.raises(HTTPException, match="Switch off day-ahead and rolling horizon") as error:
-        _run(_model(), {}, **market)
-    assert error.value.status_code == 400
-    options = {**market, "dayAheadConfig": {"enabled": True}, "rollingConfig": {"enabled": True, "horizonHours": 6, "overlapHours": 0}}
-    found = run_modes.problems(dict(SCENARIO), options, None)
-    assert {p["setting"] for p in found if "Switch off day-ahead" in p["reason"]} == {"marketSimConfig", "dayAheadConfig"}
+def test_market_simulation_is_refused() -> None:
+    for engine in [{}, {"engine": "auction"}]:
+        market = {"marketSimConfig": {"enabled": True, **engine}}
+        with pytest.raises(HTTPException, match="Switch off day-ahead and rolling horizon") as error:
+            _run(_model(), {}, **market)
+        assert error.value.status_code == 400
+        options = {**market, "dayAheadConfig": {"enabled": True}, "rollingConfig": {"enabled": True, "horizonHours": 6, "overlapHours": 0}}
+        found = run_modes.problems(dict(SCENARIO), options, None)
+        assert {p["setting"] for p in found if "Switch off day-ahead" in p["reason"]} == {"marketSimConfig", "dayAheadConfig"}

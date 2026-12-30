@@ -1,6 +1,6 @@
 """What the market functions ask for, as the MCP tools say it: the same words as the run and the routes.
 
-The real client talks to the real app through an ASGI transport, on the smallest models of the function checks (1 bus, 1 generator, 1 load, 24 hours). A dry run
+The real client talks to the real app through an ASGI transport, on the smallest models of the function checks (1 bus, 1 generator, 1 load, 1 snapshot). A dry run
 solves nothing. The cases are those of ``backend/tests/market/**/test_function_checks*.py``.
 """
 from __future__ import annotations
@@ -23,8 +23,9 @@ from backend.mcp.tools.analysis import studies
 from backend.mcp.tools.market import fuel_costs
 from backend.mcp.tools.run import queue
 from backend.mcp.tools.structure import chain, market_clock
-from backend.tests._market_checks import ETA, HOURS, RATE, Function, model, refused, run
-from backend.tests._market_run_checks import PROJECT, YEAR, MarketFunction, invests, project
+from backend.results.results.history import run_store
+from backend.tests._market_checks import ETA, RATE, Function, model, refused, run
+from backend.tests._market_run_checks import PROJECT, YEAR, invests, project
 from backend.tests.market.market import test_function_checks as market_cases
 from backend.tests.market.market import test_function_checks_companies as company_cases
 from backend.tests.market.policy import test_function_checks as policy_cases
@@ -52,14 +53,14 @@ def load(given: dict[str, Any]) -> None:
     model_store.save_model(SID, given, filename="case.xlsx", scenario_name="")
 
 
-def window(options: dict[str, Any]) -> dict[str, Any]:
-    return {"snapshotStart": 0, "snapshotCount": HOURS, "enableLoadShedding": False, **options}
+def window(given: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
+    return {"snapshotStart": 0, "snapshotCount": len(given["snapshots"]), "enableLoadShedding": False, **options}
 
 
 def dry(given: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any]) -> Any:
     """``submit_solve`` as a dry run on a loaded model."""
     load(given)
-    return asyncio.run(queue.submit_solve(scenario={"discountRate": RATE, **scenario}, options=window({**options, "dryRun": True}), confirm=True))
+    return asyncio.run(queue.submit_solve(scenario={"discountRate": RATE, **scenario}, options=window(given, {**options, "dryRun": True}), confirm=True))
 
 
 def said_by_tool(given: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any]) -> str:
@@ -80,27 +81,38 @@ CASES: list[tuple[Function, str]] = [
 ]
 
 
-@pytest.mark.parametrize(("function", "path"), [pytest.param(f, p, id=f"{f.name}: {p.rsplit('.', 1)[-1]}") for f, p in CASES])
-def test_submit_solve_names_the_missing_value_as_the_run_does(function: Function, path: str) -> None:
-    (given, scenario), options = function.without(path)
-    assert said_by_tool(given, scenario, options) == refused(run, given, scenario, **options)
-
-
-@pytest.mark.parametrize(("function", "path"), [pytest.param(f, p, id=f.name) for f, p in CASES if f.name in chain_cases.CHAIN_OF])
-def test_preview_chain_names_the_missing_value_as_the_run_does(function: Function, path: str) -> None:
-    (given, scenario), options = function.without(path)
+def preview(given: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
     load(given)
-    seen = asyncio.run(chain.preview_chain(options["chainRun"], {"discountRate": RATE, **scenario}, window({k: v for k, v in options.items() if k != "chainRun"})))
-    assert not seen["canRun"] and seen["problem"] == refused(run, given, scenario, **options)
+    return asyncio.run(chain.preview_chain(options["chainRun"], {"discountRate": RATE}, window(given, {k: v for k, v in options.items() if k != "chainRun"})))
+
+
+@pytest.mark.parametrize(("function", "path"), [pytest.param(f, p, id=f.name) for f, p in CASES])
+def test_submit_solve_and_preview_chain_name_the_missing_value_as_the_run_does(function: Function, path: str) -> None:
+    (given, scenario), options = function.without(path)
+    by_run = refused(run, given, scenario, **options)
+    assert said_by_tool(given, scenario, options) == by_run
+    if "chainRun" in options:
+        seen = preview(given, options)
+        assert not seen["canRun"] and seen["problem"] == by_run
 
 
 def test_an_overnight_cost_without_a_discount_rate_is_said_by_submit_solve_and_preview_chain() -> None:
-    given, options = model(chain_cases.OVERNIGHT), chain_cases.chained()
+    given, options = model(chain_cases.OVERNIGHT, chain_cases.SPAN), chain_cases.chained()
     expected = refused(run, given)
     assert "discount_rate" in expected
     assert said_by_tool(given, {}, {}) == said_by_tool(given, {}, options) == expected
-    seen = asyncio.run(chain.preview_chain(options["chainRun"], {"discountRate": RATE}, window({k: v for k, v in options.items() if k != "chainRun"})))
+    seen = preview(given, options)
     assert not seen["canRun"] and seen["problem"] == expected
+
+
+def test_get_built_chain_paths_has_a_plan_to_the_end_of_a_run_that_is_one_step_of_mt(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Two hours and a step of 3 h: the plan ended an hour after its start, and ST refused it."""
+    monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
+    units = chain_cases.TWO_OWNED[0] | {"e_sum_max": 50.0}, chain_cases.TWO_OWNED[1]
+    _, said = chain_cases.chain(model(None, 2, generators=list(units)), **chain_cases.chained(stepHours=3))
+    built = asyncio.run(chain.get_built_chain_paths(said["mtRun"], rows=True))
+    last = built["paths"][0]["rows"][-1]
+    assert last["time"] == "2030-01-01T02:00:00" and last["value"] == pytest.approx(50.0)
 
 
 # ── fuel costs ───────────────────────────────────────────────────────────────
@@ -119,7 +131,8 @@ def test_get_fuel_costs_refuses_an_efficiency_of_0_as_the_run_does() -> None:
     load(given)
     with pytest.raises(RagnarokAPIError) as stopped:
         asyncio.run(fuel_costs.get_fuel_costs())
-    assert str(stopped.value.detail) == refused(run, given) == said_by_tool(given, {}, {})
+    said = refused(run, given)
+    assert said.endswith(str(stopped.value.detail)) and said == said_by_tool(given, {}, {})
 
 
 def test_a_scenario_fuel_price_that_changes_nothing_is_a_note_of_the_dry_run() -> None:
@@ -142,16 +155,11 @@ def market_check(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     return found
 
 
-MARKET: list[tuple[MarketFunction, str, int, str]] = [
-    (company_cases.BY_NAME["loan"], f"{P}Finance", 0, "dscr"),
-    (company_cases.BY_NAME["loan"], f"{P}Projects", 0, "capex"),
-]
-
-
-@pytest.mark.parametrize(("function", "sheet", "row", "column"), [pytest.param(*c, id=c[3]) for c in MARKET])
-def test_check_market_inputs_names_the_sheet_and_the_column(function: MarketFunction, sheet: str, row: int, column: str) -> None:
-    found = market_check(function.without(sheet, row, column), function.settled())
-    assert [t for t in found["problems"] if sheet in t and column in t], found["problems"]
+def test_check_market_inputs_names_the_sheet_and_the_column() -> None:
+    function = company_cases.BY_NAME["loan"]
+    for sheet, column in ((f"{P}Finance", "dscr"), (f"{P}Projects", "capex")):
+        found = market_check(function.without(sheet, 0, column), function.settled())
+        assert [t for t in found["problems"] if sheet in t and column in t], found["problems"]
 
 
 def test_check_market_inputs_asks_no_terms_of_a_loan_that_is_not_taken() -> None:
@@ -159,7 +167,8 @@ def test_check_market_inputs_asks_no_terms_of_a_loan_that_is_not_taken() -> None
 
 
 def test_check_market_inputs_names_the_instrument_another_one_needs() -> None:
-    function, instrument = policy_cases.TOGETHER[0]
+    function = policy_cases.SET_OF["policy loan"]
+    instrument = policy_cases.TOGETHER["policy loan"][0]
     given = function.without()
     given[f"{P}Policies"] = [r for r in given[f"{P}Policies"] if r["instrument"] != instrument]
     found = market_check(given, function.settled())

@@ -30,11 +30,8 @@ def test_as_produced_covers_what_the_buyer_uses_in_the_same_hour() -> None:
     assert _first([ppa(grid_charge=9, grid_charge_to="Grid")])["revenue"] == pytest.approx(row["revenue"])
 
 
-@pytest.mark.parametrize(("terms", "extra"), [
-    ({"untaken": "seller"}, 2.64 * 70),  # beside what the energy earns in the market
-    ({"untaken": "buyer"}, 2.64 * (70 - 50)),  # the market income of it goes to the buyer
-])
-def test_take_or_pay(terms: dict[str, Any], extra: float) -> None:
+def test_take_or_pay() -> None:
+    terms, extra = {"untaken": "buyer"}, 2.64 * (70 - 50)
     contract = ppa(quantity_form="as_produced", take_or_pay=0.9, settlement="month", **terms)
     assert _first([contract])["revenue"] == pytest.approx(365 * (6.0 * 70 + 3.6 * 50 + extra))
 

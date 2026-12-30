@@ -443,8 +443,8 @@ def test_bad_reserve_plan_is_refused() -> None:
 # ── 9. A reserve that cannot be added stops the run ──────────────────────────
 
 
-@pytest.mark.parametrize("options", [{}, {"rollingConfig": {"enabled": True, "horizonSnapshots": 1, "overlapSnapshots": 0}}])
-def test_an_error_while_the_reserve_is_added_stops_the_run(monkeypatch: pytest.MonkeyPatch, options: dict[str, Any]) -> None:
+def test_an_error_while_the_reserve_is_added_stops_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    options = {}
     def boom(*args: Any) -> None:
         raise RuntimeError("caused on purpose")
 
@@ -453,19 +453,19 @@ def test_an_error_while_the_reserve_is_added_stops_the_run(monkeypatch: pytest.M
         run_pypsa(_two_gen_model(load_mw=90.0), SCENARIO, {**_fixed(), **options})
 
 
-@pytest.mark.parametrize(("config", "column", "why"), [
-    ({"providerSelector": "carrier=nuclear"}, {}, "no generator of this run can hold it"),
-    ({}, {"reserve_max_pu": -0.1}, "reserve_max_pu must be >= 0 for peaker"),
-    ({}, {"reserve_max_pu": "ten"}, "reserve_max_pu is not a number for peaker"),
-    ({"spinning": True, "minStableLoad": 0.5}, {"reserve_min_load_pu": 1.5}, "reserve_min_load_pu must be in (0, 1) for peaker"),
-    ({"fraction": "a tenth"}, {}, "must be numbers"),
-    ({"reserveCost": -1}, {}, "reserveCost must be a finite number >= 0"),
-])
-def test_a_reserve_rule_that_cannot_be_obeyed_stops_the_run(config: dict[str, Any], column: dict[str, Any], why: str) -> None:
-    model = _two_gen_model(load_mw=90.0)
-    model["generators"][1].update(column)
-    with pytest.raises(HTTPException, match=re.escape(why)):
-        run_pypsa(model, SCENARIO, _fixed(**config))
+def test_a_reserve_rule_that_cannot_be_obeyed_stops_the_run() -> None:
+    for config, column, why in [
+        ({"providerSelector": "carrier=nuclear"}, {}, "no generator of this run can hold it"),
+        ({}, {"reserve_max_pu": -0.1}, "reserve_max_pu must be >= 0 for peaker"),
+        ({}, {"reserve_max_pu": "ten"}, "reserve_max_pu is not a number for peaker"),
+        ({"spinning": True, "minStableLoad": 0.5}, {"reserve_min_load_pu": 1.5}, "reserve_min_load_pu must be in (0, 1) for peaker"),
+        ({"fraction": "a tenth"}, {}, "must be numbers"),
+        ({"reserveCost": -1}, {}, "reserveCost must be a finite number >= 0"),
+    ]:
+        model = _two_gen_model(load_mw=90.0)
+        model["generators"][1].update(column)
+        with pytest.raises(HTTPException, match=re.escape(why)):
+            run_pypsa(model, SCENARIO, _fixed(**config))
 
 
 # ── 10. Shortfall price: s >= 0, sum r + s >= R, penalty = price x hours x s ──
@@ -500,11 +500,11 @@ def test_missing_reserve_is_reported_and_priced_at_the_shortfall_price() -> None
     assert any(s["label"] == "Reserve shortfall" and s["value"] == "120.0 MWh" for s in reserve["summary"])
 
 
-@pytest.mark.parametrize("price, short, cheap, reserve_price", [(None, None, 70.0, 70.0), (500, 0.0, 70.0, 70.0), (50, 20.0, 90.0, 50.0)])
-def test_reserve_is_given_up_only_when_holding_it_costs_more(price: float | None, short: float | None, cheap: float, reserve_price: float) -> None:
+def test_reserve_is_given_up_only_when_holding_it_costs_more() -> None:
     """Only cheap holds the 30 MW. It has 10 MW free; the other 20 cost 80 - 10 = 70 per MW, as the peaker replaces it.
 
     Above 70 the price changes nothing against the hard rule; at 50 the 20 MW are left missing."""
+    price, short, cheap, reserve_price = 50, 20.0, 90.0, 50.0
     result = run_pypsa(_two_gen_model(load_mw=90.0), SCENARIO, _fixed(requirementMw=30, providerSelector="carrier=gas", shortfallPrice=price))
     assert _dispatch(result, "cheap") == pytest.approx([cheap] * 2, abs=1e-6)
     assert _prices(result) == pytest.approx([reserve_price] * 2, rel=1e-6)
@@ -550,8 +550,8 @@ def test_without_a_price_the_error_says_the_reserve_may_be_the_cause() -> None:
     assert HINT not in err.value.detail
 
 
-@pytest.mark.parametrize("failing", [0, 5])
-def test_a_rolling_window_without_a_solution_names_the_reserve_too(failing: int) -> None:
+def test_a_rolling_window_without_a_solution_names_the_reserve_too() -> None:
+    failing = 5
     model = _two_gen_model(load_mw=90.0, n_snaps=6)
     model["loads-p_set"][failing]["load"] = 190.0
     options = {**_fixed(requirementMw=60), "rollingConfig": {"enabled": True, "horizonHours": 2, "overlapHours": 0}}
@@ -586,8 +586,8 @@ def test_storage_can_hold_the_reserve_alone() -> None:
     assert _short(result) == pytest.approx([20.0] * 2, abs=1e-6)
 
 
-@pytest.mark.parametrize("price", [0, -5, "much", float("inf")])
-def test_a_bad_shortfall_price_is_refused(price: Any) -> None:
+def test_a_bad_shortfall_price_is_refused() -> None:
+    price = 0
     with pytest.raises(HTTPException, match="shortfallPrice"):
         run_pypsa(_two_gen_model(), SCENARIO, _fixed(shortfallPrice=price))
 

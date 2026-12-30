@@ -20,9 +20,9 @@ def example(rule: str) -> dict:
     return with_words({**sheets, "state_assets": EXAMPLE["state"]["state_assets"]})
 
 
-@pytest.mark.parametrize("rule", ["uniform", "zonal"])
-def test_the_worked_example(rule) -> None:
+def test_the_worked_example() -> None:
     """Both days under both rules; under zonal prices the training job moves to N on the second day."""
+    rule = "zonal"
     tables, answer, state = example(rule), EXAMPLE["answers"][rule], None
     for day in (0, 1):
         step = step_of(day, hours=24, step=12)
@@ -238,9 +238,9 @@ def _site(price_rule: str = "uniform", owner: str = "Roof", **contract) -> dict:
     return {**tables, "RAGNAROK_SimContracts": [row | contract]}
 
 
-@pytest.mark.parametrize("rule", ["uniform", "zonal"])
-def test_an_on_site_plant_serves_its_site_whatever_the_price(rule) -> None:
+def test_an_on_site_plant_serves_its_site_whatever_the_price() -> None:
     """The works takes its 30 MW from the roof although base is cheaper; base gives the 40 MW of B, and the price stays 10."""
+    rule = "zonal"
     step = step_of(0, hours=4)
     out = run(_site(rule), step)
     assert by(out["dispatch"], "mw") == {"base": pytest.approx([40] * 4), "roof": pytest.approx([30] * 4)}

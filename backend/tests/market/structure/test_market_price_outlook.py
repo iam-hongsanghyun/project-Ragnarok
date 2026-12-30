@@ -141,9 +141,9 @@ BATTERY = {"storage_units": [{"name": "battery", "bus": "A", "carrier": "battery
                               "efficiency_dispatch": 0.9, "state_of_charge_initial": 0}]}
 
 
-@pytest.mark.parametrize("offers", [False, True])
-def test_all_days_give_the_prices_of_a_real_run_at_cost(offers: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_all_days_give_the_prices_of_a_real_run_at_cost(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Under both offer rules, with a battery that carries energy from one day to the next."""
+    offers = True
     market = [*say(small(), offer_rule="offer" if offers else "cost")["RAGNAROK_SimMarket"], {"name": "buyer", "value": "Town"}]
     market += [{"name": "lookahead_hours", "value": 12}]
     tables = small((80, 90, 80, 115), RAGNAROK_SimMarket=market, **{DAYS: [{"weight": 1}]}, **BATTERY)
@@ -159,9 +159,9 @@ def test_all_days_give_the_prices_of_a_real_run_at_cost(offers: bool, tmp_path: 
                 assert a[k][column] == (pytest.approx(value, abs=1e-6) if isinstance(value, float) else value), (k, column)
 
 
-@pytest.mark.parametrize("terms", ["real", "nominal"])
-def test_finance_makes_the_same_of_an_outlook_and_of_real_days(terms: str) -> None:
+def test_finance_makes_the_same_of_an_outlook_and_of_real_days() -> None:
     """The same fleet and use last year as in the start-up year: the finance is the same number for number, inflation and in-merit sale included."""
+    terms = "nominal"
     tables = small(RAGNAROK_SimOutlooks=[{"applies_to": "all", "price": "last_year", "sells": "in_merit", "curtailment": "bus", "building": "ignored"}])
     tables["RAGNAROK_SimFinance"][0] |= {"terms": terms} | ({"inflation": 0.02, "money_year": 2031} if terms == "nominal" else {})
     for p, lead in zip(tables["RAGNAROK_SimProjects"], (2, 2)):

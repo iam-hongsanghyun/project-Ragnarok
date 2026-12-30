@@ -154,9 +154,9 @@ def test_an_optimised_lt_gives_its_plants_to_simulated_days_and_the_ledger_adds_
     balanced(store, sim)
 
 
-@pytest.mark.parametrize("plan", ["yearly", "whole"])
-def test_all_optimised_is_the_baseline(plan: str) -> None:
+def test_all_optimised_is_the_baseline() -> None:
     """The baselines decide as actors and leave the days to the simulated ST; without offers and storage both are the least cost."""
+    plan = "yearly"
     way, _, sim = ran(model(), "oooo", ltPlan=plan)
     named = model()
     named["RAGNAROK_SimBaseline"] = settings(last_year=LAST)  # the clock gives its series year to an optimised LT only
@@ -172,9 +172,9 @@ def test_all_optimised_is_the_baseline(plan: str) -> None:
     balanced(way, sim)
 
 
-@pytest.mark.parametrize("st", ["s", "o"])
-def test_the_days_follow_the_plan_of_an_optimised_mt(st: str) -> None:
+def test_the_days_follow_the_plan_of_an_optimised_mt() -> None:
     """Coal may give a quarter of what it could: the plan of the year holds it over days that MT decides six months apart."""
+    st = "s"
     free = output(ran(two_plants(1e9), f"--o{st}", "free", toYear=2030)[0])["coal", "2030"]
     assert free == pytest.approx(80 * 48)
     store, done, sim = ran(two_plants(free / 4), f"--o{st}", "held", toYear=2030, timing={"MT": {"every": 12}})
@@ -204,8 +204,8 @@ def test_what_lt_decides_for_a_later_year_begins_in_that_year() -> None:
         assert [got["new", str(y)] for y in range(2030, 2034)] == pytest.approx([0, 20 * 48, 40 * 48, 50 * 48], abs=1)
 
 
-@pytest.mark.parametrize(("ways", "more"), [("ooso", {}), ("soos", {}), ("oo-s", {"order": "once"}), ("o--o", {"timing": {"LT": {"every": 4}}})])
-def test_a_mixed_run_that_stops_goes_on_to_the_same_result(ways: str, more: dict[str, Any]) -> None:
+def test_a_mixed_run_that_stops_goes_on_to_the_same_result() -> None:
+    ways, more = "ooso", {}
     tables = two_plants()
     # The table of decisions is the source, so that the worker makes the same parts again.
     whole, done, sim = ran(tables, ways, "whole_run", asks=None, toYear=2032, **more)

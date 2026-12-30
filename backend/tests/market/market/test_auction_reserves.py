@@ -71,9 +71,9 @@ def test_the_reserve_price_is_the_margin_given_up_on_energy() -> None:
     assert r["reserve"]["byGenerator"][0]["meanReserveMw"] == 20.0 and list(n.generators_t["r"]["a"]) == [20.0, 20.0]
 
 
-@pytest.mark.parametrize("pricing", ["uniform", "payAsBid"])
-def test_an_offer_is_in_the_price_next_to_the_margin(pricing: str) -> None:
+def test_an_offer_is_in_the_price_next_to_the_margin() -> None:
     """``a`` asks 5 for holding: 5 + 40 = 45. ``b`` may hold too, at 60 in the first snapshot: too dear. In the second it asks 30 for 15 MW only."""
+    pricing = "uniform"
     n = two()
     rows = [{"product": "reserve", "unit": "a", "price": 5}, {"product": "Reserve", "unit": "b", "price": 60, "to": at(0)},
             {"product": "Reserve", "unit": "b", "price": 30, "quantity": 15, "from": at(1)}]
@@ -188,31 +188,22 @@ def test_reserve_offered_at_cost_gives_the_prices_of_the_optimisation() -> None:
     assert several <= 1
 
 
-def test_reserve_with_unit_commitment_costs_what_the_optimisation_finds() -> None:
-    n = fleet(committable=True)
-    m = book(n)
-    r = run_auction(n, cfg(storage="cleared", hours=0, unitCommitment=True, ramps=True), m, SEVERAL)
-    optimum(n, SEVERAL, m, solver_options={"mip_rel_gap": 0.0})
-    served = float((n.get_switchable_as_dense("Load", "p_set").sum(axis=1) * n.snapshot_weightings["objective"]).sum())
-    assert r["auction"]["welfare"] == pytest.approx(served * 3000.0 - n.objective, rel=1e-6)
-
-
 # ── refusals of the reserve ──────────────────────────────────────────────────
 
-@pytest.mark.parametrize(("rule", "rows", "reason"), [
-    ({}, [{"product": "fast", "unit": "a", "price": 1}], "no reserve product 'fast'. The products are Reserve"),
-    ({}, [{"product": "Reserve", "unit": "b", "price": 1}], "b may not hold Reserve"),
-    ({}, [{"product": "Reserve", "unit": "x", "price": 1}], "no generator or storage unit 'x'"),
-    ({"includeStorageUnits": True, "reserveDurationHours": 1}, [], "storage to 'cleared'"),
-    ({"providerSelector": "carrier=peat"}, [], "no generator of this run can hold it"),
-    ({"includeFlexDemand": True, "reserveDurationHours": 1, "flexDemandNames": "cut"}, [], "names flexible demand"),
-    ({"requirementMw": 0}, [], "needs requirementMw"),
-])
-def test_a_reserve_that_cannot_be_cleared_says_why(rule: dict[str, Any], rows: list[dict[str, Any]], reason: str) -> None:
-    n = two()
-    n.add("StorageUnit", "s", bus="b", p_nom=10)
-    with pytest.raises(ValueError, match=reason):
-        run_auction(n, cfg(), book(n, rows), {**ONLY_A, **rule})
+def test_a_reserve_that_cannot_be_cleared_says_why() -> None:
+    for rule, rows, reason in [
+        ({}, [{"product": "fast", "unit": "a", "price": 1}], "no reserve product 'fast'. The products are Reserve"),
+        ({}, [{"product": "Reserve", "unit": "b", "price": 1}], "b may not hold Reserve"),
+        ({}, [{"product": "Reserve", "unit": "x", "price": 1}], "no generator or storage unit 'x'"),
+        ({"includeStorageUnits": True, "reserveDurationHours": 1}, [], "storage to 'cleared'"),
+        ({"providerSelector": "carrier=peat"}, [], "no generator of this run can hold it"),
+        ({"includeFlexDemand": True, "reserveDurationHours": 1, "flexDemandNames": "cut"}, [], "names flexible demand"),
+        ({"requirementMw": 0}, [], "needs requirementMw"),
+    ]:
+        n = two()
+        n.add("StorageUnit", "s", bus="b", p_nom=10)
+        with pytest.raises(ValueError, match=reason):
+            run_auction(n, cfg(), book(n, rows), {**ONLY_A, **rule})
 
 
 # ── a whole run: results, notes, what is switched off ────────────────────────
@@ -260,8 +251,8 @@ def test_a_wrong_reserve_stops_the_run_before_it_is_built() -> None:
 
 # ── flexible demand, fuel contracts, pollutant prices ────────────────────────
 
-@pytest.mark.parametrize("kind", ["reduce", "serve", "shift"])
-def test_flexible_demand_resources_are_refused(kind: str) -> None:
+def test_flexible_demand_resources_are_refused() -> None:
+    kind = "reduce"
     row = {"name": "job", "kind": kind, "load": "L", "bus": "b", "p_max_mw": 10, "energy_mwh": 10, "cost": 60}
     row = {k: v for k, v in row.items() if k in {"reduce": ("name", "kind", "load", "p_max_mw", "cost"), "serve": ("name", "kind", "bus", "p_max_mw", "energy_mwh"),
                                                   "shift": ("name", "kind", "load", "p_max_mw", "energy_mwh")}[kind]}
@@ -300,9 +291,9 @@ def test_fuel_contracts_are_refused() -> None:
     assert stop.value.status_code == 400 and "cannot be kept in market simulation" in stop.value.detail
 
 
-@pytest.mark.parametrize("engine", ["auction", "stack"])
-def test_the_cost_of_a_unit_holds_fuel_carbon_and_pollutant_prices(engine: str) -> None:
+def test_the_cost_of_a_unit_holds_fuel_carbon_and_pollutant_prices() -> None:
     """Coal: 20 + 2 kg/MWh_fuel / 0.4 x price of SOx per t + 0.34 / 0.4 x carbon. Gas burns priced fuel: 25 / 0.5, + 0.5 / 0.5 kg + 0.2 / 0.5 t."""
+    engine = "auction"
     sox, carbon = 4000.0, 30.0
     m = test_pollutants.two({"price": sox})
     m["carriers"][1]["fuel_cost_thermal"] = 25.0

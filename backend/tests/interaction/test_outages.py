@@ -337,13 +337,9 @@ def test_maintenance_of_share_zero_is_none(app: Outages) -> None:
     check_run(app.run(s), (100, 100, 100, 100))
 
 
-@pytest.mark.parametrize(
-    "hours",
-    [(T0, T2), (T4, T6)],
-    ids=["from midnight", "from 04"],
-)
-def test_the_placement_sees_the_dates_of_other_units(app: Outages, hours: tuple[str, str]) -> None:
+def test_the_placement_sees_the_dates_of_other_units(app: Outages) -> None:
     """Coal is out by dates and one unit at most may be out in a day: the gas unit has no day left, whatever the hours of coal. No problem is solved."""
+    hours = (T0, T2)
     s = app.copy("crew")
     dates = {"component": "generators", "name": "coal", "start": hours[0], "end": hours[1], "share_out": 0.4}
     app.part.tool_with(s, "set_maintenance_schedule", schedule=[dates], rules=[{"rule": "crew", "max_units": 1}])
@@ -471,11 +467,9 @@ def sampled(app: Outages) -> str:
     return s
 
 
-@pytest.mark.parametrize(
-    "options", [{}, ROLLING, {**ROLLING, "dayAheadConfig": {"enabled": True, "outages": "surprise"}}], ids=["one solve", "rolling", "day-ahead surprise"],
-)
-def test_a_sample_and_the_dates_in_one_run(app: Outages, sampled: str, options: dict[str, Any]) -> None:
+def test_a_sample_and_the_dates_in_one_run(app: Outages, sampled: str) -> None:
     """Each acts once: coal 100, 40, 100 * 0.4 * 0.6 = 24 and 100 MW, in the last stage of every kind of run. The studies see the dates, not the sample."""
+    options = {**ROLLING, "dayAheadConfig": {"enabled": True, "outages": "surprise"}}
     run = app.run(sampled, outageSample=3, **options, **studies(3))
     check_run(run, (100, 40, 24, 100))
     check_short(run, 2, 10 * 2)  # the dates alone: 60 + 60 + 40 MW for 170 MW

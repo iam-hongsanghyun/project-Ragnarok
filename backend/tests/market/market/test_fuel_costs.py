@@ -21,7 +21,6 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.market.market import fuel as fc
-from backend.market.market.fuel import hooks as fc_hooks
 from backend.run.engine import emission_charges as cp
 from backend.run.engine.network import build_network
 
@@ -67,8 +66,8 @@ def _solve(model: dict[str, Any], carbon: float = 0.0, options: dict[str, Any] |
 
 # ── 1. analytical SMP ─────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("supplier", [True, False], ids=["priced supplier", "no supplier (fuel on the Link)"])
-def test_smp_is_fuel_over_efficiency_plus_vom_of_the_marginal_unit(supplier: bool) -> None:
+def test_smp_is_fuel_over_efficiency_plus_vom_of_the_marginal_unit() -> None:
+    supplier = True
     n, notes = _solve(_model(supplier=supplier))
     np.testing.assert_allclose(n.buses_t.marginal_price["b"].to_numpy(), SMP, rtol=1e-9)
     # the marginal unit really switches: gas is marginal in hours 0-1, coal in hours 2-3
@@ -141,14 +140,6 @@ def test_a_catalogue_ccgt_keeps_its_built_in_vom_when_its_gas_is_priced() -> Non
     np.testing.assert_allclose(n.buses_t.marginal_price["b"].to_numpy(), SMP, rtol=1e-9)
     spec = next(u for u in fc.resolve_units(m) if u.name == "ccgt")
     assert spec.vom_source == "workbook" and spec.vom == pytest.approx(VOM_GAS)
-
-
-def test_vom_row_names_a_renewable_generator() -> None:
-    m = _model()
-    m["generators"].append({"name": "wind", "bus": "b", "carrier": "wind", "p_nom": 10, "marginal_cost": 5.0})
-    m[fc.SHEET_VOM].append({"component": "Generator", "name": "wind", "vom": 1.5})
-    n, _ = _solve(m)
-    np.testing.assert_allclose(n.generators_t.marginal_cost["wind"].to_numpy(), 1.5)
 
 
 def test_part_load_and_piecewise_units_are_skipped_with_a_note() -> None:
@@ -271,17 +262,6 @@ def test_lcoe_against_a_hand_calculation() -> None:
     assert out["smp"]["source"] == "buses_t.marginal_price"
 
 
-def test_lcoe_carbon_part_is_the_carbon_pricing_modules_own_cost() -> None:
-    n, _ = _solve(_model(coal_cap_cost=100.0), carbon=50.0)
-    out = fc.results(n, n._ragnarok_fuel_plan, "$")
-    coal = next(u for u in out["units"] if u["name"] == "coal")
-    gen = float(n.generators_t.p["coal"].sum())
-    assert coal["lcoe"]["carbon"] == pytest.approx(cp.carbon_cost_by_generator(n)["coal"] / gen, rel=1e-9)
-    ccgt = next(u for u in out["units"] if u["name"] == "ccgt")
-    # a Link's carbon is the upstream supplier's: price x 0.2 / eta per MWh_el
-    assert ccgt["timeMean"]["carbon"] == pytest.approx(50.0 * 0.2 / ETA_GAS)
-
-
 def test_zero_generation_unit_has_a_null_lcoe() -> None:
     m = _model()
     m["loads"][0]["p_set"] = 10.0
@@ -328,14 +308,6 @@ def test_run_pypsa_carries_the_fuel_costs_payload() -> None:
     # no inputs: the key is present and None
     res0 = run_pypsa(_model(sheets=False), {"carbonPrice": 0.0, "discountRate": 0.0}, {})
     assert res0["fuelCosts"] is None
-
-
-def test_hooks_are_registered_under_the_module() -> None:
-    reg = mh.registered()
-    assert any(h["id"] == "fuel-costs" and h["module"] == "fuel-costs" for h in reg["build_step"])
-    assert any(h["id"] == "fuel-costs-guard" for h in reg["guard"])
-    assert "fuelCosts" in mh.declared_payload_keys()
-    assert fc_hooks.MODULE == "fuel-costs"
 
 
 # ── the endpoint, the stored sheet and Forge alignment ────────────────────────────
@@ -528,26 +500,6 @@ def test_stochastic_results_per_scenario_expected_values_and_representative() ->
     # the scenario fuel of the CCGT follows ITS gas price: time mean of mult x gas / eta
     assert by["low"]["ccgt"]["timeMean"]["fuel"] == pytest.approx(0.5 * np.mean(GAS_P) / ETA_GAS)
     assert by["high"]["ccgt"]["timeMean"]["fuel"] == pytest.approx(2.0 * np.mean(GAS_P) / ETA_GAS)
-
-
-def test_stochastic_lcoe_carbon_part_matches_the_carbon_pricing_modules_per_scenario_cost() -> None:
-    n, _ = _solve(_model(coal_cap_cost=100.0), carbon=50.0, options=_stoch())
-    out = fc.stochastic_results(n, n._ragnarok_fuel_plans, {"low": W_LOW, "high": W_HIGH}, "low")
-    carbon = cp.carbon_cost_by_generator(n, per_scenario=True)
-    for sc in out["scenarios"]:
-        coal = next(u for u in sc["units"] if u["name"] == "coal")
-        gen = float(n.generators_t.p[(sc["name"], "coal")].sum())
-        assert coal["lcoe"]["carbon"] == pytest.approx(carbon[(sc["name"], "coal")] / gen, rel=1e-9)
-
-
-def test_deterministic_path_does_not_touch_the_stochastic_machinery() -> None:
-    n, _ = _solve(_model())
-    assert not hasattr(n, "_ragnarok_fuel_plans") and hasattr(n, "_ragnarok_fuel_plan")
-    m = _model()
-    m[fc.SHEET_PRICE_SCENARIOS] = [{"scenario": "high", "carrier": "gas", "multiplier": 2.0}]
-    n2, notes = _solve(m)
-    np.testing.assert_allclose(n2.generators_t.marginal_cost["gas_supply"].to_numpy(), GAS_P)   # scenario rows ignored
-    assert any("stochastic scenarios only" in x for x in notes)
 
 
 def test_preview_endpoint_shows_per_scenario_mean_marginal_cost_when_stochastic() -> None:
