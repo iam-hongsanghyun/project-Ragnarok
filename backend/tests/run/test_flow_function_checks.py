@@ -343,6 +343,22 @@ def settling(flow: Flow, *, damping: float, offset: float, **stop: Any) -> dict[
     return flow.run()
 
 
+def test_the_boxes_that_wait_are_in_every_answer(flow: Flow) -> None:
+    flow.open(small())
+    flow.save(box("base", "base"), box("run", "solve", "base"), box("read", "extract", "run", source="total_cost", targetVar="x"))
+    expected = [{"nodeId": "read", "name": "read", "iteration": "default", "waitsFor": ["run"]}]
+    assert flow.client.post("/api/flow/plan", json={"sessionId": SID}).json()["waiting"] == []  # no run has left it yet
+    ran = flow.ask().json()
+    assert ran["waiting"] == expected
+    flow.found["job1"].status, solved = "running", flow.found["job1"].status
+    plans = [flow.client.get("/api/flow", params={"session_id": SID}).json()["plan"], flow.client.post("/api/flow/plan", json={"sessionId": SID}).json()]
+    assert [p["waiting"] for p in plans] == [expected] * 2
+    assert [{s["nodeId"]: s["waitsFor"] for s in p["steps"]} for p in plans] == [{"base": [], "run": [], "read": ["run"]}] * 2
+    flow.found["job1"].status = solved
+    flow.run()
+    assert flow.client.get("/api/flow", params={"session_id": SID}).json()["plan"]["waiting"] == []
+
+
 def loop_of(flow: Flow) -> dict[str, Any]:
     """What the plan and the run say of the loop: the same."""
     planned, ran = flow.client.post("/api/flow/plan", json={"sessionId": SID}).json()["loops"], flow.ask().json()["loops"]

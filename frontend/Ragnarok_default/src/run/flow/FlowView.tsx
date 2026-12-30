@@ -508,13 +508,14 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
       await saveFlowRemote(flow);
       const out = await runFlowRemote({ dryRun });
       setFlow(out.flow);
-      setPlan(out.plan);
+      setPlan({ ...out.plan, waiting: out.waiting });
       setLastEval(out.evaluations ?? []);
       if (out.submittedJobs.length > 0) await onQueueChanged?.();
       setNotice(
         dryRun
           ? `Dry run complete (${out.plan.totalSteps} step(s) checked).`
-          : `Flow run submitted: ${out.submittedJobs.length} solve job(s) queued.`,
+          : `Flow run submitted: ${out.submittedJobs.length} solve job(s) queued.${
+            out.waiting.length > 0 ? ` ${out.waiting.length} box(es) wait for a result: run again when it is there.` : ''}`,
       );
     } catch (err) {
       setNotice(`Run failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -1092,6 +1093,12 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                   )}
                                   <span className="flow-kind-pill">{node.kind}</span>
                                 </div>
+
+                                {(plan?.waiting ?? []).filter((w) => w.nodeId === node.id).slice(0, 1).map((w) => (
+                                  <span key={w.iteration} className="flow-delta-chip" title="Run the Flow again when the result is there">
+                                    {`Waits for ${w.waitsFor.join(', ')}${w.iteration === 'default' ? '' : ` (${w.iteration})`}`}
+                                  </span>
+                                ))}
 
                                 <div className="flow-box-deltas">
                                   {deltas.map((chip, cIdx) => (

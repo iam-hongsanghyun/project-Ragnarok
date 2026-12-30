@@ -30,7 +30,8 @@ from backend.mcp.server import (
     description=(
         "Read the working project's Flow (experimental): user-defined process groups (directories and yearly/convergence "
         "Loop containers), individual step/branch/Feedback boxes inside each group, dashed side-feed bindings, "
-        "representative value deltas, the current cached vs. stale execution plan, and the project's "
+        "representative value deltas, the current cached vs. stale execution plan (plan.waiting: the boxes that the last run left waiting, each with "
+        "iteration and waitsFor, the boxes it needs a result of), and the project's "
         "RAGNAROK_Assumptions rows (assumptions) plus status summary (assumptionsSummary)."
     ),
 )
@@ -68,7 +69,8 @@ async def save_flow(flow: dict[str, Any], confirm: bool = False) -> Any:
         "Preview the Flow execution plan without solving (experimental): resolves top-to-bottom branch inheritance, "
         "loop iterations (years or convergence steps), side-feed variable bindings, RAGNAROK_Assumptions bindings "
         "(assumptionKey, assumptionBindings, ${assumption:<key>}, @assumption:<key>; folded into inputHash), "
-        "representative deltas, and which boxes are already cached vs. stale. Optional flow previews an unsaved Flow; "
+        "representative deltas, which boxes are already cached vs. stale, and in waitsFor of each step the boxes "
+        "whose result it still needs. Optional flow previews an unsaved Flow; "
         "target_node_ids narrows to one branch."
     ),
 )

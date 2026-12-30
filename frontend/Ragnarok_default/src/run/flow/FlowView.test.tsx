@@ -227,6 +227,24 @@ describe('FlowView UI', () => {
     expect(buttons).toContain('Assumptions (0)');
   });
 
+  it('shows on a box which other box it waits for', async () => {
+    stubFetch(() => ({
+      json: {
+        saved: true,
+        flow: createDefaultFlow(),
+        plan: {
+          flowId: 'flow-default', flowName: 'New Flow', totalSteps: 3, cachedCount: 0, staleCount: 3, variables: {}, steps: [],
+          waiting: [{ nodeId: 'n-ref', name: 'Baseline', iteration: 'default', waitsFor: ['Read price'] }],
+        },
+      },
+    }));
+    m = await mount(<FlowView />);
+    await settle();
+    await click(Array.from(m.container.querySelectorAll('button')).find((b) => /All groups/.test(b.textContent ?? '')) ?? null);
+    expect(m.container.querySelector('[data-flow-node="n-ref"]')?.textContent).toContain('Waits for Read price');
+    expect(m.container.querySelector('[data-flow-node="n-base"]')?.textContent).not.toContain('Waits for');
+  });
+
   it('edits assumption rows in FlowAssumptionsPanel, saves, and formats assumption chips', async () => {
     const initial: AssumptionRow[] = [
       { key: 'wacc_solar', value: 0.05, unit: 'fraction', category: 'finance', source: 'IEA', notes: '' },

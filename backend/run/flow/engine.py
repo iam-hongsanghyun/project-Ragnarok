@@ -960,11 +960,13 @@ def plan_flow(
     assumptions: dict[str, dict[str, Any]] | None = None,
     session_id: str | None = None,
 ) -> dict[str, Any]:
-    """Compute topological execution plan, representative deltas, and cached vs. stale status. With ``session_id``, a solve is stale also when the model
+    """Compute topological execution plan, representative deltas, and cached vs. stale status. ``waitsFor`` of a step names the boxes whose result it needs
+    and that have none; ``waiting`` lists the boxes that the last run left for later because of it. With ``session_id``, a solve is stale also when the model
     or the Settings of that project changed since."""
     amap = assumptions or {}
     walk = _Walk(flow, amap, session_id)
     steps: list[dict[str, Any]] = []
+    waiting: list[dict[str, Any]] = []
     needed = _boxes_of(flow, target_node_ids)
     for node, it in _passes(flow, needed):
         if it not in walk.passes(node):
@@ -972,7 +974,10 @@ def plan_flow(
         loop_group = _loop_of_node(flow, node)
         resolved = walk.resolve(node, it)
         entry = (node.get("cache") or {}).get(it)
-        is_cached = not force and not walk.waits_for(node, it) and walk.is_cached(node, it, resolved)
+        waits = walk.waits_for(node, it)
+        is_cached = not force and not waits and walk.is_cached(node, it, resolved)
+        if waits and ((entry or {}).get("summary") or {}).get("waitsFor"):  # a run came to this box and left it for later
+            waiting.append({"nodeId": node["id"], "name": node["name"], "iteration": it, "waitsFor": waits})
         if is_cached:
             walk.finish(node, it)
         step_entry: dict[str, Any] = {
@@ -986,6 +991,7 @@ def plan_flow(
             "deltas": summarize_node_delta(node, amap),
             "inputHash": resolved["inputHash"],
             "status": "cached" if is_cached else "stale",
+            "waitsFor": waits,
             "runName": entry.get("runName") if isinstance(entry, dict) else None,
         }
         if resolved.get("assumptions"):
@@ -1000,6 +1006,7 @@ def plan_flow(
         "staleCount": sum(1 for s in steps if s["status"] == "stale"),
         "variables": walk.variables,
         "loops": walk.loops(needed),
+        "waiting": waiting,
         "steps": steps,
     }
 

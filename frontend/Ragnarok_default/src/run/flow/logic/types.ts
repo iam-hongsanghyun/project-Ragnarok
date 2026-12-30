@@ -110,8 +110,19 @@ export interface FlowPlanStep {
   deltas: string[];
   inputHash: string;
   status: 'cached' | 'stale';
+  /** Names of the boxes whose result this one needs and that have none yet. */
+  waitsFor?: string[];
   runName?: string | null;
   resolvedAssumptions?: Record<string, unknown>;
+}
+
+/** A box that a run left for later: `waitsFor` names the boxes it needs a result of. */
+export interface FlowWaiting {
+  nodeId: string;
+  name: string;
+  /** The pass of its loop, or `default`. */
+  iteration: string;
+  waitsFor: string[];
 }
 
 export interface FlowPlan {
@@ -121,6 +132,7 @@ export interface FlowPlan {
   cachedCount: number;
   staleCount: number;
   variables: Record<string, unknown>;
+  waiting?: FlowWaiting[];
   steps: FlowPlanStep[];
 }
 
