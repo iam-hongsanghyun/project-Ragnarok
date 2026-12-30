@@ -305,6 +305,24 @@ def refuse_stochastic_piecewise(model: dict[str, list[dict[str, Any]]]) -> None:
             _refuse_stochastic(sheet)
 
 
+def refuse_unreadable_curves(model: dict[str, list[dict[str, Any]]]) -> None:
+    """Raise the 400 a run of ``model`` gives for a curve with an empty cell or too few points, without building the network."""
+    axis = {(r["list_name"], r["attribute"]): r["x"] for r in piecewise_catalog()}
+    for sheet, rows in model.items():
+        parsed = parse_piecewise_sheet_name(sheet) if rows else None
+        x_attr = axis.get((parsed[0], _base_attr(parsed[1]))) if parsed else None
+        if x_attr is not None:
+            _read_curves(sheet, rows, x_attr, parsed[1], {str(r.get("name")) for r in model.get(parsed[0]) or []})
+
+
+def _read_curves(sheet: str, rows: list[dict[str, Any]], x_attr: str, attr: str, names: set[str]) -> tuple[pd.DataFrame, list[str]]:
+    """:func:`rows_to_frame` with the sheet in its error."""
+    try:
+        return rows_to_frame(rows, x_attr, attr, names)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Sheet '{sheet}': {exc}.") from exc
+
+
 def apply_piecewise_sheets(
     network: pypsa.Network,
     model: dict[str, list[dict[str, Any]]],
@@ -347,12 +365,7 @@ def apply_piecewise_sheets(
             )
         if stochastic:
             _refuse_stochastic(sheet)
-        try:
-            frame, dropped = rows_to_frame(
-                rows, str(spec.x), attr, set(map(str, comp.static.index))
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=f"Sheet '{sheet}': {exc}.") from exc
+        frame, dropped = _read_curves(sheet, rows, str(spec.x), attr, set(map(str, comp.static.index)))
         if dropped:
             notes.append(
                 f"Piecewise sheet '{sheet}': dropped curves for unknown component(s) {', '.join(dropped)}."

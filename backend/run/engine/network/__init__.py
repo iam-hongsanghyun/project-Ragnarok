@@ -40,7 +40,7 @@ from .components import (
     _strip_blank_columns,
     refuse_unknown_buses,
 )
-from .cost_basis import horizon_years, schema_version
+from .cost_basis import horizon_years, overnight_without_rate, schema_version
 from .legacy_window import apply_legacy_window
 from .load_shedding import add_load_shedding
 from .network_sheet import _apply_network_sheet, _peak_load_per_bus
@@ -311,16 +311,7 @@ def _require_discount_rate_for_overnight(network: pypsa.Network) -> None:
         overnight = pd.to_numeric(frame["overnight_cost"], errors="coerce").notna()
         missing = overnight & pd.to_numeric(frame["discount_rate"], errors="coerce").isna()
         if bool(missing.any()):
-            names = ", ".join(map(str, frame.index[missing][:5])) + ("..." if int(missing.sum()) > 5 else "")
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"{int(missing.sum())} {comp.name} row(s) carry an overnight_cost but no discount_rate "
-                    f"({names}). PyPSA annuitises overnight_cost with the row's own discount_rate and does "
-                    "not guess one. Write it into the workbook: Forge -> Fill discount rate "
-                    "(or set a discount_rate per asset)."
-                ),
-            )
+            raise HTTPException(status_code=400, detail=overnight_without_rate(comp.name, [str(x) for x in frame.index[missing]]))
 
 
 def build_components(

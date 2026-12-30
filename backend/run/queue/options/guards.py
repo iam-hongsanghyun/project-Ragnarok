@@ -10,7 +10,10 @@ Guards (each mirrors a check in ``handleRunModel``):
 * empty / inverted snapshot window,
 * custom-constraint DSL text that does not parse (the text the solver will use),
 * an enabled carrier constraint whose carrier no generator carries,
-* an engine Ragnarok does not have (an old project can name one that is gone).
+* an engine Ragnarok does not have (an old project can name one that is gone),
+* what the run itself refuses before it builds anything: a missing or unreadable option, modes that exclude each
+  other, the guards of the modules, an ``overnight_cost`` without a ``discount_rate``. Without it such a run waited in
+  the queue only to fail there.
 
 DSL precedence (also documented in ``docs/backend.md``): the solver applies, in order,
 ``scenario.constraintSpecs`` (structured, what the UI sends) when the key is present,
@@ -23,6 +26,8 @@ from __future__ import annotations
 
 import math
 from typing import Any
+
+from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
@@ -147,10 +152,37 @@ def ramp_problem(model: dict[str, Any] | None, options: dict[str, Any] | None) -
     return None
 
 
+def start_problem(model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:
+    """The first reason for which :func:`backend.run.engine.results.run_pypsa` would stop before it builds, in its own words and order.
+
+    A chain sets the options of its stages itself, and another engine has its own rules: both are left to the run.
+    """
+    if (options or {}).get("chainRun") or (options or {}).get("backend") not in (None, "", "pypsa"):
+        return None
+    module_hooks = use("hook_registry.module_hooks")
+    scenario, options = use("scenarios.presets").fill_unset(scenario, options)
+    try:
+        modes = use("engine.read_run_modes")(options)
+        extras = use("engine.parse_optimise_options")(options)
+        use("engine.refuse_mode_combinations")(modes)
+        if problems := use("engine.option_problems")(options, model):
+            return " ".join(problems)
+        module_hooks.run_guards(module_hooks.RunContext(
+            model=model or {}, scenario=scenario, options=options, oo=extras, pathway=modes.pathway, rolling=modes.rolling,
+            stochastic=modes.stochastic, sampling=modes.sampling, sclopf_enabled=modes.sclopf_enabled, pf_enabled=modes.pf_enabled,
+            contingency_enabled=modes.contingency_enabled, mga_enabled=modes.mga_enabled,
+        ))
+        use("network_engine.refuse_unreadable_curves")(model or {})
+        use("network_engine.cost_basis").refuse_overnight_without_rate(model or {})
+    except (HTTPException, ValueError) as exc:
+        return str(getattr(exc, "detail", exc))
+    return None
+
+
 def run_input_problems(
     model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None
 ) -> list[str]:
-    """Every browser-side pre-run guard, as sentences (empty list = clear to run)."""
+    """Every reason not to start a run, as sentences (empty list = clear to run)."""
     engine_problem = use("engines.engine_problem")
 
     problems = [
@@ -159,4 +191,6 @@ def run_input_problems(
                   missing_problem(model, scenario, options), outage_problem(model, options))
         if p
     ]
+    if not problems and (first := start_problem(model, scenario, options)):
+        problems.append(first)
     return problems

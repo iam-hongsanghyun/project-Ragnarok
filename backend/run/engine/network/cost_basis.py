@@ -69,6 +69,10 @@ _COMPONENTS: dict[str, str] = {
     "processes": "p_nom_extendable",
 }
 
+#: sheet -> the name PyPSA gives one of its rows.
+_CLASSES = {"generators": "Generator", "storage_units": "StorageUnit", "stores": "Store", "lines": "Line", "links": "Link", "processes": "Process",
+            "transformers": "Transformer"}
+
 _TRUE = frozenset({"true", "1", "yes", "y", "t", "on"})
 #: ``lifetime`` at or above this is a "no limit" placeholder (the builder snaps 1e9+ to inf).
 _INF_LIFETIME = 1e9
@@ -110,6 +114,25 @@ def stamp(model: dict[str, Any], version: int = CURRENT_SCHEMA_VERSION) -> dict[
     """Write the schema version into ``model`` (in place) and return it."""
     model[SCHEMA_SHEET] = [{SCHEMA_KEY: int(version)}]
     return model
+
+
+def overnight_without_rate(component: str, names: list[str]) -> str:
+    """What a run says of the rows ``names`` that have an ``overnight_cost`` and no ``discount_rate``."""
+    return (
+        f"{len(names)} {component} row(s) carry an overnight_cost but no discount_rate "
+        f"({', '.join(names[:5])}{'...' if len(names) > 5 else ''}). PyPSA annuitises overnight_cost with the row's own discount_rate and does "
+        "not guess one. Write it into the workbook: Forge -> Fill discount rate "
+        "(or set a discount_rate per asset)."
+    )
+
+
+def refuse_overnight_without_rate(model: dict[str, Any]) -> None:
+    """Raise ``ValueError`` for the first sheet with rows that the build would refuse for a missing ``discount_rate``."""
+    for sheet in (*_COMPONENTS, "transformers"):
+        names = [str(r.get("name")) for r in model.get(sheet) or []
+                 if isinstance(r, dict) and _number(r.get("overnight_cost")) is not None and _number(r.get("discount_rate")) is None]
+        if names:
+            raise ValueError(overnight_without_rate(_CLASSES[sheet], names))
 
 
 @dataclass
