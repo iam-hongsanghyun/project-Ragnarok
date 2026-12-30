@@ -112,9 +112,19 @@ class _Found:
             return None
 
 
+def _with_every_cell(sheets: Tables) -> Tables:
+    """``sheets`` where a required cell that a row does not have at all is there and blank, so it is named as missing like any other blank one."""
+    out = dict(sheets)
+    for name, table in definitions().items():
+        if table["part"] == "input" and sheets.get(name):
+            blank = {c["name"]: None for c in table["columns"] if c["need"] == "yes" and not c["name"].startswith("<")}
+            out[name] = [r if blank.keys() <= r.keys() else blank | r for r in sheets[name]]
+    return out
+
+
 def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     """Check the tables and settings of a project for a market run."""
-    found = _Found()
+    found, sheets = _Found(), _with_every_cell(sheets)
     found.problems += missing(settings)
     stages, companies = running(settings), _with_companies(sheets, settings)
     for name, by in (("RAGNAROK_SimActors", companies), ("RAGNAROK_SimMarket", ("ST",)), ("snapshots", STAGES), ("buses", STAGES)):
@@ -701,6 +711,9 @@ def _prices(sheets: Tables, settings: dict[str, Any], stages: tuple[str, ...], o
         return
     if "ST" in stages and not is_once(settings):
         found.problems += lacking(sheets, first, there, outlook=works_out) + days(first)
+        # ST gives the later years every price but a stated one. Whether a project is still to be built then is not known yet, so it is said and not refused.
+        for year in range(first + every(settings, "LT"), last + 1, every(settings, "LT")):
+            found.notes += [f"{text}. The run stops there if the project can still be built" for text in lacking(sheets, year, there, outlook=True)]
         return
     without: dict[int, dict[str, set[int]]] = {}
     for year in range(first, last + 1, every(settings, "LT")):
