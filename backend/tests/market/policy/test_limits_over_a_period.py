@@ -1,20 +1,18 @@
-"""Limits over a period: the shared rules of ``market/policy/limits/shares.py``, and runs that must keep the numbers they had before those rules were shared.
+"""Limits over a period: the shared rules of ``market/policy/limits/shares.py``, and small runs that show what each kind of limit gives.
 
-``fixtures/limits_over_a_period.json`` holds the runs of :data:`CASES` as the program gave them before the copies were united (commit 7839b3e7).
-Write it again with ``python -m backend.tests.market.policy.test_limits_over_a_period`` only when a number is meant to change.
-
-The model: 48 hours, two buses, load that changes by the hour. Costs change by the hour too, so every problem has one solution.
+The model: 24 hours, one bus, load that changes by the hour. Coal costs 20, gas 60 and peak 150 per MWh, so each limit binds; coal and peak get dearer by the hour, so
+every problem has one solution. A run in one solve must give the least cost of the same problem written out for ``scipy``; a rolling run of three windows of 8 hours
+must use the whole limit and no more.
 """
 from __future__ import annotations
 
-import json
-from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pandas as pd
 import pytest
+from scipy.optimize import linprog
 
 from backend.market.policy.limits import (
     annual_budgets,
@@ -22,32 +20,30 @@ from backend.market.policy.limits import (
     period_budgets,
 )
 from backend.market.policy.limits.shares import annual_to_run, use_on, window_share
-from backend.paths import BACKEND_DIR
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
 
-FIXTURE = BACKEND_DIR / "tests" / "fixtures" / "limits_over_a_period.json"
-HOURS = 48
-RUN = HOURS / 8760.0
-ROLLING = {"enabled": True, "horizonHours": 20, "overlapHours": 4}
+HOURS, HALF = 24, 12
+RUN = HOURS / 8760.0  # yearly amounts are stated so that the 24 hours are the year
+ROLLING = {"enabled": True, "horizonHours": 8, "overlapHours": 0}
+STAMPS = [f"2030-01-01T{h:02d}:00:00" for h in range(HOURS)]
+LOAD = [60.0 + 25.0 * np.cos(h / 24 * 2 * np.pi) + 0.3 * h for h in range(HOURS)]  # least in the second window
+COAL, PEAK = [20.0 + 0.11 * h for h in range(HOURS)], [150.0 + 0.37 * h for h in range(HOURS)]
 
 
 def model(**sheets: Any) -> dict[str, Any]:
-    stamps = [f"2030-01-{1 + h // 24:02d}T{h % 24:02d}:00:00" for h in range(HOURS)]
-    load = [60.0 + 25.0 * np.sin(h / 24 * 2 * np.pi) + 0.3 * h for h in range(HOURS)]
     return {
-        "snapshots": [{"snapshot": s, "objective": 1.0, "generators": 1.0, "stores": 1.0} for s in stamps],
-        "buses": [{"name": "a"}, {"name": "b"}],
+        "snapshots": [{"snapshot": s, "objective": 1.0, "generators": 1.0, "stores": 1.0} for s in STAMPS],
+        "buses": [{"name": "b"}],
         "carriers": [{"name": "coal", "co2_emissions": 0.34}, {"name": "gas", "co2_emissions": 0.2, "fuel_cost_thermal": 30.0}, {"name": "peak"}],
         "loads": [{"name": "L", "bus": "b", "p_set": 60.0}],
-        "loads-p_set": [{"snapshot": s, "L": v} for s, v in zip(stamps, load)],
-        "links": [{"name": "ab", "bus0": "a", "bus1": "b", "p_nom": 500.0, "p_min_pu": -1.0, "efficiency": 1.0}],
+        "loads-p_set": [{"snapshot": s, "L": v} for s, v in zip(STAMPS, LOAD)],
         "generators": [
-            {"name": "coal", "bus": "a", "carrier": "coal", "p_nom": 70.0, "marginal_cost": 20.0, "efficiency": 0.4},
+            {"name": "coal", "bus": "b", "carrier": "coal", "p_nom": 70.0, "marginal_cost": 20.0, "efficiency": 0.4},
             {"name": "gas", "bus": "b", "carrier": "gas", "p_nom": 60.0, "efficiency": 0.5},
             {"name": "peak", "bus": "b", "carrier": "peak", "p_nom": 200.0, "marginal_cost": 150.0},
         ],
-        "generators-marginal_cost": [{"snapshot": s, "coal": 20.0 + 0.11 * h, "peak": 150.0 + 0.37 * h} for h, s in enumerate(stamps)],
+        "generators-marginal_cost": [{"snapshot": s, "coal": c, "peak": p} for s, c, p in zip(STAMPS, COAL, PEAK)],
         "RAGNAROK_Schema": [{"ragnarok_schema_version": 4}],
         **sheets,
     }
@@ -57,74 +53,82 @@ def run(given: dict[str, Any], scenario: dict[str, Any] | None = None, **options
     return run_pypsa(given, {"carbonPrice": 0.0, "discountRate": 0.0, **(scenario or {})}, {"enableLoadShedding": False, "rollingConfig": ROLLING, **options})
 
 
-def custom(metric: str, carrier: str, value: float) -> dict[str, Any]:
-    return {"constraints": [{"enabled": True, "metric": metric, "carrier": carrier, "value": value, "label": metric}]}
-
-
-PERIOD = {"RAGNAROK_PeriodBudgets": [{"name": "coal-day", "measure": "energy", "sense": "<=", "carrier": "coal", "start": "2030-01-01", "end": "2030-01-02", "value": 700.0},
-                                     {"name": "co2", "measure": "emissions", "sense": "<=", "period": "2030-01", "value": 1900.0}]}
-ANNUAL = {"RAGNAROK_AnnualBudgets": [{"component": "generators", "name": "gas", "attribute": "e_sum_max", "annual": 1200.0 / RUN},
-                                     {"component": "global_constraints", "name": "cap", "attribute": "constant", "annual": 1900.0 / RUN}],
+PERIOD = {"RAGNAROK_PeriodBudgets": [{"name": "coal-half", "measure": "energy", "sense": "<=", "carrier": "coal", "start": STAMPS[0], "end": STAMPS[HALF], "value": 200.0},
+                                     {"name": "co2", "measure": "emissions", "sense": "<=", "period": "2030-01", "value": 800.0}]}
+ANNUAL = {"RAGNAROK_AnnualBudgets": [{"component": "generators", "name": "gas", "attribute": "e_sum_max", "annual": 300.0 / RUN},
+                                     {"component": "global_constraints", "name": "cap", "attribute": "constant", "annual": 800.0 / RUN}],
           "global_constraints": [{"name": "cap", "type": "primary_energy", "carrier_attribute": "co2_emissions", "sense": "<=", "constant": 0.0}]}
-POLLUTANT = {"RAGNAROK_Pollutants": [{"name": "SOx", "limit": 8.0 / RUN}],
+POLLUTANT = {"RAGNAROK_Pollutants": [{"name": "SOx", "limit": 4.0 / RUN}],
              "RAGNAROK_EmissionFactors": [{"pollutant": "SOx", "carrier": "coal", "factor": 2.0, "unit": "kg/MWh_fuel"},
                                           {"pollutant": "SOx", "carrier": "gas", "factor": 0.5, "unit": "kg/MWh_fuel"}]}
-CONTRACT = {"RAGNAROK_FuelContracts": [{"name": "LNG", "carrier": "gas", "price": 5.0, "quantity": 2100.0 / RUN, "take_or_pay": 1000.0 / RUN, "unused_price": 4.0}]}
+CONTRACT = {"RAGNAROK_FuelContracts": [{"name": "LNG", "carrier": "gas", "price": 5.0, "quantity": 1050.0 / RUN, "take_or_pay": 500.0 / RUN, "unused_price": 4.0}]}
+CUSTOM = {"constraints": [{"enabled": True, "metric": "carrier_max_gen", "carrier": "coal", "value": 1150.0, "label": "coal cap"}]}
+
+#: The limits of a case as rows (use per MWh of coal, of gas; hours; limit). Emissions per MWh of electricity: factor / efficiency.
+CO2 = (0.34 / 0.4, 0.2 / 0.5, HOURS, 800.0)
+LIMITS: dict[str, list[tuple[float, float, int, float]]] = {
+    "period limits": [(1.0, 0.0, HALF, 200.0), CO2], "annual budgets": [(0.0, 1.0, HOURS, 300.0), CO2],
+    "pollutant limit": [(0.002 / 0.4, 0.0005 / 0.5, HOURS, 4.0)], "fuel contract": [(0.0, 1 / 0.5, HOURS, 1050.0)], "custom constraint": [(1.0, 0.0, HOURS, 1150.0)],
+}
+GIVEN: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
+    "period limits": (PERIOD, {}), "annual budgets": (ANNUAL, {}), "pollutant limit": (POLLUTANT, {}), "fuel contract": (CONTRACT, {}), "custom constraint": ({}, CUSTOM),
+}
 
 
-def _stretch() -> dict[str, Any]:
-    """Three days of the market simulation, solved in windows of a day, with a yearly limit that has no plan."""
+def power(result: dict[str, Any]) -> np.ndarray:
+    """MW of coal, gas and peak by hour."""
+    return np.array([[row.get(g, 0.0) for g in ("coal", "gas", "peak")] for row in result["outputs"]["series"]["generators-p"]])
+
+
+def used(p: np.ndarray, limits: list[tuple[float, float, int, float]]) -> list[float]:
+    return [float((p[:hours, :2] @ [coal, gas]).sum()) for coal, gas, hours, _ in limits]
+
+
+def least_cost(limits: list[tuple[float, float, int, float]], gas_price: float) -> float:
+    """The same small problem, written out for ``scipy``: load met every hour, the limits as rows."""
+    price = np.column_stack([COAL, np.full(HOURS, gas_price), PEAK])
+    rows = [np.column_stack([np.full(HOURS, coal), np.full(HOURS, gas), np.zeros(HOURS)]) * (np.arange(HOURS) < hours)[:, None] for coal, gas, hours, _ in limits]
+    best = linprog(price.ravel(), A_ub=np.array([r.ravel() for r in rows]), b_ub=[r[3] for r in limits],
+                   A_eq=np.kron(np.eye(HOURS), np.ones(3)), b_eq=LOAD, bounds=[(0, 70), (0, 60), (0, 200)] * HOURS)
+    assert best.status == 0
+    return float(best.fun)
+
+
+@pytest.mark.parametrize("name", GIVEN)
+def test_one_solve_gives_the_least_cost_under_the_limit(name: str) -> None:
+    """Gas costs 30 / 0.5 = 60 per MWh, and 5 / 0.5 = 10 under the contract."""
+    sheets, scenario = GIVEN[name]
+    p = power(run(model(**sheets), scenario, rollingConfig={"enabled": False}))
+    gas = 10.0 if name == "fuel contract" else 60.0
+    np.testing.assert_allclose((p * np.column_stack([COAL, np.full(HOURS, gas), PEAK])).sum(), least_cost(LIMITS[name], gas), rtol=1e-6)
+    np.testing.assert_allclose(used(p, LIMITS[name]), [r[3] for r in LIMITS[name]], rtol=1e-6)
+
+
+@pytest.mark.parametrize("name", GIVEN)
+def test_windows_of_a_rolling_run_use_the_whole_limit_and_no_more(name: str) -> None:
+    sheets, scenario = GIVEN[name]
+    np.testing.assert_allclose(used(power(run(model(**sheets), scenario)), LIMITS[name]), [r[3] for r in LIMITS[name]], rtol=1e-6)
+
+
+def test_day_ahead_and_real_time_keep_the_limits_of_a_period() -> None:
+    """All of the cheap contract fuel is taken; what gas burns beyond it is bought at the market price."""
+    result = run(model(**PERIOD, **CONTRACT), dayAheadConfig={"enabled": True, "intervalHours": 8})
+    p, limits = power(result), LIMITS["period limits"]
+    np.testing.assert_allclose(p.sum(axis=1), LOAD, rtol=1e-6)
+    np.testing.assert_allclose(used(p, limits), [200.0, 800.0], rtol=1e-6)
+    np.testing.assert_allclose(result["fuelContracts"]["contracts"][0]["taken"], 1050.0, rtol=1e-6)
+
+
+def test_a_stretch_of_the_market_simulation_gets_its_share_of_the_year() -> None:
+    """Half of the 24 hours, solved in windows of 6: coal may give 600 MWh in the 24 hours, so 600 * 12 / 24 = 300 in these."""
     from backend.market.structure.stages.market_optimise import st
     from backend.tests._market_dispatch_case import case, step_of
 
     units = [{"name": "coal", "carrier": "coal", "p_nom": 100, "marginal_cost": 10}, {"name": "gas", "p_nom": 100, "marginal_cost": 50}]
-    tables = case({"A": [40.0 + h % 24 for h in range(120)]}, units, {"price_rule": "zonal", "shortage_value": 1000},
-                  RAGNAROK_AnnualBudgets=[{"component": "generators", "name": "coal", "attribute": "e_sum_max", "annual": 3000.0 * 8760 / 120}])
-    return {k: v for k, v in st(tables, step_of(1, hours=72), 24, 0).items() if k in ("dispatch", "state_operation")}
-
-
-CASES: dict[str, Callable[[], dict[str, Any]]] = {
-    "period limits": lambda: run(model(**PERIOD)),
-    "period limits, one solve": lambda: run(model(**PERIOD), rollingConfig={"enabled": False}),
-    "annual budgets": lambda: run(model(**ANNUAL)),
-    "annual budgets, one solve": lambda: run(model(**ANNUAL), rollingConfig={"enabled": False}),
-    "pollutant limit": lambda: run(model(**POLLUTANT)),
-    "fuel contract": lambda: run(model(**CONTRACT)),
-    "custom constraint": lambda: run(model(), custom("carrier_max_gen", "coal", 1500.0)),
-    "constraint language": lambda: run(model(), {"customDsl": "gen(coal) <= 1500"}),
-    "day-ahead and real time": lambda: run(model(**PERIOD, **CONTRACT), dayAheadConfig={"enabled": True, "intervalHours": 8}),
-    "market simulation": _stretch,
-}
-
-
-def numbers(result: dict[str, Any]) -> dict[str, Any]:
-    """What the limits decide: hourly output, duals, and the blocks of budgets, pollutants and contracts."""
-    if "dispatch" in result:
-        return {k: result[k] for k in ("dispatch", "state_operation")}
-    series = result["outputs"]["series"]["generators-p"]
-    out = {"p": {g: [row.get(g, 0.0) for row in series] for g in ("coal", "gas", "peak")}}
-    out |= {k: result.get(k) for k in ("appliedConstraints", "annualBudgets", "pollutants", "fuelContracts", "costBreakdown")}
-    return json.loads(json.dumps(out, default=str))
-
-
-def same(got: Any, want: Any, where: str) -> None:
-    if isinstance(want, dict):
-        assert set(got) == set(want), where
-        for k in want:
-            same(got[k], want[k], f"{where}.{k}")
-    elif isinstance(want, list):
-        assert len(got) == len(want), where
-        for i, (a, b) in enumerate(zip(got, want)):
-            same(a, b, f"{where}[{i}]")
-    elif isinstance(want, float) or (isinstance(want, int) and not isinstance(want, bool)):
-        np.testing.assert_allclose(got, want, rtol=1e-9, atol=1e-7, err_msg=where)
-    else:
-        assert got == want, where
-
-
-@pytest.mark.parametrize("name", CASES)
-def test_the_run_has_the_numbers_it_had_before(name: str) -> None:
-    same(numbers(CASES[name]()), json.loads(FIXTURE.read_text(encoding="utf-8"))[name], name)
+    tables = case({"A": [40.0 + h for h in range(HOURS)]}, units, {"price_rule": "zonal", "shortage_value": 1000},
+                  RAGNAROK_AnnualBudgets=[{"component": "generators", "name": "coal", "attribute": "e_sum_max", "annual": 600.0 / RUN}])
+    out = st(tables, step_of(0, hours=HALF), 6, 0)
+    assert sum(r["mw"] for r in out["dispatch"] if r["asset"] == "coal") == pytest.approx(300.0, rel=1e-6)
 
 
 # ── one test for each shared rule: the same value as every copy it replaced, to the last bit unless said otherwise ──
@@ -187,11 +191,12 @@ def test_the_output_cap_and_the_budgets_refuse_the_same_modes() -> None:
 
 
 def test_a_standard_constraint_carries_over_and_the_constraint_language_does_not() -> None:
-    """Both limit coal to 1500 MWh. The night of the second day cannot use its hours' share: a standard constraint gives the rest to the later windows, a line of the
-    constraint language keeps a flat share for each window, so the run ends below the limit (docs/backend.md, "Period budgets")."""
-    kept = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    assert sum(kept["custom constraint"]["p"]["coal"]) == pytest.approx(1500.0, rel=1e-6)
-    assert sum(kept["constraint language"]["p"]["coal"]) < 1500.0 - 1.0
+    """Both limit coal to 1150 MWh, 383.3 in each of the three windows. The second window has 343 MWh of load: a standard constraint gives the rest to the third window,
+    a line of the constraint language keeps a flat share for each window, so the run ends below the limit (docs/backend.md, "Period budgets")."""
+    second = sum(LOAD[8:16])
+    assert second < 1150 / 3
+    np.testing.assert_allclose(power(run(model(), CUSTOM))[:, 0].sum(), 1150.0, rtol=1e-6)
+    np.testing.assert_allclose(power(run(model(), {"customDsl": "gen(coal) <= 1150"}))[:, 0].sum(), 2 * 1150 / 3 + second, rtol=1e-6)
 
 
 @pytest.mark.parametrize("rolling", [ROLLING, {"enabled": True, "window": "month"}, {"enabled": False}], ids=["hours", "month", "off"])
@@ -202,14 +207,3 @@ def test_every_annual_budget_of_a_rolling_run_is_tracked(rolling: dict[str, Any]
     assert len(table) == 2
     assert all(bool(t.get("tracked")) == rolling["enabled"] for t in table)
     assert ("ragnarok_rolling_step" in n.meta) == rolling["enabled"]
-
-
-def _capture(name: str) -> tuple[str, Any]:
-    return name, numbers(CASES[name]())
-
-
-if __name__ == "__main__":
-    from concurrent.futures import ProcessPoolExecutor
-
-    with ProcessPoolExecutor(8) as pool:
-        FIXTURE.write_text(json.dumps(dict(pool.map(_capture, CASES)), separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")

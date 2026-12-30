@@ -113,12 +113,12 @@ def test_get_portfolio_without_seed_errors(in_process_client: RagnarokClient) ->
 
 
 # ── libraries ────────────────────────────────────────────────────────────────
-def test_libraries_lists_perils_and_classes(in_process_client: RagnarokClient) -> None:
+def test_libraries_list_what_the_inputs_can_name_and_hold_no_values(in_process_client: RagnarokClient) -> None:
     libs = asyncio.run(physical_risk_tools.physical_risk_libraries())
     peril_ids = {p["id"] for p in libs["perils"]}
     assert {"tropical_cyclone", "river_flood", "wildfire", "earthquake"} <= peril_ids
-    class_ids = {c["id"] for c in libs["vulnerabilityClasses"]}
-    assert {"thermal", "renewable", "hydro", "grid", "default"} <= class_ids
+    assert set(libs) == {"perils", "scenarios", "sectors", "impactFunctions", "dataSources"}  # classes and curves are entered with physical_risk_set_scenario
+    assert libs["sectors"] and libs["impactFunctions"]["floodDepthM"] == sorted(libs["impactFunctions"]["floodDepthM"])
 
 
 # ── set_scenario round-trips through GET + PUT ───────────────────────────────

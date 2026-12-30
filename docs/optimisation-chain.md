@@ -1038,12 +1038,12 @@ c1 and c2 do not need b. If outages in the dispatch matter more to you than inve
 | **S** *(new)*: 3 buses, 60 days hourly, thermal units, wind, solar, a reservoir with inflow, a battery, a CO2 cap | One full solve is quick. It gives the reference $C^{*}$ |
 
 Every step reports on S both the **true gap** $(C_{chain}-C^{*})/C^{*}$ and the **reported gap** of §2.3. Two things
-must always hold: the true gap is not above the reported gap, and every yearly limit is met. The measured gap becomes
-the captured baseline. A later change that makes it worse fails the test.
+must always hold: the true gap is not above the reported gap, and every yearly limit is met.
 
-S is built by `backend/tests/_chain_model_s.py`; every number is a field of `SizeS`. The checks are in `test_chain_model_s.py`, marker `model_s`
-(about seven minutes; one step alone: `-k a2`, `b`, `c1`, `c2`, `c3` or `test_d`). Rolling windows are 240 h with 72 h of look-ahead. What a check does not
-state is at its starting value.
+S is built by `backend/tests/_chain_model_s.py`; every number is a field of `SizeS`. The figures of §5.2 were measured
+on it. The tests, `test_chain_model_s.py` (marker `model_s`; one step alone: `-k a2`, `b`, `c1`, `c2`, `c3` or `test_d`), check the same relations on a system of
+24 snapshots with one bus, coal, gas, oil, wind and a CO2 cap, in windows of 12 h with 3 h of look-ahead, and capture no figure. What a check does not state is at its
+starting value.
 
 ### 5.2 Steps in detail
 
