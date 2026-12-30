@@ -7,7 +7,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
-from backend.app.required_inputs.message import is_given, missing
+
+is_given = use("required_inputs.message_is_given")
+missing = use("required_inputs.message_missing")
 
 model_store = use("session.model_store")
 

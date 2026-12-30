@@ -14,7 +14,6 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
-from ..optimise_extras import with_full_rating
 from ..progress import Progress
 from ..rolling import WindowFailure
 from .commitment import build_commitment, build_maintenance
@@ -68,6 +67,7 @@ from .stat_metrics import generator_operating_cost
 from .statistics import build_statistics
 from .summaries import _month_window_summaries, _pathway_period_summaries, _rolling_window_summaries, emissions_text
 
+with_full_rating = use("engine.with_full_rating")
 run_currency = use("utils.currency")
 carrier_color = use("engine.carrier_color")
 day_ahead = use("engine.day_ahead")

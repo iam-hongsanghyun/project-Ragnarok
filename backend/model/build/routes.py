@@ -12,10 +12,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
-from backend.app.required_inputs.message import missing
 from . import conversions
 from . import snap as snapping
 
+missing = use("required_inputs.message_missing")
 model_store = use("session.model_store")
 loaded_model = use("session.loaded_model")
 write_sheets = use("session.write_sheets")

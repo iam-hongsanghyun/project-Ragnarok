@@ -12,8 +12,6 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use as from_table
 
-from . import costless  # noqa: F401 - on import, a model without any cost gets an objective of 0
-
 number = from_table("utils.number")
 shedding_mask = from_table("utils.shedding_mask")
 THRESHOLDS = from_table("project_settings.THRESHOLDS")
@@ -659,6 +657,7 @@ def keep_results_outside_window() -> None:
 
 
 keep_results_outside_window()
+from_table("engine.start_objective_at_zero")()  # a model without any cost can be built
 
 
 # ── a plan of a storage ──────────────────────────────────────────────────────

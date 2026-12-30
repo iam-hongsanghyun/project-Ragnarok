@@ -8,9 +8,11 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
-from backend.app.hook_registry import module_hooks
+from backend.app.hook_registry.table import use
 
 from .message import is_given
+
+module_hooks = use("hook_registry.module_hooks")
 
 #: Paths whose reader takes the word in capitals too.
 ANY_CASE = frozenset(f"options.{path}" for path in (

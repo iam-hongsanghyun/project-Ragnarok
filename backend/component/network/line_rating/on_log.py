@@ -17,7 +17,9 @@ import numpy as np
 
 from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
-from backend.app.required_inputs.message import is_given, missing
+
+is_given = use("required_inputs.message_is_given")
+missing = use("required_inputs.message_missing")
 
 kinds = use("log_app.kinds")
 store = use("log_app.store")

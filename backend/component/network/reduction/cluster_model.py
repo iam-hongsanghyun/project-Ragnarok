@@ -20,7 +20,6 @@ from pypsa.clustering.spatial import DEFAULT_BUS_STRATEGIES as _DEFAULT_BUS_STRA
 from pypsa.clustering.spatial import DEFAULT_LINE_STRATEGIES as _DEFAULT_LINE_STRATEGIES
 
 from backend.app.hook_registry.table import use
-from backend.app.required_inputs.message import missing as not_given
 
 from .extras import (
     _NUMERIC_STRATEGIES,
@@ -32,6 +31,7 @@ from .extras import (
     _merge_parallel_links,
 )
 
+not_given = use("required_inputs.message_missing")
 build_components = use("network_engine.build_components")
 carry_own_columns = use("network_engine.carry_own_columns")
 network_to_model = use("network_engine.network_to_model")

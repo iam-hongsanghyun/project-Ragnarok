@@ -38,5 +38,3 @@ def start_objective_at_zero() -> None:
     define_objective._ragnarok_costless = True  # type: ignore[attr-defined]
     optimize.define_objective = define_objective
 
-
-start_objective_at_zero()
