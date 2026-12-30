@@ -34,11 +34,11 @@ Ragnarok is a tool. It holds formulas and empty inputs, not values.
 | 4 | Module selected, each optional value: empty gives the neutral meaning or the Settings default; given, it changes the result in the stated direction | the same |
 | 5 | All modules that can be on together, on together: no error | at most 3 buses, 24 hours |
 
-The table follows PyPSA's own rule and invents none: per module block the columns
-`attribute, type, unit, default, description, status`, status `Input (required)`
-(default `n/a`) or `Input (optional)` (neutral default), the condition of a
-required input in the description, as in `pypsa/data/component_attrs/*.csv`.
-PyPSA component sheets keep PyPSA's own required / optional unchanged.
+How much is required follows PyPSA in meaning, not in form: PyPSA requires almost
+nothing (a generator needs a name and a bus) and leaves the rest optional with a
+neutral default. An input of a module is required only when its calculation cannot
+run without it; where a neutral meaning exists it is optional. No table format is
+asked for.
 
 One table drives the checks: for every module its switch, its required inputs (and
 when), its optional inputs with the neutral meaning. The same table is the required
