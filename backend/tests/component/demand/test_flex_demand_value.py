@@ -205,7 +205,7 @@ def test_new_plans_during_st_keep_the_schedule_of_the_whole_run(monkeypatch: pyt
 def test_a_run_without_flexibility_over_investment_periods() -> None:
     from backend.tests.component.demand.test_flex_demand_time import SCENARIO as TIMED
 
-    periods = {"enabled": True, "planningMode": "pathway", "snapshotMappingMode": "repeat_dispatch_window",
+    periods = {"enabled": True, "planningMode": "pathway", "snapshotMappingMode": "repeat_all_snapshots",
                "periods": [{"period": y, "objectiveWeight": w, "yearsWeight": 1.0} for y, w in ((2030, 1.0), (2040, 0.5))]}
     out = run_pypsa(_model({**JOB, "start": "", "end": "", "p_min_mw": 0, "per": "4h"}, {**CUT, "energy_mwh": None}), TIMED, {**OPTIONS, "flexDemandFixed": True, "pathwayConfig": periods})
     assert [r["flexfixed_job"] for r in out["outputs"]["series"]["loads-p"]] == pytest.approx([20, 20, 10, 0] * 2)

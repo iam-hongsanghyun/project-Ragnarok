@@ -518,7 +518,7 @@ def test_the_stack_says_that_it_does_not_read_the_rows() -> None:
 
 
 @pytest.mark.parametrize(("auction", "options", "reason"), [
-    ({"network": "islands"}, {}, "must be one of single, zones, nodes"),
+    ({"network": "islands"}, {}, "not one of single, zones, nodes"),
     ({"hours": -1}, {}, "0 or more"),
     ({}, {"market": {"strategic": {"enabled": True, "owner": "A", "maxAdder": 10}}}, "Strategic bidding"),
     ({}, {"rollingConfig": {"enabled": True, "horizonHours": 1, "overlapHours": 0}}, "cannot be combined with rolling horizon"),

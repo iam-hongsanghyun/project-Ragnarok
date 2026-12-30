@@ -70,7 +70,7 @@ def test_only_a_unit_that_states_outage_data_fails() -> None:
         ],
         "links": [{"name": "dc", "p_nom": 10.0}, {"name": "hv", "p_nom": 10.0, "forced_outage_rate": 0.01, "mean_time_to_repair": 5}],
     }
-    assert chain_outages.units(model) == [Unit("generators", "g", 0.2, 9.0, 4), Unit("links", "hv", 0.01, 5.0)]
+    assert [u for u in chain_outages.units(model) if u.fails] == [Unit("generators", "g", 0.2, 9.0, 4), Unit("links", "hv", 0.01, 5.0)]
     model["links"][1]["forced_outage_rate"] = 5
     with pytest.raises(HTTPException, match="links hv: forced_outage_rate = 5"):
         chain_outages.units(model)
@@ -88,7 +88,7 @@ def test_a_half_stated_unit_is_an_error_that_names_it_and_the_column(sheet: str,
 
 def test_a_model_without_outage_data_has_no_outage() -> None:
     model = {"generators": [{"name": "u", "carrier": "gas", "p_nom": 10.0}], "links": [{"name": "l", "p_nom": 10.0}]}
-    assert chain_outages.units(model) == []
+    assert not [u for u in chain_outages.units(model) if u.fails]
 
 
 def test_the_removed_settings_are_dropped_from_a_project_and_refused_when_stated() -> None:
@@ -104,7 +104,7 @@ def test_the_water_of_a_hydro_cascade_is_no_unit_that_fails(store: Path) -> None
     model = add_plant(model, "hydro_cascade", {"plantId": "c", "dams": [dam]})[0]
     with_outages(model, 0.05, 48)
     next(g for g in model["generators"] if g["name"] == "c_dam_inflow").pop("forced_outage_rate", None)
-    assert not [u.name for u in chain_outages.units(model) if u.name.startswith("c_")]
+    assert not [u.name for u in chain_outages.units(model) if u.fails and u.name.startswith("c_")]
     name = _work(store, model, chainSettings={**ON, "outages": "average"})[1]["runName"]
     assert max(float(r["c_dam_inflow"]) for r in run_store.get_run(name)["result"]["outputs"]["series"]["generators-p"]) == pytest.approx(7.2)
     next(g for g in model["generators"] if g["name"] == "c_dam_inflow").update(forced_outage_rate=0.1, mean_time_to_repair=48)
@@ -231,12 +231,11 @@ def test_a_chain_gives_mean_error_and_range_and_keeps_the_sample_nearest_the_mea
     assert {(r["sample"], r["share_out"]) for r in mt["model"][outages.SHEET]} == {(0, 0.1)}
     assert max(float(r["D"]) for r in mt["result"]["outputs"]["series"]["generators-p"]) == pytest.approx(90)
 
-    # ST again with more samples, on the same plans: the first three come out the same. Anything MT depends on is refused.
+    # ST again with more samples, on the same plans: the first three come out the same. Outages off is refused: MT was made with them. The seed is of ST alone.
     again = report.compare(_solve_again(store, name, outageSamples=4), settings.to_settings({}))
     assert [s["cost"] for s in again["outages"]["samples"]][:3] == pytest.approx(costs) and again["mt"]["run"] == seen["mt"]["run"]
-    for change in ({"outages": "off"}, {"outageSeed": 6}):
-        with pytest.raises(HTTPException, match="Run the chain instead"):
-            report.st_again(name, None, change)
+    with pytest.raises(HTTPException, match="Run the chain instead"):
+        report.st_again(name, None, {"outages": "off"})
 
 
 def test_average_is_one_run_with_smaller_units(store: Path) -> None:  # noqa: F811

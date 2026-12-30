@@ -550,7 +550,9 @@
      "detail": "seed 7, batch size 30, no stop before 90 members"
     }
    ],
-   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06. Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide."
+   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06. Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide.",
+   "noShortfall": false,
+   "notSampled": null
   },
   "elcc": {
    "enabled": true,
@@ -789,7 +791,9 @@
      "detail": "seed 7, batch size 30, no stop before 90 members"
     }
    ],
-   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06. Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide."
+   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06. Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide.",
+   "noShortfall": false,
+   "notSampled": null
   },
   "elcc": {
    "enabled": true,
@@ -1355,7 +1359,9 @@
      "detail": "seed 7, batch size 30, no stop before 90 members"
     }
    ],
-   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06. Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide."
+   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06. Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide.",
+   "noShortfall": false,
+   "notSampled": null
   },
   "elcc": {
    "enabled": true,

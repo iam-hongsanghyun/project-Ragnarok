@@ -12,6 +12,7 @@ import queue
 from typing import Any
 
 import pytest
+from mcp.server.fastmcp.exceptions import ToolError
 
 from backend.tests import _base_model as base
 from backend.tests._function_check import Part
@@ -446,7 +447,7 @@ def test_demand_25(part: Part, shifted: tuple[str, str]) -> None:
 
 
 def test_demand_26(part: Part, moving: tuple[str, str]) -> None:
-    with pytest.raises(RuntimeError, match="RAGNAROK_FlexDemand holds flexible demand, which a rule-based market simulation run cannot honour"):
+    with pytest.raises(ToolError, match="RAGNAROK_FlexDemand holds flexible demand, which a rule-based market simulation run cannot honour"):
         solve(part, moving[0], marketSimConfig={"enabled": True})
 
 

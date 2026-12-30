@@ -110,7 +110,7 @@ def test_a_custom_constraint_and_a_co2_cap_are_planned_under_the_name_the_rollin
 
 def test_what_gets_no_plan_is_said() -> None:
     model = _model(limit=True, reservoir=True, RAGNAROK_PeriodBudgets=[
-        {"name": "short", "measure": "energy", "carrier": "gas", "value": 5_000, "start": STAMPS[0].isoformat(), "end": STAMPS[48].isoformat()},
+        {"name": "short", "measure": "energy", "carrier": "gas", "sense": "<=", "value": 5_000, "start": STAMPS[0].isoformat(), "end": STAMPS[48].isoformat()},
     ])
     res = _mt(model, {"minStorageHours": 300})
     left = " | ".join(res["chainPlan"]["leftOut"])
