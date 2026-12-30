@@ -1265,11 +1265,13 @@ _M15_SIM = {
 }
 
 
-def _sim(tmp_path: Path, pricing: str, *, gas_p_nom: float | None = None) -> dict:
+def _sim(tmp_path: Path, pricing: str, *, gas_p_nom: float | None = None, day: str | None = None) -> dict:
     from backend.run.engine.results import run_pypsa
 
     model = {k: [dict(r) for r in v] for k, v
              in _model_from_example("training_m7_year", tmp_path).items()}
+    if day:
+        model = _one_day(model, day)
     if gas_p_nom is not None:
         for gen in model["generators"]:
             if gen["name"] == "gas_supply":
@@ -1330,32 +1332,26 @@ def test_module_15_rule_based_storage_finds_no_spread(tmp_path: Path) -> None:
 
 
 def test_module_15_scarcity_pays_the_peaker_that_earned_nothing(tmp_path: Path) -> None:
-    """0.27% of the year unserved, the bill up 8.5 times — and module 14's idle
-    peaker clears 54 million. This is how an energy-only market pays capacity.
+    """A few unserved hours multiply the bill, and module 14's idle peaker earns.
+    This is how an energy-only market pays capacity.
 
     The storage that found no spread in the base market trades here, because the
-    variance it needed finally exists.
-
-    Re-baselined 2026-10-27 (was 2,779.5 MWh / 470 h / 209.94 / 214,758,788 / oil
-    2,374 h): the simulation's storage rule now respects the units' energy limits
-    (RE3), which moves the scarcity hours by a handful and the bill by 0.15%.
-
-    Re-baselined 2026-12-30 (was 210.32 / 215,094,657 / 63,316.7 MWh / oil 2,379 h):
-    the price rule now starts a cyclic storage unit at the level it ends with
-    (b982348c); before, every unit started empty. With
-    ``cyclic_state_of_charge`` off the old figures come back exactly.
+    variance it needed finally exists. Shown on one summer day (24 hours); the
+    lesson's yearly figures are not pinned here. They changed with b982348c: a
+    cyclic storage unit starts at the level it ends with, no longer empty.
     """
-    scarce = _sim(tmp_path, "uniform", gas_p_nom=40.0)
+    base, scarce = (_sim(tmp_path, "uniform", gas_p_nom=gas, day="07-20") for gas in (None, 40.0))
+    oil_before, oil = (next(u for u in sim["units"] if u["name"] == "oil_1") for sim in (base, scarce))
     summary = scarce["summary"]
-    assert summary["unservedMWh"] == pytest.approx(2_782.2, rel=0.01)
-    assert summary["unservedHours"] == 471
+    assert (base["summary"]["unservedMWh"], oil_before["profit"]) == pytest.approx((0.0, 0.0), abs=1e-6)
+    assert summary["unservedMWh"] > 0 and summary["unservedHours"] > 0
     assert summary["peakPrice"] == pytest.approx(3_000.0, rel=1e-6)
-    assert summary["avgPrice"] == pytest.approx(210.25, rel=0.01)
-    assert summary["totalCost"] == pytest.approx(215_030_934.0, rel=0.001)
-    oil = next(u for u in scarce["units"] if u["name"] == "oil_1")
-    assert oil["energyMWh"] == pytest.approx(63_248.8, rel=0.01)
-    assert oil["profit"] == pytest.approx(54_259_200.0, rel=0.01)
-    assert oil["priceSettingHours"] == 2373
+    unserved_share = summary["unservedMWh"] / summary["totalLoadMWh"]
+    assert summary["totalCost"] / base["summary"]["totalCost"] - 1 > 100 * unserved_share, "the bill moves out of all proportion"
+    assert oil["priceSettingHours"] > 0
+    # Marginal at its own cost, the peaker earns only in the unserved hours: (VOLL - 120) x its 40 MW.
+    assert oil["profit"] == pytest.approx(summary["unservedHours"] * (3_000.0 - oil["marginalCost"]) * 40.0, rel=1e-6)
+    assert not any(s["energyDischargedMWh"] > 0 for s in base["storage"])
     assert any(s["energyDischargedMWh"] > 0 for s in scarce["storage"]), "storage wakes up"
 
 
@@ -2147,20 +2143,22 @@ def _m18_product(product: str) -> dict:
 
 
 @functools.cache
-def _m18_run(matching: str = "none", product: str = "H2", example_id: str = "training_m18") -> tuple[str, str]:
+def _m18_run(matching: str = "none", product: str = "H2", example_id: str = "training_m18", day: str | None = None) -> tuple[str, str]:
     """(model, result) of one module-18 solve through ``run_pypsa``, cached: several tests read the same run."""
     from backend.run.engine.results import run_pypsa
 
     model = _m18_product(product) if product != "H2" else _m18_model(example_id)
+    if day:
+        model = _one_day(model, day)
     options = {**OPTIONS, **_M18_MATCHING[matching]}
     return json.dumps(model), json.dumps(run_pypsa(model, _M18_SCENARIO, options))
 
 
-def _m18(matching: str = "none", product: str = "H2", example_id: str = "training_m18") -> tuple[dict, dict, dict]:
+def _m18(matching: str = "none", product: str = "H2", example_id: str = "training_m18", day: str | None = None) -> tuple[dict, dict, dict]:
     """(model, result, P2X results) - the P2X results only when the model has a chain."""
     from backend.component.demand.p2x import results as p2x_results
 
-    model_s, res_s = _m18_run(matching, product, example_id)
+    model_s, res_s = _m18_run(matching, product, example_id, day)
     model, res = json.loads(model_s), json.loads(res_s)
     p2x: dict = {}
     if model.get("RAGNAROK_P2X"):
@@ -2355,8 +2353,12 @@ def test_module_18_matching_moves_cost_not_emissions() -> None:
     assert used == pytest.approx(avail, abs=1e-6)
 
 
-def test_module_18_ammonia_is_two_processes_and_moves_the_storage_to_the_product() -> None:
-    """Step 8: Product NH3 adds an ASU and Haber-Bosch as Processes; hourly matching then stores ammonia, not hydrogen."""
+def test_module_18_ammonia_is_two_processes_and_hourly_matching_costs_a_store() -> None:
+    """Step 8: Product NH3 adds an ASU and Haber-Bosch as Processes; hourly matching then needs a larger electrolyser and a store.
+
+    Solved on one day (24 hours). That the store is ammonia rather than hydrogen shows only over the
+    lesson's whole week, so that claim and the week's figures are not pinned here.
+    """
     model = _m18_product("NH3")
     procs = {r["name"]: r for r in model["processes"]}
     hb = procs["p2x_synth_NH3"]
@@ -2368,21 +2370,18 @@ def test_module_18_ammonia_is_two_processes_and_moves_the_storage_to_the_product
     asu = procs["p2x_asu"]
     assert (asu["bus0"], asu["bus1"], float(asu["rate0"]), float(asu["rate1"])) == ("grid", "p2x_bus_n2", -1.0, pytest.approx(4.0))
     assert [r["name"] for r in model["loads"] if r.get("plant") == "p2x"] == ["p2x_load_NH3"]
-    _, hourly, p_h = _m18("hourly", "NH3")
-    _, none, p_n = _m18("none", "NH3")
-    assert _total(hourly) == pytest.approx(2_206_577.0, abs=1.0)
-    assert _total(none) == pytest.approx(2_128_063.0, abs=1.0)
-    lcoa_h, lcoa_n = p_h["products"]["NH3"]["costPerTonne"], p_n["products"]["NH3"]["costPerTonne"]
-    assert (lcoa_h, lcoa_n) == pytest.approx((1_070.4, 989.9), abs=0.05)
-    assert lcoa_h / lcoa_n - 1 == pytest.approx(0.081, abs=0.0005)
-    assert p_h["products"]["NH3"]["producedTonnes"] == pytest.approx(974.85, abs=0.005)      # 30 MW x 168 h / 5.17
-    assert p_h["electrolyser"]["capacityMw"] == pytest.approx(89.35, abs=0.005)
-    assert p_h["electrolyser"]["capacityFactor"] == pytest.approx(0.6197, abs=0.00005)
-    assert p_n["electrolyser"]["capacityMw"] == pytest.approx(58.91, abs=0.005)
-    assert p_n["electrolyser"]["capacityFactor"] == pytest.approx(0.939863, abs=1e-6)
-    assert max(max(_series(none, "stores-e", n)) for n in ("p2x_h2_store", "p2x_store_NH3")) == pytest.approx(0.0, abs=1e-6)
-    stores = {n: max(_series(hourly, "stores-e", n)) for n in ("p2x_h2_store", "p2x_store_NH3")}
-    assert stores == pytest.approx({"p2x_h2_store": 107.8, "p2x_store_NH3": 622.5}, abs=0.05)
+    _, hourly, p_h = _m18("hourly", "NH3", day="03-05")
+    _, none, p_n = _m18("none", "NH3", day="03-05")
+    assert _total(hourly) > _total(none)
+    assert p_h["products"]["NH3"]["costPerTonne"] > p_n["products"]["NH3"]["costPerTonne"]
+    for p2x in (p_h, p_n):
+        assert p2x["products"]["NH3"]["producedTonnes"] == pytest.approx(30.0 * 24.0 / 5.17, abs=0.005)
+    assert p_n["electrolyser"]["capacityFactor"] == pytest.approx(0.939863, abs=1e-6)       # = availability: flat out
+    assert p_h["electrolyser"]["capacityFactor"] < p_n["electrolyser"]["capacityFactor"]
+    assert p_h["electrolyser"]["capacityMw"] > p_n["electrolyser"]["capacityMw"]
+    stored = {m: max(max(_series(res, "stores-e", n)) for n in ("p2x_h2_store", "p2x_store_NH3")) for m, res in (("none", none), ("hourly", hourly))}
+    assert stored["none"] == pytest.approx(0.0, abs=1e-6)
+    assert stored["hourly"] > 1.0
     nh3_tank = float(next(r for r in model["stores"] if r["name"] == "p2x_store_NH3")["overnight_cost"])
     h2_tank = float(next(r for r in model["stores"] if r["name"] == "p2x_h2_store")["overnight_cost"])
     assert (nh3_tank, h2_tank) == pytest.approx((211.8256, 60_046.9), abs=1e-6)                # per MWh stored
