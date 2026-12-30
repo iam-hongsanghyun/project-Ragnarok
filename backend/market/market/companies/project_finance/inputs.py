@@ -695,9 +695,9 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
     foreign_rate = (value_of(rows, "foreign_rate", terms) or 0.0) + (value_of(rows, "hedging_cost", terms) or 0.0)
     dscr = contract_dscr = 1.0
     risk: Risk | None = None
-    if not from_risk:
-        f.text("dscr")
-    spread, covered_share, debt_energy = 0.0 if from_risk else f.number_in("spread"), 0.0, 1.0
+    spread, covered_share, debt_energy = 0.0, 0.0, 1.0
+    if not from_risk:  # without a loan nobody asks for its terms
+        spread = f.number_in("spread") if share > 0 else f.optional("spread", 0.0)
     loans: tuple[Loan, ...] = ()
     needs = loan_needs(case, covered_by(case, sale))
     if share > 0 and from_risk:

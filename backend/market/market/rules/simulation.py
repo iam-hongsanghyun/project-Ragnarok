@@ -297,9 +297,7 @@ def storage_rule(network: pypsa.Network, prices: np.ndarray, weights: np.ndarray
 
     eta_in, eta_out, inflow, loss = of("efficiency_store", 1.0), of("efficiency_dispatch", 1.0), of("inflow"), of("standing_loss")
     charge, discharge = np.clip(-of("p_min_pu", -1.0) * power, 0.0, None), np.clip(of("p_max_pu", 1.0) * power, 0.0, None)
-    q_charge, q_discharge = (
-        (settings.required(config, key, f"the price rule of the storage units needs it ({', '.join(map(str, names))})") for key in ("chargeQuantile", "dischargeQuantile"))
-        if names else (0.0, 1.0))
+    q_charge, q_discharge = settings.quantiles(config, names)
     for i, name in enumerate(names):
         if eta_in[:, i].min(initial=1.0) <= 0 or eta_out[:, i].min(initial=1.0) <= 0:
             notes.append(f"Storage {name}: an efficiency of 0 or below is used as entered; what is charged or discharged at it is lost.")
@@ -655,6 +653,29 @@ def _energy(network: pypsa.Network, units: list[dict[str, Any]], unserved_mwh: f
     }
 
 
+def _in_market(network: pypsa.Network, config: dict[str, Any]) -> tuple[pypsa.Network, pypsa.Network, list[str]]:
+    """``network`` without its shedding generators (changed in place), the part of it that is in the market, and what is left out."""
+    if backstop := backstop_names(network.generators):
+        network.remove("Generator", backstop)
+    inside, left_out = settings.on_carriers(_present(network), config)
+    return network, inside, left_out
+
+
+def check_values(network: pypsa.Network, config: dict[str, Any]) -> None:
+    """Raises :class:`~.auction_engine.AuctionError` for a number the rules need and nobody stated, as the simulation itself does. Solves nothing.
+
+    Whether the value of lost load is needed shows only when the hours are cleared, so the merit order, which is no solve, is cleared here. An auction is a
+    solve: of its numbers only those of the storage rule are looked at."""
+    asked = ("voll", "chargeQuantile", "dischargeQuantile")
+    if all(settings.stated(config, key) is not None for key in asked):
+        return
+    _, inside, _ = _in_market(network.copy(), config)
+    if config.get("engine") != "auction":
+        run_market_simulation(inside, config)
+    elif (config.get("auction") or {}).get("storage") != "cleared":
+        settings.quantiles(config, list(inside.storage_units.index))
+
+
 def run_market_sim_study(
     network: pypsa.Network,
     config: dict[str, Any],
@@ -679,11 +700,7 @@ def run_market_sim_study(
     EMPTY_OPTIMISE_FIELDS = use("security.EMPTY_OPTIMISE_FIELDS")
 
     # Lost load is the market's own (at the value of lost load): the optimisation's shedding generators are not sellers.
-    if backstop := backstop_names(network.generators):
-        network.remove("Generator", backstop)
-
-    whole, network = network, _present(network)
-    network, left_out = settings.on_carriers(network, config)
+    whole, network, left_out = _in_market(network, config)
     notes = [*notes, *left_out]
     auction = str(config.get("engine") or "stack") == "auction"
     if auction:

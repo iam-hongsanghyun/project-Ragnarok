@@ -28,6 +28,7 @@ FOM = {name: cost * PER_YEAR for name, cost in RUN_COST.items()}  # currency per
 KEPT = {"coal": 100.0, "gas": 60.0, "oil": 10.0, "spare": 0.0}  # MW
 SPARE = {"bus": "grid", "carrier": "oil", "p_nom": 30, "marginal_cost": 60, "fom_cost": FOM["spare"], "owner": "South"}
 RATE = 0.08
+FINANCE = {"enabled": True, "defaultLifetimeYears": 25}  # for the units that state no lifetime
 #: 2030 counts twice and 2035 three times; each stands for five years.
 PERIODS = {"enabled": True, "snapshotMappingMode": "repeat_all_snapshots",
            "periods": [{"period": 2030, "objectiveWeight": 2, "yearsWeight": 5}, {"period": 2035, "objectiveWeight": 3, "yearsWeight": 5}]}
@@ -123,7 +124,8 @@ class Lab:
     def composite(self) -> str:
         """The closing session with a gas turbine built as a composite plant."""
         session = base.copy(self.part, self.closing, "composite")
-        self.part.tool_with(session, "add_plant", type="ocgt", spec={"plantId": "turbine", "bus": "grid", "pNom": 35})
+        self.part.tool_with(session, "add_plant", type="ocgt", spec={
+            "plantId": "turbine", "bus": "grid", "pNom": 35, "efficiency": 0.41, "gasPrice": 30, "discountRate": RATE, "params": {"ocgt.capex": 1000, "ocgt.fom": 2.5, "ocgt.vom": 1.8}})
         return session
 
     @cached_property
@@ -140,7 +142,7 @@ class Lab:
     # runs ---------------------------------------------------------------------
     @cached_property
     def plain(self) -> dict[str, Any]:
-        return self.solve(self.fixed)
+        return self.solve(self.fixed, financeConfig=FINANCE)
 
     @cached_property
     def closed(self) -> dict[str, Any]:
@@ -321,9 +323,9 @@ def test_retirement_09(lab: Lab) -> None:
     # The value of a company pays the fixed cost beside the investment.
     session = base.copy(lab.part, lab.fixed, "overnight")
     lab.set(session, "gas", overnight_cost=109500.0, discount_rate=RATE, lifetime=30)
-    south = company(lab.solve(session), "companyFinance", "South")
+    south = company(lab.solve(session, financeConfig=FINANCE), "companyFinance", "South")
     earned = base.WEIGHT * (50 - base.COST["gas"]) * base.SIZE["gas"] * PER_YEAR  # only at the peak; oil sets the price there and earns nothing
-    hand = -109500.0 * base.SIZE["gas"] + (earned - yearly("gas")) * annuity_factor(30) - yearly("oil") * annuity_factor(25)  # 25 years: the app's life of a unit without one
+    hand = -109500.0 * base.SIZE["gas"] + (earned - yearly("gas")) * annuity_factor(30) - yearly("oil") * annuity_factor(25)  # 25 years: the stated life of a unit without one
     close(south["npv"], hand, rtol=1e-6, atol=1)
 
 

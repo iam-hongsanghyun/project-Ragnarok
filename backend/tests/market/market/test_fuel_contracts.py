@@ -4,23 +4,27 @@ The model of the hand cases: one bus, one hour that stands for a year of 8760 h,
 
 * ``gas``: efficiency 0.5, so 2 MWh of fuel per MWh; market price 30 per MWh of fuel -> 60 per MWh of electricity
 * ``coal``: 40 per MWh of electricity, stated in the workbook
+
+The cases with windows, a plan or two years run 24 hours from noon to noon (``day``), so that midnight, where a plan of the chain has its point, parts them.
 """
 from __future__ import annotations
 
 from typing import Any
 
 import numpy as np
+import pandas as pd
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from backend.app.hook_registry import module_hooks
 from backend.app.main import app
 from backend.app.session import model_store, session_store
 from backend.market.market.fuel import contract_solve, contracts
 from backend.market.structure.stages.chain import paths, plans
 from backend.run.engine.results import run_pypsa
 from backend.run.engine.results.from_outputs import derive_imported_result
-from backend.tests.market.market.test_no_contract_baseline import ROLLING, mt_then_st, pathway, priced
+from backend.tests.market.market.test_no_contract_baseline import pathway, priced
 from backend.tests.market.policy.test_co2_only_baseline import _run
 
 H = 8760.0
@@ -177,108 +181,120 @@ def test_a_security_constrained_run_keeps_the_contract() -> None:
 
 # ── years ────────────────────────────────────────────────────────────────────
 
-DAY = 48 / 8760.0
+DAY = 24 / 8760.0
+ROLLING = {"rollingConfig": {"enabled": True, "horizonHours": 12, "overlapHours": 0}}
+
+
+def day(start: str = "2030-01-01T12:00", hours: int = 24, **sheets: Any) -> dict[str, Any]:
+    """``priced`` in ``hours`` hours: every second hour of the first ones, high load first and low load after it."""
+    model = priced(**sheets)
+    stamps = [t.isoformat() for t in pd.date_range(start, periods=hours, freq="h")]
+    for sheet in ("snapshots", "loads-p_set", "RAGNAROK_FuelPrices"):
+        model[sheet] = [{**r, "snapshot": s} for r, s in zip(model[sheet][:: 48 // hours], stamps, strict=True)]
+    return model
 
 
 def test_a_contract_over_two_calendar_years_keeps_each_year() -> None:
-    model = priced()
-    stamps = {r["snapshot"]: r["snapshot"].replace("2030-01-01", "2030-12-31").replace("2030-01-02", "2031-01-01") for r in model["snapshots"]}
-    for sheet in ("snapshots", "loads-p_set", "RAGNAROK_FuelPrices"):
-        model[sheet] = [{**r, "snapshot": stamps[r["snapshot"]]} for r in model[sheet]]
+    model = day("2030-12-31T12:00")
     model["RAGNAROK_FuelContracts"] = [
         {"name": "LNG", "carrier": "gas", "price": 5, "quantity": 1000 * 365, "to_year": 2030},
         {"name": "LNG", "carrier": "gas", "price": 6, "quantity": 800 * 365, "from_year": 2031}]
-    for options in ({}, ROLLING, {"rollingConfig": {"enabled": True, "horizonHours": 20, "overlapHours": 8}}):
+    for options in ({}, ROLLING, {"rollingConfig": {"enabled": True, "horizonHours": 10, "overlapHours": 4}}):
         result = _run(model, **options)
-        close([one(result)["taken"], one(result, year=2031)["taken"]], [1000.0, 800.0])
-        close([one(result)["fuelCost"], one(result, year=2031)["fuelCost"]], [5000.0, 4800.0])
+        close([one(result)["taken"], one(result, year=2031)["taken"]], [500.0, 400.0])
+        close([one(result)["fuelCost"], one(result, year=2031)["fuelCost"]], [2500.0, 2400.0])
 
 
-@pytest.mark.parametrize("windows", [{"horizonHours": 24, "overlapHours": 0}, {"horizonHours": 12, "overlapHours": 4}, {"horizonHours": 31, "overlapHours": 9}])
+@pytest.mark.parametrize("windows", [{"horizonHours": 12, "overlapHours": 0}, {"horizonHours": 10, "overlapHours": 4}])
 def test_rolling_windows_keep_the_quantities_of_the_whole_period(windows: dict[str, Any], hourly: list[Any]) -> None:
-    """Gas burns about 6600 MWh of fuel, 1674 of it on the second day. 4000 are cheap; a duty of 9000 cannot be used up and is paid once."""
+    """Gas burns about 3300 MWh of fuel, 840 of it in the second half. 2000 are cheap; a duty of 4500 cannot be used up and is paid once."""
     rolling = {"rollingConfig": {"enabled": True, **windows}}
-    result, by_hour = _run(priced(RAGNAROK_FuelContracts=[{"name": "LNG", "carrier": "gas", "price": 5, "quantity": 4000 / DAY}]), **rolling), hourly[-1]
+    result, by_hour = _run(day(RAGNAROK_FuelContracts=[{"name": "LNG", "carrier": "gas", "price": 5, "quantity": 2000 / DAY}]), **rolling), hourly[-1]
     row = one(result)
-    close(row["quantity"], 4000.0)
+    close(row["quantity"], 2000.0)
     close(row["taken"], by_hour.taken.sum())
-    assert row["taken"] <= 4000 + 1e-6 and (by_hour.taken[:, 0] <= by_hour._burn("gas") + 1e-6).all()
-    if windows["overlapHours"] == 0:  # half for each day, and the second day cannot burn its half
-        close([by_hour.taken[:24].sum(), by_hour.taken[24:].sum()], [2000.0, by_hour._burn("gas")[24:].sum()])
-        assert by_hour._burn("gas")[24:].sum() < 2000
+    assert row["taken"] <= 2000 + 1e-6 and (by_hour.taken[:, 0] <= by_hour._burn("gas") + 1e-6).all()
+    if windows["overlapHours"] == 0:  # half for each window, and the second cannot burn its half
+        close([by_hour.taken[:12].sum(), by_hour.taken[12:].sum()], [1000.0, by_hour._burn("gas")[12:].sum()])
+        assert by_hour._burn("gas")[12:].sum() < 1000
     assert row["shadowPrice"] is None and len(row["shadowPriceWindows"]) > 1
     assert any("every window gets its hours' share" in n for n in result["narrative"])
 
-    duty = [{"name": "LNG", "carrier": "gas", "price": 5, "take_or_pay": 9000 / DAY}]
-    result, whole = _run(priced(RAGNAROK_FuelContracts=duty), **rolling), _run(priced(RAGNAROK_FuelContracts=duty))
+    duty = [{"name": "LNG", "carrier": "gas", "price": 5, "take_or_pay": 4500 / DAY}]
+    result, whole = _run(day(RAGNAROK_FuelContracts=duty), **rolling), _run(day(RAGNAROK_FuelContracts=duty))
     row = one(result)
-    close([row["taken"] + row["unused"], row["takeOrPayCost"]], [9000.0, 5 * (9000 - row["taken"])])
-    assert row["unused"] > 1000 and costs(result)["Take-or-pay payments"] == round(row["takeOrPayCost"])
-    assert sum(costs(result).values()) >= sum(costs(whole).values()) - 3  # windows see less than one solve over both days
+    close([row["taken"] + row["unused"], row["takeOrPayCost"]], [4500.0, 5 * (4500 - row["taken"])])
+    assert row["unused"] > 500 and costs(result)["Take-or-pay payments"] == round(row["takeOrPayCost"])
+    assert sum(costs(result).values()) >= sum(costs(whole).values()) - 3  # windows see less than one solve over all hours
 
 
-def _both(steps: float, **contract: Any) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    model = priced(RAGNAROK_FuelContracts=[{"name": "LNG", "carrier": "gas", **contract}])
-    stages = mt_then_st(model, steps)
-    return stages["mt"], stages["st"], _run(model)
+def _both(**contract: Any) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """MT, which makes the plan, ST, which follows it, and one solve over all hours."""
+    model = day(RAGNAROK_FuelContracts=[{"name": "LNG", "carrier": "gas", **contract}])
+    data = module_hooks.run_submit({"model": model, "scenario": dict(SCENARIO), "options": {
+        "snapshotStart": 0, "snapshotCount": 24, "snapshotWeight": 1.0, "enableLoadShedding": False, "chainStage": {"kind": "dispatch"}, "chainSettings": {"stepHours": 1}, **ROLLING}})
+    mt = run_pypsa(data["model"], data["scenario"], data["options"])
+    return mt, _run({**model, paths.SHEET: mt["chainPlan"]["rows"]}, **ROLLING), _run(model)
 
 
 def test_the_plan_of_mt_divides_the_contract_and_st_keeps_its_sum() -> None:
-    """The day-long windows follow the plan; both days together use the whole contract, as one solve over both days does."""
-    mt, st, whole = _both(1, price=5, quantity=2000 / DAY)
+    """The windows of 12 hours follow the plan; both together use the whole contract, as one solve over all hours does."""
+    mt, st, whole = _both(price=5, quantity=1000 / DAY)
     [first, *_, last] = [r for r in mt["chainPlan"]["rows"] if r["name"] == "LNG maximum 2030"]
-    close([first["value"], last["value"], last["price"]], [0.0, 2000.0, one(whole)["shadowPrice"]])
-    close([one(st)["taken"], one(whole)["taken"]], [2000.0, 2000.0])
+    close([first["value"], last["value"], last["price"]], [0.0, 1000.0, one(whole)["shadowPrice"]])
+    close([one(st)["taken"], one(whole)["taken"]], [1000.0, 1000.0])
     [follow] = st["chainFollow"]
     assert (follow["name"], follow["unit"]) == ("LNG maximum 2030", "MWh_fuel")
-    close(follow["end"], 2000.0)
+    close(follow["end"], 1000.0)
     assert sum(costs(st).values()) == pytest.approx(sum(costs(whole).values()), rel=1e-3)
 
 
 def test_st_uses_the_duty_that_mt_planned() -> None:
-    """Contract fuel at 80 is dearer than oil and gas at the market; only the duty is taken, and all of it, over both days."""
-    mt, st, whole = _both(1, price=80, take_or_pay=3000 / DAY)
-    close([one(r)["taken"] for r in (mt, st, whole)], [3000.0] * 3)
+    """Contract fuel at 80 is dearer than oil and gas at the market; only the duty is taken, and all of it, over both windows."""
+    mt, st, whole = _both(price=80, take_or_pay=1500 / DAY)
+    close([one(r)["taken"] for r in (mt, st, whole)], [1500.0] * 3)
     close([one(r)["takeOrPayCost"] for r in (mt, st, whole)], [0.0] * 3)
-    assert [r["value"] for r in mt["chainPlan"]["rows"] if r["name"] == "LNG take 2030"][-1] == pytest.approx(3000.0)
+    assert [r["value"] for r in mt["chainPlan"]["rows"] if r["name"] == "LNG take 2030"][-1] == pytest.approx(1500.0)
 
 
 def test_a_duty_that_stays_unused_is_paid_once_over_the_chain() -> None:
-    mt, st, whole = _both(1, price=5, take_or_pay=20_000 / DAY)
-    assert one(whole)["unused"] > 1000
-    close(one(st)["taken"] + one(st)["unused"], 20_000.0)
+    mt, st, whole = _both(price=5, take_or_pay=10_000 / DAY)
+    assert one(whole)["unused"] > 500
+    close(one(st)["taken"] + one(st)["unused"], 10_000.0)
     close([one(mt)["taken"], one(st)["taken"]], [one(whole)["taken"]] * 2)
     close(one(st)["takeOrPayCost"], one(whole)["takeOrPayCost"])
 
 
 @pytest.mark.parametrize("method", ["target", "hard", "price"])
 def test_every_method_of_a_plan_keeps_the_maximum(method: str, hourly: list[Any]) -> None:
-    model = priced(RAGNAROK_FuelContracts=[{"name": "LNG", "carrier": "gas", "price": 5, "quantity": 2000 / DAY, "take_or_pay": 1500 / DAY}])
-    rows = [r for name, total in (("maximum", 2000.0), ("take", 1500.0)) for r in [
+    model = day(RAGNAROK_FuelContracts=[{"name": "LNG", "carrier": "gas", "price": 5, "quantity": 1000 / DAY, "take_or_pay": 750 / DAY}])
+    rows = [r for name, total in (("maximum", 1000.0), ("take", 750.0)) for r in [
         {"kind": paths.LIMIT, "name": f"LNG {name} 2030", "time": t, "value": v * total, "price": 6.0, "method": method, "unit": "MWh_fuel"}
-        for t, v in (("2030-01-01", 0.0), ("2030-01-02", 0.7), ("2030-01-03", 1.0))]]
+        for t, v in (("2030-01-01T12:00:00", 0.0), ("2030-01-02T00:00:00", 0.7), ("2030-01-02T12:00:00", 1.0))]]
     result = _run({**model, paths.SHEET: rows}, **ROLLING)
-    close([one(result)["taken"], one(result)["unused"]], [2000.0, 0.0])
+    close([one(result)["taken"], one(result)["unused"]], [1000.0, 0.0])
     assert {f["name"] for f in result["chainFollow"]} == {"LNG maximum 2030", "LNG take 2030"}
     if method == "hard":
-        assert hourly[-1].taken[:24].sum() <= 0.7 * 2000 + 1e-6  # the plan holds at the end of the window
+        assert hourly[-1].taken[:12].sum() <= 0.7 * 1000 + 1e-6  # the plan holds at the end of the window
 
 
 def test_investment_periods_have_their_own_quantities() -> None:
-    model = priced(RAGNAROK_FuelContracts=[
-        {"name": "LNG", "carrier": "gas", "price": 5, "quantity": 2000 / DAY, "to_year": 2035},
-        {"name": "LNG", "carrier": "gas", "price": 80, "take_or_pay": 9000 / DAY, "from_year": 2036}])
+    """Two periods of 12 hours each."""
+    share = 12 / 8760
+    model = day(hours=12, RAGNAROK_FuelContracts=[
+        {"name": "LNG", "carrier": "gas", "price": 5, "quantity": 500 / share, "to_year": 2035},
+        {"name": "LNG", "carrier": "gas", "price": 80, "take_or_pay": 2250 / share, "from_year": 2036}])
     result = pathway(model)
     first, second = one(result), one(result, year=2040)
-    close([first["taken"], first["shadowPrice"] > 0], [2000.0, True])
-    close(second["taken"] + second["unused"], 9000.0)
+    close([first["taken"], first["shadowPrice"] > 0], [500.0, True])
+    close(second["taken"] + second["unused"], 2250.0)
     close(second["takePrice"], 80.0)
     assert costs(result)["Take-or-pay payments"] == round(0.5 * second["takeOrPayCost"])  # objective weight of 2040
-    assert contracts.of_year(model, 2040) == [{"name": "LNG", "carrier": "gas", "price": 80, "take_or_pay": 9000 / DAY}]
+    assert contracts.of_year(model, 2040) == [{"name": "LNG", "carrier": "gas", "price": 80, "take_or_pay": 2250 / share}]
 
 
 def test_a_chain_plan_can_name_the_quantities() -> None:
-    model = priced(RAGNAROK_FuelContracts=[{"name": "LNG", "carrier": "gas", "price": 5, "quantity": 100, "take_or_pay": 50}])
+    model = day(RAGNAROK_FuelContracts=[{"name": "LNG", "carrier": "gas", "price": 5, "quantity": 100, "take_or_pay": 50}])
     found = [r for r in plans.candidates(model)[paths.LIMIT] if r["source"] == contracts.SHEET]
     assert [(r["name"], r["total"], r["unit"]) for r in found] == [("LNG maximum 2030", 100.0, "MWh_fuel"), ("LNG take 2030", 50.0, "MWh_fuel")]
 

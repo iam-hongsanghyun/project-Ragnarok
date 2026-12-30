@@ -474,7 +474,7 @@ def measured(settings: Settings) -> tuple[str, str, str, float]:
             raise HTTPException(status_code=400, detail="Reliability target: loleTarget (hours per year in which load may exceed the available power) is not stated. Enter it in the chain settings under Build to a reliability target.")
         return "lole", "LOLE", "h/yr", settings.lole_target
     if settings.eue_target is None:
-        raise HTTPException(status_code=400, detail="Reliability target: reliabilityMeasure is eue, but eueTarget (MWh of unserved energy per year) is not stated. State it, or use lole.")
+        raise HTTPException(status_code=400, detail="Reliability target: reliabilityMeasure is eue, but eueTarget (MWh of unserved energy per year) is not stated. Enter it in the chain settings under Build to a reliability target, or use lole.")
     return "eue", "EUE", "MWh/yr", settings.eue_target
 
 

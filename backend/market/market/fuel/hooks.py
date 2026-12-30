@@ -117,7 +117,11 @@ def _build_step(ctx: mh.RunContext) -> None:
 def _build_step_stochastic(ctx: mh.RunContext) -> None:
     """Stochastic run: after ``stochastic-overrides`` (order 90) has expanded the network to ``(scenario, name)`` and applied
     each scenario's overrides, write every scenario's own series: fuel_S(t) / eta_S(t) + VOM."""
-    if ctx.network is None or not is_enabled(ctx.model, ctx.options) or not _stochastic(ctx):
+    if ctx.network is None or not _stochastic(ctx):
+        return
+    if not is_enabled(ctx.model, ctx.options):
+        if any(c for c in stochastic_price_changes(ctx.stochastic)):
+            ctx.notes.append("Fuel costs: carriers.fuel_price overrides change nothing, because no fuel price is stated (carriers.fuel_cost_thermal or RAGNAROK_FuelPrices) or fuel costs are off.")
         return
     plans = build_stochastic_plans(ctx.network, ctx.model or {}, ctx.stochastic, ctx.currency, limits.of_run(ctx.options, "limitResultRows"))
     if not any(p.units for p in plans.values()):

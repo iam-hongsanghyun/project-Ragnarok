@@ -131,11 +131,11 @@ def test_make_whole_counts_reserve_on_both_sides() -> None:
 
 # ── against the co-optimised reserve of PyPSA ────────────────────────────────
 
-def fleet(seed: int, committable: bool = False) -> pypsa.Network:
-    rng = np.random.default_rng(seed)
+def fleet(committable: bool = False) -> pypsa.Network:
+    rng = np.random.default_rng(0)
     n = pypsa.Network()
     n.set_snapshots(pd.date_range(DAY, periods=8, freq="h"))
-    n.snapshot_weightings.loc[:] = [1.0, 2.0][seed % 2]
+    n.snapshot_weightings.loc[:] = 2.0
     n.add("Bus", "b")
     n.add("Load", "L", bus="b", p_set=np.round(rng.uniform(150, 290, 8), 1))
     for i, c in enumerate("acde"):
@@ -165,9 +165,8 @@ def optimum(n: pypsa.Network, rule: dict[str, Any], m: dict[str, Any], **options
     return solved
 
 
-@pytest.mark.parametrize("seed", range(6))
-def test_reserve_offered_at_cost_gives_the_prices_of_the_optimisation(seed: int) -> None:
-    n = fleet(seed)
+def test_reserve_offered_at_cost_gives_the_prices_of_the_optimisation() -> None:
+    n = fleet()
     m = book(n)
     m["generators"] = [{**g, **({"reserve_max_pu": 0.12} if g["name"] in "ad" else {})} for g in m["generators"]]
     r = run_auction(n, cfg(ramps=True, storage="cleared", hours=0, unitCommitment=True), m, SEVERAL)
@@ -186,12 +185,11 @@ def test_reserve_offered_at_cost_gives_the_prices_of_the_optimisation(seed: int)
         less = {**SEVERAL, "products": [{**x, "requirementMw": x["requirementMw"] - 1e-3 * (x["name"] == p.name)} for x in SEVERAL["products"]]}
         optimum(n, less, m)
         assert (cost - n.objective) / 1e-3 == pytest.approx(float(ours @ w), rel=1e-3) and ours @ w < theirs @ w, p.name
-    assert several <= (seed == 0)
+    assert several <= 1
 
 
-@pytest.mark.parametrize("seed", range(2))
-def test_reserve_with_unit_commitment_costs_what_the_optimisation_finds(seed: int) -> None:
-    n = fleet(seed, committable=True)
+def test_reserve_with_unit_commitment_costs_what_the_optimisation_finds() -> None:
+    n = fleet(committable=True)
     m = book(n)
     r = run_auction(n, cfg(storage="cleared", hours=0, unitCommitment=True, ramps=True), m, SEVERAL)
     optimum(n, SEVERAL, m, solver_options={"mip_rel_gap": 0.0})

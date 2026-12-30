@@ -15,9 +15,9 @@ from backend.market.market.rules.auction import run_auction
 from backend.market.market.rules.simulation import run_market_simulation
 
 
-def network(load: list[float], units: dict[str, tuple[float, float]]) -> pypsa.Network:
+def network(load: list[float], units: dict[str, tuple[float, float]], step: str = "h") -> pypsa.Network:
     n = pypsa.Network()
-    n.set_snapshots(pd.date_range("2030-01-01", periods=len(load), freq="h"))
+    n.set_snapshots(pd.date_range("2030-01-01", periods=len(load), freq=step))
     n.add("Carrier", ["AC", "H2", "x"])
     n.add("Bus", "b", carrier="AC")
     n.add("Load", "L", bus="b", p_set=load)
@@ -148,8 +148,8 @@ def test_an_offer_can_be_a_share_of_the_cost_and_a_block_can_repeat_weekly() -> 
     n = network([150.0], TWO)
     r = auction(n, model(n, RAGNAROK_AuctionOffers=[{"generator": "dear", "price": 0.1, "quantity": 200, "basis": "cost_share"}]))
     assert r["summary"]["avgPrice"] == pytest.approx(110.0)  # 100 + 10 %
-    n = network([50.0] * 24 * 15, TWO)
-    block = {"name": "k", "generator": "dear", "price": 1, "quantity": 5, "from": "2030-01-02 03:00", "to": "2030-01-02 05:00", "repeat": "weekly"}
+    n = network([50.0] * 24, TWO, step="14h")  # two weeks
+    block = {"name": "k", "generator": "dear", "price": 1, "quantity": 5, "from": "2030-01-02 04:00", "to": "2030-01-02 18:00", "repeat": "weekly"}
     assert [b["name"] for b in auction(n, model(n, RAGNAROK_AuctionBlocks=[block]), auction={"hours": 24})["auction"]["blocks"]] == ["k 2030-01-02", "k 2030-01-09"]
 
 

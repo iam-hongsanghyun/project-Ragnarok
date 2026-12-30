@@ -103,11 +103,11 @@ FLEX = {
 }
 
 
-@pytest.mark.parametrize("day", STAGES, ids=["whole look-ahead", "short look-ahead"])
-@pytest.mark.parametrize("name", FLEX)
+@pytest.mark.parametrize(("name", "day"), [
+    pytest.param(name, day, id=f"{name}-{ahead}") for name in FLEX for day, ahead in zip(STAGES, ("whole look-ahead", "short look-ahead"))
+    if name != "shift, once" or "lookaheadHours" not in day  # the start level of the buffer is a choice, so more than one schedule keeps the rules: see the next test
+])
 def test_flexible_demand_as_in_the_rolling_run(name: str, day: dict[str, Any]) -> None:
-    if name == "shift, once" and "lookaheadHours" in day:
-        pytest.skip("the start level of the buffer is a choice, so more than one schedule keeps the rules: see the next test")
     resource, sheet, column = FLEX[name]
     res, rolling = _same(_model(resource), day, [(sheet, column)], overlap=2)
     mine, other = (next(r for r in x["flexDemand"]["resources"]) for x in (res, rolling))
@@ -218,11 +218,11 @@ def test_a_blend_over_the_run_is_kept_over_the_day(day: dict[str, Any]) -> None:
 @pytest.mark.parametrize("day", STAGES, ids=["whole look-ahead", "short look-ahead"])
 def test_monthly_matching_is_kept_over_the_day(day: dict[str, Any]) -> None:
     """The electrolyser runs at night on gas. The wind of the whole window counts, not that of one real-time solve."""
-    model, _ = with_chain(night_gas_network(), H2_SPEC)
+    model, _ = with_chain(night_gas_network(hours=24), H2_SPEC)
     _fixed(model, 60.0)
     found = []
     for d in (None, {**day, "intervalHours": 6}):
-        res = _run(model, d, window=48, enableLoadShedding=False, rfnboConfig={"enabled": True, "temporal": "monthly"})
+        res = _run(model, d, window=24, enableLoadShedding=False, rfnboConfig={"enabled": True, "temporal": "monthly"})
         found.append([_series(res, "links-p0", "p2x_electrolyser").sum(), _series(res, "generators-p", "wind").sum()])
     np.testing.assert_allclose(found[1], found[0], rtol=1e-6)
     assert found[0][0] == pytest.approx(found[0][1], rel=1e-6) and found[0][0] > 0
@@ -309,7 +309,7 @@ def test_demand_that_keeps_its_own_schedule() -> None:
 @pytest.mark.parametrize("name", ["reduce, a total", "shift, once", "serve by a deadline"])
 def test_reserve_of_flexible_demand_as_in_the_rolling_run(name: str) -> None:
     resource, _, _ = FLEX[name]
-    reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 25.0, "providerSelector": "carrier=coal", "shortfallPrice": 300.0, "includeFlexDemand": True, "reserveDurationHours": 1}
+    reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 25.0, "providerSelector": "carrier=coal", "shortfallPrice": 300.0, "includeFlexDemand": True, "reserveDurationHours": 1.0}
     rolling, res = (_run(_model(resource), day, overlap=2, reserveConfig=reserve) for day in (None, STAGES[0]))
     assert _cost(res) == pytest.approx(_cost(rolling), rel=1e-6)
     provided = [np.array([r["value"] for r in x["reserve"]["providedMwSeries"]]) for x in (res, rolling)]
@@ -323,7 +323,7 @@ def test_the_reserve_of_flexible_demand_is_settled(held: int) -> None:
     def run(most: float) -> dict[str, Any]:
         model = _model({**CUT, "p_max_mw": most, "cost": 500}, load=[100.0] * 4)
         model["generators"].append({"name": "always on", "bus": "b", "carrier": "run", "p_nom": 1.0, "p_min_pu": 1.0})  # no MW of it is free
-        reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 25.0, "providerSelector": "carrier=run", "shortfallPrice": 300.0, "includeFlexDemand": True, "reserveDurationHours": 1}
+        reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 25.0, "providerSelector": "carrier=run", "shortfallPrice": 300.0, "includeFlexDemand": True, "reserveDurationHours": 1.0}
         return _run(model, {"reserveHeldPct": held}, window=4, reserveConfig=reserve)
 
     enough, short = run(30), run(20)

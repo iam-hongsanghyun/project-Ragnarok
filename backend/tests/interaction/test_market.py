@@ -47,6 +47,7 @@ FIXED = {"coal": 43800.0, "gas": 21900.0, "oil": 8760.0}
 CREDIT = {"coal": 0.9, "gas": 0.8, "oil": 0.5}
 CREDITS = [{"carrier": carrier, "credit": credit} for carrier, credit in CREDIT.items()]
 
+FINANCE = {"enabled": True, "defaultLifetimeYears": 20}  # the finance of a company needs a lifetime: the units state none
 RETIRE = {"enabled": True, "units": "all"}
 CLEARING = {"enabled": True, "mode": "clearing", "requirement": "mw", "credits": CREDITS}
 PAID = {"enabled": True, "mode": "fixed", "payment": 8760, "credits": CREDITS}  # 8 per MW in the run
@@ -115,7 +116,7 @@ def same(got: dict[str, Any], expected: dict[str, float]) -> None:
 
 @pytest.fixture(scope="module")
 def plain(part: check.Part) -> dict[str, Any]:
-    return solve(part, "base")
+    return solve(part, "base", financeConfig=FINANCE)
 
 
 @pytest.fixture(scope="module")
@@ -134,7 +135,7 @@ def retiring(part: check.Part) -> str:
 
 @pytest.fixture(scope="module")
 def cleared(part: check.Part, retiring: str) -> dict[str, Any]:
-    return solve(part, retiring, retirementConfig=RETIRE, capacityMarketConfig=CLEARING | {"requirementMw": 150})
+    return solve(part, retiring, retirementConfig=RETIRE, capacityMarketConfig=CLEARING | {"requirementMw": 150}, financeConfig=FINANCE)
 
 
 @pytest.fixture(scope="module")
@@ -450,7 +451,7 @@ def zone_or_system(answer: dict[str, Any], name: str) -> list[float]:
     return [r["value"] for r in answer["tables"]["prices"] if r["name"] == name]
 
 
-CAPPED = {"price_rule": "uniform", "offer_rule": "offer"}
+CAPPED = {"price_rule": "uniform", "offer_rule": "offer", "price_setting": "units"}
 
 
 @pytest.mark.parametrize(("rules", "oil", "third"), [

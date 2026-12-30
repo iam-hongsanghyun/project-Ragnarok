@@ -404,7 +404,7 @@ def test_the_queue_keeps_its_order_and_its_yearly_limit() -> None:
     pv = tables["RAGNAROK_SimProjects"][0]
     tables["RAGNAROK_SimProjects"] = [{**pv, "project": n, "max_mw": 60} for n in ("a", "b", "c")]
     tables["RAGNAROK_SimProjects"][2]["max_mw"] = 30
-    tables["RAGNAROK_SimBuildLimits"] = [{"kind": "connection", "applies_to": "N", "mw": 100}, {"kind": "building", "applies_to": "wind", "mw": 1}]
+    tables["RAGNAROK_SimBuildLimits"] = [{"kind": "connection", "applies_to": "N", "mw": 100, "queue": "in_order"}, {"kind": "building", "applies_to": "wind", "mw": 1}]
     out = decide(tables, 2030, ("build", "a", 60), ("build", "b", 60), ("build", "c", 30))
     # c would fit beside a, but b is before it
     assert [a["status"] for a in out["state_assets"]] == ["building", "waiting", "waiting"]

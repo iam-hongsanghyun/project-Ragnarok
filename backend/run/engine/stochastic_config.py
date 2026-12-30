@@ -61,7 +61,7 @@ def is_scenario_invariant(attribute: str) -> bool:
 
 
 def _refused(where: str, why: str) -> HTTPException:
-    return HTTPException(status_code=400, detail=f"Stochastic {where}: {why}.")
+    return HTTPException(status_code=400, detail=f"Stochastic {where}: {why}. Enter it in Market > Horizon > Stochastic.")
 
 
 def parse_stochastic_config(raw: dict[str, Any] | None) -> StochasticConfig:
@@ -86,7 +86,7 @@ def parse_stochastic_config(raw: dict[str, Any] | None) -> StochasticConfig:
         name = str(item.get("name") or "").strip()
         weight = number(item.get("weight"), 0.0)
         if not name or weight <= 0:
-            raise _refused(f"scenario '{name}'" if name else "a scenario without a name", "every scenario needs a name and a weight above 0")
+            raise _refused(f"scenario '{name}'" if name else "scenario without a name", "every scenario needs a name and a weight above 0")
         raw_overrides = item.get("overrides") or []
         overrides: list[ScenarioOverride] = []
         for raw_override in raw_overrides:

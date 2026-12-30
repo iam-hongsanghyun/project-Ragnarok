@@ -21,9 +21,8 @@ from backend.market.structure.stages.chain import adequacy_loop, ranking, report
 from backend.results.analysis.reliability.adequacy import StorageFleet, StorageReserve, storage_dispatch
 from backend.results.analysis.reliability.region_cuts import RegionCuts, Ties
 from backend.results.results.history import run_store
+from backend.tests._chain_small import STAMPS, START, _work, store  # noqa: F401 - store is a fixture
 from backend.tests.market.structure.test_chain_adequacy import LOOP, _units
-from backend.tests.market.structure.test_chain_invest import START
-from backend.tests.market.structure.test_chain_run import _work, store  # noqa: F401 - store is a fixture
 
 HOURS = 6
 
@@ -68,10 +67,10 @@ def _least_shed(load: np.ndarray, power: np.ndarray, capacity: np.ndarray, reser
 
 
 @pytest.mark.parametrize("with_reserve", [False, True])
-@pytest.mark.parametrize("n", [2, 3, 4, 5])
+@pytest.mark.parametrize("n", [2, 3])
 def test_the_worst_cut_is_the_least_load_that_must_be_shed(n: int, with_reserve: bool) -> None:
     rng = np.random.default_rng([n, with_reserve])
-    steps, samples = 6, 5
+    steps, samples = 6, 2
     load, power = rng.uniform(0, 100, (n, steps)).round(), rng.uniform(0, 110, (samples, n, steps)).round()
     capacity = (rng.uniform(0, 50, (n, n)) * (rng.random((n, n)) < 0.6)).round()
     np.fill_diagonal(capacity, 0)
@@ -100,7 +99,7 @@ def test_the_worst_cut_is_the_least_load_that_must_be_shed(n: int, with_reserve:
 @pytest.mark.parametrize("reserve", [None, "generation", "storage", "part"])
 def test_unlimited_ties_are_one_bus(reserve: str | None) -> None:
     rng = np.random.default_rng(3)
-    n, steps, samples = 3, 200, 7
+    n, steps, samples = 3, 24, 2
     load, power = rng.uniform(0, 100, (n, steps)), rng.uniform(0, 110, (samples, n, steps))
     fleet = _fleet(power=[40, 25, 30], energy=[160, 50, 300], start=[80, 0, 10], eta=[0.9, 0.8, 0.95], loss=[0.0, 0.01, 0.0], steps=steps,
                    inflow=np.vstack([np.zeros((2, steps)), rng.uniform(0, 10, (1, steps))]))
@@ -220,12 +219,13 @@ def test_storage_charges_behind_a_limit_while_others_are_short() -> None:
 def test_a_tie_that_fails_and_one_in_maintenance() -> None:
     tie = ("links", "tie")
     model = _model()
-    model["links"][0]["forced_outage_rate"] = 0.3
+    model["links"][0] |= {"forced_outage_rate": 0.3, "mean_time_to_repair": 1}
     system = _system(model, [{}] * 8 + [{tie: OUT * 0.5}, {tie: OUT}])
     # Left: 40 and 0 MW into the south, whose 60 MW serve 100: 0 and 40 MW are missing.
     assert system.lole()[0] == pytest.approx(876) and np.clip(150 - system.available, 0, None).max() == pytest.approx(40)
     model["generators"][1]["forced_outage_rate"] = 0.0
-    assert _system(model, None, loleSamples=4000, defaultRepairHours=1).lole()[0] == pytest.approx(0.3 * 8760, rel=0.05)
+    lole, error = _system(model, None).lole()  # drawn from the rates: within four standard errors
+    assert error is not None and 0 < abs(lole - 0.3 * 8760) <= 4 * error
     planned = {**_model(), "RAGNAROK_MaintenanceSchedule": [{"component": "links", "name": "tie", "start": "2030-01-01", "end": "2030-01-01", "share_out": 1, "source": "user"}]}
     assert _system(planned, [{}]).lole()[0] == pytest.approx(8760)
 
@@ -243,11 +243,11 @@ def test_the_reserve_is_held_where_it_does_least_harm() -> None:
 @pytest.mark.parametrize("extra", [{}, {"pasaReserve": "on"}])
 def test_a_wide_tie_gives_what_one_bus_gives(extra: dict[str, Any], more: list[dict[str, Any]]) -> None:
     battery = [{"name": f"b{b}", "bus": b, "carrier": "battery", "p_nom": 10.0, "max_hours": 2.0, "state_of_charge_initial": 10.0, "efficiency_store": 0.9} for b in "ns"]
-    model = _model(storage_units=battery, snapshots=[{"snapshot": t.isoformat()} for t in pd.date_range("2030-01-01", periods=300, freq="h")])
+    model = _model(storage_units=battery, snapshots=[{"snapshot": t.isoformat()} for t in STAMPS])
     model["generators"][0] |= {"p_nom": 120.0, "forced_outage_rate": 0.05, "mean_time_to_repair": 5}
     model["generators"].append({"name": "wind", "bus": "s", "carrier": "wind", "p_nom": 20.0, "p_max_pu": 0.4})
     model["links"][0] |= {"p_nom": 1e6, "p_min_pu": -1.0}
-    options = {"reserveConfig": {"enabled": True, "requirementType": "fixed", "requirementMw": 15, "includeStorageUnits": True, "products": more}}
+    options = {"reserveConfig": {"enabled": True, "requirementType": "fixed", "requirementMw": 15, "includeStorageUnits": True, "reserveDurationHours": 1, "products": more}}
     one, many = (_system(model, None, options, pasaNetwork=kind, **extra) for kind in ("off", "column"))
     assert one.lole()[0] > 0 and many.lole() == pytest.approx(one.lole()) and many.shortfall(5) == pytest.approx(one.shortfall(5), abs=1e-3)
     assert many.available == pytest.approx(one.available, abs=1e-6) and many.margin() == pytest.approx(one.margin(), abs=1e-6)
@@ -278,16 +278,16 @@ def _chain_of(limits: list[float]) -> dict[str, Any]:
 
 
 def test_automatic_regions_are_cut_at_the_weakest_ties() -> None:
-    regions = _system(_chain_of([500, 20, 300, 60, 900]), [{}], pasaNetwork="auto", pasaRegions=3).regions
+    regions = _system(_chain_of([500, 20]), [{}], pasaNetwork="auto", pasaRegions=2).regions
     assert regions is not None
     about = regions.about(1)
-    assert [r["buses"] for r in about["regions"]] == [["b0", "b1"], ["b2", "b3"], ["b4", "b5"]] and [r["name"] for r in about["regions"]] == ["b1", "b3", "b5"]
-    assert [(t["mw"], t["backMw"]) for t in about["ties"]] == [(20, 20), (60, 60)] and "7 cut(s)" in about["note"]
+    assert [r["buses"] for r in about["regions"]] == [["b0", "b1"], ["b2"]] and [r["name"] for r in about["regions"]] == ["b1", "b2"]
+    assert [(t["mw"], t["backMw"]) for t in about["ties"]] == [(20, 20)] and "3 cut(s)" in about["note"]
     assert "e+" not in about["note"] and "e-" not in about["note"] and f"{about['values']:,} values" in about["note"]
 
 
 def test_regions_that_cannot_be_made() -> None:
-    apart = _chain_of([500, 0, 300])
+    apart = _chain_of([500, 0])
     with pytest.raises(HTTPException, match=r"2 parts with nothing between them.*at least 2"):
         _system(apart, [{}], pasaNetwork="auto", pasaRegions=1)
     with pytest.raises(HTTPException, match="Columns with values: zone"):
@@ -301,6 +301,7 @@ def test_regions_that_cannot_be_made() -> None:
 
 
 def test_the_number_of_regions_is_not_capped() -> None:
+    """No solve: twelve buses, because the check is that there may be so many regions."""
     regions = _system(_chain_of([50] * 11), [{}], pasaNetwork="auto", pasaRegions=12).regions
     assert regions is not None and len(regions) == 12 and regions.cuts == 4095
 

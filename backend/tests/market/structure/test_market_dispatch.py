@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from backend.app.exchange import ExchangeError, run_part
+from backend.app.exchange import ExchangeError, Row, run_part
 from backend.market.structure.stages.market_dispatch import run, solve_day
 from backend.paths import REPO_ROOT
 from backend.tests._market_dispatch_case import by, case, smp, step_of, with_words
@@ -47,16 +47,21 @@ FLAT = [{"name": "base", "p_nom": 100, "marginal_cost": 10}, {"name": "peak", "p
 BATTERY = {"name": "bat", "bus": "A", "p_nom": 20, "max_hours": 4, "efficiency_store": 1, "efficiency_dispatch": 1, "state_of_charge_initial": 0}
 
 
-def test_storage_keeps_energy_over_midnight_when_it_sees_the_morning() -> None:
-    """40 MWh are worth 50 next morning and 10 tonight. Without a look-ahead nothing is stored; with 4 h the battery fills tonight and empties then."""
-    load = {"A": [60.0] * 24 + [120.0] * 2 + [60.0] * 22}
+def half(k: int) -> Row:
+    """The first or the second half of a day of 24 hours: what one step leaves is where the next one starts."""
+    return step_of(0, start=f"2030-01-01 {12 * k:02d}:00", hours=12)
+
+
+def test_storage_keeps_energy_over_the_end_of_a_step_when_it_sees_the_next() -> None:
+    """40 MWh are worth 50 in the next step and 10 in this one. Without a look-ahead nothing is stored; with 4 h the battery fills now and empties then."""
+    load = {"A": [60.0] * 12 + [120.0] * 2 + [60.0] * 10}
     blind = case(load, FLAT, storage_units=[BATTERY])
-    out = run(blind, step_of(0))
+    out = run(blind, half(0))
     assert next(r for r in out["state_operation"] if r["asset"] == "bat")["mwh"] == 0
     tables = case(load, FLAT, {"lookahead_hours": 4}, storage_units=[BATTERY])
-    first = run(tables, step_of(0))
+    first = run(tables, half(0))
     assert next(r for r in first["state_operation"] if r["asset"] == "bat")["mwh"] == pytest.approx(40)
-    second = run({**tables, "state_operation": first["state_operation"]}, step_of(1))
+    second = run({**tables, "state_operation": first["state_operation"]}, half(1))
     assert by(second["dispatch"], "mw")["bat"][:2] == pytest.approx([20, 20])
     assert by(second["dispatch"], "mw")["peak"][:2] == pytest.approx([0, 0])
     assert smp(second)[:3] == [10, 10, 10]
@@ -67,26 +72,26 @@ SLOW = {"name": "slow", "p_nom": 100, "marginal_cost": 20, "committable": True, 
 
 def test_a_unit_stays_on_over_night_when_a_new_start_costs_more() -> None:
     """Six night hours at the minimum load of 50 MW cost 6 x 50 x (20 - 10) = 3,000 more than the cheap unit. A start costs 5,000, so the unit stays on."""
-    load = {"A": [150.0] * 21 + [80.0] * 6 + [150.0] * 21}
+    load = {"A": [150.0] * 9 + [80.0] * 6 + [150.0] * 9}
     units = [{"name": "cheap", "p_nom": 90, "marginal_cost": 10}, SLOW]
-    tables = case(load, units, {"lookahead_hours": 24, "commitment_in_price": "none"})
-    first = run(tables, step_of(0))
-    assert by(first["dispatch"], "mw")["slow"] == pytest.approx([60] * 21 + [50] * 3)
+    tables = case(load, units, {"lookahead_hours": 12, "commitment_in_price": "none"})
+    first = run(tables, half(0))
+    assert by(first["dispatch"], "mw")["slow"] == pytest.approx([60] * 9 + [50] * 3)
     kept = next(r for r in first["state_operation"] if r["asset"] == "slow")
-    assert (kept["on"], kept["hours"], kept["mw"]) == (1, 24 + 5, 50)
+    assert (kept["on"], kept["hours"], kept["mw"]) == (1, 12 + 5, 50)
     # held up by its minimum load, it does not set the price
-    assert smp(first) == [20] * 21 + [10] * 3
-    second = run({**tables, "state_operation": first["state_operation"]}, step_of(1))
+    assert smp(first) == [20] * 9 + [10] * 3
+    second = run({**tables, "state_operation": first["state_operation"]}, half(1))
     assert by(second["dispatch"], "mw")["slow"][:4] == pytest.approx([50, 50, 50, 60])
     assert sum(by(second["dispatch"], "commitment_cost")["slow"]) == 0
-    # with a cheaper start it goes off, and what it cost to come back is on the second day
-    cheap = case(load, [units[0], {**SLOW, "start_up_cost": 1000}], {"lookahead_hours": 24, "commitment_in_price": "none"})
-    off = run(cheap, step_of(0))
-    assert by(off["dispatch"], "mw")["slow"][21:] == pytest.approx([0] * 3)
+    # with a cheaper start it goes off, and what it cost to come back is in the second half
+    cheap = case(load, [units[0], {**SLOW, "start_up_cost": 1000}], {"lookahead_hours": 12, "commitment_in_price": "none"})
+    off = run(cheap, half(0))
+    assert by(off["dispatch"], "mw")["slow"][9:] == pytest.approx([0] * 3)
     held = next(r for r in off["state_operation"] if r["asset"] == "slow")
     assert (held["on"], held["hours"]) == (0, 3)
-    back = run({**cheap, "state_operation": off["state_operation"]}, step_of(1))
-    assert by(back["dispatch"], "commitment_cost")["slow"] == pytest.approx([0] * 3 + [1000] + [0] * 20)
+    back = run({**cheap, "state_operation": off["state_operation"]}, half(1))
+    assert by(back["dispatch"], "commitment_cost")["slow"] == pytest.approx([0] * 3 + [1000] + [0] * 8)
 
 
 TWO = {"A": [60.0] * 4, "B": [80.0] * 4}

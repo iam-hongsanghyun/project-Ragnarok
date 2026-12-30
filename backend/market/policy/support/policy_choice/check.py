@@ -36,13 +36,16 @@ covered_by = use("project_finance.covered_by")
 finance_row = use("project_finance.finance_row")
 loan_needs = use("project_finance.loan_needs")
 policy_rows = use("project_finance.policy_rows")
+setup = use("project_finance.setup")
 
 
 def blanks(tables: Tables, policy: str, year: int, projects: Collection[str], choose: bool = True) -> list[str]:
     """Cells that may be blank in general and that the finance of a project needs in a year, in the words the run would stop with.
 
     What is needed is said by the functions the finance itself reads by (:func:`backend.market.market.companies.project_finance.inputs.loan_needs`, :func:`backend.market.market.companies.project_finance.inputs.co2_need`),
-    asked for every actor who may build the project and every combination of policies it may have. Only blanks are looked for: another fault of a row is found elsewhere.
+    and a policy without one of its instruments by :func:`policy_rows`,
+    asked for every actor who may build the project and every combination of policies it may have; a blank of the finance row itself is found by the reader of its terms
+    (:func:`backend.market.market.companies.project_finance.inputs.setup`). Only blanks are looked for: another fault of a row is found elsewhere.
 
     Args:
         tables: The sheets of the year, with ``state_assets``.
@@ -52,6 +55,7 @@ def blanks(tables: Tables, policy: str, year: int, projects: Collection[str], ch
         choose: Whether companies choose among policies in this run.
     """
     out: dict[tuple[str, int, str], str] = {}
+    terms: dict[str, None] = {}
     history, choose = History(tables), choose and active(tables, {"policy": policy})
     for p in rows_of(tables, PROJECTS):
         if str(p.row["project"]) not in projects:
@@ -60,16 +64,36 @@ def blanks(tables: Tables, policy: str, year: int, projects: Collection[str], ch
             plain = Case(tables, p, actor, kind, year, policy)
             try:
                 f = finance_row(plain)
-                if all(p.has(c) for c in ("debt_energy", "co2")) and all(f.has(c) for c in ("contract_dscr", "contract_spread")):
+                terms |= dict.fromkeys([*_lacking(plain), *_terms(plain, f, history)])
+                if not choose and all(p.has(c) for c in ("debt_energy", "co2")) and all(f.has(c) for c in ("contract_dscr", "contract_spread")):
                     continue
                 more = {c for _, c in allowed(Reach(tables).rules(policy), plain)} if choose else set()
             except ExchangeError:
                 continue
             for case in (plain, *(replace(plain, taken=c, selected=year) for c in sorted(more, key=sorted))):
+                terms |= dict.fromkeys(_lacking(case))
                 for need in _needs(case, f, history):
                     if need.blank:
                         out.setdefault((need.cells.table, need.cells.number, need.column), need.said())
-    return list(out.values())
+    return list(out.values()) + [t for t in terms if t not in out.values()]
+
+
+def _lacking(case: Case) -> list[str]:
+    """A policy of the project that has one of its instruments and not another it needs, in the words of the stop."""
+    try:
+        policy_rows(case)
+    except ExchangeError as exc:
+        return [str(exc)] if " but no row for " in str(exc) else []
+    return []
+
+
+def _terms(case: Case, finance: Cells, history: History) -> list[str]:
+    """The first blank that stops the finance of a project where its terms are read, in the words of that stop."""
+    try:
+        setup(case, policy_rows(case), HOURS * history.yearly_availability(case.project))
+    except (ExchangeError, ValueError) as exc:
+        return [str(exc)] if str(exc).startswith(finance.table) and " is blank" in str(exc) else []
+    return []
 
 
 def _needs(case: Case, finance: Cells, history: History) -> list[Need]:

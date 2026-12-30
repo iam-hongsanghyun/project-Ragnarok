@@ -35,13 +35,20 @@ from backend.run.engine.results import run_pypsa
 from backend.tests.app.test_chain_outages import ON, _system
 from backend.tests.app.test_outage_rates import OPTIONS, SCENARIO, _studies
 from backend.tests.app.test_outage_rates import _model as _small
-from backend.tests.market.structure.test_chain_adequacy import WINDOW, _settings, _two
+from backend.tests.market.structure.test_chain_adequacy import _settings
+from backend.tests.market.structure.test_chain_adequacy import _two as _two_units
 from backend.tests.market.structure.test_chain_run import _work, store  # noqa: F401 - store is a fixture
 
 client = TestClient(app)
 Unit = outages.Unit
+HOURS = pd.date_range("2030-01-01", periods=1000, freq="h")
+WINDOW = {"snapshotStart": 0, "snapshotCount": len(HOURS)}
 PARTIAL = {"partial_outage_rate": 0.2, "partial_outage_capacity_pu": 0.5}
 LOLE, EUE = 8760 * 0.14, 8760 * 7.2
+
+
+def _two() -> dict[str, Any]:
+    return _two_units(snapshots=[{"snapshot": t.isoformat()} for t in HOURS])
 
 
 def _names(rates: np.ndarray) -> list[str]:

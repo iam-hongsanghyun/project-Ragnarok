@@ -9,6 +9,7 @@ import pandas as pd
 import pypsa
 import pytest
 
+from backend.market.market.rules.auction_engine import AuctionError
 from backend.market.market.rules.simulation import (
     _storage_schedule,
     run_market_simulation,
@@ -142,7 +143,7 @@ def test_storage_flattens_prices_in_the_simulation() -> None:
     assert base["summary"]["peakPrice"] == 200.0
     n.add("StorageUnit", "batt", bus="b", p_nom=20.0, max_hours=2.0,
           efficiency_store=1.0, efficiency_dispatch=1.0)
-    with_storage = run_market_simulation(n)
+    with_storage = run_market_simulation(n, {"chargeQuantile": 0.25, "dischargeQuantile": 0.75})
     # Battery charges in the two cheap hours and discharges 20 MW into both peak
     # hours → the peaker is no longer needed (80 ≥ 100 − 20) → peak price falls.
     assert with_storage["summary"]["peakPrice"] == 20.0
@@ -254,7 +255,7 @@ def test_simulation_storage_uses_solved_size_and_pypsa_default_hours() -> None:
     n.optimize(solver_name="highs", include_objective_constant=False)
     built = float(n.storage_units.at["bat", "p_nom_opt"])
     assert built > 0
-    row = run_market_simulation(n)["storage"][0]
+    row = run_market_simulation(n, {"chargeQuantile": 0.25, "dischargeQuantile": 0.75})["storage"][0]
     assert row["energyChargedMWh"] > 0.0
     # PyPSA's default max_hours is 1 h: never more than p_nom_opt x 1 h per cycle,
     # i.e. at most p_nom_opt x 1 h x 4 charging snapshots over this window.
@@ -270,10 +271,12 @@ def test_simulation_labels_pathway_snapshots() -> None:
     assert res["priceSeries"][0]["timestamp"].startswith("2030-01-01T00:00:00")
 
 
-def test_a_typed_zero_is_zero_and_an_empty_field_takes_the_default() -> None:
+def test_a_typed_zero_is_zero_and_an_empty_field_is_named() -> None:
     # 190 MW for 200 MW of load: the unserved energy is priced at voll.
     assert run_market_simulation(_network(load=200.0), {"voll": 0})["summary"]["peakPrice"] == 0.0
-    assert run_market_simulation(_network(load=200.0), {"voll": None})["summary"] == run_market_simulation(_network(load=200.0), {})["summary"]
+    for blank in ({"voll": None}, {}):
+        with pytest.raises(AuctionError, match=r"value of lost load .* is not given\. Enter it in Market > Rules > Market simulation \(marketSimConfig\.voll\)"):
+            run_market_simulation(_network(load=200.0), blank)
 
 
 def test_an_emptied_offer_is_the_unit_at_its_own_cost() -> None:

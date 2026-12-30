@@ -2,24 +2,22 @@ r"""The LT and PASA loop: LOLE, what is missing, the credits, and when the loop 
 
 Two units, by hand. 60 MW each, out 10 % and 20 % of the time, load 100 MW in every hour. Both must run, so
 LOLE = 8760 * (1 - 0.9 * 0.8) = 2,452.8 h/yr. With 40 MW of firm power one unit is enough: 8760 * 0.1 * 0.2 = 175.2. With 100 MW: 0.
+Every model has 24 hours, which stand for the year.
 """
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
 import pytest
 from fastapi import HTTPException
 
 from backend.market.structure.stages.chain import adequacy_loop, definition, report, reserve_share, settings
 from backend.results.results.history import run_store
+from backend.tests._chain_small import STAMPS, START, STEP4, _chain, _model, _sized, _work, store  # noqa: F401 - store is a fixture
 from backend.tests._outage_data import with_outages
-from backend.tests.market.structure.test_chain_invest import START, _sized
-from backend.tests.market.structure.test_chain_paths import _model
-from backend.tests.market.structure.test_chain_run import STEP4, _chain, _work, store  # noqa: F401 - store is a fixture
 
-WINDOW = {"snapshotStart": 0, "snapshotCount": 1000}
+WINDOW = {"snapshotStart": 0, "snapshotCount": 24}
 
 
 def _settings(**values: Any) -> Any:
@@ -30,7 +28,7 @@ def _two(**sheets: Any) -> dict[str, Any]:
     unit = {"bus": "b", "carrier": "gas", "p_nom": 60.0}
     return {
         "buses": [{"name": "b"}], "carriers": [{"name": c} for c in ("gas", "solar", "battery")],
-        "snapshots": [{"snapshot": t.isoformat()} for t in pd.date_range("2030-01-01", periods=1000, freq="h")],
+        "snapshots": [{"snapshot": t.isoformat()} for t in STAMPS],
         "loads": [{"name": "L", "bus": "b", "p_set": 100.0}],
         "generators": [{"name": "a", **unit, "forced_outage_rate": 0.1, "mean_time_to_repair": 5}, {"name": "c", **unit, "forced_outage_rate": 0.2, "mean_time_to_repair": 5}], **sheets,
     }
@@ -39,7 +37,8 @@ def _two(**sheets: Any) -> dict[str, Any]:
 def test_lole_of_two_units_is_the_hand_formula() -> None:
     system = adequacy_loop.System(_two(), WINDOW, _settings())
     lole, error = system.lole()
-    assert error is not None and 0 < error < 30
+    # The 24 hours of a sample hang together: at most as uncertain as one draw per sample, 8760 * sqrt(p (1 - p) / 400) with p = 0.28.
+    assert error is not None and 0 < error <= 8760 * (0.28 * 0.72 / 400) ** 0.5
     assert lole == pytest.approx(2452.8, abs=4 * error)
     assert adequacy_loop.System(_two(), WINDOW, _settings()).lole() == (lole, error)
     assert adequacy_loop.System(_two(), WINDOW, _settings(loleSeed=7)).lole()[0] != lole
@@ -87,8 +86,8 @@ def test_a_planned_outage_counts_and_only_the_run_window_is_read() -> None:
     for g in model["generators"]:
         g["forced_outage_rate"] = 0.0
     model["RAGNAROK_MaintenanceSchedule"] = [{"component": "generators", "name": "a", "start": "2030-01-02", "end": "2030-01-02"}]
-    assert adequacy_loop.System(model, WINDOW, _settings()).lole()[0] == pytest.approx(8760 * 24 / 1000, abs=1e-3)
-    assert adequacy_loop.System(model, {"snapshotStart": 0, "snapshotCount": 24}, _settings()).lole()[0] == 0.0
+    assert adequacy_loop.System(model, WINDOW, _settings()).lole()[0] == pytest.approx(8760 * 12 / 24, abs=1e-3)  # the 12 hours after midnight
+    assert adequacy_loop.System(model, {"snapshotStart": 0, "snapshotCount": 12}, _settings()).lole()[0] == 0.0
 
 
 def test_credits() -> None:
@@ -162,7 +161,7 @@ def _search(gaps: list[float], rows: bool = True, **values: Any) -> tuple[dict[s
         chosen = [{"component": "generators", "name": "g", "value": 2.0 * (firm["need"] if firm else 0.0)}]
         return adequacy_loop.Pass(_Fake(gaps[k]), chosen if rows else [], 1.0, k)
 
-    out, used = adequacy_loop.search(build, _settings(**values))
+    out, used = adequacy_loop.search(build, _settings(**{"loleTarget": 3, **values}))
     return out, asked, used.kept
 
 
@@ -276,7 +275,7 @@ def _over_years(gaps: list[dict[int, float]], exists: tuple[int, ...] = (1, 2), 
         rows = [{"component": "generators", "name": "g", "value": 2.0 * max(asked[-1].values(), default=0.0), "periods": list(exists)}]
         return adequacy_loop.Pass({p: _Fake(gap) for p, gap in gaps[k].items()}, rows, 1.0, k)
 
-    out, used = adequacy_loop.search(build, _settings(**values))
+    out, used = adequacy_loop.search(build, _settings(**{"loleTarget": 3, **values}))
     return out, asked, used.kept
 
 

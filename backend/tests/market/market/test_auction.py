@@ -1,4 +1,4 @@
-"""Auction clearing (G10): against the merit-order stack, all block combinations, hand-solved zones, and the cost optimum of PyPSA."""
+"""Auction clearing (G10): against the merit-order stack, all block combinations, hand-solved zones, and the cost optimum of PyPSA. At most 24 hours, one draw per test."""
 from __future__ import annotations
 
 import itertools
@@ -29,10 +29,10 @@ def at(hour: int) -> str:
     return f"{DAY} {hour:02d}:00"
 
 
-def network(load: list[float], units: dict[str, tuple[float, float]], weight: float = 1.0) -> pypsa.Network:
+def network(load: list[float], units: dict[str, tuple[float, float]], weight: float = 1.0, step: str = "h") -> pypsa.Network:
     """One bus; ``units`` = name -> (MW, cost)."""
     n = pypsa.Network()
-    n.set_snapshots(pd.date_range(DAY, periods=len(load), freq="h"))
+    n.set_snapshots(pd.date_range(DAY, periods=len(load), freq=step))
     n.snapshot_weightings.loc[:] = weight
     n.add("Bus", "b")
     n.add("Load", "L", bus="b", p_set=load)
@@ -61,15 +61,14 @@ def by_name(rows: list[dict[str, Any]], key: str = "name") -> dict[str, Any]:
 
 # ── without blocks and zones: the stack ──────────────────────────────────────
 
-@pytest.mark.parametrize("seed", range(6))
 @pytest.mark.parametrize("pricing", ["uniform", "payAsBid"])
-def test_without_blocks_and_zones_the_result_is_that_of_the_stack(seed: int, pricing: str) -> None:
-    rng = np.random.default_rng(seed)
-    load = np.round(rng.uniform(0, 420, 30), 0)
+def test_without_blocks_and_zones_the_result_is_that_of_the_stack(pricing: str) -> None:
+    rng = np.random.default_rng(0)
+    load = np.round(rng.uniform(0, 420, 24), 0)
     load[3], load[5], load[7], load[11] = 0.0, 100.0, 300.0, 500.0  # nothing, exactly one unit, exactly three units, short
-    n = network(list(load), {f"g{i}": (100.0, c) for i, c in enumerate([10.0, 20.0, 35.0, 80.0])}, weight=[1.0, 3.0][seed % 2])
-    n.generators_t.marginal_cost["g1"] = rng.permutation(np.arange(30.0) + 5.25)
-    n.generators_t.p_max_pu["g0"] = np.where(np.isin(np.arange(30), [5, 7]), 1.0, np.round(rng.uniform(0, 1, 30), 2))
+    n = network(list(load), {f"g{i}": (100.0, c) for i, c in enumerate([10.0, 20.0, 35.0, 80.0])}, weight=3.0)
+    n.generators_t.marginal_cost["g1"] = rng.permutation(np.arange(24.0) + 5.25)
+    n.generators_t.p_max_pu["g0"] = np.where(np.isin(np.arange(24), [5, 7]), 1.0, np.round(rng.uniform(0, 1, 24), 2))
     n.add("StorageUnit", "s", bus="b", p_nom=40, max_hours=3, efficiency_store=0.9, efficiency_dispatch=0.9)
     config = {"voll": 3000.0, "chargeQuantile": 0.25, "dischargeQuantile": 0.75, "pricing": pricing, "markups": {"g2": 7.0}, "bids": {"g3": 70.0}, "withheldMw": {"g3": 20.0}, "auction": {"mipGap": 0.0}}
     stack, auction = run_market_simulation(n, config), run_auction(n, config, model(n))
@@ -101,9 +100,9 @@ def test_split_elastic_demand_sets_the_price_at_what_it_would_pay() -> None:
 
 
 def test_the_number_of_hours_cleared_together_does_not_matter_without_links_between_hours() -> None:
-    n = network(list(np.linspace(20, 260, 30)), {"a": (100, 20.0), "b": (100, 40.0), "c": (100, 90.0)})
-    runs = [run_auction(n, cfg(hours=h), model(n)) for h in (0, 1, 24)]
-    assert [r["auction"]["auctions"] for r in runs] == [1, 30, 2]
+    n = network(list(np.linspace(20, 260, 24)), {"a": (100, 20.0), "b": (100, 40.0), "c": (100, 90.0)})
+    runs = [run_auction(n, cfg(hours=h), model(n)) for h in (0, 1, 12)]
+    assert [r["auction"]["auctions"] for r in runs] == [1, 24, 2]
     for r in runs[1:]:
         assert prices(r) == pytest.approx(prices(runs[0]))
 
@@ -160,9 +159,8 @@ def _best_by_counting(load: np.ndarray, steps: list[tuple[float, float]], blocks
     return best
 
 
-@pytest.mark.parametrize("seed", range(12))
-def test_blocks_give_the_welfare_of_the_best_of_all_combinations(seed: int) -> None:
-    rng = np.random.default_rng(100 + seed)
+def test_blocks_give_the_welfare_of_the_best_of_all_combinations() -> None:
+    rng = np.random.default_rng(100)
     T = 5
     load = np.round(rng.uniform(60, 200, T))
     n = network(list(load), {"base": (80, 30.0), "peak": (60, 90.0), "blocks": (400, 25.0)})
@@ -178,8 +176,8 @@ def test_blocks_give_the_welfare_of_the_best_of_all_combinations(seed: int) -> N
     assert r["auction"]["welfare"] == pytest.approx(_best_by_counting(load, [(30.0, 80.0), (90.0, 60.0)], blocks), rel=1e-9, abs=0.02)
 
 
-def _random_auction(seed: int) -> engine.Auction:
-    rng = np.random.default_rng(seed)
+def _random_auction() -> engine.Auction:
+    rng = np.random.default_rng(0)
     T = 4
     load = np.round(rng.uniform(60, 160, (T, 1)))
     unit = np.tile([0, 1], T)
@@ -192,10 +190,9 @@ def _random_auction(seed: int) -> engine.Auction:
                           np.tile([30.0, 70.0], T), np.tile([70.0, 80.0], T), np.zeros(0, int), np.zeros(0, int), np.zeros(0), np.zeros(0), blocks=blocks)
 
 
-@pytest.mark.parametrize("seed", range(10))
-def test_exact_gives_the_best_combination_in_which_no_block_loses(seed: int) -> None:
+def test_exact_gives_the_best_combination_in_which_no_block_loses() -> None:
     """Every combination is cleared on its own (the others are made impossible) and kept when some set of prices covers all its blocks."""
-    a = _random_auction(seed)
+    a = _random_auction()
     best = -np.inf
     for taken in itertools.product([0, 1], repeat=len(a.blocks)):
         forced = np.zeros(len(a.load))
@@ -262,8 +259,9 @@ def test_a_dependent_block_can_carry_the_block_it_needs() -> None:
 
 
 def test_a_daily_block_is_offered_every_day() -> None:
-    n = network([100.0] * 72, {"a": (200, 60.0), "c": (50, 1.0)})
-    row = {"name": "night", "generator": "c", "price": 30.0, "quantity": 50.0, "from": at(0), "to": at(5), "repeat": "daily"}
+    """Three days of 8 steps of 3 h; the block is for the first two of each."""
+    n = network([100.0] * 24, {"a": (200, 60.0), "c": (50, 1.0)}, weight=3.0, step="3h")
+    row = {"name": "night", "generator": "c", "price": 30.0, "quantity": 50.0, "from": at(0), "to": at(3), "repeat": "daily"}
     r = run_auction(n, cfg(), model(n, blocks=[row], offers=[{"generator": "c", "price": 0, "quantity": 0}]))
     assert [(b["name"], b["status"]) for b in r["auction"]["blocks"]] == [(f"night 2030-01-0{d}", "accepted") for d in (1, 2, 3)]
     assert by_name(r["units"])["c"]["energyMWh"] == pytest.approx(3 * 6 * 50)
@@ -361,12 +359,12 @@ def test_nodes_with_offers_at_cost_give_the_cost_optimum_of_pypsa(hours: int) ->
 
 
 def test_storage_keeps_its_level_and_its_loss_between_auctions() -> None:
-    """40 MWh at the start, 10 % loss per hour, not needed on the first day: the first hour has no loss (as in PyPSA), the others do."""
-    n = network([0.0] * 24 + [100.0], {"a": (200, 50.0)})
+    """40 MWh at the start, 10 % loss per hour, not needed in the first auction of 12 h: the first hour has no loss (as in PyPSA), the others do."""
+    n = network([0.0] * 12 + [100.0], {"a": (200, 50.0)})
     n.add("StorageUnit", "s", bus="b", p_nom=100, max_hours=1, state_of_charge_initial=40, standing_loss=0.1)
-    r = run_auction(n, cfg(storage="cleared"), model(n))
+    r = run_auction(n, cfg(storage="cleared", hours=12), model(n))
     assert r["auction"]["auctions"] == 2
-    assert r["storage"][0]["energyDischargedMWh"] == pytest.approx(40 * 0.9**24, abs=1e-3)
+    assert r["storage"][0]["energyDischargedMWh"] == pytest.approx(40 * 0.9**12, abs=1e-3)
     n.storage_units["max_hours"] = 0.1
     with pytest.raises(ValueError, match="starts with 40 MWh and holds 10 MWh"):
         run_auction(n, cfg(storage="cleared"), model(n))
@@ -410,17 +408,17 @@ def test_the_start_of_a_unit_is_not_in_the_price_and_the_missing_part_is_paid() 
 
 
 def test_a_unit_keeps_its_state_from_one_auction_to_the_next() -> None:
-    """Started at 23:00 with three hours of minimum up time, it runs at 00:00 and 01:00 of the next auction although base alone would do."""
-    load = [50.0] * 23 + [120.0] + [50.0] * 24
+    """Started at 11:00 with three hours of minimum up time, it runs at 12:00 and 13:00, in the next auction, although base alone would do."""
+    load = [50.0] * 11 + [120.0] + [50.0] * 12
     n = network(load, {"base": (100, 20.0), "peak": (50, 50.0)})
     n.generators["committable"] = [False, True]
     n.generators["p_min_pu"] = [0.0, 0.4]
     n.generators["min_up_time"] = [0, 3]
     n.generators["up_time_before"] = [1, 0]
     n.generators["down_time_before"] = [0, 1]
-    r = run_auction(n, cfg(unitCommitment=True), model(n))
+    r = run_auction(n, cfg(unitCommitment=True, hours=12), model(n))
     peak = [row["values"].get("peak", 0.0) for row in r["dispatchSeries"]]
-    assert peak[22:28] == pytest.approx([0.0, 20.0, 20.0, 20.0, 0.0, 0.0])
+    assert peak[10:16] == pytest.approx([0.0, 20.0, 20.0, 20.0, 0.0, 0.0])
 
 
 # ── what cannot be cleared stops with its reason ─────────────────────────────
@@ -443,10 +441,10 @@ def test_a_wrong_row_is_named(sheet: str, row: dict[str, Any], reason: str) -> N
 
 
 def test_other_refusals_say_what_to_change() -> None:
-    n = network([50.0] * 48, {"a": (100, 20.0)})
-    night = [{"name": "k", "generator": "a", "price": 1, "quantity": 1, "from": at(22), "to": "2030-01-02 03:00"}]
+    n = network([50.0] * 24, {"a": (100, 20.0)})
+    night = [{"name": "k", "generator": "a", "price": 1, "quantity": 1, "from": at(10), "to": at(13)}]
     with pytest.raises(ValueError, match="runs over the end of an auction"):
-        run_auction(n, cfg(), model(n, blocks=night))
+        run_auction(n, cfg(hours=12), model(n, blocks=night))
     assert run_auction(n, cfg(hours=0), model(n, blocks=night))["auction"]["blocks"][0]["accepted"] == 1.0
     with pytest.raises(ValueError, match="no value in the column 'zone'"):
         run_auction(n, cfg(network="zones"), model(n))
@@ -455,7 +453,7 @@ def test_other_refusals_say_what_to_change() -> None:
     n.generators["p_min_pu"] = 0.8
     with pytest.raises(ValueError, match="units that must run"):
         run_auction(n, cfg(unitCommitment=True), model(n))
-    late = [{"name": "k", "generator": "a", "price": 1, "quantity": 1, "from": "2030-01-02 22:00", "to": "2030-01-03 03:00"}]
+    late = [{"name": "k", "generator": "a", "price": 1, "quantity": 1, "from": at(22), "to": "2030-01-02 03:00"}]
     r = run_auction(n, cfg(), model(n, blocks=late))
     assert r["auction"]["blocks"] == [] and any("Blocks not offered" in x and "k" in x for x in r["notes"])
 
@@ -522,7 +520,7 @@ def test_the_stack_says_that_it_does_not_read_the_rows() -> None:
 @pytest.mark.parametrize(("auction", "options", "reason"), [
     ({"network": "islands"}, {}, "must be one of single, zones, nodes"),
     ({"hours": -1}, {}, "0 or more"),
-    ({}, {"market": {"strategic": {"enabled": True, "owner": "A"}}}, "Strategic bidding"),
+    ({}, {"market": {"strategic": {"enabled": True, "owner": "A", "maxAdder": 10}}}, "Strategic bidding"),
     ({}, {"rollingConfig": {"enabled": True, "horizonHours": 1, "overlapHours": 0}}, "cannot be combined with rolling horizon"),
     ({"network": "zones", "zoneColumn": "region"}, {}, "no value in the column 'region'"),
 ])

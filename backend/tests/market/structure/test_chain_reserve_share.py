@@ -20,11 +20,10 @@ from backend.app.outages import samples as outages
 from backend.market.structure.stages.chain import adequacy_loop, ranking, report, settings
 from backend.results.analysis.reliability.adequacy import StorageFleet, StorageReserve, storage_dispatch
 from backend.results.results.history import run_store
+from backend.tests._chain_small import STAMPS, START, _work, store  # noqa: F401 - store is a fixture
 from backend.tests._outage_data import with_outages
-from backend.tests.app.test_chain_maintenance import WEEK, _dates, _weeks
+from backend.tests.app.test_chain_maintenance import _dates
 from backend.tests.market.structure.test_chain_adequacy import LOOP, _units
-from backend.tests.market.structure.test_chain_invest import START
-from backend.tests.market.structure.test_chain_run import _work, store  # noqa: F401 - store is a fixture
 
 HOURS = 10
 A, C = ("generators", "a"), ("generators", "c")
@@ -88,7 +87,7 @@ def test_lole_and_eue_over_every_state(options: dict[str, Any], need: float, ris
 ])
 def test_off_or_zero_changes_nothing(options: dict[str, Any], values: dict[str, Any]) -> None:
     battery = {"name": "s", "bus": "b", "carrier": "battery", "p_nom": 30.0, "max_hours": 4.0, "state_of_charge_initial": 60.0, "efficiency_store": 0.9}
-    model = _model(500, storage_units=[battery])
+    model = _model(24, storage_units=[battery])
     before = adequacy_loop.System(model, {}, settings.to_settings(settings.clean({"loleSamples": 300})))
     now = adequacy_loop.System(model, options, _set(**values))
     assert before.lole()[0] > 0 and now.lole() == before.lole() and now.share.about()["counted"] is False
@@ -96,14 +95,14 @@ def test_off_or_zero_changes_nothing(options: dict[str, Any], values: dict[str, 
     assert now.shortfall(1.0) == before.shortfall(1.0)
     assets = [("generators", "a"), ("storage_units", "s")]
     assert now.credits(assets, 50.0) == before.credits(assets, 50.0)
-    placed = [maintenance.make(_two_weeks(), s, options=options) for s in (_set(**values), settings.to_settings(settings.clean({})))]
+    placed = [maintenance.make(_two_days(), s, options=options) for s in (_set(**values), settings.to_settings(settings.clean({})))]
     assert [placed[0][k] for k in ("rows", "peakBefore", "peakAfter")] == [placed[1][k] for k in ("rows", "peakBefore", "peakAfter")]
 
 
 @pytest.mark.parametrize("storage", [False, True])
 def test_lole_does_not_fall_when_the_reserve_is_counted(storage: bool) -> None:
     battery = {"name": "s", "bus": "b", "carrier": "battery", "p_nom": 30.0, "max_hours": 4.0, "state_of_charge_initial": 60.0}
-    model = _model(500, storage_units=[battery])
+    model = _model(24, storage_units=[battery])
     lole = [adequacy_loop.System(model, _asks("fixed", requirementMw=mw or 1, includeStorageUnits=storage, reserveDurationHours=1), _set(pasaReserve="on" if mw else "off")).lole()[0]
             for mw in (0, 10, 30, 80)]
     assert lole == sorted(lole) and lole[0] < lole[-1]
@@ -165,22 +164,29 @@ def test_the_ranking_counts_what_is_left(monkeypatch: pytest.MonkeyPatch) -> Non
     assert reserve == {"counted": True, "peakMw": 30.0, "note": "PASA kept the operating reserve free, up to 30 MW."}
 
 
-def _two_weeks() -> dict[str, Any]:
-    """Week 1: load 500 MW, 300 MW of wind. Week 2: load 250 MW, no wind. One unit of 100 MW needs a week."""
-    model = _weeks([500, 250], [{"name": "A"}])
-    model["carriers"].append({"name": "wind"})
-    model["generators"].append({"name": "w", "bus": "b", "carrier": "wind", "p_nom": 300.0})
-    model["generators-p_max_pu"] = [{"snapshot": s["snapshot"], "w": 1.0 if i < 28 else 0.0} for i, s in enumerate(model["snapshots"])]
-    return model
+DAY = [("2030-01-01", "2030-01-01"), ("2030-01-02", "2030-01-02")]
+
+
+def _two_days() -> dict[str, Any]:
+    """24 hours from noon to noon. Day 1: load 500 MW, 300 MW of wind. Day 2: load 250 MW, no wind. One unit of 100 MW needs a day."""
+    times = [t.isoformat() for t in STAMPS]
+    unit = {"bus": "b", "carrier": "gas"}
+    return {
+        "buses": [{"name": "b"}], "carriers": [{"name": "gas"}, {"name": "wind"}], "snapshots": [{"snapshot": t} for t in times], "loads": [{"name": "L", "bus": "b", "p_set": 0.0}],
+        "loads-p_set": [{"snapshot": t, "L": 500.0 if i < 12 else 250.0} for i, t in enumerate(times)],
+        "generators": [{"name": "rest", **unit, "p_nom": 1000.0, "marginal_cost": 100.0}, {"name": "w", "bus": "b", "carrier": "wind", "p_nom": 300.0},
+                       {"name": "A", **unit, "p_nom": 100.0, "marginal_cost": 10.0, "maintainable": True, "maintenance_duration": 24.0}],
+        "generators-p_max_pu": [{"snapshot": t, "w": 1.0 if i < 12 else 0.0} for i, t in enumerate(times)],
+    }
 
 
 @pytest.mark.parametrize("method", ["rule", "exact"])
 def test_maintenance_goes_where_room_is_left_after_the_reserve(method: str) -> None:
-    """Net load is 200 and 250 MW, so the outage goes to week 1. Half of the load as reserve makes it 450 and 375: week 2."""
+    """Net load is 200 and 250 MW, so the outage goes to day 1. Half of the load as reserve makes it 450 and 375: day 2."""
     options = _asks("fraction", fraction=0.5)
-    off, on = (maintenance.make(_two_weeks(), _set(pasaReserve=v, placeMethod=method), options=options) for v in ("off", "on"))
-    assert _dates(off) == {"A": [WEEK[0]]} and (off["peakBefore"], off["peakAfter"]) == (250, 300) and not off["reserve"]["counted"]
-    assert _dates(on) == {"A": [WEEK[1]]} and (on["peakBefore"], on["peakAfter"]) == (450, 475)
+    off, on = (maintenance.make(_two_days(), _set(pasaReserve=v, placeMethod=method), options=options) for v in ("off", "on"))
+    assert _dates(off) == {"A": [DAY[0]]} and (off["peakBefore"], off["peakAfter"]) == (250, 300) and not off["reserve"]["counted"]
+    assert _dates(on) == {"A": [DAY[1]]} and (on["peakBefore"], on["peakAfter"]) == (450, 475)
     assert on["reserve"]["counted"] and on["reserve"]["peakMw"] == 250
 
 
