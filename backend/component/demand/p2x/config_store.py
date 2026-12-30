@@ -66,6 +66,16 @@ def get_rfnbo_config(session_id: str) -> dict[str, Any] | None:
     return legacy
 
 
+def _unfinished(session_id: str) -> dict[str, Any] | None:
+    """The settings of the project as they are stored, where :func:`get_rfnbo_config` cannot complete them."""
+    state = use("session.model_store").get_app_state(session_id) if _SAFE.match(session_id) else None
+    try:
+        raw = json.loads((state or {}).get(APP_STATE_KEY) or "null")
+    except (TypeError, ValueError):
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
 def set_rfnbo_config(session_id: str, cfg: dict[str, Any]) -> dict[str, Any]:
     """Validate (``normalise_config``) and store the settings in the project; returns the normalised dict."""
     model_store = use("session.model_store")
@@ -82,10 +92,13 @@ def set_rfnbo_config(session_id: str, cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 def apply_session_rfnbo(session_id: str | None, options: dict[str, Any] | None) -> dict[str, Any] | None:
-    """``options`` with the session's stored RFNBO settings when the run has none (a copy); else unchanged."""
+    """``options`` with the session's stored RFNBO settings when the run has none (a copy); else unchanged.
+
+    Settings that lack a value go along as they are: the run is refused and says what is missing, and does not go on without the matching.
+    """
     if options is not None and "rfnboConfig" in options:
         return options
-    stored = get_rfnbo_config(session_id) if session_id else None
+    stored = (get_rfnbo_config(session_id) or _unfinished(session_id)) if session_id else None
     if not stored or not stored.get("enabled"):
         return options
     return {**(options or {}), "rfnboConfig": stored}

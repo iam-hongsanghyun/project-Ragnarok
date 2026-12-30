@@ -223,6 +223,7 @@ class Step:
         full: fields over those of ``body``, where the formula needs them.
         model: the smallest model in which it does something.
         previews: the route takes ``apply``; without it nothing is written, which is its dry run.
+        preview_path: the route that shows what ``path`` would write, where that is another one.
     """
 
     path: str
@@ -232,8 +233,11 @@ class Step:
     full: dict[str, Any] = field(default_factory=dict)
     model: Callable[[], Rows] = one_day
     previews: bool = True
+    preview_path: str = ""
 
     def send(self, desk: Desk, body: dict[str, Any], apply: bool = True) -> Any:
+        if self.preview_path:
+            return desk.post(self.path if apply else self.preview_path, **body)
         return desk.post(self.path, **body, **({"apply": apply} if self.previews else {}))
 
 
