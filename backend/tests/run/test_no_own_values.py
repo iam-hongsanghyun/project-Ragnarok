@@ -145,7 +145,7 @@ ASKED: dict[str, tuple[Callable[[], Any], str]] = {
     "fuel": (lambda: to_thermal("coal", 100, "tonne"), "enter how many MWh"),
     "turbine": (lambda: wind_cf([8.0]), "cut-in, rated, cut-out"),
     "axis": (lambda: retarget_rows(TWO, "snapshot", [AT, "2030-01-01 01:00"], None), "state fill"),
-    "clustering": (lambda: temporal_cluster(small(), method="resample"), "needs offset"),
+    "clustering": (lambda: temporal_cluster(small(), method="resample"), "offset, such as 3h or 1D) is not given"),
     "demand": (lambda: _demand(False), "l has no demand in 1 of 2 snapshots"),
 }
 

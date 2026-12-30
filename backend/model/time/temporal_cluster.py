@@ -59,18 +59,18 @@ def temporal_cluster(
     try:
         if method == "resample":
             if not offset:
-                raise HTTPException(status_code=400, detail="resample needs offset, e.g. '3h' or '1D'.")
+                raise HTTPException(status_code=400, detail="The length of a step (offset, such as 3h or 1D) is not given. Enter it in Model > Time > Temporal clustering.")
             kwargs: dict[str, Any] = {"drop_leap_day": drop_leap_day}
             if aggregation_rules:
                 kwargs["aggregation_rules"] = aggregation_rules
             reduced = network.cluster.temporal.resample(offset, **kwargs)
         elif method == "downsample":
             if not stride or int(stride) < 2:
-                raise HTTPException(status_code=400, detail="downsample needs stride >= 2.")
+                raise HTTPException(status_code=400, detail="The stride (stride, 2 or more: every n-th snapshot is kept) is not given. Enter it in Model > Time > Temporal clustering.")
             reduced = network.cluster.temporal.downsample(int(stride))
         else:
             if not num_segments or int(num_segments) < 1:
-                raise HTTPException(status_code=400, detail="segment needs num_segments >= 1.")
+                raise HTTPException(status_code=400, detail="The number of segments (numSegments, 1 or more) is not given. Enter it in Model > Time > Temporal clustering.")
             if not has_tsam():
                 raise HTTPException(
                     status_code=400,
