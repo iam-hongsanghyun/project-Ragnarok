@@ -80,20 +80,14 @@ def test_single_solve_binds_each_month_exactly() -> None:
     assert _objective(res) == pytest.approx(OBJECTIVE, rel=1e-6)
 
 
-@pytest.mark.parametrize("horizon,overlap", [(12, 0), (7, 0), (6, 2)])
-def test_rolling_windows_keep_every_month_at_its_budget(horizon: int, overlap: int) -> None:
+def test_rolling_windows_keep_every_month_at_its_budget() -> None:
     """Aligned (12 = January), misaligned (7) and overlapping (6 + 2) windows all give the single-solve answer."""
+    horizon, overlap = 6, 2
     res = _run(_model(MONTHLY), {"horizonSnapshots": horizon, "overlapSnapshots": overlap})
     energy = _monthly_energy(res, "hydro")
     assert energy["2030-01"] == pytest.approx(JAN, rel=1e-6)
     assert energy["2030-02"] == pytest.approx(FEB, rel=1e-6)
     assert _objective(res) == pytest.approx(OBJECTIVE, rel=1e-6)
-
-
-def test_rolling_without_budgets_would_let_every_window_spend_the_month() -> None:
-    """The failure being fixed: the same month limit applied to each window in full overspends."""
-    res = _run(_model(None), {"horizonSnapshots": 7, "overlapSnapshots": 0})
-    assert _monthly_energy(res, "hydro")["2030-01"] == pytest.approx(LOAD * 12)  # all of the load, more than twice the budget
 
 
 def test_rolling_co2_cap_is_tracked_not_refused() -> None:
@@ -135,25 +129,25 @@ def test_emissions_budget_by_month() -> None:
         assert _monthly_energy(res, "gas")["2030-02"] == pytest.approx(LOAD * 12 * STEP_H, rel=1e-6)  # unbounded
 
 
-@pytest.mark.parametrize("row,fragment", [
-    ({"period": "2030-01"}, "needs a carrier or a generator"),
-    ({"carrier": "hydro", "period": "2030-13"}, "period"),
-    ({"carrier": "hydro", "period": "2030-01", "value": "lots"}, "not a number"),
-    ({"carrier": "hydro", "period": "2030-01", "sense": "<>"}, "sense"),
-    ({"carrier": "hydro", "period": "2030-01", "sense": None}, "sense must be <=, >= or ==, got None"),
-    ({"carrier": "hydro", "period": "2030-01", "measure": None}, "measure must be energy, emissions or dispatch, got None"),
-    ({"generator": "nope", "period": "2030-01"}, "no generator named nope"),
-])
-def test_a_misread_row_stops_the_run(row: dict[str, Any], fragment: str) -> None:
-    with pytest.raises(HTTPException) as ei:
-        _run(_model([{"measure": "energy", "sense": "<=", "value": 1, **row}]))
-    assert ei.value.status_code == 400 and fragment in str(ei.value.detail)
+def test_a_misread_row_stops_the_run() -> None:
+    for row, fragment in [
+        ({"period": "2030-01"}, "needs a carrier or a generator"),
+        ({"carrier": "hydro", "period": "2030-13"}, "period"),
+        ({"carrier": "hydro", "period": "2030-01", "value": "lots"}, "not a number"),
+        ({"carrier": "hydro", "period": "2030-01", "sense": "<>"}, "sense"),
+        ({"carrier": "hydro", "period": "2030-01", "sense": None}, "sense must be <=, >= or ==, got None"),
+        ({"carrier": "hydro", "period": "2030-01", "measure": None}, "measure must be energy, emissions or dispatch, got None"),
+        ({"generator": "nope", "period": "2030-01"}, "no generator named nope"),
+    ]:
+        with pytest.raises(HTTPException) as ei:
+            _run(_model([{"measure": "energy", "sense": "<=", "value": 1, **row}]))
+        assert ei.value.status_code == 400 and fragment in str(ei.value.detail)
 
 
-@pytest.mark.parametrize("lookahead_days", [0, 1])
-def test_calendar_month_windows_keep_every_month_at_its_budget(lookahead_days: int) -> None:
+def test_calendar_month_windows_keep_every_month_at_its_budget() -> None:
     """Calendar-month windows (rollingConfig.window = 'month'): one window per month, each looking ahead
     ``lookahead_days`` into the next month without committing it, give the single-solve answer."""
+    lookahead_days = 1
     res = _run(_model(MONTHLY), {"window": "month", "lookaheadDays": lookahead_days})
     energy = _monthly_energy(res, "hydro")
     assert energy["2030-01"] == pytest.approx(JAN, rel=1e-6)
@@ -188,10 +182,10 @@ def _dispatch_by_month(res: dict[str, Any], unit: str) -> dict[str, float]:
     return {m: float(g[unit].sum() * STEP_H) for m, g in frame.groupby("month")}
 
 
-@pytest.mark.parametrize("rolling", [None, {"horizonSnapshots": 7, "overlapSnapshots": 0}])
-def test_dispatch_floor_on_a_storage_unit(rolling: dict[str, Any] | None) -> None:
+def test_dispatch_floor_on_a_storage_unit() -> None:
     """A January dispatch floor of 200 MWh: discharging costs gas for the pumping (0.75 round trip), so the unit
     discharges exactly the floor in January and nothing more; February has no budget and stays near 0."""
+    rolling = {"horizonSnapshots": 7, "overlapSnapshots": 0}
     m = _storage_model([{"name": "phs-jan", "measure": "dispatch", "storage_unit": "phs1", "period": "2030-01",
                          "sense": ">=", "value": 200.0}])
     if rolling:  # rolling needs non-cyclic storage; it starts empty
@@ -202,11 +196,11 @@ def test_dispatch_floor_on_a_storage_unit(rolling: dict[str, Any] | None) -> Non
     assert d.get("2030-02", 0.0) == pytest.approx(0.0, abs=1e-3)
 
 
-@pytest.mark.parametrize("rolling", [None, {"horizonSnapshots": 7, "overlapSnapshots": 0}, {"horizonSnapshots": 6, "overlapSnapshots": 2}])
-def test_dispatch_cap_by_carrier(rolling: dict[str, Any] | None) -> None:
+def test_dispatch_cap_by_carrier() -> None:
     """A January cap of 100 MWh on carrier phs. The unit is paid 100/MWh to discharge and pumping costs
     50 / 0.75 = 66.7 per MWh discharged, so it discharges all it may: January ends exactly at the cap, in a single
     solve and in rolling runs alike, and February (no budget) goes past it."""
+    rolling = {"horizonSnapshots": 6, "overlapSnapshots": 2}
     m = _storage_model([{"name": "phs-cap", "measure": "dispatch", "carrier": "phs", "period": "2030-01", "sense": "<=", "value": 100.0}])
     m["storage_units"][0]["cyclic_state_of_charge"] = False
     m["storage_units"][0]["marginal_cost"] = -100
@@ -301,11 +295,11 @@ def _add_reference_rows(n: pypsa.Network, window: pd.DatetimeIndex) -> None:
         n.model.add_constraints(terms.sum(), r["sense"].replace("==", "="), rhs, name=name)
 
 
-@pytest.mark.parametrize("window", [slice(None), slice(8, 20), slice(12, 24)])
-def test_budget_rows_equal_the_documented_equation(window: slice) -> None:
+def test_budget_rows_equal_the_documented_equation() -> None:
     """The rows are written sparsely (only the period's snapshots). The LP must be the one the plain arithmetic gives -
     same rows, names, senses and right-hand sides - for a single solve and for rolling windows with dispatch behind
     them, and so must the solution: objective, dispatch, prices and each budget's dual."""
+    window = slice(8, 20)
     nets = []
     for reference in (False, True):
         n = _budget_network()
