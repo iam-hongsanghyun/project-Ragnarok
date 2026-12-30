@@ -4,6 +4,7 @@
  * Feedback / Carry rules directly.
  */
 import React from 'react';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import type {
   AssumptionRow,
   FlowAdjustment,
@@ -93,6 +94,7 @@ export function FlowNodeInspector({
   const solveNodes = otherNodes.filter((n) => n.kind === 'solve');
 
   const adjustments = (Array.isArray(p.adjustments) ? p.adjustments : []) as FlowAdjustment[];
+  const yearlyLoops = flow.groups.some((g) => g.loop?.mode === 'years');
   const feedbackRules = (Array.isArray(p.rules) ? p.rules : []) as FlowFeedbackRule[];
   const checks = (Array.isArray(p.checks) ? p.checks : []) as FlowCheckRule[];
 
@@ -220,6 +222,24 @@ export function FlowNodeInspector({
                   setParam('adjustments', next);
                 }}
               />
+              {(yearlyLoops || adj.year != null) && (
+                <NumberDraftInput
+                  integer
+                  min={1}
+                  step={1}
+                  className="flow-input"
+                  aria-label={`Year of override ${idx + 1}`}
+                  title="Year of a yearly loop in which this override holds. Empty: in every year."
+                  placeholder="every year"
+                  value={adj.year}
+                  onCommit={(v) => setParam('adjustments', adjustments.map((r, i) => {
+                    if (i !== idx) return r;
+                    const next = { ...r, year: v ?? undefined };
+                    if (v === null) delete next.year;
+                    return next;
+                  }))}
+                />
+              )}
               <select
                 className="flow-input"
                 value={adj.op}

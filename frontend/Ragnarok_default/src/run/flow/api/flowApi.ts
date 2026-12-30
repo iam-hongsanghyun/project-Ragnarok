@@ -1,7 +1,7 @@
 /** REST API client and browser file download/parse helpers for Flow (`/api/flow`). */
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
-import type { AssumptionRow, FlowAssumptionsSummary, FlowDefinition, FlowPackage, FlowPlan, FlowWaiting } from '../logic/types';
+import type { AssumptionRow, FlowAssumptionsSummary, FlowDefinition, FlowLoopState, FlowPackage, FlowPlan, FlowWaiting } from '../logic/types';
 
 export const ASSUMPTIONS_SHEET = 'RAGNAROK_Assumptions';
 
@@ -117,6 +117,7 @@ export async function runFlowRemote(
   variables: Record<string, unknown>;
   evaluations: Array<Record<string, unknown>>;
   waiting: FlowWaiting[];
+  loops?: FlowLoopState[];
   plan: FlowPlan;
 }> {
   const resp = await fetch(`${API_BASE}/api/flow/run`, {

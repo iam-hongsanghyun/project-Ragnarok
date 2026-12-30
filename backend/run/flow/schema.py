@@ -361,7 +361,8 @@ def summarize_node_delta(node: dict[str, Any], assumptions: dict[str, dict[str, 
                 val_str = fmt_val("value", adj.get("value"))
             carrier = f" ({adj['carrier']})" if adj.get("carrier") else ""
             sym = "=" if op == "set" else ("×" if op == "multiply" else "+")
-            chips.append(f"{col}{carrier} {sym} {val_str}")
+            year = f" in {adj['year']}" if adj.get("year") not in (None, "") else ""
+            chips.append(f"{col}{carrier} {sym} {val_str}{year}")
     elif kind == "policy":
         if params.get("disableCo2Cap"):
             chips.append("CO₂ cap: off")

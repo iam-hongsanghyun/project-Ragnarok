@@ -7,9 +7,17 @@ export type FlowNodeKind = 'base' | 'edit' | 'policy' | 'solve' | 'extract' | 'f
 export interface FlowLoopConfig {
   mode: FlowLoopMode;
   years: number[];
+  /** What has to settle in a convergence loop. Empty until the user states it, like the two below: a run asks for all three. */
   metric?: string | null;
-  tolerance: number;
-  maxIterations: number;
+  tolerance: number | null;
+  maxIterations: number | null;
+}
+
+/** How a loop stands: `message` for a convergence loop, `notes` (what each year changed in the model) for a yearly one. */
+export interface FlowLoopState {
+  loopId: string;
+  message?: string;
+  notes?: string[];
 }
 
 export interface FlowGroup {
@@ -46,6 +54,8 @@ export interface FlowAdjustment {
   sheet: string;
   column: string;
   carrier?: string;
+  /** The override holds in the pass of this year alone; absent = in every pass. */
+  year?: number;
   op: 'set' | 'multiply' | 'add';
   value: number | string;
   assumptionKey?: string;
@@ -133,6 +143,7 @@ export interface FlowPlan {
   staleCount: number;
   variables: Record<string, unknown>;
   waiting?: FlowWaiting[];
+  loops?: FlowLoopState[];
   steps: FlowPlanStep[];
 }
 
