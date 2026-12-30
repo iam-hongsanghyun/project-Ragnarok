@@ -345,7 +345,7 @@ def apply(req: ApplyRequest) -> dict[str, Any]:
     if earlier and not req.ifApplied:
         raise HTTPException(409, f"This potential is in the model already: {', '.join(a['name'] or a['potential'] for a in earlier)}. Say replace to put it in anew, or add to have it twice.")
     if out.missing:
-        raise HTTPException(422, "Still missing: " + " ".join(out.missing))
+        raise HTTPException(422, "Still missing: " + " ".join(out.missing) + " Enter it in Component > Renewables > Siting.")
     if not out.pieces:
         raise HTTPException(422, "Nothing is attached to a bus, so there is nothing to add.")
     meta = store.get(req.sessionId, req.potentialId)
