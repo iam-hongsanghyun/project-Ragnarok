@@ -76,9 +76,10 @@ def test_set_fuel_price_series_then_remove(live: RagnarokClient) -> None:
 
 def test_set_fuel_price_argument_and_server_errors_are_actionable(live: RagnarokClient) -> None:
     assert "exactly one of price" in run(fuel_costs_tools.set_fuel_price("gas"))["error"]
+    assert "give unit" in run(fuel_costs_tools.set_fuel_price("gas", price=1.0))["error"]
     assert "exactly one of price" in run(fuel_costs_tools.set_fuel_price("gas", price=1.0, series=[{"snapshot": STAMPS[0], "price": 1.0}]))["error"]
     with pytest.raises(RagnarokAPIError) as e:
-        run(fuel_costs_tools.set_fuel_price("power", price=1.0))
+        run(fuel_costs_tools.set_fuel_price("power", price=1.0, unit="MWh_th"))
     assert e.value.status == 400 and "unknown carrier 'power'; valid:" in str(e.value)
     with pytest.raises(RagnarokAPIError, match="valid: MWh_th or MMBtu"):
         run(fuel_costs_tools.set_fuel_price("gas", price=1.0, unit="bbl"))
@@ -91,7 +92,7 @@ def test_manual_autonomy_previews_and_a_series_preview_is_not_the_whole_series(l
     assert out["status"] == "preview" and out["wouldSend"]["series"]["points"] == 280
     assert len(out["wouldSend"]["series"]["first"]) == 3
     assert sheet(fc.SHEET_PRICES) == []                                   # nothing written
-    done = run(fuel_costs_tools.set_fuel_price("gas", price=5.0, confirm=True))
+    done = run(fuel_costs_tools.set_fuel_price("gas", price=5.0, unit="MWh_th", confirm=True))
     assert done["kind"] == "constant"
     assert run(fuel_costs_tools.set_vom("Generator", 3.0, name="coal"))["status"] == "preview"
     assert run(fuel_costs_tools.set_fuel_price_scenario("high", "gas", multiplier=1.2))["status"] == "preview"
@@ -107,7 +108,7 @@ def test_set_vom_and_scenario_price_end_to_end(live: RagnarokClient) -> None:
     with pytest.raises(RagnarokAPIError, match="no Generator named 'nope'; valid: 'coal'"):
         run(fuel_costs_tools.set_vom("Generator", 1.0, name="nope"))
     run(fuel_costs_tools.set_fuel_price_scenario("high", "gas", multiplier=1.5))
-    run(fuel_costs_tools.set_fuel_price_scenario("high", "gas", price=40.0, snapshot=STAMPS[1]))
+    run(fuel_costs_tools.set_fuel_price_scenario("high", "gas", price=40.0, unit="MWh_th", snapshot=STAMPS[1]))
     assert len(sheet(fc.SHEET_PRICE_SCENARIOS)) == 2
     assert "give a price" in run(fuel_costs_tools.set_fuel_price_scenario("high", "gas"))["error"]
     run(fuel_costs_tools.set_fuel_price_scenario("high", "gas", remove=True))
@@ -115,7 +116,7 @@ def test_set_vom_and_scenario_price_end_to_end(live: RagnarokClient) -> None:
 
 
 def test_get_fuel_costs_follows_what_the_write_tools_set(live: RagnarokClient) -> None:
-    run(fuel_costs_tools.set_fuel_price("coal", price=40.0))
+    run(fuel_costs_tools.set_fuel_price("coal", price=40.0, unit="MWh_th"))
     run(fuel_costs_tools.set_vom("Generator", 4.0, name="coal"))
     body = run(fuel_costs_tools.get_fuel_costs())
     coal = next(u for u in body["units"] if u["name"] == "coal")

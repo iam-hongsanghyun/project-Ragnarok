@@ -89,6 +89,7 @@ unstated = from_table("project_finance.unstated")
 mw_used = from_table("build_limits.mw_used")
 Totals = from_table("build_limits.Totals")
 limit_faults = from_table("build_limits.faults")
+unsaid_queues = from_table("build_limits.unsaid_queues")
 
 SCHEDULE = "RAGNAROK_MaintenanceSchedule"
 #: Market rules that may be left out and are looked at with those that may not.
@@ -141,6 +142,8 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     wrong, odd = limit_faults(sheets)
     found.problems += wrong.values()
     found.notes += odd.values()
+    if not found.problems and "LT" in stages:  # it reads numbers that are checked above
+        found.notes += found.attempt(lambda: unsaid_queues(sheets)) or []
     _opening(sheets, stages, companies, found, settings.get("fromYear") or 0)
     if "LT" in simulated(settings):
         _orders(sheets, found)

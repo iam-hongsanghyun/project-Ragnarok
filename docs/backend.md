@@ -1050,9 +1050,9 @@ ASCII: `marginal_cost[g,t] = fuel[c,t] / eta[g,t] + vom[g]`, written as `generat
   non-fuel cost (the plants catalogue writes `vom x eta` there). A Generator has no such fallback, since its static value may hold fuel.
 * **No supplier** on `bus0` (a free source): the fuel carrier is the carrier of `bus0` (else the Link's own), and the Link gets `marginal_cost = fuel(t) + VOM x eta`.
 * Multi-output Links keep the VOM on the electric output (`bus1`, its `eta`). Storage and renewables are untouched unless a VOM row names them (then `marginal_cost = VOM`).
-* Every Generator on a fuel (non-electricity) bus is a supplier; a priced Generator on an electricity bus needs a stated `efficiency`.
+* Every Generator on a fuel (non-electricity) bus is a supplier; a blank `efficiency` is 1, and the run notes name the units.
 
-**Guards (HTTP 400).** A priced unit (and any Link) with a blank, non-positive or (series) non-finite efficiency: PyPSA would silently use 1 and understate the fuel cost (in a stochastic run
+**Guards (HTTP 400).** A priced Generator with an efficiency of 0, or a priced unit with an efficiency series that is blank on a modelled snapshot (in a stochastic run
 also an efficiency override that leaves a scenario with none, naming the scenario); a stochastic `marginal_cost` override of a unit the module prices (see below); a malformed price, VOM or scenario row. Units with a piecewise `marginal_cost` curve, or a part-load `stand_by_cost`, keep their own curve and are listed in the notes. Every overridden
 unit is listed with its old -> new mean marginal cost.
 

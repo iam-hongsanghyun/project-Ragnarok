@@ -14,9 +14,10 @@ from backend.app.hook_registry.table import use
 from . import catalog
 
 types = use("composites.types")
-products = use("reserves.products")
 day_ahead = use("engine.day_ahead")
-paths = use("chain.paths")
+STATE_HAND_OVER = use("engine.STATE_HAND_OVER")
+STATE_PROVIDERS = use("engine.STATE_PROVIDERS")
+handed_over = use("engine.handed_over")
 
 MODULE = "plants"
 
@@ -103,7 +104,7 @@ def _cascade_plan(ctx: mh.RunContext) -> dict[str, Any] | None:
         plan = hydro_solve.resolve_plan(ctx.model or {})
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    given = paths.handed_over(ctx.options, _RIVERS) or {}  # MT made again during a rolling run: what is in the rivers then
+    given = handed_over(ctx.options, _RIVERS) or {}  # MT made again during a rolling run: what is in the rivers then
     for reach in (plan or {}).get("reaches") or []:
         reach["before"] = given.get(reach["link"], reach["before"])
     return plan
@@ -124,7 +125,7 @@ def _prepare_cascade(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         raise HTTPException(status_code=400, detail="A hydro cascade with an end volume or a release before the start cannot be combined with stochastic scenarios.")
 
     if plan["reaches"]:
-        ctx.state.setdefault(paths.STATE_HAND_OVER, {})[_RIVERS] = functools.partial(hydro_solve.last_releases, ctx.network, plan)
+        ctx.state.setdefault(STATE_HAND_OVER, {})[_RIVERS] = functools.partial(hydro_solve.last_releases, ctx.network, plan)
 
     def contribute(n: Any, snapshots: Any) -> None:
         try:
@@ -159,7 +160,7 @@ def _configuration_plans(ctx: mh.RunContext) -> list[Any]:
     from . import configurations_solve
 
     try:
-        return configurations_solve.resolve_plans(ctx.model or {}, paths.handed_over(ctx.options, _CONFIGURATIONS))
+        return configurations_solve.resolve_plans(ctx.model or {}, handed_over(ctx.options, _CONFIGURATIONS))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -220,8 +221,8 @@ def _prepare_configurations(ctx: mh.RunContext) -> Callable[[Any, Any], None] | 
     if any(p.found["reserve"] for p in plans):
         provider = functools.partial(solve.provide_reserve, built=built)
         provider.is_plant = True  # type: ignore[attr-defined]
-        ctx.state.setdefault(products.STATE_PROVIDERS, []).append(provider)
-    ctx.state.setdefault(paths.STATE_HAND_OVER, {})[_CONFIGURATIONS] = functools.partial(solve.state_at, ctx.network, plans)
+        ctx.state.setdefault(STATE_PROVIDERS, []).append(provider)
+    ctx.state.setdefault(STATE_HAND_OVER, {})[_CONFIGURATIONS] = functools.partial(solve.state_at, ctx.network, plans)
     ctx.state.setdefault(day_ahead.STATE_KEEP, []).append(lambda start, end: solve.restore_output(ctx.network, plans, slice(start, end)))
     ctx.state.setdefault(day_ahead.STATE_COSTS, []).append(lambda n, planned: sum(solve.costs(n, plans, priced).values()))
     return contribute

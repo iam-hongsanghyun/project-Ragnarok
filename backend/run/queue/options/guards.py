@@ -159,13 +159,11 @@ def ramp_problem(model: dict[str, Any] | None, options: dict[str, Any] | None) -
 def start_problems(model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> list[str]:
     """Every reason for which :func:`backend.run.engine.results.run_pypsa` would stop before it builds, in its own words and order.
 
-    A chain sets the options of its stages itself, and another engine has its own rules: both are left to the run.
+    A chain sets the options of its stages itself, so only the rows of its model are read here; another engine has its own rules, which are left to the run.
     """
-    if (options or {}).get("chainRun") or (options or {}).get("backend") not in (None, "", "pypsa"):
+    if (options or {}).get("backend") not in (None, "", "pypsa"):
         return []
-    module_hooks = use("hook_registry.module_hooks")
-    scenario, options = use("scenarios.presets").fill_unset(scenario, options)
-    problems = list(use("engine.option_problems")(options, model, scenario))
+    problems: list[str] = []
 
     def attempt(step: Callable[..., Any], *args: Any) -> Any:
         try:
@@ -174,6 +172,12 @@ def start_problems(model: dict[str, Any] | None, scenario: dict[str, Any] | None
             problems.append(str(getattr(exc, "detail", exc)))
         return None
 
+    if (options or {}).get("chainRun"):
+        attempt(use("network_engine.cost_basis").refuse_overnight_without_rate, model or {})
+        return problems
+    module_hooks = use("hook_registry.module_hooks")
+    scenario, options = use("scenarios.presets").fill_unset(scenario, options)
+    problems += use("engine.option_problems")(options, model, scenario)
     modes = attempt(use("engine.read_run_modes"), options)
     extras = attempt(use("engine.parse_optimise_options"), options)
     if modes is not None:  # without the modes a module cannot tell whether it is in use

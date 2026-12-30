@@ -38,7 +38,6 @@ capital_recovery_factor = use("discounting.capital_recovery_factor")
 emission_charges = use("emission_charges.package")
 
 primary_energy_emissions = use("emission_charges.accounting_primary_energy_emissions")
-carbon_pricing = use("carbon_pricing.package")
 fixed_cost_of = use("results_engine.fixed_cost_of")
 fixed_cost_table = use("results_engine.fixed_cost_table")
 nyears_by_period = use("results_engine.nyears_by_period")
@@ -85,7 +84,7 @@ def _margin(net: pypsa.Network, generators: list[str], storage: list[str]) -> fl
         ASCII: m = sum_t w * sum_a p * (price - cost); w weight [h], p output [MW], price and cost [currency/MWh]
     """
     prices, w = net.buses_t.marginal_price, net.snapshot_weightings["objective"]
-    cost, total = carbon_pricing.effective_marginal_cost(net), 0.0
+    cost, total = emission_charges.effective_marginal_cost(net), 0.0
     for g in generators:
         bus = str(net.generators.at[g, "bus"]) if g in net.generators.index else ""
         if g in net.generators_t.p.columns and bus in prices.columns:

@@ -254,7 +254,6 @@ PATHWAY = {"pathwayConfig": {"enabled": True, "periods": [{"period": 2030, "obje
 ALL = {**SHED, "transmissionLosses": True, "demandResponseConfig": {"enabled": True, "shiftFraction": 0.1, "maxShiftHours": 1},
        "reserveConfig": {"enabled": True, "requirementType": "fraction", "fraction": 0.1, "includeStorageUnits": True, "reserveDurationHours": 1}}
 
-EFFICIENCY = Lack(("Generator g", "efficiency"), {"options.fuelCosts": {"enabled": False}})
 VOM_CELL = Lack((OML, "row 1", "vom"), {f"model.{OML}": []})
 HOLD = Lack(("reserveConfig.reserveDurationHours", "Operating reserve"), {"options.reserveConfig.enabled": False})
 TONNES = Lack((BUDGET, "value"), {f"model.{BUDGET}": []})
@@ -267,7 +266,7 @@ def _no_rate(i: int, name: str) -> Lack:
 
 PAIRS: dict[str, Together] = {
     "fuel, efficiency and carbon price": Together(_fuelled, _marginal, SCHEDULE, required={
-        "model.generators.0.efficiency": EFFICIENCY, f"model.{OML}.0.vom": VOM_CELL,
+        f"model.{OML}.0.vom": VOM_CELL,
         "options.carbonPriceSchedule.0.price": Lack(("Carbon price schedule", "price"), {"options.carbonPriceSchedule": []})}),
     "discount rate of a plant beside that of the Settings": Together(
         lambda: _hour(_candidate("one", COST, RATE, p_nom_max=40), _candidate("two", COST, OWN, p_nom_max=40)), _two_rates, required={
@@ -279,7 +278,7 @@ PAIRS: dict[str, Together] = {
             "options.reserveConfig.requirementMw": Lack(("reserveConfig.requirementMw", "Operating reserve"), {"options.reserveConfig.enabled": False})}),
     "emission limit and carbon price": Together(
         lambda: _fuelled(_plant("clean", 100.0), **{BUDGET: [{"name": "co2", "measure": "emissions", "sense": "<=", "value": LIMIT}]}), _limit_beside_price, SCHEDULE, required={
-            f"model.{BUDGET}.0.value": TONNES, f"model.{BUDGET}.0.measure": MEASURE, "model.generators.0.efficiency": EFFICIENCY}),
+            f"model.{BUDGET}.0.value": TONNES, f"model.{BUDGET}.0.measure": MEASURE}),
     "expansion and a budget of energy": Together(
         lambda: _hour(_plant("dear", 100.0), _candidate("new", COST, RATE), **{BUDGET: [{"name": "most", "measure": "energy", "carrier": "new", "sense": "<=", "value": 40}]}),
         _within_budget, required={f"model.{BUDGET}.0.value": TONNES, "model.generators.1.discount_rate": _no_rate(1, "new")}),
@@ -289,7 +288,7 @@ PAIRS: dict[str, Together] = {
         "options.pathwayConfig.periods.1.period": Lack(("Investment periods", "row 2", "period"), {"options.pathwayConfig.enabled": False, f"model.{BUDGET}.0.investment_period": None}),
         f"model.{BUDGET}.0.value": TONNES}),
     "all on": Together(_everything, _all_of_it, ALL, LEAST, {
-        "model.generators.0.efficiency": EFFICIENCY, f"model.{OML}.0.vom": VOM_CELL, "model.generators.2.discount_rate": _no_rate(2, "new"),
+        f"model.{OML}.0.vom": VOM_CELL, "model.generators.2.discount_rate": _no_rate(2, "new"),
         "options.reserveConfig.reserveDurationHours": HOLD, "options.reserveConfig.fraction": Lack(("reserveConfig.fraction", "Operating reserve"), {"options.reserveConfig.enabled": False}),
         "options.demandResponseConfig.shiftFraction": Lack(("shiftFraction", "Demand response"), {"options.demandResponseConfig.enabled": False}),
         "options.demandResponseConfig.maxShiftHours": Lack(("maxShiftHours", "Demand response"), {"options.demandResponseConfig.enabled": False}),
@@ -378,16 +377,14 @@ def test_every_missing_value_is_named_at_once_and_none_is_asked_for_while_its_mo
     assert dry.status_code == 200, dry.text
 
 
-def test_a_box_of_a_flow_that_takes_a_value_away_is_refused_by_the_module_that_reads_it(desk: Desk) -> None:
+def test_a_solve_of_a_flow_without_a_value_is_refused_by_the_module_that_reads_it(desk: Desk) -> None:
     model = _fuelled()
-    model["generators"][0]["efficiency"] = None
-    model["carriers"][1]["fuel_cost_thermal"] = None
-    model[OML] = []
+    model[OML][0]["vom"] = None
     desk.store(model)
     desk.client.put("/api/flow", json={"sessionId": SID, "flow": _flow(20)})
     run, dry = desk.post("/api/flow/run", force=True), desk.post("/api/flow/run", force=True, dryRun=True)
     assert (run.status_code, dry.status_code) == (400, 400) and run.json() == dry.json() and not desk.sent, (run.text, dry.text)
-    assert not named(EFFICIENCY, reason(dry)), dry.text
+    assert not named(VOM_CELL, reason(dry)), dry.text
 
 
 # ── 4: the order in which the inputs are entered ─────────────────────────────

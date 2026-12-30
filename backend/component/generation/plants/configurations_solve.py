@@ -60,7 +60,7 @@ from backend.app.hook_registry.table import use
 
 from .configurations import OFF
 
-PLANTS = use("reserves.PLANTS")
+PLANTS = use("engine.PLANTS")
 
 #: Stored series, ``links_t[...]``: a number is the position of a configuration or of a transition in its table, from 1.
 OUTPUT, ON, POWER, SWITCH = "config_mw", "config_on_", "config_mw_", "config_switch_"
@@ -539,7 +539,7 @@ def apply_constraints(n: Any, plans: list[Plan], snapshots: Any, notes: list[str
 
 
 def provide_reserve(n: Any, snapshots: Any, asked: list[Any], notes: list[str], *, built: dict[str, _Plant]) -> dict[int, list[Any]]:
-    """Reserve of the plants that may hold it, for the reserves module (:data:`backend.market.market.reserves.products.STATE_PROVIDERS`).
+    """Reserve of the plants that may hold it, for the reserves module (:data:`backend.run.engine.shared_state.STATE_PROVIDERS`).
 
     ``asked``: the reserve products of the run. A plant is synchronised in every configuration, so it holds spinning products and others alike.
     """

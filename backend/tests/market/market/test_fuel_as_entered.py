@@ -63,8 +63,8 @@ def test_a_bus_carrier_is_electricity_when_the_user_says_so() -> None:
     cost, notes = _cost(model, "generators", "coal")
     assert cost == [20.0, 20.0] and "'HV' is read as a fuel" in notes
     model["carriers"].append({"name": "HV", "is_electricity": True})
-    with pytest.raises(HTTPException, match="efficiency is blank"):  # now it burns coal, and the efficiency is needed
-        _cost(model, "generators", "coal")
+    cost, notes = _cost(model, "generators", "coal")  # now it burns coal, and a blank efficiency is 1
+    assert cost == [20.0, 20.0] and "no efficiency is stated for Generator coal" in notes
     model["generators"][0]["efficiency"] = 0.4
     cost, notes = _cost(model, "generators", "coal")
     np.testing.assert_allclose(cost, [50.0, 50.0], rtol=1e-12)

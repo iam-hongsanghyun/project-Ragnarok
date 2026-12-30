@@ -57,9 +57,54 @@ parts = ("backend.run.scenarios", "backend.run.queue", "backend.results", "backe
 assert not [m for m in sys.modules if m.startswith(parts)]
 """
 
+#: The same, but the folder ``backend/market`` is not there. ``model`` is 1 bus, 1 generator at 20 per MWh, 1 load of 50 MW and 24 hours.
+NO_MARKET = """
+import sys
+from importlib.machinery import PathFinder
 
-def test_the_core_starts_and_works_with_nothing_registered(tmp_path: Path) -> None:
-    done = subprocess.run([sys.executable, "-X", "utf8", "-c", ALONE], cwd=REPO_ROOT, capture_output=True, encoding="utf-8",
+
+class Without(PathFinder):
+    @classmethod
+    def find_spec(cls, name, path=None, target=None):
+        return None if (name + ".").startswith("backend.market.") else PathFinder.find_spec(name, path, target)
+
+
+sys.meta_path[:] = [Without if f is PathFinder else f for f in sys.meta_path]
+
+from fastapi.testclient import TestClient
+from backend.app.hook_registry import module_hooks as mh
+from backend.app.main import app
+from backend.run.engine.results import run_pypsa
+
+assert mh.diagnostics() == []
+snaps = [f"2030-01-01T{h:02d}:00" for h in range(24)]
+model = {"snapshots": [{"snapshot": s} for s in snaps], "buses": [{"name": "b"}], "carriers": [{"name": "gas"}],
+         "generators": [{"name": "g", "bus": "b", "carrier": "gas", "p_nom": 100, "marginal_cost": 20}], "loads": [{"name": "l", "bus": "b", "p_set": 50}]}
+result = run_pypsa(model, {"discountRate": 0.05}, {"snapshotStart": 0, "snapshotCount": 24, "snapshotWeight": 1})
+assert abs(sum(r["g"] for r in result["outputs"]["series"]["generators-p"]) - 50 * 24) < 1e-6
+assert abs(sum(r["value"] for r in result["costBreakdown"]) - 50 * 24 * 20) < 1e-6
+client = TestClient(app)
+assert client.get("/api/health").status_code == 200
+assert client.get("/api/chain/runs").status_code == 404
+
+import asyncio
+import httpx
+from backend.mcp import server
+from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.run import queue
+from backend.app.session import model_store
+
+model_store.save_model("no-market", model, filename="a.xlsx")
+server._client = RagnarokClient(Config("http://test", "no-market", 30.0), transport=httpx.ASGITransport(app=app))
+options = {"snapshotStart": 0, "snapshotCount": 24, "snapshotWeight": 1, "dryRun": True}
+assert asyncio.run(queue.submit_solve(scenario={"discountRate": 0.05}, options=options, confirm=True))["status"] == "checked"
+assert not [m for m in sys.modules if m.startswith("backend.market")]
+"""
+
+
+@pytest.mark.parametrize("code", [ALONE, NO_MARKET], ids=["nothing registered", "no market folder"])
+def test_the_core_starts_and_works_with_nothing_registered(tmp_path: Path, code: str) -> None:
+    done = subprocess.run([sys.executable, "-X", "utf8", "-c", code], cwd=REPO_ROOT, capture_output=True, encoding="utf-8",
                           env={**os.environ, "RAGNAROK_DATA_DIR": str(tmp_path)})
     assert done.returncode == 0, done.stderr
 

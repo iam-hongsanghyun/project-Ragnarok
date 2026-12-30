@@ -47,7 +47,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -56,13 +56,15 @@ import xarray as xr
 from linopy import LinearExpression
 
 from backend.app.hook_registry.table import use
-from backend.market.market.reserves.products import Product
 
 from . import flex_calls
 from .flex_windows import PREFIX as MOVES
 from .flex_windows import Move, Site, under_name
 
-OTHERS = use("reserves.OTHERS")
+if TYPE_CHECKING:
+    from backend.market.market.reserves.products import Product
+
+OTHERS = use("engine.OTHERS")
 time_units = use("network_engine.time_units")
 
 PREFIX = "flex_reserve"

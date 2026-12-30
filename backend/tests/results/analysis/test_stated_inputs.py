@@ -27,8 +27,10 @@ from backend.results.analysis.climate_risk.finance import compute_finance
 from backend.results.analysis.climate_risk.seed import portfolio_from_model
 from backend.results.analysis.climate_risk.transition import compute_transition_risk
 from backend.results.analysis.company.company_statement import build_company_statement
+from backend.results.analysis.company.comparison import compare_companies
 from backend.results.analysis.company.finance import build_company_finance
 from backend.results.analysis.contracts.procurement.routes import OptimizeRequest, optimize
+from backend.results.results.reporting import _section_finance
 from backend.run.engine.results import run_pypsa
 from backend.tests.results.analysis.test_ess import _solved_base
 
@@ -119,7 +121,8 @@ def test_the_defaults_of_the_company_studies() -> None:
     res = _run(assetSwapConfig=SWAP)
     assert res["assetSwap"] is not None and res["assetSwap"].get("paybackYears") is None  # no lifetime stated: no payback time
     # No lifetime anywhere: Acme, the only company, is left out and named; the run itself is not refused.
-    assert _run(financeConfig={"enabled": True})["companyFinance"] is None
+    empty = _run(financeConfig={"enabled": True})["companyFinance"]
+    assert empty["companies"] == [] and any("financeConfig.defaultLifetimeYears" in n for n in empty["notes"])
     stated = _run(financeConfig={"enabled": True, "defaultLifetimeYears": 20})["companyFinance"]["companies"][0]
     assert stated["horizonYears"] == 20 and stated["dscr"] is None  # no loan
 
@@ -139,8 +142,14 @@ def test_the_defaults_of_the_bids_the_contract_and_the_prices() -> None:
 def test_a_company_without_a_lifetime_is_named() -> None:
     notes: list[str] = []
     model = {"generators": [{"name": "base1", "owner": "Acme"}]}
-    assert build_company_finance(_solved_base(), model, owner_column="owner", discount_rate=0.05, currency="€", run_notes=notes) is None
-    assert any("The lifetime (years) of base1" in n and "financeConfig.defaultLifetimeYears" in n for n in notes), notes
+    out = build_company_finance(_solved_base(), model, owner_column="owner", discount_rate=0.05, currency="€", run_notes=notes)
+    assert out is not None and out["companies"] == []
+    for said in (notes, out["notes"]):  # the run and the result of the study
+        assert any("The lifetime (years) of base1" in n and "financeConfig.defaultLifetimeYears" in n for n in said), said
+    block = _section_finance({"result": {"companyFinance": out}, "currency": "€"})[0]
+    assert "npv" not in [m["key"] for m in compare_companies({"companyFinance": out})["metrics"]]  # no column without a figure
+    assert block["type"] == "unavailable" and "financeConfig.defaultLifetimeYears" in block["requires"]
+    assert build_company_finance(_solved_base(), {"generators": [{"name": "base1"}]}, owner_column="owner", discount_rate=0.05, currency="€") is None  # nobody owns anything
 
 
 def test_a_statement_without_a_loan_has_no_interest() -> None:

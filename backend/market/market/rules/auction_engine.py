@@ -714,12 +714,59 @@ def _prices(a: Auction, cols: _Columns, x: np.ndarray, duals: np.ndarray, proble
     return found[cols.balance] / a.weights[:, None], np.maximum(found[cols.need], 0.0) / a.weights[:, None]
 
 
+def _needs_voll() -> str:
+    return str(input_of("marketSimConfig", "voll").error(why="demand cannot be met in some hours, so those hours have no price"))
+
+
+def check_voll(a: Auction) -> None:
+    r"""Raise when no value of lost load is stated and a zone, or all zones together, cannot be supplied in some hour. Solves nothing.
+
+    Algorithm:
+        For :math:`S` = each zone alone and all zones together,
+        $$ \sum_{z \in S} D_{z,t} > \sum_{g \in S} \min\Big(\bar P_{g,t}, \sum_{k \in g} q_{k,t} + \sum_{b \in g,\, t \in b} q_b\Big)
+           + \sum_{s \in S} \bar P^{dis}_{s,t} + \sum_e \max(\kappa_{e,t} \underline F_{e,t}, \kappa_{e,t} \overline F_{e,t}) $$
+        ASCII: load(S) > sum(min(available, offered)) + discharge(S) + the most every connection brings into S
+
+    :math:`D`: firm demand, :math:`\bar P`: available and :math:`q`: offered output, :math:`\bar P^{dis}`: most discharge, :math:`F`: flow (all MW),
+    :math:`\kappa`: what arrives in S less what leaves it, per MW of flow (per unit). With one or two zones no shortage of capacity is missed. One that
+    comes from several connections together, or from ramps, minimum times, blocks or the energy of a storage, shows when the auction is cleared.
+    """
+    if a.voll is not None:
+        return
+    T, Z = a.load.shape
+    offered = np.zeros_like(a.available, dtype=float)
+    np.add.at(offered, (a.offer_hour, a.offer_unit), a.offer_mw)
+    for b in a.blocks:
+        offered[b.hours, b.unit] += b.quantity
+    supply = np.zeros((T, Z))
+    np.add.at(supply.T, a.unit_zone, np.minimum(a.available, offered).T)
+    for s in a.storages:
+        supply[:, s.zone] += s.discharge
+    for zones in ({z} for z in range(Z)) if Z > 1 else ():
+        _refuse_shortage(a, supply, zones)
+    _refuse_shortage(a, supply, set(range(Z)))
+
+
+def _refuse_shortage(a: Auction, supply: np.ndarray, zones: set[int]) -> None:
+    """:func:`check_voll` for one set of zones; ``supply`` (T, Z) is what stands in each, MW."""
+    at = sorted(zones)
+    most = supply[:, at].sum(axis=1)
+    for e in a.edges:
+        gain = np.zeros(len(most)) - (e.start in zones)
+        for zone, share in e.ends:
+            gain = gain + (np.asarray(share, dtype=float) if zone in zones else 0.0)
+        used = np.abs(gain) > 1e-12  # a connection without a limit brings nothing where nothing of it stays
+        most[used] += np.maximum(gain[used] * np.broadcast_to(e.low, gain.shape)[used], gain[used] * np.broadcast_to(e.high, gain.shape)[used])
+    if (a.load[:, at].sum(axis=1) > most + 1e-6).any():
+        raise AuctionError(_needs_voll())
+
+
 def _why_not(a: Auction, status: str) -> str:
     if a.voll is None:
         p, _ = _build(replace(a, voll=1.0))
         cost, lo, hi, whole, row_lo, row_hi = p.arrays()
         if _solve(cost, lo, hi, p.matrix(), row_lo, row_hi, whole, 1.0)[0] == "optimal":
-            return str(input_of("marketSimConfig", "voll").error(why="demand cannot be met in some hours, so those hours have no price"))
+            return _needs_voll()
     text = ("The auction cannot be cleared: units that must run (minimum output, minimum up time, ramps) produce more than the demand and "
             f"the connections can take, or they need more than they offer ({status}).")
     if hard := [k.name for k in a.reserves if k.penalty is None and k.required.max(initial=0.0) > 0]:

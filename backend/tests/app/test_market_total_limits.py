@@ -257,15 +257,17 @@ def test_the_view_counts_what_a_run_begins_with() -> None:
 
 def test_a_limit_is_stated_changed_and_removed() -> None:
     tables = place([most(100, "solar", bus="N", source="grid code")], ("pv", "solar", "N", 100))
-    assert edit.state(tables, {"applies_to": "solar", "bus": "N", "mw": 80})["ops"] == [{"op": "set", "row": 0, "column": "mw", "value": 80}]
-    assert edit.state(tables, {"applies_to": "solar", "bus": "N", "mw": 100})["ops"] == []
-    assert edit.state(tables, {"region": ["south", "north"], "mw": "30", "from_year": 2032})["ops"] == [
+    assert edit.state(tables, {"kind": "total", "applies_to": "solar", "bus": "N", "mw": 80})["ops"] == [{"op": "set", "row": 0, "column": "mw", "value": 80}]
+    assert edit.state(tables, {"kind": "total", "applies_to": "solar", "bus": "N", "mw": 100})["ops"] == []
+    assert edit.state(tables, {"kind": "total", "region": ["south", "north"], "mw": "30", "from_year": 2032})["ops"] == [
         {"op": "addRow", "values": {"kind": "total", "applies_to": "all", "region": "south, north", "from_year": 2032, "mw": 30}}]
-    assert edit.state(tables, {"applies_to": "solar", "bus": "N", "mw": None})["ops"] == [{"op": "deleteRows", "rows": [0]}]
+    assert edit.state(tables, {"kind": "total", "applies_to": "solar", "bus": "N", "mw": None})["ops"] == [{"op": "deleteRows", "rows": [0]}]
+    with pytest.raises(ExchangeError, match="kind is not stated"):
+        edit.state(tables, {"applies_to": "solar", "bus": "N", "mw": 80})
     for choice, message in (({"bus": "X", "mw": 1}, "new row: bus X is not in buses"), ({"bus": "N", "region": "north", "mw": 1}, "both stated"), ({"mw": -1}, "at least 0"),
                             ({"bus": "S", "mw": None}, "no such row to remove"), ({"bus": "S"}, "state the MW"), ({"mw": "many"}, "not a number")):
         with pytest.raises(ExchangeError, match=message):
-            edit.state(tables, choice)
+            edit.state(tables, {"kind": "total"} | choice)
 
 
 def test_the_input_check_names_faults_and_what_is_over() -> None:

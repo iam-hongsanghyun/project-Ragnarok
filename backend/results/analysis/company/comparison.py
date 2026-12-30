@@ -14,6 +14,8 @@ def compare_companies(result: dict[str, Any], sort_by: str | None = None) -> dic
     """Join the per-company breakdown (F1), finance (F2) and statement blocks by name."""
     breakdown = result.get("companies") or None
     finance = result.get("companyFinance") or None
+    if finance and not finance.get("companies"):  # only notes on why there are no figures
+        finance = None
     statement = result.get("companyStatement") or None
     rows: dict[str, dict[str, Any]] = {}
 

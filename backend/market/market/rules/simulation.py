@@ -661,19 +661,23 @@ def _in_market(network: pypsa.Network, config: dict[str, Any]) -> tuple[pypsa.Ne
     return network, inside, left_out
 
 
-def check_values(network: pypsa.Network, config: dict[str, Any]) -> None:
+def check_values(network: pypsa.Network, config: dict[str, Any], model: dict[str, Any] | None = None, reserve_cfg: dict[str, Any] | None = None) -> None:
     """Raises :class:`~.auction_engine.AuctionError` for a number the rules need and nobody stated, as the simulation itself does. Solves nothing.
 
     Whether the value of lost load is needed shows only when the hours are cleared, so the merit order, which is no solve, is cleared here. An auction is a
-    solve: of its numbers only those of the storage rule are looked at."""
+    solve: its offers are read, and an hour that has too little of them is named."""
     asked = ("voll", "chargeQuantile", "dischargeQuantile")
     if all(settings.stated(config, key) is not None for key in asked):
         return
     _, inside, _ = _in_market(network.copy(), config)
     if config.get("engine") != "auction":
         run_market_simulation(inside, config)
-    elif (config.get("auction") or {}).get("storage") != "cleared":
+        return
+    if (config.get("auction") or {}).get("storage") != "cleared":
         settings.quantiles(config, list(inside.storage_units.index))
+    from .auction import run_auction
+
+    run_auction(inside, config, model, reserve_cfg, check_only=True)
 
 
 def run_market_sim_study(

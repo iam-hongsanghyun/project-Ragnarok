@@ -27,8 +27,9 @@ from .shift import (
     refuse_incomplete,
 )
 
-STATE_PROVIDERS = use("reserves.STATE_PROVIDERS")
-paths = use("chain.paths")
+STATE_PROVIDERS = use("engine.STATE_PROVIDERS")
+STATE_HAND_OVER = use("engine.STATE_HAND_OVER")
+handed_over = use("engine.handed_over")
 
 MODULE = "demand-response"
 STATE_MOVES = "flexDemandMoves"
@@ -135,7 +136,7 @@ def _flex_apply(ctx: mh.RunContext, network: Any, notes: list[str]) -> tuple[fle
     resources = flex.read(ctx.model) if flex.has_resources(ctx.model) else []
     return flex_forecast.apply(network, resources, notes, _forecast_load(ctx), windows=_in_windows(ctx), coarse=bool((ctx.options or {}).get("chainStage")),
                               relaxed=any(ctx.options.get(k) for k in ("forceLp", "linearizedUnitCommitment")),
-                              rest=flex_rest.read(paths.handed_over(ctx.options, flex_rest.NAME)))
+                              rest=flex_rest.read(handed_over(ctx.options, flex_rest.NAME)))
 
 
 def _hold_still(ctx: mh.RunContext) -> None:
@@ -150,7 +151,7 @@ def _hold_still(ctx: mh.RunContext) -> None:
             for name in load.columns:
                 other.loads_t.p_set[name] = load[name].to_numpy(float)
             expected = flex_alone.hold(other, resources, [], **how)
-        plan = flex_alone.hold(n, resources, ctx.notes, **how, given=paths.handed_over(options, flex_alone.REST_NAME))
+        plan = flex_alone.hold(n, resources, ctx.notes, **how, given=handed_over(options, flex_alone.REST_NAME))
     except ValueError as exc:
         raise _bad(exc) from exc
     setattr(n, _MOVES, flex_forecast.Both([]))
@@ -194,11 +195,11 @@ def _flex_constraints(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     known = [r.name for r in (flex.read(ctx.model) if flex.has_resources(ctx.model) else []) if r.kind != flex.SITE]
     ctx.state.setdefault(STATE_PROVIDERS, []).append(functools.partial(flex_reserve.provide, moves=both.now, known=known))
     if (plan := getattr(ctx.network, _FIXED, None)) is not None and not plan.empty:
-        ctx.state.setdefault(paths.STATE_HAND_OVER, {})[flex_alone.REST_NAME] = functools.partial(flex_alone.so_far, ctx.network, plan)
+        ctx.state.setdefault(STATE_HAND_OVER, {})[flex_alone.REST_NAME] = functools.partial(flex_alone.so_far, ctx.network, plan)
     if not moves:
         return None
     ctx.state[STATE_MOVES] = moves
-    ctx.state.setdefault(paths.STATE_HAND_OVER, {})[flex_rest.NAME] = functools.partial(flex_rest.so_far, ctx.network, moves)
+    ctx.state.setdefault(STATE_HAND_OVER, {})[flex_rest.NAME] = functools.partial(flex_rest.so_far, ctx.network, moves)
     return flex_forecast.contribute(both)
 
 

@@ -62,12 +62,10 @@ time_units = use("network_engine.time_units")
 FIELDS = ("name", "direction", "requirementType", "fraction", "requirementMw", "windError", "solarError", "carrierErrors", "largestUnitCount", "responseMinutes", "reserveDurationHours",
           "providers", "providerSelector", "spinning", "includeStorageUnits", "includeFlexDemand", "flexDemandNames", "reserveCost", "shortfallPrice",
           *regions.FIELDS)
-#: ``ctx.state`` key: other modules that hold reserve, as ``fn(n, snapshots, products, notes) -> {index of the product: [variables in MW]}``.
-#: They run after the rows of their own module are in the model. Their variables are named ``<Component>-<attr of the product>`` + :data:`OTHERS`.
-STATE_PROVIDERS = "reserveProviders"
-#: A provider that is no flexible demand has an attribute ``is_plant`` and names its variables with :data:`PLANTS` instead.
-OTHERS = "_flex"
-PLANTS = "_plant"
+#: How other modules hold reserve: :mod:`backend.run.engine.shared_state`.
+STATE_PROVIDERS = use("engine.STATE_PROVIDERS")
+OTHERS = use("engine.OTHERS")
+PLANTS = use("engine.PLANTS")
 DIRECTIONS = ("up", "down")
 FIRST_NAME = "Reserve"
 

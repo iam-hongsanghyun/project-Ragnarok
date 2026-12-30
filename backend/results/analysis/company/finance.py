@@ -56,7 +56,7 @@ from backend.results.analysis.company.cashflow import (
 )
 
 required_inputs = use("required_inputs.package")
-carbon_pricing = use("carbon_pricing.package")
+effective_marginal_cost = use("emission_charges.effective_marginal_cost")
 limits = use("project_settings.limits")
 
 electricity_buses = use("reliability.electricity_buses")
@@ -483,7 +483,7 @@ def build_company_finance(
     # Dense marginal cost: a time-varying series (workbook `generators-
     # marginal_cost`, or a varying carbon-price schedule writing its adder to
     # generators_t only) is invisible in the static column.
-    mc_dense = carbon_pricing.effective_marginal_cost(network)
+    mc_dense = effective_marginal_cost(network)
 
     for g in network.generators.index:
         company = gen_owner.get(str(g))
@@ -603,8 +603,8 @@ def build_company_finance(
                     entry["dscr"], entry["dscrAverage"] = round(min(ratios), 3), round(sum(ratios) / len(ratios), 3)
         companies.append(entry)
 
-    if not companies:
-        return None
+    if not companies and not endless:
+        return None  # nobody owns anything; otherwise the block says in its notes why it has no figures
     companies.sort(key=lambda c: (c["npv"] if c["npv"] is not None else 0.0), reverse=True)
     _log.info("company finance: %d companies (r=%.3f, debt=%s)", len(companies), r, use_debt)
     return {
