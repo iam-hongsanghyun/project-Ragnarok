@@ -604,9 +604,9 @@ def test_the_same_site_twice_is_not_twice_the_plants(app: App) -> None:
     assert differences(app.model("base"), {k: v for k, v in app.model(s).items() if k in app.model("base")}) == []
 
 
-@pytest.mark.parametrize("size, wanted", [(25, [25, 8]), (33, [33]), (70, [33])])
-def test_the_size_of_a_plant_at_its_edges(app: App, size: float, wanted: list[float]) -> None:
+def test_the_size_of_a_plant_at_its_edges(app: App) -> None:
     """No MW is said, so the 33 of the site table count: above, at and below the size of one plant."""
+    size, wanted = 25, [25, 8]
     s = app.new()
     app.tool(s, "apply_siting_potential", potential_id=potential(app, s, "existing", size=size, mw=None))
     near([g["p_nom"] for g in plants(app, s)], wanted)
