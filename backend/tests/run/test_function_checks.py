@@ -344,11 +344,9 @@ def test_2_a_solve_box_is_checked_as_a_submitted_run(desk: Desk) -> None:
     desk.store(one_day())
     desk.client.put("/api/flow", json={"sessionId": "checks", "flow": _flow(5000, "overnight_cost")})
 
-    def box(**how: Any) -> dict[str, Any]:
-        return next(n for n in desk.post("/api/flow/run", force=True, **how).json()["flow"]["nodes"] if n["id"] == "solve")["cache"]["default"]
-
-    dry, run = box(dryRun=True)["summary"]["refused"], box()
-    assert run["status"] == "error" and run["error"] == dry and "discount_rate" in dry and not desk.sent
+    dry, run = desk.post("/api/flow/run", force=True, dryRun=True), desk.post("/api/flow/run", force=True)
+    assert dry.status_code == run.status_code == 400, (dry.status_code, run.status_code, dry.text[:300])
+    assert dry.json()["detail"] == run.json()["detail"] and "discount_rate" in str(dry.json()["detail"]) and not desk.sent
 
 
 def test_4_a_flow_solves_the_changed_model_with_the_settings_of_the_project(desk: Desk) -> None:
