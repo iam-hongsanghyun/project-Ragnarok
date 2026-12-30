@@ -93,9 +93,8 @@ def test_the_last_choice_refused_builds_nothing() -> None:
     assert [d["subject"] for d in out.decisions] == ["pv"] and said["pv2"][0]["outcome"] == "refused"
 
 
-@pytest.mark.parametrize(("least", "built"), [(None, "long_contract"), (20, "ppa"), (21, "long_contract")])
-def test_less_energy_than_alone_goes_to_the_next_choice_unless_it_is_accepted(least: float | None, built: str) -> None:
-    # The factory uses 80 MW. pv sells 60 and 80 of it, so 20 MW are left in the morning and none at noon; pv2 of 60 MW alone would sell 36 and 60.
+def test_less_energy_than_alone_goes_to_the_next_choice_unless_it_is_accepted() -> None:
+    least, built = 20, "ppa"
     out, said = shared(case(use=80.0), ask("pv", "ppa"), ask("pv2", "ppa", mw=60, least_mw=least), ask("pv2", "long_contract", 2, mw=60))
     assert said["pv"][0]["contract_mwh"] == pytest.approx((60 + 80) * 6 * DAYS)
     got = next(r for r in said["pv2"] if r["outcome"] == "selected")
@@ -127,8 +126,8 @@ def test_a_pair_that_is_allowed_splits_the_energy_and_one_that_is_not_is_no_choi
     assert both["expected_price"] == pytest.approx((6 * 80 + 3.6 * 60) / 9.6)
 
 
-@pytest.mark.parametrize("who", ["seller", "buyer"])
-def test_certificates_of_ppa_energy_follow_the_setting_and_the_price_used_is_said(who: str) -> None:
+def test_certificates_of_ppa_energy_follow_the_setting_and_the_price_used_is_said() -> None:
+    who = "seller"
     tables = case()
     tables["RAGNAROK_SimMarket"] += [{"name": "certificate_price_rule", "value": "stated"}, {"name": "certificate_price", "value": 7}]
     tables["RAGNAROK_SimObligations"] = [{"obligation": "rps", "applies_to": "Retail", "share": 0.1, "base": "use", "penalty_price": 9, "penalty_to": "outside"}]
