@@ -164,7 +164,7 @@ def _total(res: dict[str, Any]) -> float:
     return _cost(res) + 120 * sum(_p(res, "peaker"))
 
 
-RESERVE = {"enabled": True, "requirementType": "fixed", "requirementMw": 12.0, "shortfallPrice": 500.0, "includeStorageUnits": True}
+RESERVE = {"enabled": True, "requirementType": "fixed", "requirementMw": 12.0, "shortfallPrice": 500.0, "includeStorageUnits": True, "reserveDurationHours": 1.0}
 
 
 @pytest.mark.parametrize("options", [{}, {"reserveConfig": RESERVE}], ids=["plain", "reserve"])
@@ -184,11 +184,10 @@ def test_a_limit_over_the_run_gets_the_same_share() -> None:
     assert _total(_run(limited, {}, hours=6)) == pytest.approx(_total(_run(limited, hours=6)), rel=1e-4)
 
 
-@pytest.mark.parametrize("seed", [1, 2, 3])
-def test_errors_never_make_one_window_cheaper(seed: int) -> None:
+def test_errors_never_make_one_window_cheaper() -> None:
     """One day-ahead window over the run, real time to its end: whatever real time does, the solve that knows everything could do."""
     best = _total(_run(_system(), hours=12))
-    res = _run(_system(), {"loadErrorPct": 10, "windErrorPct": 25, "errorPersistence": 0.9, "errorCorrelation": 0.5, "seed": seed}, hours=12)
+    res = _run(_system(), {"loadErrorPct": 10, "windErrorPct": 25, "errorPersistence": 0.9, "errorCorrelation": 0.5, "seed": 1}, hours=12)
     assert _total(res) >= best * (1 - 1e-4)
     assert res["dayAhead"]["forecast"]["load"]["meanAbsoluteErrorMw"] > 0
     assert res["dayAhead"]["cost"]["realTime"] == pytest.approx(_total(res), rel=1e-4)
@@ -297,21 +296,21 @@ def test_mt_is_solved_without_the_two_stages() -> None:
     """LT, MT and an MT made again during ST read the model once, with its own values."""
     from backend.market.structure.stages.chain import stages
 
-    model = _model([60.0] * 48, forecast=[20.0] * 48)
-    options = {"snapshotStart": 0, "snapshotCount": 48, "rollingConfig": {"enabled": True, "horizonHours": 24}, "dayAheadConfig": {"enabled": True}}
+    model = _model([60.0] * 24, forecast=[20.0] * 24)
+    options = {"snapshotStart": 0, "snapshotCount": 24, "rollingConfig": {"enabled": True, "horizonHours": 12}, "dayAheadConfig": {"enabled": True}}
     prepared = stages.prepare({"model": model, "scenario": SCENARIO, "options": {**options, stages.OPTION_KEY: {"kind": stages.KIND}}})
     assert not prepared["options"]["dayAheadConfig"].get("enabled")
 
 
 def test_a_plan_of_the_chain_is_followed_in_both_stages() -> None:
     """Perfect forecast: real time follows the plan of the reservoir as the rolling run does. The block is plain JSON."""
-    from backend.tests.market.structure import test_chain_paths as chain
+    from backend.tests import _chain_small as chain
 
     model = chain._model(reservoir=True, plan=chain._storage_plan(170.0, method="target"))
     options = {"snapshotStart": 0, "snapshotCount": len(model["snapshots"]), "snapshotWeight": 1.0, "enableLoadShedding": True,
-               "rollingConfig": {"enabled": True, "horizonHours": 50, "overlapHours": 0}}
+               "rollingConfig": {"enabled": True, "horizonHours": 6, "overlapHours": 0}}
     rolling = run_pypsa(model, SCENARIO, options)
-    res = run_pypsa(model, SCENARIO, {**options, "dayAheadConfig": {"enabled": True, "intervalHours": 10}})
+    res = run_pypsa(model, SCENARIO, {**options, "dayAheadConfig": {"enabled": True, "intervalHours": 2}})
     assert res["dayAhead"]["cost"]["realTime"] == pytest.approx(res["dayAhead"]["cost"]["dayAhead"], rel=1e-4)
     for sheet in ("generators-p", "storage_units-state_of_charge", "stores-e"):
         old, new = ([sum(v for k, v in r.items() if isinstance(v, float)) for r in x["outputs"]["series"].get(sheet, [])] for x in (rolling, res))

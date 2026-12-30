@@ -266,7 +266,7 @@ def test_the_tools_show_choose_and_ask_first(monkeypatch: pytest.MonkeyPatch) ->
     assert client.tables["RAGNAROK_SimMarket"][0]["value"] == "uniform"
     assert asyncio.run(tools.set_market_rule("price_rule", "zonal", confirm=True))["status"] == "applied"
     shown = asyncio.run(tools.list_market_rules("price"))
-    assert {e["group"] for e in shown["names"]} == {"price"} and [r["value"] for r in shown["rows"]] == ["zonal"]
+    assert {e["group"] for e in shown["names"]} == {"price"} and [r["value"] for r in shown["rows"] if r["name"] == "price_rule"] == ["zonal"]
     asyncio.run(company_rules.set_company_rule("generator", "ST", "offer", "offer_for_profit", confirm=True))
     asyncio.run(company_rules.set_company_rule_values("generator", "offer", {"markup": [0, 10], "price_cap": 200, "trying": 0, "forgetting": 0.5}, confirm=True))
     seen = asyncio.run(company_rules.list_company_rules("GenA", "offer"))

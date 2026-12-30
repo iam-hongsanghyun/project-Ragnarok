@@ -1581,8 +1581,8 @@ rule are in the module docstring; [project-file.md](./project-file.md) §3 lists
   global constraints and capacity expansion are still refused under rolling.
 * **Custom constraints under rolling**: `carrier_max_gen`, `carrier_min_gen` and `max_load_shed` become whole-run budgets too
   (`period_budgets.track_energy_totals`, called by `market/policy/limits/hooks.py`). Lines of the constraint language (DSL, `constraintSpecs`) keep a flat share per
-  window without carry-over, so the same limit can end lower there: 1500 MWh of coal in three windows gave 1500 as `carrier_max_gen` and 1401.5 as
-  `gen(coal) <= 1500` (`test_limits_over_a_period.py`).
+  window without carry-over, so the same limit can end lower there: 1150 MWh of coal in three windows gave 1150 as `carrier_max_gen` and 1110 as
+  `gen(coal) <= 1150` (`test_limits_over_a_period.py`).
 * **Shared rules** (`market/policy/limits/shares.py`): `annual_to_run` (yearly amount x hours / 8760), `window_share` (share of what is left) and `use_on` (use so far),
   taken by the period budgets, the annual budgets (their `year_hours` column states the hours of a year: a number, or `calendar`; blank = 8760), the pollutant limits, the fuel contracts and the market simulation.
 * **With a plan** (`RAGNAROK_ChainPaths`): the window follows the plan instead of the hour share

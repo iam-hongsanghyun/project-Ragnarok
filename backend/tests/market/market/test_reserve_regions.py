@@ -21,10 +21,9 @@ from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
 from backend.run.engine.results.derive_outputs import derive_results_from_outputs
 from backend.run.scenarios import presets, run_settings
+from backend.tests._chain_small import HALF, STAMPS, _capacity
+from backend.tests._chain_small import _total as _chain_total
 from backend.tests.market.market.test_reserves import SCENARIO
-from backend.tests.market.structure.test_chain_invest import _capacity
-from backend.tests.market.structure.test_chain_invest import _total as _chain_total
-from backend.tests.market.structure.test_chain_paths import STAMPS
 from backend.tests.market.structure.test_chain_reserve_share import _model as _pasa_model
 from backend.tests.market.structure.test_chain_reserve_share import _set
 from backend.tests.market.structure.test_chain_reserves import RESERVE, _runs
@@ -360,27 +359,27 @@ def test_day_ahead_states_what_a_region_lacks() -> None:
 
 
 def _two_region_chain() -> dict[str, Any]:
-    """Each region is the case of ``_sized``: load 100 then 200 MW, base at 2,000 per MW and 10, peak at 500 and 40."""
+    """Each region is the case of ``_sized``: load 100 then 200 MW, base at 240 per MW and 10, peak at 60 and 40."""
     new = {"p_nom": 0.0, "p_nom_extendable": True}
     return {
         "buses": [{"name": "b", "region": "north"}, {"name": "c", "region": "south"}], "carriers": [{"name": "coal"}, {"name": "gas"}],
         "snapshots": [{"snapshot": s.isoformat()} for s in STAMPS],
         "loads": [{"name": "L", "bus": "b", "p_set": 0.0}, {"name": "M", "bus": "c", "p_set": 0.0}],
-        "loads-p_set": [{"snapshot": s.isoformat(), "L": 100.0 if i < 100 else 200.0, "M": 100.0 if i < 100 else 200.0} for i, s in enumerate(STAMPS)],
+        "loads-p_set": [{"snapshot": s.isoformat(), "L": 100.0 if i < HALF else 200.0, "M": 100.0 if i < HALF else 200.0} for i, s in enumerate(STAMPS)],
         "generators": [{"name": f"{kind}_{bus}", "bus": bus, "carrier": carrier, "capital_cost": cost, "marginal_cost": energy, **new}
-                       for bus in "bc" for kind, carrier, cost, energy in (("base", "coal", 2000.0, 10.0), ("peak", "gas", 500.0 if bus == "b" else 700.0, 40.0))],
+                       for bus in "bc" for kind, carrier, cost, energy in (("base", "coal", 240.0, 10.0), ("peak", "gas", 60.0 if bus == "b" else 84.0, 40.0))],
     }
 
 
 @pytest.mark.parametrize("most, built, energy", [(0, (20, 40), 0), (15, (35, 25), 15)])
 def test_lt_mt_and_st_hold_the_reserve_of_each_region(store: Path, most: float, built: tuple[float, float], energy: float) -> None:  # noqa: F811
-    """10 % of 200 MW in the north, 20 % in the south. Base makes all energy; the reserve is peak, at 500 per MW in the north and 700 in the south.
+    """10 % of 200 MW in the north, 20 % in the south. Base makes all energy; the reserve is peak, at 60 per MW in the north and 84 in the south.
     Sharing 15 MW builds them in the north. MT and ST then hold the same amounts."""
     reserve = {**RESERVE, "regionColumn": "region", "regions": [{"region": "south", "fraction": 0.2}], **(_share(most) if most else {})}
     runs = _runs(store, _two_region_chain(), reserveConfig=reserve)
     lt = runs["lt", None]["result"]
     assert _capacity(lt) == pytest.approx({"base_b": 200, "peak_b": built[0], "base_c": 200, "peak_c": built[1]}, abs=1e-3)
-    assert _chain_total(lt) == pytest.approx(2 * 700_000 + built[0] * 500 + built[1] * 700, rel=1e-6)
+    assert _chain_total(lt) == pytest.approx(2 * 84_000 + built[0] * 60 + built[1] * 84, rel=1e-6)
     assert {stage for stage, _ in runs} == {"lt", "mt", "st"}
     for run in runs.values():
         block = run["result"]["reserve"]

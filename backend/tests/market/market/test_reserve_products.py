@@ -307,7 +307,7 @@ def test_mt_and_st_hold_the_same_products(store: Path) -> None:  # noqa: F811
     more = [{"name": "slow", "direction": "up", "requirementType": "fraction", "fraction": 0.05, "providerSelector": "carrier=coal|gas"},
             {"name": "down", "direction": "down", "requirementType": "fraction", "fraction": 0.2}]
     runs = _runs(store, _fleet(), reserveConfig={**RESERVE, "products": more})
-    for stage, low in (("mt", 25), ("st", 100)):
+    for stage, low in (("mt", 3), ("st", 12)):
         result = run_store.get_run(runs[stage, None]["name"])["result"] if "name" in runs[stage, None] else runs[stage, None]["result"]
         for block, mw in zip([result["reserve"], *result["reserve"]["products"]], (20, 10, 40)):
             assert [r["value"] for r in block["requirementMwSeries"]] == pytest.approx([mw / 2] * low + [mw] * low)

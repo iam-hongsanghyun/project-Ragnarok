@@ -143,8 +143,8 @@ def test_a_leap_year_by_the_year_the_row_states(year_hours: Any, years: float) -
     import pandas as pd
     import pypsa
 
-    n = pypsa.Network(snapshots=pd.date_range("2032-01-01", periods=366, freq="D"))
-    n.snapshot_weightings.loc[:, :] = 24.0
+    n = pypsa.Network(snapshots=pd.date_range("2032-01-01", periods=24, freq="366h"))  # 24 snapshots stand for the 8784 hours
+    n.snapshot_weightings.loc[:, :] = 366.0
     n.add("Bus", "b")
     n.add("Generator", "g", bus="b", p_nom=1.0)
     rows = annual_budgets.read_rows({annual_budgets.SHEET: [{"component": "generators", "name": "g", "attribute": "e_sum_max", "annual": 100, "year_hours": year_hours}]})
