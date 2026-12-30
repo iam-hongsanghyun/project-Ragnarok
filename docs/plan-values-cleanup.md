@@ -24,15 +24,18 @@ Ragnarok is a tool. It holds formulas and empty inputs, not values.
    starts it.
 9. A test that fails is fixed at its cause, also when it failed before the change.
 
-## The five checks (in this order; a model is at most 24 hours)
+## The function checks (in this order; a model is at most 24 hours)
 
-| # | Check | Model |
+The tests are function tests: they prove that a function works, not a number.
+
+| # | Check | How |
 |---|---|---|
-| 1 | No module selected: the model solves, nothing asks for a module's input | 1 bus, 1 generator, 1 load, 24 hours |
-| 2 | Module selected, a required value missing: stops with the message that names the input and where to enter it; no crash, no silent value | the same |
-| 3 | Module selected, required values given: runs and gives its result | the same (2 buses where the module needs a line) |
-| 4 | Module selected, each optional value: empty gives the neutral meaning or the Settings default; given, it changes the result in the stated direction | the same |
-| 5 | All modules that can be on together, on together: no error | at most 3 buses, 24 hours |
+| 1 | The model runs without an optional module | 1 bus, 1 generator, 1 load, 24 hours, module absent: solves, nothing asks for the module's input. Also shown in the code: the core imports and runs with the module's folder not loaded |
+| 2 | A required value missing stops with an error | module on, value absent: the message names the input and where to enter it. The same error comes from a dry run, before any solve |
+| 3 | An optional value may be absent | module on, required values given, every optional value empty: runs with the neutral meaning or the Settings default |
+| 4 | Values given give a proper result | module on, values given: runs and the result is the one the formula gives for that small model |
+| 5 | Linked values are handled | a value that one module hands to another (a price, a cost, a rate, a limit, a setting that several modules read) arrives and is used: change it at its source, the reader's result follows |
+| 6 | Combined | the modules that can be on together, on together (at most 3 buses, 24 hours): no error, and the errors that only appear in combination (two modules claiming the same input, one module's missing value hidden by another's, an order of application) are each tested |
 
 How much is required follows PyPSA in meaning, not in form: PyPSA requires almost
 nothing (a generator needs a name and a bus) and leaves the rest optional with a
