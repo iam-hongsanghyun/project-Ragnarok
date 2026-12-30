@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from typing import Any
 
 import pytest
 
@@ -62,17 +61,17 @@ def test_a_signed_offer_keeps_its_hours_and_its_smallest_size() -> None:
         _go(tables, _deciding({"actor": "Compute", "kind": "sign", "subject": "p", "quantity": 10}))
 
 
-@pytest.mark.parametrize(("change", "said"), [
-    (lambda t: t["RAGNAROK_SimContracts"][-1].pop("settlement"), "settlement is blank"),
-    (lambda t: t["RAGNAROK_SimContracts"][-1].update(on_site="dc_s"), "coal is at N, not at the site dc_s"),
-    (lambda t: t["RAGNAROK_SimMarket"].pop(), "no row named certificate_price"),
-    (lambda t: t["RAGNAROK_SimContracts"][-1].update(grid_charge_to="Nobody"), "Nobody"),
-    (lambda t: t.update(RAGNAROK_SimTariffs=[{"contract": "homes_tariff", "hours": "0-11", "price": 2}]), "no price of homes_tariff"),
-    (lambda t: t.update(RAGNAROK_SimPpaOffers=[{"offer": "o", "seller": "Nobody", "years": 5}]), "RAGNAROK_SimPpaOffers, row 1: seller Nobody"),
-])
-def test_what_is_wrong_is_said_before_the_run(change: Any, said: str) -> None:
-    tables = _tables()
-    before = check_inputs(tables, SETTINGS)["problems"]
-    change(tables)
-    new = [p for p in check_inputs(tables, SETTINGS)["problems"] if p not in before]
-    assert new and any(said in p for p in new)
+def test_what_is_wrong_is_said_before_the_run() -> None:
+    for change, said in [
+        (lambda t: t["RAGNAROK_SimContracts"][-1].pop("settlement"), "settlement is blank"),
+        (lambda t: t["RAGNAROK_SimContracts"][-1].update(on_site="dc_s"), "coal is at N, not at the site dc_s"),
+        (lambda t: t["RAGNAROK_SimMarket"].pop(), "no row named certificate_price"),
+        (lambda t: t["RAGNAROK_SimContracts"][-1].update(grid_charge_to="Nobody"), "Nobody"),
+        (lambda t: t.update(RAGNAROK_SimTariffs=[{"contract": "homes_tariff", "hours": "0-11", "price": 2}]), "no price of homes_tariff"),
+        (lambda t: t.update(RAGNAROK_SimPpaOffers=[{"offer": "o", "seller": "Nobody", "years": 5}]), "RAGNAROK_SimPpaOffers, row 1: seller Nobody"),
+    ]:
+        tables = _tables()
+        before = check_inputs(tables, SETTINGS)["problems"]
+        change(tables)
+        new = [p for p in check_inputs(tables, SETTINGS)["problems"] if p not in before]
+        assert new and any(said in p for p in new)
