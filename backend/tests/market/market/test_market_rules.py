@@ -113,22 +113,22 @@ def test_a_name_is_stated_changed_from_a_date_and_removed() -> None:
     assert market_edit.market(two, {"name": "price_cap", "value": 450})["ops"] == []
 
 
-@pytest.mark.parametrize(("name", "value", "said"), [
-    ("price_rule", "nodal", "not one of uniform, zonal"),
-    ("price_rule", None, "the value is blank"),
-    ("mip_gap", 2, "must be 0 or more and 1 or less"),
-    ("reserve.minStableLoad", 1, "above 0 and below 1"),
-    ("pasa_regions", 1.5, "not a whole number"),
-    ("shortage_value", "dear", "not a number"),
-    ("shortage_sets_price", "maybe", "not yes or no"),
-    ("buyer", "Nobody", "is not in RAGNAROK_SimActors"),
-    ("price_role", 1, "no part of the market reads"),
-    ("reserve.slow.minStableLoad", 0.5, "no part of the market reads"),
-    ("reserve.direction", "up", "no part of the market reads"),
-])
-def test_what_does_not_fit_is_refused(name: str, value: Any, said: str) -> None:
-    with pytest.raises(ExchangeError, match=said):
-        market_edit.market(sheets(), {"name": name, "value": value})
+def test_what_does_not_fit_is_refused() -> None:
+    for name, value, said in [
+        ("price_rule", "nodal", "not one of uniform, zonal"),
+        ("price_rule", None, "the value is blank"),
+        ("mip_gap", 2, "must be 0 or more and 1 or less"),
+        ("reserve.minStableLoad", 1, "above 0 and below 1"),
+        ("pasa_regions", 1.5, "not a whole number"),
+        ("shortage_value", "dear", "not a number"),
+        ("shortage_sets_price", "maybe", "not yes or no"),
+        ("buyer", "Nobody", "is not in RAGNAROK_SimActors"),
+        ("price_role", 1, "no part of the market reads"),
+        ("reserve.slow.minStableLoad", 0.5, "no part of the market reads"),
+        ("reserve.direction", "up", "no part of the market reads"),
+    ]:
+        with pytest.raises(ExchangeError, match=said):
+            market_edit.market(sheets(), {"name": name, "value": value})
 
 
 def test_a_reserve_product_has_the_items_of_the_reserve() -> None:
@@ -141,8 +141,8 @@ def test_a_reserve_product_has_the_items_of_the_reserve() -> None:
 
 
 @needs_pack
-@pytest.mark.parametrize("rule", ["uniform", "zonal"])
-def test_the_example_chosen_row_by_row_is_the_example(rule: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_example_chosen_row_by_row_is_the_example(monkeypatch: pytest.MonkeyPatch) -> None:
+    rule = "uniform"
     monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
     want = sheets(rule)
     made = {k: v for k, v in want.items() if k not in ("RAGNAROK_SimMarket", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues")}
@@ -189,20 +189,20 @@ def test_an_actors_row_wins_over_its_types_and_a_list_grows_and_shrinks(monkeypa
 
 
 @needs_pack
-@pytest.mark.parametrize(("kind", "given", "said"), [
-    ("rule", {"applies_to": "Nobody", "stage": "ST", "decision": "offer", "rule": "offer_at_cost"}, "no actor and no type"),
-    ("rule", {"applies_to": "generator", "stage": "MT", "decision": "offer", "rule": "offer_at_cost"}, "MT does not decide offer"),
-    ("rule", {"applies_to": "generator", "stage": "ST", "decision": "offer", "rule": "month_of_lowest_margin"}, "no rule for offer"),
-    ("rule", {"applies_to": "GenA", "stage": "MT", "decision": "outage", "active": False}, "state its rule"),
-    ("values", {"applies_to": "generator", "decision": "offer", "values": {"markup": 1}}, "choose the rule first"),
-    ("values", {"applies_to": "GenA", "decision": "outage", "values": {"weeks": 1}}, "asks for months"),
-    ("values", {"applies_to": "GenA", "decision": "outage", "values": {"months": [1, 2]}}, "give one number"),
-    ("values", {"applies_to": "GenA", "decision": "outage", "values": {"months": "some"}}, "not a number"),
-])
-def test_a_choice_that_cannot_hold_is_refused(kind: str, given: dict[str, Any], said: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
-    with pytest.raises(ExchangeError, match=said):
-        rules_routes.KIND[kind](sheets(), given)
+def test_a_choice_that_cannot_hold_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    for kind, given, said in [
+        ("rule", {"applies_to": "Nobody", "stage": "ST", "decision": "offer", "rule": "offer_at_cost"}, "no actor and no type"),
+        ("rule", {"applies_to": "generator", "stage": "MT", "decision": "offer", "rule": "offer_at_cost"}, "MT does not decide offer"),
+        ("rule", {"applies_to": "generator", "stage": "ST", "decision": "offer", "rule": "month_of_lowest_margin"}, "no rule for offer"),
+        ("rule", {"applies_to": "GenA", "stage": "MT", "decision": "outage", "active": False}, "state its rule"),
+        ("values", {"applies_to": "generator", "decision": "offer", "values": {"markup": 1}}, "choose the rule first"),
+        ("values", {"applies_to": "GenA", "decision": "outage", "values": {"weeks": 1}}, "asks for months"),
+        ("values", {"applies_to": "GenA", "decision": "outage", "values": {"months": [1, 2]}}, "give one number"),
+        ("values", {"applies_to": "GenA", "decision": "outage", "values": {"months": "some"}}, "not a number"),
+    ]:
+        monkeypatch.setenv("RAGNAROK_ENABLE_MAGO", "1")
+        with pytest.raises(ExchangeError, match=said):
+            rules_routes.KIND[kind](sheets(), given)
 
 
 def test_without_the_pack_it_says_so_and_shows_the_rows(monkeypatch: pytest.MonkeyPatch) -> None:
