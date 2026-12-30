@@ -569,7 +569,7 @@ Recipes:
 | Tool | Mode | What it does |
 |---|---|---|
 | `cluster_network` | W+confirm | Cluster/reduce the network to fewer buses (method: modularity\|kmeans\|single |
-| `cluster_network_hac` | W+confirm | Hierarchical agglomerative (HAC) spatial clustering to n_clusters buses on numeric bus columns (features, default ['x','y']), linkage ward\|… |
+| `cluster_network_hac` | W+confirm | Hierarchical agglomerative (HAC) spatial clustering to n_clusters buses (needed, no default) on numeric bus columns (features, default ['x'… |
 | `derive_from_master` | W+confirm | Derive this session's working model from its stored multi-year MASTER by keeping only selected 'years' and applying attribute 'filters' ([{… |
 | `driver_forecast` | W+confirm | Driver-based demand forecast  |
 | `ev_reshape_demand` | W+confirm | Reshape per-region demand from an EV fleet's daily movement (charging at home and at work) |

@@ -35,12 +35,12 @@ async def list_conversions() -> Any:
     annotations=_MUT,
     description=(
         "Forge spatial snap: set bus / bus0 / bus1 of every row on 'sheet' that carries x/y (x0/y0, x1/y1 for "
-        "branches) to its nearest bus within 'buffer_km' (great-circle). Components beyond the buffer are left "
+        "branches) to its nearest bus within 'buffer_km' (great-circle; needed, no default: left out it is refused with the place to enter it). Components beyond the buffer are left "
         "unchanged and listed under 'outside'. Without confirm=true returns the dry-run result (assigned, "
         "outside, noCoords) without writing; confirm=true writes the sheet."
     ),
 )
-async def snap_to_buses(sheet: str, buffer_km: float, confirm: bool = False) -> Any:
+async def snap_to_buses(sheet: str, buffer_km: float | None = None, confirm: bool = False) -> Any:
     client = get_client()
     gated = _needs_confirm(cheap=False) and not confirm
     res = await client.forge_snap(sheet=sheet, bufferKm=buffer_km, apply=not gated)
