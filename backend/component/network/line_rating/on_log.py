@@ -16,8 +16,8 @@ from typing import Any
 import numpy as np
 
 from backend.app.hook_registry.table import use
-from backend.app.required_inputs.message import is_given, missing
 from backend.app.log.book import Book
+from backend.app.required_inputs.message import is_given, missing
 
 kinds = use("log_app.kinds")
 store = use("log_app.store")
