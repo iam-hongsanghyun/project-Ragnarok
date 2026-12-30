@@ -240,7 +240,7 @@ def test_the_new_ess_cost_keys_are_documented() -> None:
     fields = {f["path"]: f for f in ref.build_reference("options.essConfig")["fields"]}
     for key in ("capitalCostPerMWh", "fixedOmPerMWYear", "variableCostPerMWh", "lifetimeYears", "standingLoss"):
         assert f"options.essConfig.{key}" in fields
-    assert "15" in fields["options.essConfig.lifetimeYears"]["meaning"]
+    assert "no end of life" in fields["options.essConfig.lifetimeYears"]["meaning"]  # no lifetime of Ragnarok's own
 
 
 def test_index_describes_precedence() -> None:
