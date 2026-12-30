@@ -8,12 +8,14 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
+from .options import OPTIONS
 from .ppa import build_ppa, check_ppa_inputs, ppa_terms
 from .ppa_explorer import build_ppa_explorer
 
 number = use("utils.number")
 
 MODULE = "market-studies"
+mh.register("option_choices", "contracts", lambda: OPTIONS, module=MODULE)
 
 
 def _guard_ppa(ctx: mh.RunContext) -> None:

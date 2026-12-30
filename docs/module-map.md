@@ -43,7 +43,7 @@ backend/
     session/                 the working model: session store, project.db store, series windows, sheet statistics, merge of a fragment
     project_settings/        app state, config files, data folder, dates, limits
     setting_defaults/        the defaults of the project settings as every part reads them: thresholds, run settings
-    required_inputs/         the inputs a run option needs while it is in use, each stated once: what it is, where to enter it, when it is needed; and the one error message
+    required_inputs/         the inputs a run option needs while it is in use, each stated once: what it is, where to enter it, when it is needed; the words an option may hold, which its module hands over (hook kind `option_choices`); and the one error message
     journal/                 history of edits, diff and undo
     log/                     the log of what was applied to the model: originals, entries, the values computed from them; each part registers its rows
     events/                  live messages to open screens, and who made a change

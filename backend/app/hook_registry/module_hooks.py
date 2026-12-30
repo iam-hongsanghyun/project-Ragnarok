@@ -44,6 +44,9 @@ Hook kinds, in the order a run reaches them:
     (:mod:`backend.app.retirement.parts`).
 ``expansion_part``
     The same for the one calculation of expansion (:mod:`backend.app.expansion.parts`).
+``option_choices``
+    ``fn() -> [row]``: options of a run as rows with ``path`` and, where only some words are allowed, ``allowed``; ``backend/app/required_inputs/choices.py`` refuses
+    any other word.
 ``outage_part``
     The same for the one calculation of outages and maintenance (:mod:`backend.app.outages.parts`).
 ``log_part``
@@ -88,7 +91,7 @@ _log = logging.getLogger(__name__)
 
 #: Where the engine asks the parts besides the kinds above: see :mod:`.engine_hooks`, which also runs them.
 ENGINE_KINDS = ("workbook_upgrade", "model_check", "horizon_step", "solve_loop", "after_solve", "time_axis", "stored_results")
-KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", "outage_part", "log_part", "health", *ENGINE_KINDS)
+KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", "outage_part", "log_part", "option_choices", "health", *ENGINE_KINDS)
 #: Kinds whose hooks return keys of the result.
 PAYLOAD_KINDS = ("study", "post_solve", "after_solve")
 
