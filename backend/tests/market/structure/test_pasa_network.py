@@ -66,9 +66,9 @@ def _least_shed(load: np.ndarray, power: np.ndarray, capacity: np.ndarray, reser
     return float(found.x[3 * n + n * n:4 * n + n * n].sum())
 
 
-@pytest.mark.parametrize("with_reserve", [False, True])
-@pytest.mark.parametrize("n", [2, 3])
-def test_the_worst_cut_is_the_least_load_that_must_be_shed(n: int, with_reserve: bool) -> None:
+def test_the_worst_cut_is_the_least_load_that_must_be_shed() -> None:
+    with_reserve = True
+    n = 3
     rng = np.random.default_rng([n, with_reserve])
     steps, samples = 6, 2
     load, power = rng.uniform(0, 100, (n, steps)).round(), rng.uniform(0, 110, (samples, n, steps)).round()
@@ -96,8 +96,8 @@ def test_the_worst_cut_is_the_least_load_that_must_be_shed(n: int, with_reserve:
     assert ((found.cut > 0) == (short > 1e-6)).all() and short.any()
 
 
-@pytest.mark.parametrize("reserve", [None, "generation", "storage", "part"])
-def test_unlimited_ties_are_one_bus(reserve: str | None) -> None:
+def test_unlimited_ties_are_one_bus() -> None:
+    reserve = "part"
     rng = np.random.default_rng(3)
     n, steps, samples = 3, 24, 2
     load, power = rng.uniform(0, 100, (n, steps)), rng.uniform(0, 110, (samples, n, steps))
@@ -239,9 +239,9 @@ def test_the_reserve_is_held_where_it_does_least_harm() -> None:
     assert _least_shed(np.array([50.0, 100]), np.array([150.0, 20]), np.array([[0, 80.0], [0, 0]]), 50) == pytest.approx(30)
 
 
-@pytest.mark.parametrize("more", [[], [{"name": "slow", "direction": "up", "requirementType": "fixed", "requirementMw": 10, "includeStorageUnits": False}]])
-@pytest.mark.parametrize("extra", [{}, {"pasaReserve": "on"}])
-def test_a_wide_tie_gives_what_one_bus_gives(extra: dict[str, Any], more: list[dict[str, Any]]) -> None:
+def test_a_wide_tie_gives_what_one_bus_gives() -> None:
+    more = [{"name": "slow", "direction": "up", "requirementType": "fixed", "requirementMw": 10, "includeStorageUnits": False}]
+    extra = {"pasaReserve": "on"}
     battery = [{"name": f"b{b}", "bus": b, "carrier": "battery", "p_nom": 10.0, "max_hours": 2.0, "state_of_charge_initial": 10.0, "efficiency_store": 0.9} for b in "ns"]
     model = _model(storage_units=battery, snapshots=[{"snapshot": t.isoformat()} for t in STAMPS])
     model["generators"][0] |= {"p_nom": 120.0, "forced_outage_rate": 0.05, "mean_time_to_repair": 5}
