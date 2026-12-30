@@ -636,7 +636,7 @@ def own(folder: Path) -> dict[str, str]:
         "RAGNAROK_CACHE_DIR": str(folder / "cache"), "RAGNAROK_API_BASE": "http://127.0.0.1:9", "RAGNAROK_CLIMADA_WORKER": "off",
         "RAGNAROK_PANDAPOWER_AUTOSETUP": "off", "RAGNAROK_MCP_FILE_DIR": str(folder / "files"), "RAGNAROK_FRONTEND_DIST": str(folder / "no-client"),
         "USERPROFILE": str(home), "HOME": str(home), "APPDATA": str(home), "LOCALAPPDATA": str(home), "PYTHONUTF8": "1", "PYTHONHASHSEED": "0",
-        "OMP_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1", "RAGNAROK_ENABLE_MAGO": "1",  # the games of offers are switched off unless asked for
     }
 
 

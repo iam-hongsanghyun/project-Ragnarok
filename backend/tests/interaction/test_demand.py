@@ -418,7 +418,7 @@ def test_demand_22(part: Part) -> None:
 def test_demand_23(part: Part) -> None:
     # edge: 200 MW of units less 170 MW of load leave 30 MW; with the 12 MW of the lift that is exactly the 42 MW asked for
     lift = LIFT | {"p_max_mw": 12, "cost": 60}  # dearer than oil: never used for energy
-    reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 42, "includeFlexDemand": True}
+    reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 42, "includeFlexDemand": True, "reserveDurationHours": 1}
     _, run = solved(part, "reserve", ("set_flex_demand", lift), reserveConfig=reserve)
     held = {row["name"]: row["meanReserveMw"] for row in result(part, run)["reserve"]["byGenerator"]}
     assert held["lift"] >= 12 / 4 - 1e-6  # the mean of four snapshots, of which the third needs all of it

@@ -166,7 +166,7 @@ NUMBERS: tuple[Number, ...] = (
     Number("demand/ev", "vehicles of a fleet", "apply_ev_fleets", {"config": {"fleets": [FLEET]}}, 10.13, sheet("storage_units"), built=(40.52,)),
     Number("demand/p2x", "power of an electrolyser", "build_p2x_chain", {"spec": {"anchorBus": "grid", "products": ["H2"], "storage": {"type": "none"}, "electrolyser": {"tech": "aec", "extendable": False, "applyAvailability": False, "pNom": 41.3}}}, 41.3, sheet("links"), built=(41.3,)),
     Number("demand/p2x", "share of green hydrogen settings", "set_rfnbo_config", {"config": {"enabled": True, "temporal": "monthly", "additionalityMonths": 1379}}, 1379, {"get_rfnbo_config": {}, "GET /api/p2x/rfnbo/config": {}}),
-    Number("market/fuel", "price of a fuel", "set_fuel_price", {"carrier": "gas", "price": 21.7}, 21.7, {"get_fuel_inputs": {}, "GET /api/fuel-costs/inputs": {}}, built=(W * 21.7 / base.EFFICIENCY["gas"],)),
+    Number("market/fuel", "price of a fuel", "set_fuel_price", {"carrier": "gas", "price": 21.7, "unit": "MWh_th"}, 21.7, {"get_fuel_inputs": {}, "GET /api/fuel-costs/inputs": {}}, built=(W * 21.7 / base.EFFICIENCY["gas"],)),
     Number("market/fuel", "variable cost of a unit", "set_vom", {"component": "Generator", "name": "gas", "vom": 3.3}, 3.3, {"get_fuel_inputs": {}, "GET /api/fuel-costs/inputs": {}}, built=(W * 3.3,)),
     Number("market/fuel", "price of a fuel contract", "set_fuel_contracts", {"contracts": [{"name": "pipe", "carrier": "gas", "price": 9.7}]}, 9.7, {"get_fuel_contracts": {}, "GET /api/fuel-costs/contracts": {}}),
     Number("market/rules", "price of an offer", "set_auction_inputs", {"offers": [{"generator": "gas", "price": 55.7, "quantity": 101}]}, 55.7, {"get_auction_inputs": {}, "GET /api/market/auction-inputs": {}}),
@@ -379,7 +379,7 @@ def check_files(part: Part) -> None:
             target = part.new_session("back")
             found = part.api("POST", back, files={"file": (name, made)}, params={"session_id": target, **asks})
             if "master" in back:
-                part.api("POST", "/api/session/master/derive", {"sessionId": target})
+                part.api("POST", "/api/session/master/derive", {"sessionId": target, "mode": "remove"})
             if not holds(found, 219.7):  # some put it in the session and answer in short
                 found = part.api("GET", "/api/session/sheet/generators", params={"session_id": target})
             one(part, "file/files", f"a number goes out and comes back in {item}", holds(found, 219.7), "" if holds(found, 219.7) else str(found)[:300])
@@ -391,7 +391,7 @@ def check_files(part: Part) -> None:
 def check_master(part: Part) -> None:
     session = inputs.grid(part)
     inputs.a_master(part, session)
-    part.tool_with(session, "derive_from_master", mode="replace")
+    part.tool_with(session, "derive_from_master", mode="remove")
     rows = part.api("GET", "/api/session/sheet/generators", params={"session_id": session})["rows"]
     one(part, "tools/master", "the working model has the numbers of the large one", next(r for r in rows if r["name"] == "gas")["p_nom"] == GAS[2], f"{len(rows)} generators")
 
@@ -460,7 +460,12 @@ SETTING_VALUES: dict[str, Any] = {
     "networkConfig": {"kmeansSeed": 7, "xTol": 0.00012}, "sitingScreeningConfig": {"lowThreshold": 0.137, "worstN": 73},
     "stochasticConfig": {"enabled": True, "scenarios": [{"name": "a", "weight": 0.37}, {"name": "b", "weight": 0.63}]},
     "retirementConfig": {"enabled": True, "units": "all"}, "capacityMarketConfig": {"enabled": True, "mode": "clearing", "requirement": "mw", "requirementMw": 37.5, "credits": [{"carrier": "coal", "credit": 0.917}, {"carrier": "gas", "credit": 0.813}]},
-    "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.7}, "samplingConfig": {"enabled": True, "blockSize": 1, "blockCount": 2, "gapSnapshots": 1},
+    "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.7, "errorPersistence": 0.83, "errorCorrelation": 0.47},
+    "outageMcConfig": {"enabled": True, "nMembers": 201} | inputs.OUTAGES, "elccConfig": {"enabled": True, "nMembers": 201} | inputs.OUTAGES,
+    "correlatedSamplingConfig": {"enabled": True, "nMembers": 201} | inputs.FACTORS, "convergenceConfig": {"enabled": True, "tolerance": 0.045} | inputs.OUTAGES,
+    "reserveConfig": {"enabled": True, "fraction": 0.073}, "rampConfig": {"enabled": True, "rampLimitUp": 0.45, "rampLimitDown": 0.55}, "mgaConfig": {"enabled": True, "slack": 0.045},
+    "bidStrategyConfig": {"enabled": True, "markup": 0.18, "steps": 9}, "essConfig": {"enabled": True, "steps": 7, "maxHours": 4, "capitalCostPerMW": 30000, "minSizeMW": 10, "maxSizeMW": 90, "lifetimeYears": 14},
+    "ppaConfig": {"enabled": True, "strikePrice": 61.7}, "samplingConfig": {"enabled": True, "blockSize": 1, "blockCount": 2, "gapSnapshots": 1},
     "constraints": [{"enabled": True, "metric": "carrier_max_gen", "carrier": "gas", "value": 1375.5, "label": "check"}], "carbonPriceSchedule": [{"year": 2030, "price": 37.7}],
 }
 

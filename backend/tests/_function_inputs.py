@@ -228,12 +228,16 @@ def make_files(part: Part, session: str) -> None:
     keep("pandapower.json", (REPO_ROOT / "backend/tests/fixtures/pandapower_example_simple.json").read_bytes())
 
 
+#: What the reliability studies ask for: the outages of the units, and how the drivers move together.
+OUTAGES = {"forcedOutageRate": 0.05, "mttrHours": 48}
+FACTORS = {"loadSensitivity": 0.15, "renewableSensitivity": 0.3, "inflowSensitivity": 0.2, "loadStd": 0.05, "renewableStd": 0.1, "inflowStd": 0.1}
+
 #: The settings of the first run: studies with few samples, so that every result function has a number to show.
 FIRST_RUN = {
     "carbonPrice": 10, "loadShedding": True,
     "reserveConfig": {"enabled": True, "fraction": 0.05},
-    "outageMcConfig": {"enabled": True, "nMembers": 5, "forcedOutageRate": 0.05, "mttrHours": 48}, "elccConfig": {"enabled": True, "nMembers": 5, "forcedOutageRate": 0.05, "mttrHours": 48}, "correlatedSamplingConfig": {"enabled": True, "nMembers": 5, "loadStd": 0.05},
-    "convergenceConfig": {"enabled": True, "batchSize": 5, "maxMembers": 10}, "lmpDecompositionConfig": {"enabled": True},
+    "outageMcConfig": {"enabled": True, "nMembers": 5} | OUTAGES, "elccConfig": {"enabled": True, "nMembers": 5} | OUTAGES, "correlatedSamplingConfig": {"enabled": True, "nMembers": 5} | FACTORS,
+    "convergenceConfig": {"enabled": True, "batchSize": 5, "maxMembers": 10} | OUTAGES, "lmpDecompositionConfig": {"enabled": True},
 }
 
 
@@ -589,13 +593,13 @@ ROUTES: dict[str, dict[str, Any]] = {
     "POST /api/forge/fill-discount-rate": {"json": {"discountRate": 0.07, "apply": True}},
     "POST /api/forge/query/preview": {"json": QUERY},
     "POST /api/forge/query/apply": {"json": QUERY},
-    "POST /api/forge/snap": {"json": {"sheet": "generators"}},
+    "POST /api/forge/snap": {"json": {"sheet": "generators", "bufferKm": 50}},
     "POST /api/fuel-costs/contracts/set": {"json": {"contracts": [CONTRACT]}},
-    "POST /api/fuel-costs/price/set": {"json": {"carrier": "gas", "price": 20}},
-    "POST /api/fuel-costs/price/remove": {"json": {"carrier": after(lambda part, session: part.api("POST", "/api/fuel-costs/price/set", {"sessionId": session, "carrier": "gas", "price": 20}), "gas")}},
-    "POST /api/fuel-costs/scenario-price/set": {"json": {"scenario": "high", "carrier": "gas", "price": 30}},
+    "POST /api/fuel-costs/price/set": {"json": {"unit": "MWh_th", "carrier": "gas", "price": 20}},
+    "POST /api/fuel-costs/price/remove": {"json": {"carrier": after(lambda part, session: part.api("POST", "/api/fuel-costs/price/set", {"sessionId": session, "unit": "MWh_th", "carrier": "gas", "price": 20}), "gas")}},
+    "POST /api/fuel-costs/scenario-price/set": {"json": {"unit": "MWh_th", "scenario": "high", "carrier": "gas", "price": 30}},
     "POST /api/fuel-costs/scenario-price/remove": {"json": {"carrier": "gas", "scenario": after(
-        lambda part, session: part.api("POST", "/api/fuel-costs/scenario-price/set", {"sessionId": session, "scenario": "high", "carrier": "gas", "price": 30}), "high")}},
+        lambda part, session: part.api("POST", "/api/fuel-costs/scenario-price/set", {"sessionId": session, "unit": "MWh_th", "scenario": "high", "carrier": "gas", "price": 30}), "high")}},
     "POST /api/fuel-costs/vom/set": {"json": {"component": "Generator", "name": "gas", "vom": 3}},
     "POST /api/fuel-costs/vom/remove": {"json": {"component": "Generator", "name": after(
         lambda part, session: part.api("POST", "/api/fuel-costs/vom/set", {"sessionId": session, "component": "Generator", "name": "gas", "vom": 3}), "gas")}},
@@ -676,7 +680,7 @@ TOOLS: dict[str, dict[str, Any]] = {
     "ev_reshape_demand": {"fleet_size": 1000, "kwh_per_vehicle_day": 7, "home_charging_share": 1, "home_profile": [1] * 24}, "cluster_network": {"n_clusters": 1}, "cluster_network_hac": {"n_clusters": 1}, "adjust_carrier_capacity": {"target_mw": 400, "component": "generators", "method": "proportional", "mode": "cap"},
     "add_bus": {"name": "west"}, "add_generator": {"name": "g_new", "p_nom": 10}, "add_load": {"name": "l_new", "p_set": 5}, "add_line": {"name": "tie_new", "s_nom": 100},
     "add_storage": {"name": "s_new", "p_nom": 10}, "set_snapshots": {"start": "2030-06-01 00:00", "count": 3, "step_hours": 2}, "add_component": {"name": "g_new", "attributes": {"bus": "grid"}},
-    "set_component": {"name": "gas", "attributes": {"p_nom": 210}}, "remove_component": {"names": ["gas"]}, "snap_to_buses": {"sheet": "generators"},
+    "set_component": {"name": "gas", "attributes": {"p_nom": 210}}, "remove_component": {"names": ["gas"]}, "snap_to_buses": {"sheet": "generators", "buffer_km": 50},
     "set_app_state": {"state": {"ragnarok:check": "7"}}, "set_run_settings": {"values": {"discountRate": 0.07}}, "build_project_file": {"model": {"buses": [{"name": "grid"}]}},
     "submit_solve": {"staged": True}, "submit_scenario": {"staged": True}, "submit_scenarios": {"scenario_ids": lambda part, session: [a_scenario(part, session)], "staged": True},
     "submit_chain": {"staged": True}, "revert_session": {"to_version": an_edit_to_go_back}, "set_queue_concurrency": {"value": 1},
@@ -712,7 +716,7 @@ TOOLS: dict[str, dict[str, Any]] = {
     "set_piecewise_curve": {"component": "generators", "name": "gas", "attribute": "marginal_cost", "breakpoints": [[0, 40], [1, 60]]},
     "get_piecewise_curve": {"component": "generators", "name": "gas", "attribute": "marginal_cost"}, "clear_piecewise_curve": {"component": "generators", "name": "gas", "attribute": "marginal_cost"},
     "check_piecewise_options": {"piecewise_options": [{"component": "Generator", "attribute": "marginal_cost", "names": ["gas"]}]},
-    "temporal_cluster": {"method": "resample", "offset": "4h"}, "slice_model": {"start": 0, "end": 3}, "set_carrier_growth_limit": {"max_growth": 100},
+    "retarget_snapshots": {"step_hours": 2}, "temporal_cluster": {"method": "resample", "offset": "4h"}, "slice_model": {"start": 0, "end": 3}, "set_carrier_growth_limit": {"max_growth": 100},
     "sample_workbook": {"options": {"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 1, "blockCount": 2, "gapSnapshots": 1}}},
     "set_rfnbo_config": {"config": {"enabled": True, "temporal": "monthly"}}, "add_plant": {"type": "bess", "spec": BATTERY, "part": "storage"}, "edit_plant": {"spec": {"pNom": 25}},
     "place_composite": {"type": "bess", "spec": {"pNom": 20, "maxHours": 2, "cyclicSoc": True}, "part": "storage"}, **{tool: {"part": "storage"} for tool in ("list_plant_types", "list_plants", "get_plant_results", "list_composite_templates")}, "save_composite_template": {"name": "two hours"}, "delete_composite_template": {"name": a_template},
