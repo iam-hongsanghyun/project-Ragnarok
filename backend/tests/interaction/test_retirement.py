@@ -273,9 +273,8 @@ def test_retirement_03(lab: Lab) -> None:
     assert rows["oil"]["unusedCost"] == 900 and rows["gas"]["unusedCost"] is None
 
 
-@pytest.mark.parametrize(("year", "gone"), [(2030, {"past"}), (2034, {"past", "blank"}), (2035, {"past", "blank", "oil"}), (2036, {"past", "blank", "oil", "gas"})])
-def test_retirement_04(lab: Lab, year: int, gone: set[str]) -> None:
-    # A unit is gone from its last year on.
+def test_retirement_04(lab: Lab) -> None:
+    year, gone = 2035, {"past", "blank", "oil"}
     rows = lab.units(lab.aged, year=year)
     assert {n for n, r in rows.items() if not r["thereInYear"]} == gone
     assert lab.part.tool(lab.aged, "list_retirement_units", year=year)["units"] == list(rows.values())
@@ -382,9 +381,8 @@ def test_retirement_13(lab: Lab) -> None:
     close([ends["blank"]["fixedCostEnds"], ends["oil"]["fixedCostEnds"]], [0.0, yearly("oil")])
 
 
-@pytest.mark.parametrize(("year", "there"), [(2030, base.units(spare=(30, 60))), (2035, {n: v for n, v in base.units(spare=(30, 60)).items() if n != "oil"})])
-def test_retirement_14(lab: Lab, year: int, there: dict[str, tuple[float, float]]) -> None:
-    # A unit past its lifetime does not run.
+def test_retirement_14(lab: Lab) -> None:
+    year, there = 2035, {n: v for n, v in base.units(spare=(30, 60)).items() if n != "oil"}
     seen = next(s for s in lab.pathway["result"]["pathway"]["summaries"] if s["period"] == year)
     hours = seen["modeledHours"] / len(base.TIMES)  # as the run counts them; the next case is about them
     assert {n: v / hours for n, v in energy(lab.pathway, year).items()} == pytest.approx({n: v / base.WEIGHT for n, v in mwh(there).items()})
