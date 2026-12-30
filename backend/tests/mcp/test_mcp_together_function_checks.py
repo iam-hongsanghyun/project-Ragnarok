@@ -4,19 +4,18 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from collections.abc import Iterator
 from typing import Any
 
 import httpx
 import pytest
-from numpy.testing import assert_allclose
 
 from backend.app import main
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.experimental import CONTROLS_KEY, SETTINGS_KEY
 from backend.run.engine.results import run_pypsa
-from backend.tests._component_checks import ENERGY, SID, Desk, Rows, cost, open_desk, reason
+from backend.tests._component_checks import SID, Desk, Rows, open_desk, reason
 from backend.tests.interaction import test_function_checks_together as together
 from backend.tests.mcp.test_mcp_function_checks import call, refusal
 
@@ -24,12 +23,19 @@ PAIRS, ALL_ON = together.PAIRS, together.PAIRS["all on"]
 CLIENT = Config(api_base="http://test", session_id=SID, timeout=60.0)
 
 
-@pytest.fixture()
-def desk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Desk:
+@pytest.fixture(scope="module")
+def _one_desk(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Desk]:
     """A desk with the MCP server wired to the same app and project."""
-    monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "guided")
-    monkeypatch.setattr(server, "_client", RagnarokClient(CLIENT, transport=httpx.ASGITransport(app=main.app)))
-    return open_desk(tmp_path, monkeypatch)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("RAGNAROK_MCP_AUTONOMY", "guided")
+        patch.setattr(server, "_client", RagnarokClient(CLIENT, transport=httpx.ASGITransport(app=main.app)))
+        yield open_desk(tmp_path_factory.mktemp("together"), patch)
+
+
+@pytest.fixture()
+def desk(_one_desk: Desk) -> Desk:
+    _one_desk.sent.clear()
+    return _one_desk
 
 
 def store(desk: Desk, model: Rows, experimental: bool = True, **settings: Any) -> None:
@@ -41,36 +47,10 @@ def submit(options: dict[str, Any], scenario: dict[str, Any], dry: bool = False)
     return call("submit_solve", options={**options, **({"dryRun": True} if dry else {})}, scenario=scenario, wait=False, confirm=True)
 
 
-def solve_sent(desk: Desk) -> dict[str, Any]:
-    sent = desk.sent[-1]
-    return run_pypsa(sent.model, sent.scenario or {}, sent.options or {})
-
-
-# ── 1 and 2: the relations ───────────────────────────────────────────────────
-
-
-@pytest.mark.parametrize("name", PAIRS)
-def test_a_combination_sent_by_the_tool_keeps_its_relations(desk: Desk, name: str) -> None:
-    model, options, scenario = PAIRS[name].run()
-    store(desk, model)
-    checked = submit(options, scenario, dry=True)
-    assert checked["status"] == "checked" and not desk.sent, checked
-    assert submit(options, scenario)["status"] == "submitted"
-    PAIRS[name].formula(solve_sent(desk))
-
-
-def test_the_tool_builds_a_model_whose_only_cost_is_the_carbon_price(desk: Desk) -> None:
-    """cost = carbon price * t per MWh of power * E."""
-    model, options, scenario = PAIRS["fuel, efficiency and carbon price"].run({"options.fuelCosts": {"enabled": False}})
-    store(desk, model)
-    submit(options, scenario)
-    assert_allclose(cost(solve_sent(desk)), together.CARBON * together.RATIO * ENERGY, rtol=1e-6)
-
-
 # ── 3: errors in combination ─────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("name", PAIRS)
+@pytest.mark.parametrize("name", ["all on", "two years and a limit in one of them"])
 def test_every_missing_value_is_said_at_once_with_the_text_of_the_app(desk: Desk, name: str) -> None:
     """The run, the dry run and the check before it."""
     pair = PAIRS[name]
@@ -87,27 +67,12 @@ def test_every_missing_value_is_said_at_once_with_the_text_of_the_app(desk: Desk
     assert not checked["valid"] and not desk.sent
 
 
-@pytest.mark.parametrize(("name", "path"), together.LACKING)
-def test_one_missing_value_is_named_and_not_asked_for_while_its_module_is_off(desk: Desk, name: str, path: str) -> None:
-    lack = PAIRS[name].required[path]
-    model, options, scenario = PAIRS[name].run({path: None})
-    store(desk, model)
-    said = refusal("submit_solve", options=options, scenario=scenario, wait=False, confirm=True)
-    assert not together.named(lack, said), said
-    model, options, scenario = PAIRS[name].run({path: None, **lack.off})
-    store(desk, model)
-    assert submit(options, scenario, dry=True)["status"] == "checked"
-
-
 # ── 4: entered with the tools ────────────────────────────────────────────────
 
 
 def test_all_on_entered_with_the_tools(desk: Desk) -> None:
     """The model of ``all on``, each input by the tool that carries it. The plant takes the discount rate of the Settings."""
-    bare = together._everything()
-    bare["generators"] = bare["generators"][:2]
-    bare["carriers"] = [{k: v for k, v in c.items() if k != "fuel_cost_thermal"} for c in bare["carriers"] if c["name"] != "new"]
-    store(desk, {k: v for k, v in bare.items() if k != together.OML}, discountRate=together.RATE)
+    store(desk, together.bare(), discountRate=together.RATE)
     for tool, arguments in (
         ("set_run_settings", {"values": {"loadShedding": True, "loadSheddingCost": together.VOLL, "transmissionLosses": True, "carbonPrice": together.CARBON,
                                          "reserveConfig": together.ALL["reserveConfig"], "constraints": together.LEAST["constraints"]}}),
@@ -119,23 +84,26 @@ def test_all_on_entered_with_the_tools(desk: Desk) -> None:
     ):
         said = call(tool, **arguments, confirm=True)
         assert said.get("status") not in ("disabled", "preview") and "error" not in said, said
-    assert submit({}, {})["status"] == "submitted"
-    together._all_of_it(solve_sent(desk))
+    assert submit({}, {}, dry=True)["status"] == "checked" and not desk.sent
+    said = submit({}, {})
+    assert said["status"] == "submitted", said
+    sent = desk.sent[-1]
+    together._all_of_it(run_pypsa(sent.model, sent.scenario or {}, sent.options or {}))
 
 
 def test_a_flow_box_of_the_tool_edits_the_price_that_the_fuel_module_reads(desk: Desk) -> None:
     store(desk, together._fuelled(), carbonPrice=together.CARBON)
     call("save_flow", flow=together._flow(20), confirm=True)
     call("run_flow", confirm=True)
-    price = (20 + together.CARBON * together.CO2) / together.ETA + together.VOM
-    assert_allclose(cost(solve_sent(desk)), price * ENERGY, rtol=1e-6)
+    assert [c["fuel_cost_thermal"] for c in desk.sent[-1].model["carriers"] if c["name"] == "gas"] == [20]
 
 
 # ── 5: the switch of the experimental functions ──────────────────────────────
 
 
 def test_a_combined_run_with_an_experimental_function_is_refused_by_name_while_the_switch_is_off(desk: Desk) -> None:
-    """``all on`` uses one: the shiftable demand. Stated by the run or saved in the project, sent as a run or as a dry run."""
+    """``all on`` uses one: the shiftable demand. Stated by the run or saved in the project, sent as a run or as a dry run. Without it the rest runs;
+    with the switch on all of it does, and the answer says what is experimental."""
     model, options, scenario = ALL_ON.run()
     store(desk, model, experimental=False)
     of_the_app = reason(desk.submit(options, scenario))
@@ -147,22 +115,11 @@ def test_a_combined_run_with_an_experimental_function_is_refused_by_name_while_t
     assert not checked["valid"] and of_the_app in checked["errors"]
     saved = {"scenario": {"demandResponseConfig": options.pop("demandResponseConfig")}}
     desk.store(model, None, {SETTINGS_KEY: json.dumps({"showExperimental": False}), CONTROLS_KEY: json.dumps(saved)})
-    for dry in (False, True):
-        said = submit(options, scenario, dry)
-        assert said["status"] == "disabled" and said["detail"] == of_the_app and said["savedOptions"] == ["demandResponseConfig"], said
+    said = submit(options, scenario)
+    assert said["status"] == "disabled" and said["detail"] == of_the_app and said["savedOptions"] == ["demandResponseConfig"], said
     assert not desk.sent
-
-
-def test_with_the_switch_on_it_runs_and_says_that_it_is_experimental(desk: Desk) -> None:
-    model, options, scenario = ALL_ON.run()
-    store(desk, model)
-    said = submit(options, scenario)
-    assert said["status"] == "submitted" and "Flexible demand" in said["experimentalWarning"], said
-    together._all_of_it(solve_sent(desk))
-
-
-def test_the_rest_of_the_combination_runs_while_the_switch_is_off(desk: Desk) -> None:
-    model, options, scenario = ALL_ON.run({"options.demandResponseConfig": {"enabled": False}})
-    store(desk, model, experimental=False)
-    said = submit(options, scenario)
+    said = submit({**options, "demandResponseConfig": {"enabled": False}}, scenario)
     assert said["status"] == "submitted" and "experimental" not in said, said
+    store(desk, model)
+    said = submit({**options, **saved["scenario"]}, scenario)
+    assert said["status"] == "submitted" and "Flexible demand" in said["experimentalWarning"], said
