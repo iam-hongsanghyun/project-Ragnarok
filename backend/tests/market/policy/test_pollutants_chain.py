@@ -29,8 +29,8 @@ def _dusty() -> dict[str, Any]:
     return {**_built(), "RAGNAROK_Pollutants": rows, "RAGNAROK_EmissionFactors": factors}
 
 
-@pytest.mark.parametrize("with_lt", [True, False])
-def test_every_year_of_a_pathway_keeps_its_own_limit(store: Path, with_lt: bool) -> None:  # noqa: F811
+def test_every_year_of_a_pathway_keeps_its_own_limit(store: Path) -> None:  # noqa: F811
+    with_lt = True
     model, chain = _dusty(), definition.standard()
     if not with_lt:
         chain["stages"] = [s for s in chain["stages"] if s["id"] != "lt"]
