@@ -108,17 +108,17 @@ def test_a_year_has_a_row_for_every_month() -> None:
     assert [(r["time"], r["item"], round(r["value"], 6)) for r in rows] == [("2030-01", "N", 0), ("2030-01", "S", 10), ("2030-02", "N", 0), ("2030-02", "S", 0)]
 
 
-@pytest.mark.parametrize(("rules", "said"), [
-    ({"pasa_margin": "much"}, r"\(pasa_margin\): value: 'much' is not a number"),
-    ({"pasa_region_column": "zone"}, "buses has no values in a column zone"),
-    ({"pasa_region_column": "name", "pasa_regions": 2}, "not both"),
-    ({"pasa_regions": 1.5}, "not a whole number"),
-    ({"pasa_reserve": "perhaps"}, "not yes or no"),
-    ({"pasa_reserve": "yes"}, "the market states no reserve"),
-])
-def test_a_rule_that_cannot_be_used_is_named(rules: dict[str, Any], said: str) -> None:
-    with pytest.raises(ExchangeError, match=said):
-        market_pasa.run(_tables(rules), MT)
+def test_a_rule_that_cannot_be_used_is_named() -> None:
+    for rules, said in [
+        ({"pasa_margin": "much"}, r"\(pasa_margin\): value: 'much' is not a number"),
+        ({"pasa_region_column": "zone"}, "buses has no values in a column zone"),
+        ({"pasa_region_column": "name", "pasa_regions": 2}, "not both"),
+        ({"pasa_regions": 1.5}, "not a whole number"),
+        ({"pasa_reserve": "perhaps"}, "not yes or no"),
+        ({"pasa_reserve": "yes"}, "the market states no reserve"),
+    ]:
+        with pytest.raises(ExchangeError, match=said):
+            market_pasa.run(_tables(rules), MT)
 
 
 def test_more_regions_than_memory_can_hold_stop_with_the_way_out(monkeypatch: pytest.MonkeyPatch) -> None:
