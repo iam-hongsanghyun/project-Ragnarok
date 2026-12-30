@@ -83,10 +83,12 @@ def _market_sim(ctx: mh.RunContext) -> dict[str, Any] | None:
     if not bool(market_sim_cfg.get("enabled", False)):
         return None
     from .auction_engine import AuctionError
-    from .simulation import run_market_sim_study
+    from .simulation import check_values, run_market_sim_study
 
-    ctx.about_to_solve(is_problem=False)
     try:
+        if ctx.before_solve is not None:  # built only: say now what the simulation would ask for on its way
+            check_values(ctx.network, market_sim_cfg)
+        ctx.about_to_solve(is_problem=False)
         return run_market_sim_study(
             ctx.network,
             market_sim_cfg,

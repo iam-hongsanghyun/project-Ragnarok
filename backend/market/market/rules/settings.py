@@ -37,6 +37,14 @@ def required(config: dict[str, Any], key: str, why: str = "") -> float:
     return value
 
 
+def quantiles(config: dict[str, Any], storage: list[str]) -> tuple[float, float]:
+    """The two shares of the hours that the price rule of the storage units reads; needed with storage units only."""
+    if not storage:
+        return 0.0, 1.0
+    why = f"the price rule of the storage units needs it ({', '.join(map(str, storage))})"
+    return required(config, "chargeQuantile", why), required(config, "dischargeQuantile", why)
+
+
 def problems(config: dict[str, Any]) -> list[str]:
     """What cannot be read. An unusual number is no problem: it is used as entered."""
     out = []
