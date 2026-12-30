@@ -86,7 +86,7 @@ async def add_conversion(
 
 @mcp.tool(
     annotations=_MUT,
-    description="Merge another model into the working model with n.merge: give other_run (a stored run name) OR other_session_id. Component names must be unique across the two. components_to_skip lists PyPSA component classes of the other model to leave out, e.g. ['Carrier', 'Load'], not single names. Without confirm=true it returns the counts before and after; nothing is written.",
+    description="Merge another model into the working model with n.merge: give other_run (a stored run name) OR other_session_id. Component names must be unique across the two, but for carriers: one that both have is kept once, and refused when the two state different values for it (e.g. co2_emissions). components_to_skip lists PyPSA component classes of the other model to leave out, e.g. ['Carrier', 'Load'], not single names. Without confirm=true it returns the counts before and after; nothing is written.",
 )
 async def merge_models(other_run: str | None = None, other_session_id: str | None = None, components_to_skip: list[str] | None = None, with_time: bool = True, confirm: bool = False) -> Any:
     args = {"otherRun": other_run, "otherSessionId": other_session_id, "componentsToSkip": components_to_skip, "withTime": with_time}

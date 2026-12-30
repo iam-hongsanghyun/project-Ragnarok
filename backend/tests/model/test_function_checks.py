@@ -264,15 +264,27 @@ def test_2_a_longer_window_asks_how_it_is_filled(desk: Desk) -> None:
 def test_4_a_merged_model_costs_the_sum_of_both(desk: Desk) -> None:
     """Two systems without a line between them: cost = 10 * E + 30 * E / 2."""
     other = {"buses": [{"name": "b2", "carrier": "AC", "v_nom": 100}], "generators": [{"name": "g2", "bus": "b2", "carrier": "gas", "p_nom": 50, "marginal_cost": 30}],
+             "carriers": [{"name": "AC"}, {"name": "gas", "color": "red"}, {"name": "wind"}],
              "loads": [{"name": "l2", "bus": "b2"}], "loads-p_set": [{"snapshot": t, "l2": mw / 2} for t, mw in zip(STAMPS, LOAD)]}
     model_store.save_model("other", {**one_day(), **other}, filename="other")
     desk.store(one_day())
     nothing = desk.post("/api/transform/merge")
     assert nothing.status_code == 400 and "otherRun or otherSessionId" in nothing.json()["detail"]
-    said = desk.post("/api/transform/merge", otherSessionId="other", componentsToSkip=["Carrier"])  # both have the same carriers
+    said = desk.post("/api/transform/merge", otherSessionId="other")  # both have the carriers AC and gas
     assert said.status_code == 200, said.text
     desk.store(said.json()["model"])
+    assert sorted(c["name"] for c in desk.model()["carriers"]) == ["AC", "gas", "wind"]
     assert_allclose(cost(desk.solve()), COST * ENERGY + 30 * ENERGY / 2, rtol=1e-9)
+
+
+def test_4_a_carrier_with_two_values_is_named_and_never_chosen_silently(desk: Desk) -> None:
+    other = {**one_day(), "buses": [{"name": "b2", "carrier": "AC"}], "generators": [], "loads": [], "loads-p_set": [], "carriers": [{"name": "AC"}, {"name": "gas", "co2_emissions": 0.2}]}
+    model_store.save_model("other", other, filename="other")
+    desk.store(one_day())
+    said = desk.post("/api/transform/merge", otherSessionId="other")
+    assert said.status_code == 400 and all(w in said.json()["detail"] for w in ("gas", "co2_emissions", "0.2", "carriers sheet", "componentsToSkip")), said.text
+    kept = desk.post("/api/transform/merge", otherSessionId="other", componentsToSkip=["Carrier"])
+    assert kept.status_code == 200 and not [c for c in kept.json()["model"]["carriers"] if c.get("co2_emissions")]
 
 
 # ── the changes of a series ──────────────────────────────────────────────────

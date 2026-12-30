@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
@@ -10,6 +11,27 @@ carry_own_columns = use("network_engine.carry_own_columns")
 build_plain = use("network_engine.build_plain")
 counts = use("network_engine.counts")
 to_workbook = use("network_engine.to_workbook")
+
+
+#: How a carrier is shown; a difference in it is no difference between two models.
+_LOOKS = ("color", "nice_name")
+
+
+def _leave_shared_carriers(base: Any, extra: Any) -> None:
+    """Drop from ``extra`` the carriers that ``base`` has too: a carrier is a kind of energy, so the same name is the same one in both.
+
+    Raises:
+        HTTPException: 400 when the two state different values for it, as the merged model can hold only one.
+    """
+    mine, theirs = base.carriers, extra.carriers
+    shared = mine.index.intersection(theirs.index)
+    columns = [c for c in theirs.columns.intersection(mine.columns) if c not in _LOOKS]
+    differ = [f"{name}: {c} {mine.at[name, c]} here and {theirs.at[name, c]} in the other model"
+              for name in shared for c in columns if mine.at[name, c] != theirs.at[name, c] and not (pd.isna(mine.at[name, c]) and pd.isna(theirs.at[name, c]))]
+    if differ:
+        raise HTTPException(status_code=400, detail=f"The two models state different values for the same carrier ({'; '.join(differ)}). Make them equal in the carriers sheet, "
+                                                    "or skip Carrier in the merge (componentsToSkip) to keep the values of this model.")
+    extra.remove("Carrier", shared)
 
 
 def merge_models(
@@ -21,14 +43,16 @@ def merge_models(
     components_to_skip: list[str] | None = None,
     with_time: bool = True,
 ) -> dict[str, Any]:
-    """Merge ``other`` into ``model`` (``n.merge``): union of components, names must be unique.
+    """Merge ``other`` into ``model`` (``n.merge``): union of components, names must be unique but for carriers, which the models may share.
 
     Raises:
-        HTTPException: 400 when component names collide or the merge fails.
+        HTTPException: 400 when component names collide, a shared carrier has two values, or the merge fails.
     """
     base = build_plain(model, scenario, options)
     extra = build_plain(other, scenario, options)
     before = counts(base)
+    if "Carrier" not in (components_to_skip or []):
+        _leave_shared_carriers(base, extra)
     try:
         merged = base.merge(extra, components_to_skip=components_to_skip, inplace=False, with_time=with_time)
     except Exception as exc:  # noqa: BLE001
