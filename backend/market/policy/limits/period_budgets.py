@@ -175,71 +175,86 @@ def _investment_periods(row: dict[str, Any], where: str) -> tuple[int, ...]:
         raise HTTPException(status_code=400, detail=f"{where}: investment_period {raw!r} is not a year, or years with commas.") from None
 
 
+def _budget(i: int, r: dict[str, Any], generators: pd.DataFrame | None, storage_units: pd.DataFrame | None) -> Budget:
+    """Row ``i`` as a budget; ``HTTPException(400)`` with what is wrong with it."""
+    where = f"{SHEET} row {i + 1}"
+    faults: list[str] = []
+    measure = "" if _blank(r.get("measure")) else str(r["measure"]).strip().lower()
+    if measure not in ("energy", "emissions", "dispatch"):
+        faults.append(f"{where}: measure must be energy, emissions or dispatch, got {r.get('measure')!r}.")
+    sense = None if _blank(r.get("sense")) else _SENSES.get(str(r["sense"]).strip().lower())
+    if sense is None:
+        faults.append(f"{where}: sense must be <=, >= or ==, got {r.get('sense')!r}.")
+    value = math.nan
+    try:
+        value = float(r.get("value"))
+    except (TypeError, ValueError):
+        faults.append(f"{where}: value {r.get('value')!r} is not a number.")
+    else:
+        if not math.isfinite(value):
+            faults.append(f"{where}: value must be finite.")
+    if faults:
+        raise HTTPException(status_code=400, detail=" ".join(faults))
+    start, end = _period_bounds(r, where)
+    of_periods = _investment_periods(r, where)
+    carriers, gens = _names(r.get("carrier")), _names(r.get("generator"))
+    if measure == "dispatch":
+        units = _names(r.get("storage_unit")) or gens
+        if not carriers and not units:
+            raise HTTPException(status_code=400, detail=f"{where}: a dispatch budget needs a carrier or a storage_unit.")
+        names = units
+        if storage_units is not None:
+            if units:
+                missing = [u for u in units if u not in storage_units.index]
+                if missing:
+                    raise HTTPException(status_code=400, detail=f"{where}: no storage unit named {', '.join(missing)}.")
+            else:
+                names = storage_units.index[storage_units["carrier"].astype(str).isin(carriers)].tolist()
+        label = str(r.get("name") or "").strip() or f"row{i + 1}"
+        return Budget(
+            name=label, measure=measure, generators=names, sense=sense, value=value, start=start, end=end,
+            component="StorageUnit", row=i, investment_periods=of_periods,
+            label=f"{label} (storage dispatch {sense} {value:g} MWh over {_describe(start, end)}; {', '.join(units or carriers)})",
+        )
+    if measure == "energy" and not carriers and not gens:
+        raise HTTPException(status_code=400, detail=f"{where}: an energy budget needs a carrier or a generator.")
+    names: list[str] = gens
+    if generators is not None:
+        if gens:
+            missing = [g for g in gens if g not in generators.index]
+            if missing:
+                raise HTTPException(status_code=400, detail=f"{where}: no generator named {', '.join(missing)}.")
+        elif carriers:
+            names = generators.index[generators["carrier"].astype(str).isin(carriers)].tolist()
+        else:
+            names = generators.index.tolist()
+    label = str(r.get("name") or "").strip() or f"row{i + 1}"
+    return Budget(
+        name=label, measure=measure, generators=names, sense=sense, value=value, start=start, end=end, row=i, investment_periods=of_periods,
+        label=f"{label} ({measure} {sense} {value:g} {'MWh' if measure == 'energy' else 'tCO2'}"
+        f" over {_describe(start, end)}; {', '.join(gens or carriers) or 'all generators'})",
+    )
+
+
 def read_sheet(model: dict[str, Any] | None, generators: pd.DataFrame | None = None,
                storage_units: pd.DataFrame | None = None) -> list[Budget]:
     """The sheet's rows as budgets. With ``generators`` (the built network's table) carriers are resolved to names;
     ``storage_units`` likewise for ``dispatch`` rows.
 
-    Raises ``HTTPException(400)`` on a row that cannot be read: a limit that is mis-read must stop the run, not
+    Raises ``HTTPException(400)`` naming every row that cannot be read, and all that is wrong with it: a limit that is mis-read must stop the run, not
     loosen it.
     """
     out: list[Budget] = []
+    faults: list[str] = []
     for i, r in enumerate((model or {}).get(SHEET) or []):
         if not isinstance(r, dict) or all(_blank(v) for v in r.values()):
             continue
-        where = f"{SHEET} row {i + 1}"
-        measure = "" if _blank(r.get("measure")) else str(r["measure"]).strip().lower()
-        if measure not in ("energy", "emissions", "dispatch"):
-            raise HTTPException(status_code=400, detail=f"{where}: measure must be energy, emissions or dispatch, got {r.get('measure')!r}.")
-        sense = None if _blank(r.get("sense")) else _SENSES.get(str(r["sense"]).strip().lower())
-        if sense is None:
-            raise HTTPException(status_code=400, detail=f"{where}: sense must be <=, >= or ==, got {r.get('sense')!r}.")
         try:
-            value = float(r.get("value"))
-        except (TypeError, ValueError):
-            raise HTTPException(status_code=400, detail=f"{where}: value {r.get('value')!r} is not a number.") from None
-        if not math.isfinite(value):
-            raise HTTPException(status_code=400, detail=f"{where}: value must be finite.")
-        start, end = _period_bounds(r, where)
-        of_periods = _investment_periods(r, where)
-        carriers, gens = _names(r.get("carrier")), _names(r.get("generator"))
-        if measure == "dispatch":
-            units = _names(r.get("storage_unit")) or gens
-            if not carriers and not units:
-                raise HTTPException(status_code=400, detail=f"{where}: a dispatch budget needs a carrier or a storage_unit.")
-            names = units
-            if storage_units is not None:
-                if units:
-                    missing = [u for u in units if u not in storage_units.index]
-                    if missing:
-                        raise HTTPException(status_code=400, detail=f"{where}: no storage unit named {', '.join(missing)}.")
-                else:
-                    names = storage_units.index[storage_units["carrier"].astype(str).isin(carriers)].tolist()
-            label = str(r.get("name") or "").strip() or f"row{i + 1}"
-            out.append(Budget(
-                name=label, measure=measure, generators=names, sense=sense, value=value, start=start, end=end,
-                component="StorageUnit", row=i, investment_periods=of_periods,
-                label=f"{label} (storage dispatch {sense} {value:g} MWh over {_describe(start, end)}; {', '.join(units or carriers)})",
-            ))
-            continue
-        if measure == "energy" and not carriers and not gens:
-            raise HTTPException(status_code=400, detail=f"{where}: an energy budget needs a carrier or a generator.")
-        names: list[str] = gens
-        if generators is not None:
-            if gens:
-                missing = [g for g in gens if g not in generators.index]
-                if missing:
-                    raise HTTPException(status_code=400, detail=f"{where}: no generator named {', '.join(missing)}.")
-            elif carriers:
-                names = generators.index[generators["carrier"].astype(str).isin(carriers)].tolist()
-            else:
-                names = generators.index.tolist()
-        label = str(r.get("name") or "").strip() or f"row{i + 1}"
-        out.append(Budget(
-            name=label, measure=measure, generators=names, sense=sense, value=value, start=start, end=end, row=i, investment_periods=of_periods,
-            label=f"{label} ({measure} {sense} {value:g} {'MWh' if measure == 'energy' else 'tCO2'}"
-            f" over {_describe(start, end)}; {', '.join(gens or carriers) or 'all generators'})",
-        ))
+            out.append(_budget(i, r, generators, storage_units))
+        except HTTPException as exc:
+            faults.append(str(exc.detail))
+    if faults:
+        raise HTTPException(status_code=400, detail=" ".join(faults))
     return out
 
 

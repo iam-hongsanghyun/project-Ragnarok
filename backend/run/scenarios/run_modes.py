@@ -221,7 +221,8 @@ def _model_errors(scenario: dict[str, Any], options: dict[str, Any], model: dict
 
     # consistencyCheck would build the network: not for a settings check.
     payload = RunPayload(model=model, scenario=scenario, options={k: v for k, v in options.items() if k != "consistencyCheck"})
-    return [*validate_model(payload)["errors"], *guards.run_input_problems(model, scenario, options)]
+    errors = validate_model(payload)["errors"]
+    return [*errors, *guards.run_input_problems(model, scenario, options, after=errors)]
 
 
 def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any] | None) -> list[str]:

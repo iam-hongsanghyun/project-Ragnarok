@@ -28,6 +28,7 @@ from . import (
     stochastic_price_changes,
     stochastic_results,
 )
+from .inputs import VomTable, read_vom
 from .plan import PLAN_ATTR
 
 limits = use("project_settings.limits")
@@ -48,13 +49,36 @@ def _guard(ctx: mh.RunContext) -> None:
     """Refuse before the network is built: a priced unit without a usable efficiency (the row check; a series that is <= 0 on
     a modelled snapshot, in any scenario, is caught at the build) and, in a stochastic run, a scenario override of the
     ``marginal_cost`` of a unit the module prices."""
-    _guard_contracts(ctx)
-    if not is_enabled(ctx.model, ctx.options):
-        return
-    specs = resolve_units(ctx.model or {})
-    raise_on_efficiency_problems(specs)
+    faults: list[str] = []  # said together
+    try:
+        _guard_contracts(ctx)
+    except HTTPException as exc:
+        faults.append(str(exc.detail))
+    if is_enabled(ctx.model, ctx.options):
+        faults += _unit_faults(ctx)
+    if faults:
+        raise HTTPException(status_code=400, detail=" ".join(faults))
+
+
+def _unit_faults(ctx: mh.RunContext) -> list[str]:
+    """What is wrong with the variable O&M rows, the efficiencies of the priced units and the overrides of their cost."""
+    faults: list[str] = []
+    try:
+        vom = read_vom(ctx.model)
+    except HTTPException as exc:
+        faults.append(str(exc.detail))
+        vom = VomTable({}, {})  # the efficiencies are looked at without it
+    specs = resolve_units(ctx.model or {}, vom)
+    try:
+        raise_on_efficiency_problems(specs)
+    except HTTPException as exc:
+        faults.append(str(exc.detail))
     if _stochastic(ctx):
-        raise_on_marginal_cost_overrides(ctx.stochastic, specs)
+        try:
+            raise_on_marginal_cost_overrides(ctx.stochastic, specs)
+        except HTTPException as exc:
+            faults.append(str(exc.detail))
+    return faults
 
 
 def _contracts_off(ctx: mh.RunContext) -> bool:

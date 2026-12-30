@@ -100,14 +100,18 @@ def _needed(value: Any, key: str, switch: str) -> float:
 
 
 def refuse_incomplete(shift: dict[str, Any], elastic: dict[str, Any]) -> None:
-    """Refuse settings that are on and lack a number, before anything is built. ``ValueError`` names it and where to enter it."""
-    if shift["enabled"]:
-        _needed(shift["shift_fraction"], "shiftFraction", "shiftable demand")
-        _needed(shift["max_shift_hours"], "maxShiftHours", "shiftable demand")
-    if elastic["enabled"]:
-        _needed(elastic["fraction"], "elasticFraction", "price-elastic demand")
-        _needed(elastic["tiers"], "elasticTiers", "price-elastic demand")
-        _needed(elastic["wtp_max"], "wtpMax", "price-elastic demand")
+    """Refuse settings that are on and lack a number, before anything is built. ``ValueError`` names every one and where to enter it."""
+    asked = [(shift, name, key, "shiftable demand") for name, key in (("shift_fraction", "shiftFraction"), ("max_shift_hours", "maxShiftHours"))]
+    asked += [(elastic, name, key, "price-elastic demand") for name, key in (("fraction", "elasticFraction"), ("tiers", "elasticTiers"), ("wtp_max", "wtpMax"))]
+    faults = []
+    for values, name, key, switch in asked:
+        if values["enabled"]:
+            try:
+                _needed(values[name], key, switch)
+            except ValueError as exc:
+                faults.append(str(exc))
+    if faults:
+        raise ValueError(" ".join(faults))
 
 
 def apply_demand_response(

@@ -38,7 +38,7 @@ def validate_case(payload: RunPayload) -> dict[str, Any]:
     # The same pre-run guards a run is refused for (WA4), so validating first
     # tells an MCP client what submit would reject.
     run_guards = use("options.guards")
-    problems = run_guards.run_input_problems(resolved.model, resolved.scenario, resolved.options)
+    problems = run_guards.run_input_problems(resolved.model, resolved.scenario, resolved.options, after=report.get("errors") or [])
     run_modes = use("scenarios.run_modes")
     problems += [p["reason"] for p in run_modes.problems(resolved.scenario, resolved.options or {}, resolved.model)]
     problems = [p for p in dict.fromkeys(problems) if p not in (report.get("errors") or [])]

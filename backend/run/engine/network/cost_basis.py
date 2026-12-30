@@ -120,7 +120,7 @@ def overnight_without_rate(component: str, names: list[str]) -> str:
     """What a run says of the rows ``names`` that have an ``overnight_cost`` and no ``discount_rate``."""
     return (
         f"{len(names)} {component} row(s) carry an overnight_cost but no discount_rate "
-        f"({', '.join(names[:5])}{'...' if len(names) > 5 else ''}). PyPSA annuitises overnight_cost with the row's own discount_rate and does "
+        f"({', '.join(names)}). PyPSA annuitises overnight_cost with the row's own discount_rate and does "
         "not guess one. Write it into the workbook: Forge -> Fill discount rate "
         "(or set a discount_rate per asset)."
     )

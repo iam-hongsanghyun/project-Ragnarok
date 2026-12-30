@@ -24,7 +24,9 @@ submit time, so the snapshot a queued run carries already includes it.
 
 from __future__ import annotations
 
+import logging
 import math
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from fastapi import HTTPException
@@ -35,6 +37,8 @@ generator_carriers = use("scenarios.generator_carriers")
 parse_constraint_dsl = use("scenarios.parse_constraint_dsl")
 read_custom_dsl = use("scenarios.read_custom_dsl")
 unresolved_carrier_constraints = use("scenarios.unresolved_carrier_constraints")
+
+_log = logging.getLogger(__name__)
 
 
 def apply_model_dsl_fallback(model: dict[str, Any] | None, scenario: dict[str, Any] | None) -> dict[str, Any]:
@@ -96,7 +100,7 @@ def dsl_problem(scenario: dict[str, Any] | None) -> str | None:
     errors = [line for line in parse_constraint_dsl(text) if "error" in line]
     if not errors:
         return None
-    shown = "; ".join(f"line {e['lineNo']}: {e['error']}" for e in errors[:5])
+    shown = "; ".join(f"line {e['lineNo']}: {e['error']}" for e in errors)
     return (
         f"{len(errors)} custom-constraint (DSL) line(s) have syntax errors and would NOT be applied ({shown}). "
         "Fix the text (scenario.customDsl or the model's RAGNAROK_CustomDSL sheet)."
@@ -127,10 +131,10 @@ def value_problem(scenario: dict[str, Any] | None) -> str | None:
     return f"{len(empty)} enabled constraint(s) have no value: {names}. Enter the value (0 is a value too) or set enabled=false."
 
 
-def missing_problem(model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:
+def missing_problems(model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> list[str]:
     """Inputs that a switched-on option needs and nobody entered, and words that are none of the choices."""
     scenario, filled = use("scenarios.presets").fill_unset(scenario, options)
-    return " ".join(use("required_inputs.missing_inputs")(filled, model, scenario)) or None
+    return list(use("required_inputs.missing_inputs")(filled, model, scenario))
 
 
 def outage_problem(model: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:
@@ -152,45 +156,59 @@ def ramp_problem(model: dict[str, Any] | None, options: dict[str, Any] | None) -
     return None
 
 
-def start_problem(model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:
-    """The first reason for which :func:`backend.run.engine.results.run_pypsa` would stop before it builds, in its own words and order.
+def start_problems(model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> list[str]:
+    """Every reason for which :func:`backend.run.engine.results.run_pypsa` would stop before it builds, in its own words and order.
 
     A chain sets the options of its stages itself, and another engine has its own rules: both are left to the run.
     """
     if (options or {}).get("chainRun") or (options or {}).get("backend") not in (None, "", "pypsa"):
-        return None
+        return []
     module_hooks = use("hook_registry.module_hooks")
     scenario, options = use("scenarios.presets").fill_unset(scenario, options)
-    try:
-        if problems := use("engine.option_problems")(options, model, scenario):
-            return " ".join(problems)
-        modes = use("engine.read_run_modes")(options)
-        extras = use("engine.parse_optimise_options")(options)
-        use("engine.refuse_mode_combinations")(modes)
-        module_hooks.run_guards(module_hooks.RunContext(
+    problems = list(use("engine.option_problems")(options, model, scenario))
+
+    def attempt(step: Callable[..., Any], *args: Any) -> Any:
+        try:
+            return step(*args)
+        except (HTTPException, ValueError) as exc:
+            problems.append(str(getattr(exc, "detail", exc)))
+        return None
+
+    modes = attempt(use("engine.read_run_modes"), options)
+    extras = attempt(use("engine.parse_optimise_options"), options)
+    if modes is not None:  # without the modes a module cannot tell whether it is in use
+        attempt(use("engine.refuse_mode_combinations"), modes)
+        attempt(module_hooks.run_guards, module_hooks.RunContext(
             model=model or {}, scenario=scenario, options=options, oo=extras, pathway=modes.pathway, rolling=modes.rolling,
             stochastic=modes.stochastic, sampling=modes.sampling, sclopf_enabled=modes.sclopf_enabled, pf_enabled=modes.pf_enabled,
             contingency_enabled=modes.contingency_enabled, mga_enabled=modes.mga_enabled,
         ))
-        use("network_engine.refuse_unreadable_curves")(model or {})
-        use("network_engine.cost_basis").refuse_overnight_without_rate(model or {})
-    except (HTTPException, ValueError) as exc:
-        return str(getattr(exc, "detail", exc))
-    return None
+    attempt(use("network_engine.refuse_unreadable_curves"), model or {})
+    attempt(use("network_engine.cost_basis").refuse_overnight_without_rate, model or {})
+    return problems
 
 
 def run_input_problems(
-    model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None
+    model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None, *, after: Sequence[str] = ()
 ) -> list[str]:
-    """Every reason not to start a run, as sentences (empty list = clear to run)."""
-    engine_problem = use("engines.engine_problem")
+    """Every reason not to start a run, as sentences (empty list = clear to run): a value that one module lacks does not hide what another lacks.
 
-    problems = [
-        p
-        for p in (engine_problem(options), window_problem(options), dsl_problem(scenario), carrier_problem(model, scenario), value_problem(scenario), ramp_problem(model, options),
-                  missing_problem(model, scenario, options), outage_problem(model, options))
-        if p
-    ]
-    if not problems and (first := start_problem(model, scenario, options)):
-        problems.append(first)
-    return problems
+    ``after``: the errors of the model that were found before. They are not said again, and a check that cannot be made because of a fault that is
+    already named is left out: it is made once that fault is mended.
+    """
+    problems: list[str] = []
+    checks: tuple[Callable[[], str | list[str] | None], ...] = (
+        lambda: use("engines.engine_problem")(options), lambda: window_problem(options), lambda: dsl_problem(scenario),
+        lambda: carrier_problem(model, scenario), lambda: value_problem(scenario), lambda: ramp_problem(model, options),
+        lambda: missing_problems(model, scenario, options), lambda: outage_problem(model, options), lambda: start_problems(model, scenario, options),
+    )
+    for check in checks:
+        try:
+            said = check()
+        except Exception:
+            if not problems and not after:
+                raise
+            _log.warning("a check before the run could not be made on a model with other faults", exc_info=True)
+            continue
+        problems += [said] if isinstance(said, str) else said or []
+    return [p for p in dict.fromkeys(problems) if p not in after]

@@ -12,6 +12,8 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use as from_table
 
+from . import costless  # noqa: F401 - on import, a model without any cost gets an objective of 0
+
 number = from_table("utils.number")
 shedding_mask = from_table("utils.shedding_mask")
 THRESHOLDS = from_table("project_settings.THRESHOLDS")

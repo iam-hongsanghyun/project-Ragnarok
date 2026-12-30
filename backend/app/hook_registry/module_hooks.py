@@ -362,8 +362,27 @@ def run_submit(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def guard_refusals(ctx: RunContext) -> list[HTTPException]:
+    """What every ``guard`` hook refuses, in order (empty = nothing): one module's missing value does not hide that of another.
+
+    An error of another kind is raised, unless a guard before it refused: it may then be a result of that fault, and comes back once it is mended."""
+    found: list[HTTPException] = []
+    for h in hooks("guard"):
+        try:
+            h.fn(ctx)
+        except HTTPException as exc:
+            found.append(exc)
+        except ValueError as exc:
+            found.append(HTTPException(status_code=400, detail=str(exc)))
+        except Exception:
+            if not found:
+                raise
+            _log.warning("guard %s could not be run after another one refused the run", h.key, exc_info=True)
+    return found
+
+
 def run_guards(ctx: RunContext) -> None:
-    """Run every ``guard`` hook (before the build); a refusal raises ``HTTPException`` from the hook.
+    """Run every ``guard`` hook (before the build) and raise ``HTTPException`` with all that they refuse.
 
     Refuses the run itself when a module did not load: its constraints would be missing from the problem."""
     if broken := diagnostics():
@@ -372,8 +391,9 @@ def run_guards(ctx: RunContext) -> None:
             detail="The run was stopped because a module did not load, and what it adds would be left out: "
                    + "; ".join(f"{d['module']} ({d['error']})" for d in broken),
         )
-    for h in hooks("guard"):
-        h.fn(ctx)
+    if refused := guard_refusals(ctx):
+        raise refused[0] if len(refused) == 1 else HTTPException(
+            status_code=refused[0].status_code, detail=" ".join(dict.fromkeys(str(exc.detail) for exc in refused)))
 
 
 def run_build_steps(ctx: RunContext) -> None:

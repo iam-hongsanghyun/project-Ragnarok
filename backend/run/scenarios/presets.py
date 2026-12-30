@@ -1007,7 +1007,7 @@ def resolve_scenario_run(
     lines = parse_constraint_dsl(read_custom_dsl(model))
     errors = [line for line in lines if "error" in line]
     if errors:
-        shown = "; ".join(f"line {e['lineNo']}: {e['error']}" for e in errors[:5])
+        shown = "; ".join(f"line {e['lineNo']}: {e['error']}" for e in errors)
         raise ScenarioResolveError(
             f"{len(errors)} custom-constraint line(s) in the model's RAGNAROK_CustomDSL sheet do not parse, "
             f"so the run was not built ({shown}). Fix the sheet with edit_sheet."

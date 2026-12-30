@@ -165,17 +165,16 @@ def _refuse_invalid_model(payload: RunPayload) -> None:
     if unknown := unknown_choices(payload.options, payload.scenario):
         raise HTTPException(status_code=400, detail="The run was not started: " + " ".join(unknown))
     report = validate_model(payload)
-    if not report.get("valid", True):
-        errors = [str(e) for e in report.get("errors") or []]
-        shown = "; ".join(errors[:5]) + (f" (+{len(errors) - 5} more)" if len(errors) > 5 else "")
-        raise HTTPException(
-            status_code=400,
-            detail=f"The model has validation errors, so the run was not started: {shown}",
-        )
+    errors = [] if report.get("valid", True) else [str(e) for e in report.get("errors") or []]
     # WA4: the browser-only pre-run guards (empty window, DSL syntax, unresolved
     # carrier constraint), so a run from MCP/a script is stopped for the same reasons.
     from .options import guards as run_guards
-    problems = run_guards.run_input_problems(payload.model, payload.scenario, payload.options)
+    problems = run_guards.run_input_problems(payload.model, payload.scenario, payload.options, after=errors)
+    if errors:
+        raise HTTPException(
+            status_code=400,
+            detail=" ".join([f"The model has validation errors, so the run was not started: {'; '.join(errors)}", *problems]),
+        )
     if problems:
         raise HTTPException(
             status_code=400,
