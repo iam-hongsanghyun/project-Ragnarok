@@ -151,8 +151,19 @@ def merged(options: dict[str, Any], more: dict[str, Any]) -> dict[str, Any]:
     """``more`` over ``options``; a block is filled up, not replaced."""
     out = deepcopy(options)
     for key, value in more.items():
-        out[key] = {**out[key], **value} if isinstance(value, dict) and isinstance(out.get(key), dict) else deepcopy(value)
+        out[key] = merged(out[key], value) if isinstance(value, dict) and isinstance(out.get(key), dict) else deepcopy(value)
     return out
+
+
+def _emptied(block: Any, path: list[str]) -> bool:
+    """Set the value at ``path`` to ``None``; a key may have dots of its own (``ccgt.capex``). Whether there was one."""
+    if isinstance(block, list):
+        return _emptied(block[int(path[0])], path[1:])
+    whole = ".".join(path)
+    if whole in block:
+        given, block[whole] = block[whole], None
+        return given is not None
+    return _emptied(block[path[0]], path[1:])
 
 
 def without(function: Function, field_name: str) -> tuple[Rows, dict[str, Any]]:
@@ -161,14 +172,10 @@ def without(function: Function, field_name: str) -> tuple[Rows, dict[str, Any]]:
     if "[" in field_name:
         sheet, rest = field_name.split("[", 1)
         row, column = rest.split("].", 1)
-        assert model[sheet][int(row)].pop(column, None) is not None, f"{field_name} is not given in the first place"
+        given = model[sheet][int(row)].pop(column, None) is not None
     else:
-        *path, key = field_name.split(".")
-        block = options
-        for name in path:
-            block = block[int(name)] if isinstance(block, list) else block[name]
-        assert block.get(key) is not None, f"{field_name} is not given in the first place"
-        block[key] = None
+        given = _emptied(options, field_name.split("."))
+    assert given, f"{field_name} is not given in the first place"
     return model, options
 
 
