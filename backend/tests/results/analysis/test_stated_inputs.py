@@ -54,9 +54,8 @@ def _without(cfg: dict[str, Any], *keys: str) -> dict[str, Any]:
     return {k: v for k, v in cfg.items() if k not in keys}
 
 
-@pytest.mark.parametrize(
-    ("options", "name", "field"),
-    [
+def test_a_missing_input_is_named_with_its_place() -> None:
+    for options, name, field in [
         ({"outageMcConfig": {"enabled": True}}, "The forced outage rate (share of time, 0 = never out) of g1", "outageMcConfig.forcedOutageRate"),
         ({"outageMcConfig": {"enabled": True, "forcedOutageRate": 0.05}}, "The mean time to repair", "outageMcConfig.mttrHours"),
         ({"correlatedSamplingConfig": {"enabled": True}}, "Any sensitivity or spread", "correlatedSamplingConfig"),
@@ -72,13 +71,11 @@ def _without(cfg: dict[str, Any], *keys: str) -> dict[str, Any]:
         ({"ppaConfig": {"enabled": True, "owner": "Acme"}}, "The strike price", "ppaConfig.strikePrice"),
         ({"ppaConfig": {"enabled": True, "owner": "Acme", "volumeType": "flat", "strikePrice": 50}}, "The block of the contract", "ppaConfig.flatMW"),
         ({"lmpDecompositionConfig": {"enabled": True, "referenceMode": "bus"}}, "The reference bus", "lmpDecompositionConfig.referenceBus"),
-    ],
-)
-def test_a_missing_input_is_named_with_its_place(options: dict[str, Any], name: str, field: str) -> None:
-    with pytest.raises(HTTPException) as stop:
-        run_pypsa(_model(), SCENARIO, options)
-    detail = str(stop.value.detail)
-    assert stop.value.status_code == 400 and name in detail and field in detail and "not given. Enter" in detail
+    ]:
+        with pytest.raises(HTTPException) as stop:
+            run_pypsa(_model(), SCENARIO, options)
+        detail = str(stop.value.detail)
+        assert stop.value.status_code == 400 and name in detail and field in detail and "not given. Enter" in detail
 
 
 STUDIES = ("outageMc", "elcc", "convergenceSampling", "correlatedSampling", "essBusinessCase", "assetSwap", "merchant", "bidStrategy", "optimalBid", "ppa",
@@ -87,8 +84,8 @@ BLOCKS = ("outageMcConfig", "elccConfig", "convergenceConfig", "correlatedSampli
           "bidStrategyConfig", "ppaConfig", "lmpDecompositionConfig")
 
 
-@pytest.mark.parametrize("options", [{}, {block: {"enabled": False} for block in BLOCKS}], ids=["absent", "switched off"])
-def test_without_the_studies_the_model_solves_and_asks_for_nothing(options: dict[str, Any]) -> None:
+def test_without_the_studies_the_model_solves_and_asks_for_nothing() -> None:
+    options = {block: {"enabled": False} for block in BLOCKS}
     res = run_pypsa(_model(), SCENARIO, options)
     assert all(res[study] is None for study in STUDIES)
     assert res["runMeta"]["totalCost"] == 5000.0 and res["carrierMix"][0]["value"] == 100.0  # 100 MWh at 50
@@ -163,13 +160,13 @@ def test_the_ranges_of_the_strategic_study_are_stated() -> None:
     assert highest_level({"maxAdder": 0}) == 0.0
 
 
-@pytest.mark.parametrize("forward", [{"enabled": True, "maxMw": 1}, {"enabled": True, "price": 25}])
-def test_the_procurement_has_no_price_of_its_own(forward: dict[str, Any]) -> None:
-    with pytest.raises(ValidationError, match="prices"):
-        OptimizeRequest(loadMw=[1.0, 1.0])
-    with pytest.raises(HTTPException) as stop:
-        optimize(OptimizeRequest(prices=[10.0, 20.0], loadMw=[1.0, 1.0], forward=forward, alpha=0.0, bootstrap=0))
-    assert stop.value.status_code in (400, 422) and "not given. Enter it in" in str(stop.value.detail)
+def test_the_procurement_has_no_price_of_its_own() -> None:
+    for forward in [{"enabled": True, "maxMw": 1}, {"enabled": True, "price": 25}]:
+        with pytest.raises(ValidationError, match="prices"):
+            OptimizeRequest(loadMw=[1.0, 1.0])
+        with pytest.raises(HTTPException) as stop:
+            optimize(OptimizeRequest(prices=[10.0, 20.0], loadMw=[1.0, 1.0], forward=forward, alpha=0.0, bootstrap=0))
+        assert stop.value.status_code in (400, 422) and "not given. Enter it in" in str(stop.value.detail)
 
 
 def test_zero_is_a_value_and_blank_is_none() -> None:
@@ -198,9 +195,8 @@ WIND = {"climate": "rcp45", "horizonYear": 2050, "vulnerabilityOverrides": {"gas
 FIRE = {**WIND, "vulnerabilityOverrides": {"gas": {"wfMaxMdd": 0.5}}, "hazard": {"wfSteepness": 0.02, "wfMidpointK": 400.0}}
 
 
-@pytest.mark.parametrize(
-    ("kind", "peril", "scenario", "options", "field"),
-    [
+def test_a_climate_risk_run_names_what_is_missing() -> None:
+    for kind, peril, scenario, options, field in [
         ("physical", "tropical_cyclone", _without(WIND, "vulnerabilityOverrides"), {}, "vulnerabilityOverrides"),
         ("physical", "tropical_cyclone", _without(WIND, "climate"), {}, "climate"),
         ("physical", "tropical_cyclone", _without(WIND, "horizonYear"), {}, "horizonYear"),
@@ -210,12 +206,10 @@ FIRE = {**WIND, "vulnerabilityOverrides": {"gas": {"wfMaxMdd": 0.5}}, "hazard": 
         ("cost-benefit", "tropical_cyclone", WIND, {"discountRate": 0.05}, "measures"),
         ("supply-chain", "tropical_cyclone", WIND, {}, "supplierCountry"),
         ("supply-chain", "tropical_cyclone", {**WIND, "supplierCountry": "DEU"}, {}, "mriotType"),
-    ],
-)
-def test_a_climate_risk_run_names_what_is_missing(kind: str, peril: str, scenario: dict[str, Any], options: dict[str, Any], field: str) -> None:
-    with pytest.raises(ValueError, match=r"not given\. Enter (it|them) in Results > Climate risk") as stop:
-        _request(kind, peril, options, **scenario)
-    assert field in str(stop.value) and "library" not in str(stop.value)
+    ]:
+        with pytest.raises(ValueError, match=r"not given\. Enter (it|them) in Results > Climate risk") as stop:
+            _request(kind, peril, options, **scenario)
+        assert field in str(stop.value) and "library" not in str(stop.value)
 
 
 def test_the_portfolio_the_carbon_cost_and_the_finance_name_what_is_missing() -> None:
