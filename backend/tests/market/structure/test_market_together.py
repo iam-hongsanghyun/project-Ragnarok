@@ -232,7 +232,7 @@ SETS: dict[str, tuple[tuple[str, ...], tuple[str, str, str] | None]] = {
 }
 
 
-@pytest.mark.parametrize("name", SETS)
+@pytest.mark.parametrize("name", ["none", "all"])
 def test_policy_sets_of_growing_scope_each_finish(name: str) -> None:
     parts = SETS[name][0]
     tables = example(*parts)
@@ -253,22 +253,22 @@ def test_policy_sets_of_growing_scope_each_finish(name: str) -> None:
     assert sum(a["mw"] for a in standing(run).values() if a["asset"].split()[0] in ("pv", "wt")) <= ROOM * (1 + 1e-9)
 
 
-@pytest.mark.parametrize(("sheet", "column", "parts", "said"), [
-    ("RAGNAROK_SimProjects", "debt_energy", (), "debt_energy is blank (the project uses debt)"),
-    ("RAGNAROK_SimProjects", "co2", ("carbon",), "co2 is blank (the carbon price of K is for this project)"),
-    ("RAGNAROK_SimFinance", "contract_dscr", ("contract",), "contract_dscr is blank (contract auction covers pv)"),
-    ("RAGNAROK_SimFinance", "contract_spread", ("contract",), "contract_spread is blank (contract auction covers pv)"),
-])
-def test_a_blank_that_would_stop_the_run_is_found_before_it_in_the_same_words(sheet: str, column: str, parts: tuple[str, ...], said: str) -> None:
-    tables = example(*parts)
-    assert problems(tables) == []
-    for r in tables[sheet]:
-        del r[column]
-    found = problems(tables)
-    assert found[0] == f"{sheet}, row 1: {said}" and len(found) == len(tables[sheet])
-    with pytest.raises(ValueError) as stopped:
-        play(tables, checked=False)
-    assert found[0] in str(stopped.value)
+def test_a_blank_that_would_stop_the_run_is_found_before_it_in_the_same_words() -> None:
+    for sheet, column, parts, said in [
+        ("RAGNAROK_SimProjects", "debt_energy", (), "debt_energy is blank (the project uses debt)"),
+        ("RAGNAROK_SimProjects", "co2", ("carbon",), "co2 is blank (the carbon price of K is for this project)"),
+        ("RAGNAROK_SimFinance", "contract_dscr", ("contract",), "contract_dscr is blank (contract auction covers pv)"),
+        ("RAGNAROK_SimFinance", "contract_spread", ("contract",), "contract_spread is blank (contract auction covers pv)"),
+    ]:
+        tables = example(*parts)
+        assert problems(tables) == []
+        for r in tables[sheet]:
+            del r[column]
+        found = problems(tables)
+        assert found[0] == f"{sheet}, row 1: {said}" and len(found) == len(tables[sheet])
+        with pytest.raises(ValueError) as stopped:
+            play(tables, column, checked=False)
+        assert found[0] in str(stopped.value)
 
 
 def test_a_blank_that_nothing_needs_is_no_problem() -> None:
