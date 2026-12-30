@@ -23,6 +23,7 @@ from backend.results.analysis.climate_risk.entities import (
     ScenarioConfig,
 )
 from backend.run.engine.results import run_pypsa
+from backend.run.scenarios import presets
 from backend.tests import _fake_climada
 from backend.tests._function_checks import COST, HOURS, LOAD, LOST, OUTPUT, PRICE, SIZE, Project, small
 
@@ -195,6 +196,12 @@ def test_a_source_of_the_price_that_does_not_exist_is_refused(project: Project) 
     project.open(small())
     said = project.refusal(merchantConfig={"enabled": True, "owner": "me", "priceSource": "market"})
     assert "is 'market', which is not one of lmp, series" in said and "Results > Bidding > Merchant" in said
+
+
+def test_a_merchant_study_switched_on_as_the_scenario_ships_it_asks_where_the_price_comes_from(project: Project) -> None:
+    project.open(small())
+    said = project.refusal(merchantConfig={**presets.default_merchant_config(), "enabled": True, "owner": "me"})
+    assert "Where the price comes from" in said and "merchantConfig.priceSource" in said and "not given. Enter" in said, said
 
 
 # ── 3: only what is required ─────────────────────────────────────────────────

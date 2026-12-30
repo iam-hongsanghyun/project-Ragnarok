@@ -181,7 +181,7 @@
         "enabled": false,
         "flatPrice": null,
         "owner": "",
-        "priceSource": "lmp"
+        "priceSource": ""
        },
        "mgaConfig": {
         "carriers": [],
@@ -1200,7 +1200,7 @@
         "enabled": false,
         "flatPrice": null,
         "owner": "",
-        "priceSource": "lmp"
+        "priceSource": ""
        },
        "mgaConfig": {
         "carriers": [],
