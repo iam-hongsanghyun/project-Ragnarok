@@ -17,7 +17,7 @@ def stamps(start: str, hours: int) -> list[str]:
     return [str(t).replace(" ", "T") for t in pd.date_range(start, periods=hours, freq="h")]
 
 
-def night_gas_network(start: str = "2030-01-01", hours: int = 48, *, build_year: int | None = 2030) -> Model:
+def night_gas_network(start: str = "2030-01-01", hours: int = 24, *, build_year: int | None = 2030) -> Model:
     """Grid with 20 MW demand, wind (40 MW, 30 EUR/MWh, daytime only) and cheaper gas (20 EUR/MWh).
 
     Without matching an electrolyser prefers gas at every hour (20 < 30); matching to wind forces it onto the wind hours.

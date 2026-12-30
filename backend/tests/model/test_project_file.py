@@ -192,6 +192,6 @@ def test_rfnbo_settings_live_in_the_project(client, tmp_path, monkeypatch) -> No
     from backend.component.demand.p2x import config_store
 
     model_store.save_model("p2x", _model())
-    norm = config_store.set_rfnbo_config("p2x", {"enabled": True})
+    norm = config_store.set_rfnbo_config("p2x", {"enabled": True, "temporal": "hourly"})
     assert config_store.get_rfnbo_config("p2x") == norm
     assert config_store.APP_STATE_KEY in (model_store.get_app_state("p2x") or {})

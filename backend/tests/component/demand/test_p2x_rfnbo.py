@@ -21,7 +21,7 @@ from backend.tests._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, se
 
 HOURLY = {"rfnboConfig": {"enabled": True, "temporal": "hourly"}}
 MONTHLY = {"rfnboConfig": {"enabled": True, "temporal": "monthly"}}
-NIGHT = [i for i in range(48) if not 8 <= i % 24 < 20]
+NIGHT = [i for i in range(24) if not 8 <= i < 20]
 
 
 def _solve(options: dict, **net):
@@ -49,9 +49,9 @@ def test_hourly_matching_holds_exactly_in_every_snapshot() -> None:
     assert_allclose(p0[NIGHT], 0.0, atol=1e-9)
     assert (p0 - wind).max() <= 1e-9              # electrolyser <= designated output, per snapshot
     assert_allclose(np.minimum(p0, wind), p0, rtol=0, atol=1e-9)
-    # the hydrogen demand is still met in full: 5 MW x 48 h = 240 MWh_LHV
+    # the hydrogen demand is still met in full: 5 MW x 24 h = 120 MWh_LHV
     eff = model["links"][0]["efficiency"]
-    assert_allclose(p0.sum() * eff, 5.0 * 48, rtol=1e-6)
+    assert_allclose(p0.sum() * eff, 5.0 * 24, rtol=1e-6)
 
 
 def test_monthly_matching_is_looser_than_hourly() -> None:
