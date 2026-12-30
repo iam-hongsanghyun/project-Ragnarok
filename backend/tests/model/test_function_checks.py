@@ -6,6 +6,7 @@ another sheet reaches the function that reads it.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -91,9 +92,13 @@ def _turbine(desk: Desk, _said: dict[str, Any]) -> None:
     assert_allclose(cost(desk.solve()), 43 * ENERGY, rtol=1e-6)
 
 
-def _sized_turbine(desk: Desk, _said: dict[str, Any]) -> None:
-    """cost = K * (a(r, n) + fom) * 80 MW * (24 / 8760) + fuel / eta * E, with K = 50 000 per MW of electricity, r = 8 %, n = 25, fom = 2 % and eta = 0.5."""
-    assert_allclose(cost(desk.solve()), 50_000 * (annuity(RATE, 25) + 0.02) * DAY * YEARS + 40 * ENERGY, rtol=1e-6)
+def _sized_turbine(years: float) -> Callable[[Desk, dict[str, Any]], None]:
+    """cost = K * (a(r, n) + fom) * 80 MW * (24 / 8760) + fuel / eta * E, with K = 50 000 per MW of electricity, r = 8 %, fom = 2 % and eta = 0.5; a = r without an end."""
+
+    def check(desk: Desk, _said: dict[str, Any]) -> None:
+        assert_allclose(cost(desk.solve()), 50_000 * (annuity(RATE, years) + 0.02) * DAY * YEARS + 40 * ENERGY, rtol=1e-6)
+
+    return check
 
 
 def _chp(desk: Desk, _said: dict[str, Any]) -> None:
@@ -156,13 +161,15 @@ def _written_units(desk: Desk, said: dict[str, Any]) -> None:
 
 
 STEPS: dict[str, Step] = {
-    "gas turbine": Step("/api/build/conversion", {"templateId": "ccgt", "anchorBus": "b", "pNom": 100, "values": {"capitalCost": 50_000, "lifetime": 25, "fuelCost": 20}}, {
+    "gas turbine": Step("/api/build/conversion", {"templateId": "ccgt", "anchorBus": "b", "pNom": 100, "values": {"capitalCost": 50_000, "fuelCost": 20}}, {
         "pNom": ("capacity", "Add conversion technology"), "values.fuelCost": ("fuel price", "Add conversion technology"),
-        "values.capitalCost": ("capital cost", "Add conversion technology"), "values.lifetime": ("lifetime", "Add conversion technology")},
+        "values.capitalCost": ("capital cost", "Add conversion technology")},
         _turbine, {"values": {"efficiency": 0.5, "marginalCost": 3}}, _dear),
     "gas turbine, sized": Step("/api/build/conversion", {
-        "templateId": "ccgt", "anchorBus": "b", "extendable": True, "values": {"capitalCost": 50_000, "lifetime": 25, "fuelCost": 20}}, {
-        "values.capitalCost": ("capital cost", "Add conversion technology")}, _sized_turbine, {"discountRate": RATE, "values": {"efficiency": 0.5, "fomPct": 2}}, _dear),
+        "templateId": "ccgt", "anchorBus": "b", "extendable": True, "values": {"capitalCost": 50_000, "fuelCost": 20}}, {
+        "values.capitalCost": ("capital cost", "Add conversion technology")}, _sized_turbine(25), {"discountRate": RATE, "values": {"efficiency": 0.5, "fomPct": 2, "lifetime": 25}}, _dear),
+    "gas turbine, sized, without an end": Step("/api/build/conversion", {"templateId": "ocgt", "anchorBus": "b", "extendable": True, "values": {"capitalCost": 50_000, "fuelCost": 20}}, {},
+        _sized_turbine(math.inf), {"discountRate": RATE, "values": {"efficiency": 0.5, "fomPct": 2}}, _dear),
     "heat and power": Step("/api/build/conversion", {"templateId": "chp", "anchorBus": "b", "pNom": 50, "values": {"efficiency2": 0.5, "fuelCost": 20}}, {
         "values.efficiency2": ("second output", "Add conversion technology"), "values.fuelCost": ("price of the gas", "Add conversion technology")},
         _chp, {"values": {"efficiency": 0.4}}, lambda: _heat(marginal_cost=DEAR)),
@@ -170,13 +177,13 @@ STEPS: dict[str, Step] = {
                       _heat_pump, {"values": {"efficiency": 4, "marginalCost": 2}}, _heat),
     "gas boiler": Step("/api/build/conversion", {"templateId": "gas_boiler", "anchorBus": "b", "pNom": 20, "values": {"fuelCost": 30}}, {
         "values.fuelCost": ("price of the gas", "Add conversion technology")}, _boiler, {"values": {"efficiency": 0.8}}, _heat),
-    "fill discount rate": Step("/api/forge/fill-discount-rate", {"discountRate": RATE}, {"discountRate": ("discountRate",)}, _rate, model=_overnight),
+    "fill discount rate": Step("/api/forge/fill-discount-rate", {"discountRate": RATE}, {"discountRate": ("discountRate", "Settings > Discount rate")}, _rate, model=_overnight),
     "clean bounds": Step("/api/forge/clean-placeholder-bounds", formula=_bounds, model=lambda: one_day(generator={"p_nom_max": 1e12})),
-    "snap to bus": Step("/api/forge/snap", {"sheet": "generators", "bufferKm": 6}, {"bufferKm": ("bufferKm",)}, _snapped, model=_unplaced),
+    "snap to bus": Step("/api/forge/snap", {"sheet": "generators", "bufferKm": 6}, {"bufferKm": ("bufferKm", "Model > Build")}, _snapped, model=_unplaced),
     "weightings from spacing": Step("/api/model/set-weightings-from-spacing", formula=_spacing, model=_every_two_hours, previews=False),
     "storage not cyclic": Step("/api/model/make-noncyclic", formula=_noncyclic, model=_battery, previews=False),
     "new window": Step("/api/session/snapshots/retarget", {"start": "2031-01-01", "end": "2031-01-01 11:00", "stepHours": 1}, {
-        "start": ("start",), "end": ("end",), "stepHours": ("stepHours",)}, _retargeted, previews=False),
+        "start": ("start", "Model > Time"), "end": ("end", "Model > Time"), "stepHours": ("stepHours", "Model > Time")}, _retargeted, previews=False),
     "time units": Step("/api/time-units/set", {"rows": [{"component": "generators", "name": "g", "attribute": "ramp_limit_up", "value": 0.005, "unit": "per_minute"}]}, {
         "rows.0.value": ("value",)}, _written_units, previews=False),
 }
@@ -216,9 +223,9 @@ def test_4_the_numbers_are_those_of_the_formula(desk: Desk, name: str) -> None:
 
 #: function -> (route, body, required field -> words, cost of a day at 10 per MWh with it)
 REDUCTIONS: dict[str, tuple[str, dict[str, Any], dict[str, tuple[str, ...]], float]] = {
-    "resample": ("/api/transform/temporal", {"method": "resample", "offset": "2h"}, {"offset": ("resample", "offset")}, COST * ENERGY),
-    "downsample": ("/api/transform/temporal", {"method": "downsample", "stride": 3}, {"stride": ("downsample", "stride")}, COST * ENERGY),
-    "segment": ("/api/transform/temporal", {"method": "segment", "numSegments": 2}, {"numSegments": ("segment", "num_segments")}, COST * ENERGY),
+    "resample": ("/api/transform/temporal", {"method": "resample", "offset": "2h"}, {"offset": ("offset", "Temporal clustering")}, COST * ENERGY),
+    "downsample": ("/api/transform/temporal", {"method": "downsample", "stride": 3}, {"stride": ("stride", "Temporal clustering")}, COST * ENERGY),
+    "segment": ("/api/transform/temporal", {"method": "segment", "numSegments": 2}, {"numSegments": ("numSegments", "Temporal clustering")}, COST * ENERGY),
     "sample": ("/api/transform/sample", {"options": {"samplingConfig": {"enabled": True, "blockSize": 6, "blockCount": 2}}}, {}, COST * ENERGY),
 }
 
@@ -257,15 +264,27 @@ def test_2_a_longer_window_asks_how_it_is_filled(desk: Desk) -> None:
 def test_4_a_merged_model_costs_the_sum_of_both(desk: Desk) -> None:
     """Two systems without a line between them: cost = 10 * E + 30 * E / 2."""
     other = {"buses": [{"name": "b2", "carrier": "AC", "v_nom": 100}], "generators": [{"name": "g2", "bus": "b2", "carrier": "gas", "p_nom": 50, "marginal_cost": 30}],
+             "carriers": [{"name": "AC"}, {"name": "gas", "color": "red"}, {"name": "wind"}],
              "loads": [{"name": "l2", "bus": "b2"}], "loads-p_set": [{"snapshot": t, "l2": mw / 2} for t, mw in zip(STAMPS, LOAD)]}
     model_store.save_model("other", {**one_day(), **other}, filename="other")
     desk.store(one_day())
     nothing = desk.post("/api/transform/merge")
     assert nothing.status_code == 400 and "otherRun or otherSessionId" in nothing.json()["detail"]
-    said = desk.post("/api/transform/merge", otherSessionId="other", componentsToSkip=["Carrier"])  # both have the same carriers
+    said = desk.post("/api/transform/merge", otherSessionId="other")  # both have the carriers AC and gas
     assert said.status_code == 200, said.text
     desk.store(said.json()["model"])
+    assert sorted(c["name"] for c in desk.model()["carriers"]) == ["AC", "gas", "wind"]
     assert_allclose(cost(desk.solve()), COST * ENERGY + 30 * ENERGY / 2, rtol=1e-9)
+
+
+def test_4_a_carrier_with_two_values_is_named_and_never_chosen_silently(desk: Desk) -> None:
+    other = {**one_day(), "buses": [{"name": "b2", "carrier": "AC"}], "generators": [], "loads": [], "loads-p_set": [], "carriers": [{"name": "AC"}, {"name": "gas", "co2_emissions": 0.2}]}
+    model_store.save_model("other", other, filename="other")
+    desk.store(one_day())
+    said = desk.post("/api/transform/merge", otherSessionId="other")
+    assert said.status_code == 400 and all(w in said.json()["detail"] for w in ("gas", "co2_emissions", "0.2", "carriers sheet", "componentsToSkip")), said.text
+    kept = desk.post("/api/transform/merge", otherSessionId="other", componentsToSkip=["Carrier"])
+    assert kept.status_code == 200 and not [c for c in kept.json()["model"]["carriers"] if c.get("co2_emissions")]
 
 
 # ── the changes of a series ──────────────────────────────────────────────────

@@ -504,14 +504,11 @@ def lagged(req: LaggedRequest) -> dict[str, Any]:
     best: dict[str, dict[str, float | None]] = {}
     lags_h: list[float] = []
     for other in chosen[1:]:
-        lags, r = corr.lagged_cross_correlation(grid[req.site].to_numpy(), grid[other].to_numpy(), lag_steps)
+        lags, r, pairs = corr.lagged_cross_correlation(grid[req.site].to_numpy(), grid[other].to_numpy(), lag_steps)
         lags_h = [float(k) * step_h for k in lags]
         result[other] = r.tolist()
-        if np.isfinite(r).any():
-            j = int(np.nanargmax(r))
-            best[other] = {"lagHours": lags_h[j], "r": float(r[j])}
-        else:
-            best[other] = {"lagHours": None, "r": None}
+        j = corr.best_lag(r, pairs)
+        best[other] = {"lagHours": None, "r": None, "overlapHours": None} if j is None else {"lagHours": lags_h[j], "r": float(r[j]), "overlapHours": float(pairs[j]) * step_h}
     return _clean({"site": req.site, "lagsHours": lags_h, "series": result, "best": best, "stepHours": step_h})
 
 

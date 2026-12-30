@@ -309,7 +309,7 @@ def test_demand_that_keeps_its_own_schedule() -> None:
 @pytest.mark.parametrize("name", ["reduce, a total", "shift, once", "serve by a deadline"])
 def test_reserve_of_flexible_demand_as_in_the_rolling_run(name: str) -> None:
     resource, _, _ = FLEX[name]
-    reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 25.0, "providerSelector": "carrier=coal", "shortfallPrice": 300.0, "includeFlexDemand": True}
+    reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 25.0, "providerSelector": "carrier=coal", "shortfallPrice": 300.0, "includeFlexDemand": True, "reserveDurationHours": 1}
     rolling, res = (_run(_model(resource), day, overlap=2, reserveConfig=reserve) for day in (None, STAGES[0]))
     assert _cost(res) == pytest.approx(_cost(rolling), rel=1e-6)
     provided = [np.array([r["value"] for r in x["reserve"]["providedMwSeries"]]) for x in (res, rolling)]
@@ -323,7 +323,7 @@ def test_the_reserve_of_flexible_demand_is_settled(held: int) -> None:
     def run(most: float) -> dict[str, Any]:
         model = _model({**CUT, "p_max_mw": most, "cost": 500}, load=[100.0] * 4)
         model["generators"].append({"name": "always on", "bus": "b", "carrier": "run", "p_nom": 1.0, "p_min_pu": 1.0})  # no MW of it is free
-        reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 25.0, "providerSelector": "carrier=run", "shortfallPrice": 300.0, "includeFlexDemand": True}
+        reserve = {"enabled": True, "requirementType": "fixed", "requirementMw": 25.0, "providerSelector": "carrier=run", "shortfallPrice": 300.0, "includeFlexDemand": True, "reserveDurationHours": 1}
         return _run(model, {"reserveHeldPct": held}, window=4, reserveConfig=reserve)
 
     enough, short = run(30), run(20)

@@ -95,7 +95,7 @@ STUDIES: tuple[dict[str, Any], ...] = (
     {"id": "power-flow", "title": "Power flow and AC feasibility", "optionKey": "powerFlowConfig", "resultKeys": ("powerFlow", "acFeasibility"), "hook": None,
      "enable": "options.powerFlowConfig={enabled: true, linear} (replaces the LP), or options.nonLinearPowerFlowAfterOptimise={enabled: true} after it."},
     {"id": "contingency", "title": "N-1 contingency analysis", "optionKey": "contingencyConfig", "resultKeys": ("contingency",), "hook": None,
-     "enable": "options.contingencyConfig={enabled: true, ...} (replaces the LP)."},
+     "enable": "options.contingencyConfig={enabled: true, ...} (replaces the LP). At least one line or transformer needs a rating (s_nom); without any the run is refused."},
     {"id": "security-constrained", "title": "Security-constrained optimisation (SCLOPF)", "optionKey": "securityConstrainedConfig", "resultKeys": ("securityConstrained",), "hook": None,
      "enable": "options.securityConstrainedConfig={enabled: true, branchOutages}."},
     {"id": "pathway", "title": "Multi-year investment pathway", "optionKey": "pathwayConfig", "resultKeys": ("pathway", "expansionResults"), "hook": None,

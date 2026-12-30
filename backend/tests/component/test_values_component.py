@@ -143,8 +143,9 @@ def test_a_missing_value_is_an_error_that_names_the_input(case: str) -> None:
 
 
 def test_without_a_rating_a_security_study_says_which_input_is_missing() -> None:
-    res = run_pypsa(lined(), SCENARIO, {"contingencyConfig": {"enabled": True}})
-    assert "s_nom, MVA" in str(res["contingency"])
+    with pytest.raises(HTTPException) as stopped:
+        run_pypsa(lined(), SCENARIO, {"contingencyConfig": {"enabled": True}})
+    assert stopped.value.status_code == 400 and "Enter s_nom on the lines" in stopped.value.detail
 
 
 def test_b_unused_modules_ask_for_nothing() -> None:

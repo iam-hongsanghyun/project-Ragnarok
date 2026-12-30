@@ -242,12 +242,12 @@ class Step:
 
 
 def check_step_missing(desk: Desk, step: Step, field_name: str) -> None:
-    """Check 2: the preview and the write stop with the same error, which names the input; the model stays as it was."""
+    """Check 2: the preview and the write stop with the same error, which names the input and where it is entered; the model stays as it was."""
     desk.store(step.model())
     before = desk.model()
     _, body = without(Function(dict, step.body), field_name)
     write, preview = step.send(desk, body), step.send(desk, body, apply=False)
-    assert write.status_code in (400, 422), f"it went on without {field_name}: {write.text}"
+    assert write.status_code == 400, f"it went on without {field_name}: {write.text}"
     assert (preview.status_code, reason(preview)) == (write.status_code, reason(write))
     assert desk.model() == before
     lacking = [word for word in step.required[field_name] if word.lower() not in reason(write).lower()]

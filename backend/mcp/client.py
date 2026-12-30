@@ -749,7 +749,7 @@ class RagnarokClient:
         return await self._request("DELETE", f"/api/modules/{module_id}")
 
     async def retarget_snapshots(
-        self, start: str, end: str, step_hours: float, fill: str | None = None
+        self, start: str | None, end: str | None, step_hours: float | None, fill: str | None = None
     ) -> Any:
         return await self._post(
             "/api/session/snapshots/retarget",
@@ -773,7 +773,7 @@ class RagnarokClient:
         body.update({k: v for k, v in kw.items() if v is not None})
         return await self._post("/api/session/snapshots/ev-demand", body)
 
-    async def cluster_network(self, n_clusters: int, **kw: Any) -> Any:
+    async def cluster_network(self, n_clusters: int | None, **kw: Any) -> Any:
         body = self._sid_body({"nClusters": n_clusters})
         body.update({k: v for k, v in kw.items() if v is not None})
         return await self._post("/api/transform/cluster", body)

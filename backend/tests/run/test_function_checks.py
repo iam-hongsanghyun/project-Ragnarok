@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from linopy import Model as Problem
 from numpy.testing import assert_allclose
 
 from backend.app.hook_registry import module_hooks as mh
@@ -140,6 +141,17 @@ def _mga(r: dict[str, Any]) -> None:
     found = {a["sense"]: a["capacityByCarrier"]["gas"] for a in r["nearOptimal"]["alternatives"]}
     assert_allclose(r["nearOptimal"]["optimum"]["cost"], least, rtol=1e-9)
     assert_allclose([found["min"], found["max"]], [DAY, DAY + 0.05 * least / 100], rtol=1e-6)
+
+
+@pytest.mark.parametrize("more", [{}, {"directions": [{"gas": 1}]}], ids=["least and most", "direction"])
+def test_4_the_alternatives_hand_the_solver_only_its_own_options(monkeypatch: pytest.MonkeyPatch, more: dict[str, Any]) -> None:
+    """What a solve is given is what linopy takes or an option of HiGHS; an argument of the model among them is one that HiGHS does not know."""
+    given: list[dict[str, Any]] = []
+    real = Problem.solve
+    monkeypatch.setattr(Problem, "solve", lambda self, *a, **k: (given.append(k), real(self, *a, **k))[1])
+    found = run_pypsa(_sizes(), {}, {"mgaConfig": {"enabled": True, "slack": 0.05, **more}})
+    assert len(given) >= 2 and found["nearOptimal"]["alternatives"]
+    assert not [k for k in given if "include_objective_constant" in {**k, **(k.get("solver_options") or {})}]
 
 
 def _pathway(r: dict[str, Any]) -> None:

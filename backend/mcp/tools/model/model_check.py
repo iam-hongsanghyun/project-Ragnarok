@@ -26,12 +26,12 @@ def _forge_gate(preview: dict[str, Any], effect: str, confirm: bool) -> dict[str
     annotations=_MUT,
     description=(
         "Write the project discount rate (fraction per year, 0.05 = 5 %) into the discount_rate column of every row that has an overnight_cost, so PyPSA annuitises each cost with it "
-        "(Forge, the Settings -> Discount rate action). overwrite=true also replaces a discount_rate a row already carries. Without confirm=true it returns the preview (the sheets it would rewrite, with row counts); "
+        "(Forge, the Settings -> Discount rate action). discount_rate is needed and has no default. overwrite=true also replaces a discount_rate a row already carries. Without confirm=true it returns the preview (the sheets it would rewrite, with row counts); "
         "re-call with confirm=true to write. Run it once after importing a model whose costs are overnight. "
         "The original rates are kept in the log (get_function_log): a repeat with another rate replaces the earlier fill, and remove_log_entry or go_back_in_log brings the originals back."
     ),
 )
-async def fill_discount_rate(discount_rate: float, overwrite: bool = False, confirm: bool = False) -> Any:
+async def fill_discount_rate(discount_rate: float | None = None, overwrite: bool = False, confirm: bool = False) -> Any:
     client = get_client()
     body = {"sessionId": client.session_id, "discountRate": discount_rate, "overwrite": overwrite}
     preview = await client._post("/api/forge/fill-discount-rate", {**body, "apply": False})

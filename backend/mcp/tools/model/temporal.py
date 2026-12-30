@@ -91,17 +91,18 @@ async def make_noncyclic_for_rolling(confirm: bool = False) -> Any:
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Change the time step / resolution (e.g. hourly to 3-hourly) and the date window: regenerate the snapshot index over [start,end] at step_hours and reindex every temporal sheet onto it. step_hours has no default. fill: 'tile' (cycle) or 'pad' (repeat last), needed only when the new window is longer than a series; without it that is an error. Dates like '2030-01-01'.",
+    description="Change the time step / resolution (e.g. hourly to 3-hourly) and the date window: regenerate the snapshot index over [start,end] at step_hours and reindex every temporal sheet onto it. start, end and step_hours are needed and have no default: one left out is refused, by the preview too, with the place to enter it. fill: 'tile' (cycle) or 'pad' (repeat last), needed only when the new window is longer than a series; without it that is an error. Dates like '2030-01-01'.",
 )
 async def retarget_snapshots(
-    start: str,
-    end: str,
-    step_hours: float,
+    start: str | None = None,
+    end: str | None = None,
+    step_hours: float | None = None,
     fill: str | None = None,
     confirm: bool = False,
 ) -> Any:
     client = get_client()
-    if _needs_confirm(cheap=False) and not confirm:
+    complete = None not in (start, end, step_hours)  # an incomplete call goes to the route, which refuses it before it reads the model
+    if complete and _needs_confirm(cheap=False) and not confirm:
         return _preview(
             f"Retarget snapshots to [{start}, {end}] @ {step_hours}h (fill={fill}).",
             {"start": start, "end": end, "stepHours": step_hours, "fill": fill},
