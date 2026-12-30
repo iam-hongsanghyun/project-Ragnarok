@@ -1424,7 +1424,10 @@ def test_plants_99(desk: Desk) -> None:
     desk.part.tool_with(session, "add_conversion", template_id="fuel_cell", anchor_bus="grid", name="cell", p_nom=50, discount_rate=0.07, values=numbers)
     for each in (session, desk.opened(session)):
         assert desk.row(each, "links", "cell")["p_nom"] == 100
-    assert desk.part.client.post("/api/build/conversion", json={"sessionId": desk.source, "templateId": "fuel_cell", "anchorBus": "grid", "extendable": True, "values": numbers}).status_code == 400
+    # Without a rate of its own the row takes the discount rate of the project.
+    desk.part.tool_with(session, "set_run_settings", values={"discountRate": 0.04})
+    body = {"templateId": "fuel_cell", "anchorBus": "grid", "name": "later", "extendable": True, "values": numbers}
+    assert desk.post(session, "conversion", **body)["fragment"]["sheets"]["links"][0]["discount_rate"] == 0.04
 
 
 def test_plants_100(desk: Desk) -> None:

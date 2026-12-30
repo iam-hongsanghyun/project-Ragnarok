@@ -1,4 +1,4 @@
-"""Chain paths and settings over HTTP and MCP: read, write, and a run that uses what was set (models of test_chain_paths)."""
+"""Chain paths and settings over HTTP and MCP: read, write, and a run that uses what was set (the 24 hours of ``_chain_small``)."""
 from __future__ import annotations
 
 import asyncio
@@ -15,15 +15,7 @@ from backend.app.project_settings import app_state
 from backend.app.session import model_store, session_store
 from backend.market.structure.stages.chain import paths, plans, settings
 from backend.run.scenarios import run_settings
-from backend.tests.market.structure.test_chain_paths import (
-    END,
-    MID,
-    STAMPS,
-    _cost,
-    _limit_plan,
-    _model,
-    _run,
-)
+from backend.tests._chain_small import END, HALF, MID, STAMPS, _cost, _limit_plan, _model, _run
 
 client = TestClient(app)
 LIMIT = {"kind": "yearly_limits", "name": "C-e_sum_max"}
@@ -74,7 +66,7 @@ def test_write_read_change_and_delete_a_plan() -> None:
     changed = _post("/api/chain/paths/set", {**LIMIT, "method": "target", "band": 0.5, "price": 35})["path"]
     assert (changed["band"], changed["ownBand"], changed["minPrice"], changed["points"]) == (0.5, 0.5, 35.0, 3)
     (full,) = _get(rows=True)["paths"]
-    assert [r["value"] for r in full["rows"]] == [0.0, 0.0, 10_000.0] and {r["price"] for r in full["rows"]} == {35}
+    assert [r["value"] for r in full["rows"]] == [0.0, 0.0, 1_200.0] and {r["price"] for r in full["rows"]} == {35}
     cleared = _post("/api/chain/paths/set", {**LIMIT, "band": "default", "method": "default"})["path"]
     assert cleared["ownBand"] is None and cleared["band"] == 0.25
     _post("/api/chain/paths/set", {**LIMIT, "rows": POINTS, "period": 2040, "band": 0.1})
@@ -88,7 +80,7 @@ def test_write_read_change_and_delete_a_plan() -> None:
 
 def test_one_plan_is_edited_without_touching_another() -> None:
     _post("/api/chain/paths/set", {**LIMIT, "rows": POINTS})
-    _post("/api/chain/paths/set", {"kind": "storage_level", "name": "R", "method": "hard", "rows": [{"time": END, "value": 0}, {"time": MID, "value": 10_000}]})
+    _post("/api/chain/paths/set", {"kind": "storage_level", "name": "R", "method": "hard", "rows": [{"time": END, "value": 0}, {"time": MID, "value": 1_200}]})
     _post("/api/chain/paths/set", {**LIMIT, "method": "price"})
     assert {p["name"]: p["method"] for p in _get()["paths"]} == {"C-e_sum_max": "price", "R": "hard"}
     (storage,) = _get(kind="storage_level", rows=True)["paths"]
@@ -143,25 +135,25 @@ def test_submit_keeps_the_settings_with_the_run_and_a_stated_option_wins() -> No
 
 def test_the_settings_decide_the_run() -> None:
     """Model A with too low a price: 12 per MWh, while C saves 20 in window 1. Going past the plan then costs 12*(1+band).
-    Band 0.25: 15 < 20, so window 1 takes all of C (2,400,000). Band 0.9: 22.8 > 20, so the plan is kept (700,000)."""
+    Band 0.25: 15 < 20, so window 1 takes all of C (288,000). Band 0.9: 22.8 > 20, so the plan is kept (84,000)."""
     plan = _limit_plan(12.0)
-    assert _cost(_run(_model(limit=True, plan=plan), chainSettings={"band": 0.25})) == pytest.approx(2_400_000, rel=1e-6)
-    assert _cost(_run(_model(limit=True, plan=plan), chainSettings={"band": 0.9})) == pytest.approx(700_000, rel=1e-6)
-    assert _cost(_run(_model(limit=True, plan=plan), chainSettings={"method": "hard"})) == pytest.approx(700_000, rel=1e-6)
+    assert _cost(_run(_model(limit=True, plan=plan), chainSettings={"band": 0.25})) == pytest.approx(288_000, rel=1e-6)
+    assert _cost(_run(_model(limit=True, plan=plan), chainSettings={"band": 0.9})) == pytest.approx(84_000, rel=1e-6)
+    assert _cost(_run(_model(limit=True, plan=plan), chainSettings={"method": "hard"})) == pytest.approx(84_000, rel=1e-6)
     # A plan's own band wins over the setting.
-    assert _cost(_run(_model(limit=True, plan=_limit_plan(12.0, band=0.9)), chainSettings={"band": 0.25})) == pytest.approx(700_000, rel=1e-6)
+    assert _cost(_run(_model(limit=True, plan=_limit_plan(12.0, band=0.9)), chainSettings={"band": 0.25})) == pytest.approx(84_000, rel=1e-6)
     # The floor does the same for a plan without a price.
     free = _limit_plan(0.0)
-    assert _cost(_run(_model(limit=True, plan=free), chainSettings={"priceFloor": 0.01})) == pytest.approx(2_400_000, rel=1e-6)
-    assert _cost(_run(_model(limit=True, plan=free), chainSettings={"priceFloor": 25.0})) == pytest.approx(700_000, rel=1e-6)
+    assert _cost(_run(_model(limit=True, plan=free), chainSettings={"priceFloor": 0.01})) == pytest.approx(288_000, rel=1e-6)
+    assert _cost(_run(_model(limit=True, plan=free), chainSettings={"priceFloor": 25.0})) == pytest.approx(84_000, rel=1e-6)
 
 
 def test_the_cap_share_decides_the_highest_price() -> None:
     """Load shedding at 1,000, dearest plant 200: the cap is share * 800. At 0.02 it is 16 < 20, so the plan is left."""
     plan = _limit_plan(190.0)
     shed = {"enableLoadShedding": True, "loadSheddingCost": 1000.0}
-    assert _cost(_run(_model(limit=True, plan=plan), chainSettings={"priceCapShare": 0.9}, **shed)) == pytest.approx(700_000, rel=1e-6)
-    assert _cost(_run(_model(limit=True, plan=plan), chainSettings={"priceCapShare": 0.02}, **shed)) == pytest.approx(2_400_000, rel=1e-6)
+    assert _cost(_run(_model(limit=True, plan=plan), chainSettings={"priceCapShare": 0.9}, **shed)) == pytest.approx(84_000, rel=1e-6)
+    assert _cost(_run(_model(limit=True, plan=plan), chainSettings={"priceCapShare": 0.02}, **shed)) == pytest.approx(288_000, rel=1e-6)
 
 
 # ── MCP ──────────────────────────────────────────────────────────────────────
@@ -209,7 +201,7 @@ def test_candidates_cover_every_source_of_a_limit() -> None:
 
 
 def test_the_stamps_of_the_models_are_the_ones_used_here() -> None:
-    assert STAMPS[100].isoformat() == MID
+    assert STAMPS[HALF].isoformat() == MID
 
 
 def test_place_maintenance_preview_apply_and_the_two_sheets() -> None:
@@ -218,7 +210,7 @@ def test_place_maintenance_preview_apply_and_the_two_sheets() -> None:
     from backend.mcp.tools.structure import chain as chain_tools
 
     model = _model(limit=True)
-    model["generators"][0] |= {"maintainable": True, "maintenance_duration": 48.0}
+    model["generators"][0] |= {"maintainable": True, "maintenance_duration": 24.0}
     model_store.save_model("default", model, filename="case.xlsx", scenario_name="")
     assert client.get("/api/chain/maintenance").json()["waiting"] == ["generators D"]
 
