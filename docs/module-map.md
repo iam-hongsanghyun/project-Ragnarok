@@ -376,6 +376,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `results/history` | `file/files` | export of a run |
 | `run/queue` | `structure/stages` | the solve worker runs the chain |
 | `run/queue` | `results/history` | a finished run is stored; the time estimate reads past runs |
+| `run/flow` | `results/analytics` | an extract box reads the KPIs of a stored run |
 | `run/flow` | `results/history` | Flow reads stored runs to extract duals/KPIs and cache solved branches |
 | `results/history` | `run/queue` | the files of the queue |
 | `run/scenarios` | `market/reserves`, `policy/constraints` | which run modes fit together; the constraint sheet |

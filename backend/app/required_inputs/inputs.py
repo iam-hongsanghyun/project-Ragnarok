@@ -117,6 +117,22 @@ def _nothing_to_credit(_cfg: Block, model: dict[str, Any]) -> bool:
     return not any(weather(str(g.get("carrier") or "")) for g in model.get("generators") or [])
 
 
+def _always_out(cfg: Block, model: dict[str, Any]) -> bool:
+    """Climate damage on top of the outage rate of a unit leaves it no hour in service."""
+    uplift = cfg.get("forRateUplift")
+    if not isinstance(uplift, dict):
+        return False
+    weather = weather_driven(model.get("carriers"))
+
+    def total(unit: dict[str, Any]) -> float:
+        own = unit.get("forced_outage_rate")
+        if not is_given(own) and weather(str(unit.get("carrier") or "")):
+            return 0.0  # it has a profile and no outages
+        return number(own if is_given(own) else cfg.get("forcedOutageRate")) + number(unit.get("partial_outage_rate")) + number(uplift[str(unit["name"])])
+
+    return any(total(g) >= 1 for g in model.get("generators") or [] if number(uplift.get(str(g.get("name")))) > 0)
+
+
 def _forecast_error(cfg: Block, _model: dict[str, Any]) -> bool:
     return any(number(v) > 0 for v in (*(cfg.get(k) for k in ("loadErrorPct", "windErrorPct", "solarErrorPct")), *(cfg.get("carrierErrorPct") or {}).values()))
 
@@ -179,6 +195,8 @@ INPUTS: tuple[Input, ...] = (
     Input("elccConfig", ("carriers",), "The carriers to credit (needed in a model without storage and without a weather-driven carrier)",
           f"Results > Reliability > {OUTAGE_STUDIES['elccConfig']}", _nothing_to_credit, verb="are"),
     Input("outageMcConfig", ("readoutVariability",), "The relative spread of the renewable profiles", "Results > Reliability > Outage Monte Carlo", _on("includeRenewableEnsemble")),
+    Input("outageMcConfig", ("maxTotalOutageRate",), "The highest total outage rate (the climate damage brings a unit to 1 or above: always out)",
+          "Results > Reliability > Outage Monte Carlo", _always_out),
     Input("convergenceConfig", ("maintenanceWeeks",), "The weeks of planned maintenance of each unit per year", "Results > Reliability > Convergence sampling",
           _on("maintenanceEnabled"), verb="are"),
     Input("correlatedSamplingConfig", ("loadSensitivity", "renewableSensitivity", "inflowSensitivity", "loadStd", "renewableStd", "inflowStd"),

@@ -284,7 +284,7 @@ def test_the_carbon_price_and_the_owner_column_of_the_project_arrive(project: Pr
 
 
 def test_the_climate_damage_of_a_unit_raises_its_outage_rate(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A damage of half the value of g a year is an outage rate of 0.5 on top of the 0 the study states."""
+    """A damage of half the value of g a year is an outage rate of 0.5 on top of the 0 the study states; on top of 0.5 g is always out and the limit is asked for."""
     monkeypatch.setitem(_fake_climada.FACTOR, "tropical_cyclone", 0.5)
     _fake_climada.install(monkeypatch)
     portfolio = Portfolio(currency="USD", assets=[Asset(name="g", lat=37.0, lon=127.0, value=1e6, vulnerabilityClass="gas")], scenario=ScenarioConfig())
@@ -292,6 +292,9 @@ def test_the_climate_damage_of_a_unit_raises_its_outage_rate(project: Project, m
     done = risk_store.store.submit_run(portfolio.sessionId, "physical", ["tropical_cyclone"], Scenario(rcp="rcp45", horizon=2050), {})
     assert done is not None and _fake_climada.wait(risk_store.store, portfolio.sessionId, done.id).status == "done"
     asked = {"enabled": True, "forcedOutageRate": 0, "mttrHours": 1, "nMembers": 1, "hoursPerYear": 24, "physicalRiskUplift": True, "physicalRiskSessionId": portfolio.sessionId}
+    project.open(small())
+    said = project.refusal(outageMcConfig={**asked, "forcedOutageRate": 0.5})
+    assert "highest total outage rate" in said and "outageMcConfig.maxTotalOutageRate" in said
     found = project.solve(small(), {"outageMcConfig": asked})["outageMc"]
     assert found["upliftApplied"] == {"g": 0.5}
     assert_allclose(found["eueDistribution"]["mean"], UNSERVED, rtol=1e-6)
