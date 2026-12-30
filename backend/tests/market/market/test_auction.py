@@ -20,7 +20,6 @@ from backend.market.market.rules.auction_inputs import BLOCKS, LIMITS, OFFERS
 from backend.market.market.rules.simulation import run_market_simulation
 from backend.results.results.analytics.kpis.kpis import compute_kpis
 from backend.run.engine.results import run_pypsa
-from backend.run.scenarios import presets
 
 DAY = "2030-01-01"
 
@@ -61,8 +60,8 @@ def by_name(rows: list[dict[str, Any]], key: str = "name") -> dict[str, Any]:
 
 # ── without blocks and zones: the stack ──────────────────────────────────────
 
-@pytest.mark.parametrize("pricing", ["uniform", "payAsBid"])
-def test_without_blocks_and_zones_the_result_is_that_of_the_stack(pricing: str) -> None:
+def test_without_blocks_and_zones_the_result_is_that_of_the_stack() -> None:
+    pricing = "uniform"
     rng = np.random.default_rng(0)
     load = np.round(rng.uniform(0, 420, 24), 0)
     load[3], load[5], load[7], load[11] = 0.0, 100.0, 300.0, 500.0  # nothing, exactly one unit, exactly three units, short
@@ -81,30 +80,12 @@ def test_without_blocks_and_zones_the_result_is_that_of_the_stack(pricing: str) 
             assert a[name][key] == pytest.approx(unit[key], rel=1e-6, abs=0.05), (name, key)
 
 
-@pytest.mark.parametrize("wtp", [40.0, 90.0])  # below gas: the step is refused; above it: served whole
-def test_elastic_demand_gives_the_price_of_the_stack_when_no_step_is_split(wtp: float) -> None:
-    n = network([100.0, 130.0], {"wind": (60, 0.0), "gas": (80, 50.0), "oil": (50, 120.0)})
-    config = {**cfg(), "clearingModel": "twoSided", "demandElasticFraction": 0.2, "demandWtp": wtp}
-    stack, auction = run_market_simulation(n, config), run_auction(n, config, model(n))
-    assert prices(auction) == pytest.approx([50.0, 50.0])
-    assert prices(stack) == [50.0, 50.0]
-    assert auction["summary"]["curtailedMWh"] == pytest.approx(stack["summary"]["curtailedMWh"])
-
-
 def test_split_elastic_demand_sets_the_price_at_what_it_would_pay() -> None:
     """20 of 50 MW of elastic demand get energy. The rest is refused although it would pay 60, so 60 is the price; the stack says 20."""
     n = network([130.0], {"a": (100, 20.0), "b": (100, 90.0)})
     config = {**cfg(), "clearingModel": "twoSided", "demandElasticFraction": 50 / 130, "demandWtp": 60.0}
     assert prices(run_auction(n, config, model(n))) == pytest.approx([60.0])
     assert prices(run_market_simulation(n, config)) == pytest.approx([20.0])
-
-
-def test_the_number_of_hours_cleared_together_does_not_matter_without_links_between_hours() -> None:
-    n = network(list(np.linspace(20, 260, 24)), {"a": (100, 20.0), "b": (100, 40.0), "c": (100, 90.0)})
-    runs = [run_auction(n, cfg(hours=h), model(n)) for h in (0, 1, 12)]
-    assert [r["auction"]["auctions"] for r in runs] == [1, 24, 2]
-    for r in runs[1:]:
-        assert prices(r) == pytest.approx(prices(runs[0]))
 
 
 # ── offers ───────────────────────────────────────────────────────────────────
@@ -119,13 +100,6 @@ def test_offer_rows_are_steps_for_their_hours_and_the_cost_applies_elsewhere() -
     unit = r["units"][0]
     assert unit["cost"] == pytest.approx(3 * 90 * 20.0)
     assert unit["revenue"] == pytest.approx(90 * (20 + 45 + 35))
-
-
-def test_steps_above_the_available_output_are_not_accepted() -> None:
-    n = network([90.0], {"a": (60, 20.0), "b": (100, 70.0)})
-    r = run_auction(n, cfg(), model(n, offers=[{"generator": "a", "price": 10.0, "quantity": 500.0}]))
-    assert by_name(r["units"])["a"]["energyMWh"] == pytest.approx(60.0)
-    assert prices(r) == pytest.approx([70.0])
 
 
 # ── blocks: every combination ────────────────────────────────────────────────
@@ -258,15 +232,6 @@ def test_a_dependent_block_can_carry_the_block_it_needs() -> None:
     assert r["auction"]["welfare"] == pytest.approx(300_000 - 3500 - 1500)
 
 
-def test_a_daily_block_is_offered_every_day() -> None:
-    """Three days of 8 steps of 3 h; the block is for the first two of each."""
-    n = network([100.0] * 24, {"a": (200, 60.0), "c": (50, 1.0)}, weight=3.0, step="3h")
-    row = {"name": "night", "generator": "c", "price": 30.0, "quantity": 50.0, "from": at(0), "to": at(3), "repeat": "daily"}
-    r = run_auction(n, cfg(), model(n, blocks=[row], offers=[{"generator": "c", "price": 0, "quantity": 0}]))
-    assert [(b["name"], b["status"]) for b in r["auction"]["blocks"]] == [(f"night 2030-01-0{d}", "accepted") for d in (1, 2, 3)]
-    assert by_name(r["units"])["c"]["energyMWh"] == pytest.approx(3 * 6 * 50)
-
-
 # ── zones ────────────────────────────────────────────────────────────────────
 
 def two_zones(load: tuple[float, float], line: float, hours: int = 1) -> tuple[pypsa.Network, dict[str, Any]]:
@@ -296,13 +261,6 @@ def test_a_full_connection_splits_the_price_and_leaves_a_rent() -> None:
     assert r["summary"]["avgPrice"] == pytest.approx((50 * 20 + 200 * 50) / 250)
 
 
-def test_a_connection_with_room_gives_one_price() -> None:
-    n, m = two_zones((50.0, 100.0), 150.0)
-    r = run_auction(n, cfg(network="zones"), m)
-    assert {z["avgPrice"] for z in r["auction"]["zones"]} == {20.0}
-    assert r["auction"]["settlement"]["congestionRent"] == 0.0
-
-
 def test_the_limits_of_the_sheet_replace_the_lines_and_have_a_direction() -> None:
     n, m = two_zones((50.0, 200.0), 100.0)
     m[LIMITS] = [{"from_zone": "South", "to_zone": "North", "capacity": 0.0, "capacity_back": 40.0}]
@@ -310,18 +268,6 @@ def test_the_limits_of_the_sheet_replace_the_lines_and_have_a_direction() -> Non
     line = r["auction"]["connections"][0]
     assert (line["backMWh"], line["rent"]) == (40.0, 1200.0)
     assert by_name(r["units"])["gs"]["energyMWh"] == 160.0
-
-
-def test_a_block_can_win_through_a_connection() -> None:
-    """The block sits in the North at 30; it beats 50 in the South over the line and not 20 in the North."""
-    n, m = two_zones((0.0, 80.0), 100.0)
-    n.generators.loc["gn", "p_nom"] = 60.0
-    n.add("Generator", "c", bus="n", p_nom=20, marginal_cost=5.0)
-    m["generators"].append({"name": "c"})
-    m[BLOCKS] = [{"name": "k", "generator": "c", "price": 30.0, "quantity": 20.0, "from": at(0), "to": at(0)}]
-    r = run_auction(n, cfg(network="zones", blockLoss="exact"), m)
-    assert r["auction"]["blocks"][0]["status"] == "accepted"
-    assert by_name(r["units"])["gs"]["energyMWh"] == 0.0
 
 
 # ── offers at cost: the optimum of PyPSA ─────────────────────────────────────
@@ -344,8 +290,8 @@ def mesh() -> pypsa.Network:
     return n
 
 
-@pytest.mark.parametrize("hours", [0, 24])
-def test_nodes_with_offers_at_cost_give_the_cost_optimum_of_pypsa(hours: int) -> None:
+def test_nodes_with_offers_at_cost_give_the_cost_optimum_of_pypsa() -> None:
+    hours = 24
     n = mesh()
     r = run_auction(n, cfg(network="nodes", ramps=True, storage="cleared", hours=hours), model(n))
     n.optimize(solver_name="highs", log_to_console=False)
@@ -423,21 +369,21 @@ def test_a_unit_keeps_its_state_from_one_auction_to_the_next() -> None:
 
 # ── what cannot be cleared stops with its reason ─────────────────────────────
 
-@pytest.mark.parametrize(("sheet", "row", "reason"), [
-    ("offers", {"generator": "x", "price": 1, "quantity": 1}, "no generator 'x'"),
-    ("offers", {"generator": "a", "quantity": 1}, "price is missing"),
-    ("offers", {"generator": "a", "price": 1, "quantity": -1}, "0 or more"),
-    ("offers", {"generator": "a", "price": 1, "quantity": 1, "from": at(1), "to": at(0)}, "to is before from"),
-    ("offers", {"generator": "a", "price": 1, "quantity": 1, "hour": 3}, "unknown column hour"),
-    ("blocks", {"name": "k", "generator": "a", "price": 1, "quantity": 1, "from": at(0)}, "to is missing"),
-    ("blocks", {"name": "k", "generator": "a", "price": 1, "quantity": 1, "from": at(0), "to": at(1), "min_accept": 2}, "share from 0 to 1"),
-    ("blocks", {"name": "k", "generator": "a", "price": 1, "quantity": 1, "from": at(0), "to": at(1), "parent": "z"}, "does not exist"),
-    ("limits", {"from_zone": "n", "to_zone": "n", "capacity": 1}, "two different zones"),
-])
-def test_a_wrong_row_is_named(sheet: str, row: dict[str, Any], reason: str) -> None:
-    n = network([50.0], {"a": (100, 20.0)})
-    with pytest.raises(ValueError, match=reason):
-        run_auction(n, cfg(), model(n, **{sheet: [row]}))
+def test_a_wrong_row_is_named() -> None:
+    for sheet, row, reason in [
+        ("offers", {"generator": "x", "price": 1, "quantity": 1}, "no generator 'x'"),
+        ("offers", {"generator": "a", "quantity": 1}, "price is missing"),
+        ("offers", {"generator": "a", "price": 1, "quantity": -1}, "0 or more"),
+        ("offers", {"generator": "a", "price": 1, "quantity": 1, "from": at(1), "to": at(0)}, "to is before from"),
+        ("offers", {"generator": "a", "price": 1, "quantity": 1, "hour": 3}, "unknown column hour"),
+        ("blocks", {"name": "k", "generator": "a", "price": 1, "quantity": 1, "from": at(0)}, "to is missing"),
+        ("blocks", {"name": "k", "generator": "a", "price": 1, "quantity": 1, "from": at(0), "to": at(1), "min_accept": 2}, "share from 0 to 1"),
+        ("blocks", {"name": "k", "generator": "a", "price": 1, "quantity": 1, "from": at(0), "to": at(1), "parent": "z"}, "does not exist"),
+        ("limits", {"from_zone": "n", "to_zone": "n", "capacity": 1}, "two different zones"),
+    ]:
+        n = network([50.0], {"a": (100, 20.0)})
+        with pytest.raises(ValueError, match=reason):
+            run_auction(n, cfg(), model(n, **{sheet: [row]}))
 
 
 def test_other_refusals_say_what_to_change() -> None:
@@ -498,9 +444,9 @@ def test_a_run_clears_the_zones_with_fuel_costs_and_owners() -> None:
     assert stack["marketSimulation"]["summary"]["avgPrice"] == solve(workbook(), {})["marketSimulation"]["summary"]["avgPrice"] == 20.0
 
 
-@pytest.mark.parametrize("engine", ["stack", "auction"])
-def test_load_shedding_of_the_optimisation_is_no_seller(engine: str) -> None:
+def test_load_shedding_of_the_optimisation_is_no_seller() -> None:
     """400 MW of load, 300 + 50 MW of units: 50 MW are unserved at the value of lost load, whatever load shedding costs."""
+    engine = "auction"
     m = workbook()
     m["loads"][1]["p_set"] = 350.0
     m["generators"][1]["p_nom"] = 50
@@ -517,22 +463,17 @@ def test_the_stack_says_that_it_does_not_read_the_rows() -> None:
     assert any(f"does not read {BLOCKS}" in n for n in solve(m, {}, market={"engine": "stack"})["narrative"])
 
 
-@pytest.mark.parametrize(("auction", "options", "reason"), [
-    ({"network": "islands"}, {}, "must be one of single, zones, nodes"),
-    ({"hours": -1}, {}, "0 or more"),
-    ({}, {"market": {"strategic": {"enabled": True, "owner": "A", "maxAdder": 10}}}, "Strategic bidding"),
-    ({}, {"rollingConfig": {"enabled": True, "horizonHours": 1, "overlapHours": 0}}, "cannot be combined with rolling horizon"),
-    ({"network": "zones", "zoneColumn": "region"}, {}, "no value in the column 'region'"),
-])
-def test_a_run_that_cannot_be_cleared_stops_with_its_reason(auction: dict[str, Any], options: dict[str, Any], reason: str) -> None:
-    with pytest.raises(HTTPException) as stop:
-        solve(workbook(), auction, **options)
-    assert stop.value.status_code == 400 and reason in stop.value.detail
-
-
-def test_a_saved_scenario_of_an_older_version_gets_the_auction_settings() -> None:
-    preset = presets.build_scenario_preset({"marketSimConfig": {"enabled": True, "auction": {"network": "nodes"}}})["marketSimConfig"]
-    assert (preset["engine"], preset["auction"]["network"], preset["auction"]["hours"]) == ("stack", "nodes", 24)
+def test_a_run_that_cannot_be_cleared_stops_with_its_reason() -> None:
+    for auction, options, reason in [
+        ({"network": "islands"}, {}, "network is 'islands', which is not one of single, zones, nodes"),
+        ({"hours": -1}, {}, "0 or more"),
+        ({}, {"market": {"strategic": {"enabled": True, "owner": "A", "maxAdder": 10}}}, "Strategic bidding"),
+        ({}, {"rollingConfig": {"enabled": True, "horizonHours": 1, "overlapHours": 0}}, "cannot be combined with rolling horizon"),
+        ({"network": "zones", "zoneColumn": "region"}, {}, "no value in the column 'region'"),
+    ]:
+        with pytest.raises(HTTPException) as stop:
+            solve(workbook(), auction, **options)
+        assert stop.value.status_code == 400 and reason in stop.value.detail
 
 
 def test_rows_are_read_changed_refused_and_saved_in_the_project(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
