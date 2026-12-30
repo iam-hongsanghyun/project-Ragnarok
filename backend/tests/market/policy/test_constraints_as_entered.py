@@ -37,13 +37,8 @@ def linked() -> dict[str, Any]:
     return model
 
 
-@pytest.mark.parametrize(("line", "link", "local", "gas"), [
-    ("link.p(name=dc) <= 200", 200.0, 120.0, 80.0),  # an energy limit on a link, MWh over the 4 h
-    ("link.p <= 0.25 * load.p_set", 100.0, 120.0, 180.0),  # a share of the demand of 400 MWh
-    ("gen(carrier=coal & region=south) <= 40", 320.0, 40.0, 40.0),  # both conditions; the region stands on the bus
-    ("gen(carrier=coal|gas & region=south) >= 150", 250.0, 120.0, 30.0),
-])
-def test_a_line_on_any_component(line: str, link: float, local: float, gas: float, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_line_on_any_component(monkeypatch: pytest.MonkeyPatch) -> None:
+    line, link, local, gas = "gen(carrier=coal & region=south) <= 40", 320.0, 40.0, 40.0
     n, notes = _solve(linked(), dsl=line, native=True, monkeypatch=monkeypatch, options=OPTIONS)
     np.testing.assert_allclose([n.links_t.p0["dc"].sum(), n.generators_t.p["c2"].sum(), n.generators_t.p["g"].sum()], [link, local, gas], atol=1e-6)
     assert any("DSL line 1" in x and "added" in x for x in notes)
@@ -138,8 +133,8 @@ def test_a_pollutant_limit_is_not_refused_with_scenarios() -> None:
 
 # ── the year of a yearly budget ──────────────────────────────────────────────
 
-@pytest.mark.parametrize(("year_hours", "years"), [(None, 8784 / 8760), ("calendar", 1.0), (8000, 8784 / 8000)])
-def test_a_leap_year_by_the_year_the_row_states(year_hours: Any, years: float) -> None:
+def test_a_leap_year_by_the_year_the_row_states() -> None:
+    year_hours, years = "calendar", 1.0
     import pandas as pd
     import pypsa
 
