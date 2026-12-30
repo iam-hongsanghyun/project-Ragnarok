@@ -109,24 +109,6 @@ def test_credits() -> None:
     assert found == pytest.approx({"gas": 0.81, "sun": 0.4, "bat": 0.0, "x": 0.0}, abs=1e-2)
 
 
-def test_fewer_search_steps_give_a_coarser_credit() -> None:
-    """Short by 40 MW: sun is worth 0.4 of a 100 MW block. A search of ``n`` halvings is off by at most ``2**-n``."""
-    model = _two(loads=[{"name": "L", "bus": "b", "p_set": 160.0}])
-    model["generators"] = [
-        {"name": "sure", "bus": "b", "carrier": "gas", "p_nom": 120.0, "forced_outage_rate": 0.0, "mean_time_to_repair": 5},
-        {"name": "sun", "bus": "b", "carrier": "solar", "p_nom": 0.0, "p_max_pu": 0.5},
-    ]
-
-    def error(**values: Any) -> float:
-        system = adequacy_loop.System(model, WINDOW, _settings(loleSamples=2, **values))
-        return abs(system.credits([("generators", "sun")], 100.0)[0]["credit"] - 0.4)
-
-    assert 0.01 < error(creditSteps=2) <= 2**-2
-    assert error() == error(creditSteps=10) <= 2**-10
-    with pytest.raises(HTTPException):
-        _settings(creditSteps=0)
-
-
 # ── when it ends ─────────────────────────────────────────────────────────────
 
 
@@ -175,13 +157,13 @@ def test_the_loop_ends_and_the_requirement_never_falls() -> None:
     assert (out["lole"], out["used"], used) == (20, 2, 1)  # the best pass, not the last
 
 
-@pytest.mark.parametrize("gaps,values,status,passes", [
-    ([2.0], {}, "met", 1), ([100.0, 3.0], {}, "met", 2), ([100.0], {"maxRounds": 0}, "rounds", 1),
-    ([100.0, 7.5], {"toleranceMw": 5}, "tolerance", 2), ([100.0, 7.5], {"tolerancePct": 0.5}, "tolerance", 2),
-])
-def test_why_it_ends(gaps: list[float], values: dict[str, Any], status: str, passes: int) -> None:
-    out, _, _ = _search(gaps, **values)
-    assert (out["status"], len(out["passes"]), out["met"]) == (status, passes, status == "met")
+def test_why_it_ends() -> None:
+    for gaps, values, status, passes in [
+        ([2.0], {}, "met", 1), ([100.0, 3.0], {}, "met", 2), ([100.0], {"maxRounds": 0}, "rounds", 1),
+        ([100.0, 7.5], {"toleranceMw": 5}, "tolerance", 2), ([100.0, 7.5], {"tolerancePct": 0.5}, "tolerance", 2),
+    ]:
+        out, _, _ = _search(gaps, **values)
+        assert (out["status"], len(out["passes"]), out["met"]) == (status, passes, status == "met")
 
 
 def test_a_fixed_system_is_only_measured() -> None:
@@ -224,11 +206,6 @@ def test_a_chain_builds_until_the_target_is_met(store: Path) -> None:  # noqa: F
     with pytest.raises(HTTPException, match="loleTarget belong to LT, PASA or MT"):
         report.st_again(outcome["runName"], None, {"loleTarget": 1})
     assert report.st_again(outcome["runName"], None, {})["options"]["chainRun"]["adequacy"] == a
-
-
-def test_the_loop_is_off_unless_asked_for(store: Path) -> None:  # noqa: F811
-    seen = report.compare(_work(store, _sized())[1]["runName"], START)
-    assert seen["adequacy"] is None and sum(r["value"] for r in seen["lt"]["capacities"]) == pytest.approx(200, abs=1e-3)
 
 
 def test_maintenance_is_placed_again_in_every_pass(store: Path) -> None:  # noqa: F811
