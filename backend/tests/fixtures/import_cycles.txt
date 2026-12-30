@@ -1,6 +1,5 @@
 analysis/bidding -> analysis/company
 analysis/bidding -> market/rules
-analysis/company -> policy/carbon
 analysis/company -> results/analytics
 analysis/contracts -> analysis/bidding
 app/journal -> app/project_settings
@@ -14,13 +13,11 @@ app/session -> app/project_settings
 app/session -> run/engine/network
 app/session -> run/engine/pypsa_schema
 demand/flexible -> results/analytics
-demand/flexible -> structure/stages
 file/files -> results/history
 file/files -> run/queue
 file/files -> run/scenarios
 generation/plants -> market/fuel
 generation/plants -> run/queue
-generation/plants -> structure/stages
 market/companies -> market/contracts
 market/companies -> market/rules
 market/companies -> policy/carbon

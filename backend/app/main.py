@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.hook_registry.table import use
 
+mh = use("hook_registry.module_hooks")
 _install_log_capture = use("server.install")
 _export_sweeper = use("history._export_sweeper")
 _cors_kwargs = use("app.cors_kwargs")
@@ -162,7 +163,6 @@ _forge_routes = use("forge.routes")
 _build_routes = use("build.routes")
 _model_check_routes = use("check.routes")
 _workbook_routes = use("session.routes_fragment")
-_annual_budgets_run_routes = use("annual_budgets.routes_run")
 _company_routes = use("company.routes")
 _analysis_routes = use("analysis_analytics.routes")
 _asset_result_routes = use("assets.routes")
@@ -180,7 +180,9 @@ app.include_router(_comparison_routes.router)
 app.include_router(_kpi_routes.router)
 app.include_router(_company_routes.router)
 app.include_router(_stored_run_routes.period_router)
-app.include_router(_annual_budgets_run_routes.router)
+with mh.part_may_be_absent():
+    _annual_budgets_run_routes = use("annual_budgets.routes_run")
+    app.include_router(_annual_budgets_run_routes.router)
 app.include_router(_asset_result_routes.router)
 app.include_router(_analysis_routes.router)
 app.include_router(_pivot_routes.router)
@@ -250,39 +252,53 @@ _procurement_router = use("procurement.routes")
 app.include_router(_procurement_router.router)
 _flexibility_value_router = use("flexible.routes_value")
 app.include_router(_flexibility_value_router.router)
-_market_studies_router = use("rules.routes")  # (sheets of the auction)
-app.include_router(_market_studies_router.router)
+with mh.part_may_be_absent():
+    _market_studies_router = use("rules.routes")  # (sheets of the auction)
+    app.include_router(_market_studies_router.router)
 # Market simulation: finance of candidate projects and the effect of policies on it.
-_project_finance_router = use("project_finance.routes")
-app.include_router(_project_finance_router.router)
+with mh.part_may_be_absent():
+    _project_finance_router = use("project_finance.routes")
+    app.include_router(_project_finance_router.router)
 # Market simulation: one day of dispatch and its price.
-_market_dispatch_router = use("market_dispatch.routes")
-app.include_router(_market_dispatch_router.router)
+with mh.part_may_be_absent():
+    _market_dispatch_router = use("market_dispatch.routes")
+    app.include_router(_market_dispatch_router.router)
 # Market simulation: the price a yearly decision can expect when no daily market has run.
-_market_capacity_limits_router = use("build_limits.routes")
-app.include_router(_market_capacity_limits_router.router)
-_market_price_outlook_router = use("market_price_outlook.routes")
-app.include_router(_market_price_outlook_router.router)
+with mh.part_may_be_absent():
+    _market_capacity_limits_router = use("build_limits.routes")
+    app.include_router(_market_capacity_limits_router.router)
+with mh.part_may_be_absent():
+    _market_price_outlook_router = use("market_price_outlook.routes")
+    app.include_router(_market_price_outlook_router.router)
 # Market simulation: optimisation in the place of the actors, and the three ways side by side.
-_market_baseline_router = use("market_baseline.routes")
-app.include_router(_market_baseline_router.router)
+with mh.part_may_be_absent():
+    _market_baseline_router = use("market_baseline.routes")
+    app.include_router(_market_baseline_router.router)
 # Market simulation: the clock with its runs, and the ledger.
-_market_clock_router = use("market_clock.routes")
-app.include_router(_market_clock_router.router)
-_market_game_router = use("market_game.routes")
-app.include_router(_market_game_router.router)
-_market_ledger_router = use("market_ledger.routes")
-app.include_router(_market_ledger_router.router)
-_market_rules_router = use("rules.market_routes")
-app.include_router(_market_rules_router.router)
-_company_rules_router = use("companies.rules_routes")
-app.include_router(_company_rules_router.router)
-_market_policies_router = use("market_policies.routes")
-app.include_router(_market_policies_router.router)
-_market_contracts_router = use("market_contracts.routes")
-app.include_router(_market_contracts_router.router)
-_market_tariffs_router = use("market_tariffs.routes")
-app.include_router(_market_tariffs_router.router)
+with mh.part_may_be_absent():
+    _market_clock_router = use("market_clock.routes")
+    app.include_router(_market_clock_router.router)
+with mh.part_may_be_absent():
+    _market_game_router = use("market_game.routes")
+    app.include_router(_market_game_router.router)
+with mh.part_may_be_absent():
+    _market_ledger_router = use("market_ledger.routes")
+    app.include_router(_market_ledger_router.router)
+with mh.part_may_be_absent():
+    _market_rules_router = use("rules.market_routes")
+    app.include_router(_market_rules_router.router)
+with mh.part_may_be_absent():
+    _company_rules_router = use("companies.rules_routes")
+    app.include_router(_company_rules_router.router)
+with mh.part_may_be_absent():
+    _market_policies_router = use("market_policies.routes")
+    app.include_router(_market_policies_router.router)
+with mh.part_may_be_absent():
+    _market_contracts_router = use("market_contracts.routes")
+    app.include_router(_market_contracts_router.router)
+with mh.part_may_be_absent():
+    _market_tariffs_router = use("market_tariffs.routes")
+    app.include_router(_market_tariffs_router.router)
 _piecewise_router = use("piecewise.routes")
 app.include_router(_piecewise_router.router)
 
@@ -308,14 +324,18 @@ app.include_router(_p2x_router.router)
 # The composite plant builder (one endpoint per action); generation, storage and demand register their plant types in their hooks.
 _plants_router = use("composites.routes")
 _cofiring_options = use("plants_generation.options")  # (registers options.cofiringConfig)
-_carbon_pricing_routes = use("carbon_pricing.routes")
-app.include_router(_carbon_pricing_routes.router)
-_annual_budgets_routes = use("annual_budgets.routes")
-app.include_router(_annual_budgets_routes.router)
-_pollutants_routes = use("emissions.routes")  # (SOx, NOx, dust: factors, prices, limits, abatement)
-app.include_router(_pollutants_routes.router)
-_fuel_costs_router = use("fuel.routes")
-app.include_router(_fuel_costs_router.router)
+with mh.part_may_be_absent():
+    _carbon_pricing_routes = use("carbon_pricing.routes")
+    app.include_router(_carbon_pricing_routes.router)
+with mh.part_may_be_absent():
+    _annual_budgets_routes = use("annual_budgets.routes")
+    app.include_router(_annual_budgets_routes.router)
+with mh.part_may_be_absent():
+    _pollutants_routes = use("emissions.routes")  # (SOx, NOx, dust: factors, prices, limits, abatement)
+    app.include_router(_pollutants_routes.router)
+with mh.part_may_be_absent():
+    _fuel_costs_router = use("fuel.routes")
+    app.include_router(_fuel_costs_router.router)
 _stepping_options = use("options.stepping")  # (registers options.rollingConfig and samplingConfig)
 _temporal_routes = use("time.routes")
 app.include_router(_temporal_routes.router)
@@ -335,10 +355,12 @@ _flex_demand_routes = use("flexible.routes_flex")
 app.include_router(_flex_demand_routes.router)
 _ev_fleet_router = use("ev.routes")  # (EV fleets: smart charging and V2G rows)
 app.include_router(_ev_fleet_router.router)
-_control_panel_router = use("control_panel.routes")
-app.include_router(_control_panel_router.router)
-_chain_router = use("chain.routes")
-app.include_router(_chain_router.router)
+with mh.part_may_be_absent():
+    _control_panel_router = use("control_panel.routes")
+    app.include_router(_control_panel_router.router)
+with mh.part_may_be_absent():
+    _chain_router = use("chain.routes")
+    app.include_router(_chain_router.router)
 app.include_router(_plants_router.router)
 _screening_router = use("screening.routes")  # (a part of Siting; its place keeps the order of the routes)
 app.include_router(_screening_router.router)

@@ -246,10 +246,29 @@ def declared_payload_keys() -> tuple[str, ...]:
 
 # ── discovery ────────────────────────────────────────────────────────────────
 
+@contextlib.contextmanager
+def part_may_be_absent() -> Iterator[None]:
+    """Passes over the block when the folder of a whole part is not there, so the app starts without it.
+
+    Only the folder of a part (``backend/paths.py``) or the one above it: a file that is missing inside a part is a fault and is raised.
+    """
+    parts = {f"backend.{folder.replace('/', '.')}" for folder in PART_FOLDERS}
+    try:
+        yield
+    except ModuleNotFoundError as exc:
+        if exc.name not in parts | {name.rpartition(".")[0] for name in parts} - {"backend"}:
+            raise
+
+
 def _part_dirs(roots: Iterable[str] | None) -> Iterator[tuple[str, Path]]:
     """``(package, folder)`` of every part, without importing the part. A part that is not there is passed over."""
     for name in [f"backend.{folder.replace('/', '.')}" for folder in PART_FOLDERS] if roots is None else roots:
-        spec = importlib.util.find_spec(name)
+        try:
+            spec = importlib.util.find_spec(name)
+        except ModuleNotFoundError as exc:  # the folder above the part is not there
+            if not name.startswith(f"{exc.name}."):
+                raise
+            spec = None
         for folder in (spec.submodule_search_locations or ()) if spec else ():
             yield name, Path(folder)
 

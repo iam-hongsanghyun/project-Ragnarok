@@ -345,14 +345,11 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | From | To | Reason |
 |---|---|---|
 | `analysis/bidding` | `market/rules` | strategic bidding clears the market by its rule |
-| `analysis/company` | `policy/carbon` | `finance.py` alone, for `effective_marginal_cost`; goes when it imports it from `backend/run/engine/emission_charges` |
 | `analysis/company` | `results/analytics` | its routes read a stored run |
 | `demand/flexible` | `market/reserves` | flexible demand holds reserve |
 | `demand/flexible` | `results/analytics` | its value at the prices of a stored run |
-| `demand/flexible` | `structure/stages` | the use of an earlier stage in a rolling run |
 | `demand/p2x` | `results/history` | result tables of a stored run |
-| `generation/plants` | `market/fuel`, `market/reserves` | a plant with operating configurations holds reserve, and its O&M is told apart from a fuel price on its Link |
-| `generation/plants` | `structure/stages` | the level of a dam follows the plan of an earlier stage |
+| `generation/plants` | `market/fuel` | the O&M of a plant is told apart from a fuel price on its Link |
 | `market/companies` | `policy/carbon`, `policy/support` | a project and the ledger count the carbon price, certificates and support |
 | `market/companies` | `structure/stages` | the ledger and the limits on new capacity read the state and settings of a market run; the rules name the parts that decide |
 | `market/contracts` | `policy/carbon`, `policy/support` | the price range of a PPA counts the carbon price, certificates and obligations |

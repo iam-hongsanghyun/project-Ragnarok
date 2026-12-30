@@ -20,7 +20,6 @@ store = use("log_app.store")
 validate_model = use("network_engine.validate_model")
 model_store = use("session.model_store")
 limits = use("project_settings.limits")
-consistency_report = use("constraints.consistency_report")
 submit = use("queue.submit")
 
 validate_router = APIRouter()
@@ -130,7 +129,7 @@ class ConsistencyRequest(_SessionBody):
 @analysis_router.post("/api/analysis/consistency")
 def consistency(req: ConsistencyRequest) -> dict[str, Any]:
     """PyPSA ``n.consistency_check`` on the session model: errors and warnings, no solve."""
-    return consistency_report(
+    return use("constraints.consistency_report")(
         _model(req.sessionId), req.scenario, req.options, strict=req.strict, check_dtypes=req.checkDtypes
     )
 
