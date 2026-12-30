@@ -6,6 +6,7 @@ another sheet reaches the function that reads it.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -91,9 +92,13 @@ def _turbine(desk: Desk, _said: dict[str, Any]) -> None:
     assert_allclose(cost(desk.solve()), 43 * ENERGY, rtol=1e-6)
 
 
-def _sized_turbine(desk: Desk, _said: dict[str, Any]) -> None:
-    """cost = K * (a(r, n) + fom) * 80 MW * (24 / 8760) + fuel / eta * E, with K = 50 000 per MW of electricity, r = 8 %, n = 25, fom = 2 % and eta = 0.5."""
-    assert_allclose(cost(desk.solve()), 50_000 * (annuity(RATE, 25) + 0.02) * DAY * YEARS + 40 * ENERGY, rtol=1e-6)
+def _sized_turbine(years: float) -> Callable[[Desk, dict[str, Any]], None]:
+    """cost = K * (a(r, n) + fom) * 80 MW * (24 / 8760) + fuel / eta * E, with K = 50 000 per MW of electricity, r = 8 %, fom = 2 % and eta = 0.5; a = r without an end."""
+
+    def check(desk: Desk, _said: dict[str, Any]) -> None:
+        assert_allclose(cost(desk.solve()), 50_000 * (annuity(RATE, years) + 0.02) * DAY * YEARS + 40 * ENERGY, rtol=1e-6)
+
+    return check
 
 
 def _chp(desk: Desk, _said: dict[str, Any]) -> None:
@@ -156,13 +161,15 @@ def _written_units(desk: Desk, said: dict[str, Any]) -> None:
 
 
 STEPS: dict[str, Step] = {
-    "gas turbine": Step("/api/build/conversion", {"templateId": "ccgt", "anchorBus": "b", "pNom": 100, "values": {"capitalCost": 50_000, "lifetime": 25, "fuelCost": 20}}, {
+    "gas turbine": Step("/api/build/conversion", {"templateId": "ccgt", "anchorBus": "b", "pNom": 100, "values": {"capitalCost": 50_000, "fuelCost": 20}}, {
         "pNom": ("capacity", "Add conversion technology"), "values.fuelCost": ("fuel price", "Add conversion technology"),
-        "values.capitalCost": ("capital cost", "Add conversion technology"), "values.lifetime": ("lifetime", "Add conversion technology")},
+        "values.capitalCost": ("capital cost", "Add conversion technology")},
         _turbine, {"values": {"efficiency": 0.5, "marginalCost": 3}}, _dear),
     "gas turbine, sized": Step("/api/build/conversion", {
-        "templateId": "ccgt", "anchorBus": "b", "extendable": True, "values": {"capitalCost": 50_000, "lifetime": 25, "fuelCost": 20}}, {
-        "values.capitalCost": ("capital cost", "Add conversion technology")}, _sized_turbine, {"discountRate": RATE, "values": {"efficiency": 0.5, "fomPct": 2}}, _dear),
+        "templateId": "ccgt", "anchorBus": "b", "extendable": True, "values": {"capitalCost": 50_000, "fuelCost": 20}}, {
+        "values.capitalCost": ("capital cost", "Add conversion technology")}, _sized_turbine(25), {"discountRate": RATE, "values": {"efficiency": 0.5, "fomPct": 2, "lifetime": 25}}, _dear),
+    "gas turbine, sized, without an end": Step("/api/build/conversion", {"templateId": "ocgt", "anchorBus": "b", "extendable": True, "values": {"capitalCost": 50_000, "fuelCost": 20}}, {},
+        _sized_turbine(math.inf), {"discountRate": RATE, "values": {"efficiency": 0.5, "fomPct": 2}}, _dear),
     "heat and power": Step("/api/build/conversion", {"templateId": "chp", "anchorBus": "b", "pNom": 50, "values": {"efficiency2": 0.5, "fuelCost": 20}}, {
         "values.efficiency2": ("second output", "Add conversion technology"), "values.fuelCost": ("price of the gas", "Add conversion technology")},
         _chp, {"values": {"efficiency": 0.4}}, lambda: _heat(marginal_cost=DEAR)),

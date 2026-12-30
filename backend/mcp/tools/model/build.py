@@ -60,7 +60,7 @@ async def snap_to_buses(sheet: str, buffer_km: float, confirm: bool = False) -> 
         "(the Link gets p_nom / efficiency) and MW of input for the others, unless extendable=true (the solver sizes it: the row carries PyPSA's overnight_cost, "
         "fom_cost, lifetime and discount_rate, capital_cost blank; discount_rate, default the project's). CCGT and OCGT are built as composite plants, the same as add_plant builds from the same inputs: name is then the plant id (letters, digits, underscores), and edit_plant and remove_plant work on them. Only new builds count by electricity: a conversion that is already in a project or template (built per MW of fuel before 2026-12-24) is not rewritten. Without confirm=true "
         "returns the fragment that would be merged. 'values' states the numbers, the templates hold none: efficiency (blank = 1), efficiency2 (needed by CHP), capitalCost (needed when extendable and by CCGT / OCGT), "
-        "lifetime (blank = without end; needed by CCGT / OCGT), fuelCost (needed by CCGT / OCGT and where the model has no supply of the fuel), co2, marginalCost, fomPct (blank = 0); p_nom is needed unless extendable; 'carrier_buses' {carrier: bus} picks the gas, hydrogen or heat bus."
+        "lifetime (blank = without end), fuelCost (needed by CCGT / OCGT and where the model has no supply of the fuel), co2, marginalCost, fomPct (blank = 0); p_nom is needed unless extendable; 'carrier_buses' {carrier: bus} picks the gas, hydrogen or heat bus."
     ),
 )
 async def add_conversion(
