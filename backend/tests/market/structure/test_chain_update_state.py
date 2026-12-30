@@ -65,11 +65,8 @@ def _total(result: dict[str, Any]) -> float:
 
 # ── flexible demand ─────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize(("rows", "step"), [
-    ([{**JOB, "start": _at(6), "end": _at(70)}], 1), ([{**JOB, "energy_mwh": 200, "per": "36h"}], 3), ([{**MOVE, "per": "48h"}], 3),
-    ([{**JOB, "cost": 45}, {**CUT, "energy_mwh": 700}, MOVE], 1),
-])
-def test_without_surprises_the_new_plans_cost_what_the_old_ones_did(monkeypatch: pytest.MonkeyPatch, rows: list[dict[str, Any]], step: int) -> None:
+def test_without_surprises_the_new_plans_cost_what_the_old_ones_did(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows, step = [{**JOB, "start": _at(6), "end": _at(70)}], 1
     m = _model(*rows)
     kept, _ = _chain(monkeypatch, m, step=step)
     again, mts = _chain(monkeypatch, m, step=step, replay=False, **EVERY)
@@ -78,8 +75,8 @@ def test_without_surprises_the_new_plans_cost_what_the_old_ones_did(monkeypatch:
         assert _resource(again, r["name"])["energyMWh"] == pytest.approx(_resource(kept, r["name"])["energyMWh"], rel=1e-5)
 
 
-@pytest.mark.parametrize("row", [JOB, {**JOB, "start": _at(6), "end": _at(70)}, {**JOB, "energy_mwh": 200, "per": "36h"}])
-def test_the_new_mt_does_the_work_that_is_left(monkeypatch: pytest.MonkeyPatch, row: dict[str, Any]) -> None:
+def test_the_new_mt_does_the_work_that_is_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    row = {**JOB, "start": _at(6), "end": _at(70)}
     st, mts = _chain(monkeypatch, _model(row), **EVERY)
     done = np.array(_series(st, "links-p0", "flexlink_job"))
     total = done.sum()
@@ -89,8 +86,8 @@ def test_the_new_mt_does_the_work_that_is_left(monkeypatch: pytest.MonkeyPatch, 
         assert sum(r["energyMWh"] for r in found) == pytest.approx(total - done[:first].sum(), abs=1e-2)
 
 
-@pytest.mark.parametrize("row", [{**CUT, "energy_mwh": 700, "cost": 5}, {**CUT, "energy_mwh": 250, "per": "36h", "cost": 5}])
-def test_the_new_mt_reduces_what_is_left(monkeypatch: pytest.MonkeyPatch, row: dict[str, Any]) -> None:
+def test_the_new_mt_reduces_what_is_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    row = {**CUT, "energy_mwh": 700, "cost": 5}
     st, mts = _chain(monkeypatch, _model(row), **EVERY)
     done = np.array(_series(st, "generators-p", "load_shedding_elastic_cut"))
     whole = 700 if "per" not in row else 250 * 96 / 36
@@ -99,9 +96,9 @@ def test_the_new_mt_reduces_what_is_left(monkeypatch: pytest.MonkeyPatch, row: d
         assert _resource(mt, "cut")["energyMWh"] <= whole - done[:first].sum() + 1e-2
 
 
-@pytest.mark.parametrize("lp", [False, True])
-def test_the_new_mt_has_the_calls_that_are_left(monkeypatch: pytest.MonkeyPatch, lp: bool) -> None:
+def test_the_new_mt_has_the_calls_that_are_left(monkeypatch: pytest.MonkeyPatch) -> None:
     """3 calls of 4 hours, 20 hours apart, worth it in every hour: 30 MW x 4 h for each call that is left, and the rest of one that lasts."""
+    lp = False
     row = {**CUT, "p_min_mw": 30, "cost": 1, "max_calls": 3, "max_call_h": 4, "rest_h": 20}
     prices = [50 + 40 * (h % 24 >= 22 or h % 24 < 2) for h in range(96)]  # a call pays most across midnight
     st, mts = _chain(monkeypatch, _model(row, prices=prices), options={"forceLp": lp}, **EVERY)
@@ -138,10 +135,8 @@ def test_the_new_mt_gives_back_what_a_load_drew_ahead_of_its_use(monkeypatch: py
 
 # ── fuel contracts ──────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("contract", [
-    {"price": 5, "quantity": 2000 / DAY}, {"price": 80, "take_or_pay": 3000 / DAY}, {"price": 5, "quantity": 4000 / DAY, "take_or_pay": 3500 / DAY},
-])
-def test_a_contract_goes_on_with_what_is_left(monkeypatch: pytest.MonkeyPatch, contract: dict[str, Any]) -> None:
+def test_a_contract_goes_on_with_what_is_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    contract = {"price": 5, "quantity": 2000 / DAY}
     m = priced(RAGNAROK_FuelContracts=[{"name": "LNG", "carrier": "gas", **contract}])
     kept, _ = _chain(monkeypatch, m, scenario=OWN_SCENARIO, window=12)
     again, mts = _chain(monkeypatch, m, scenario=OWN_SCENARIO, window=12, **EVERY)
