@@ -12,15 +12,15 @@ stream is modelled here; capacity value and ancillary/reserve are not.
 Basis: the study covers the modelled window of ``H = Σ_t w_t`` represented
 hours (on a pathway run, all periods together: the annual figure is the
 average over periods), so the arbitrage revenue is a window total. The annual
-margin that feeds NPV / IRR / payback is annualised by ``× 8760 / H``:
+margin that feeds NPV / IRR / payback is annualised by ``× Y / H``:
 
-    $$M = (R_H - v\\,E^{out}_H) \\cdot 8760 / H - o\\,P, \\qquad C_0 = \\frac{(c_P P + c_E E)}{\\mathrm{CRF}(r, L)},
+    $$M = (R_H - v\\,E^{out}_H) \\cdot Y / H - o\\,P\\,Y / 8760, \\qquad C_0 = \\frac{(c_P P + c_E E)}{\\mathrm{CRF}(r, L)} \\cdot \\frac{Y}{8760},
       \\qquad CF_0 = -C_0,\\; CF_{1..L} = M$$
-    ASCII: M = (revenue_H - v*discharged_H)*8760/H - fixed_om*P ; C0 = (cP*P + cE*E)/CRF(r,L) ; CF_t = M.
+    ASCII: M = (revenue_H - v*discharged_H)*Y/H - fixed_om*P*Y/8760 ; C0 = (cP*P + cE*E)/CRF(r,L)*Y/8760 ; CF_t = M.
 
 Symbols: ``R_H`` window arbitrage revenue (currency), energy sold at the price less ``sell_deduction`` minus
 energy bought at the price plus ``buy_adder``; ``v`` variable cost (currency/MWh discharged); ``E^out_H`` energy
-discharged in the window (MWh); 8760 or the hours per year the user states; ``P`` power (MW); ``E = P·max_hours``
+discharged in the window (MWh); ``Y`` 8760 or the hours per year the user states, of which a cost per year counts Y/8760; ``P`` power (MW); ``E = P·max_hours``
 energy (MWh); ``c_P`` capital cost per MW **per year** (annualised — the PyPSA
 ``capital_cost`` convention) and ``c_E`` per MWh **per year**; ``o`` fixed O&M
 (currency/MW/yr); ``r`` discount rate; ``L`` lifetime (years, blank = without end: CRF = r and
@@ -208,7 +208,7 @@ def build_ess_business_case(
     loss = float(standing_loss or 0.0)
     if loss > 1:
         return nothing("a standing loss above 1 per hour takes more than the store holds")
-    fixed_om = float(fixed_om_per_mw_year or 0.0)
+    fixed_om = float(fixed_om_per_mw_year or 0.0) * terms.year_share
     energy_capex_rate = float(capital_cost_per_mwh or 0.0)
     var_cost = float(variable_cost_per_mwh or 0.0)
     hours_per_mw = float(max_hours)
@@ -291,7 +291,7 @@ def build_ess_business_case(
         energy_mwh = size * hours_per_mw
         avg_charge = float((pc * buy_values * w).sum()) / charged if charged > _EPS else None
         avg_discharge = float((pd_ * sell_values * w).sum()) / discharged if discharged > _EPS else None
-        annualised_capex = capital_cost_per_mw * size + energy_capex_rate * energy_mwh
+        annualised_capex = (capital_cost_per_mw * size + energy_capex_rate * energy_mwh) * terms.year_share
         overnight = annualised_capex / capital_recovery_factor(r, life) if annualised_capex else 0.0
         annual_revenue = revenue * annualize
         margin = annual_revenue - var_cost * discharged * annualize - fixed_om * size

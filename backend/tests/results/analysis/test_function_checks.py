@@ -232,6 +232,13 @@ def test_convergence_does_not_converge_on_nothing(project: Project) -> None:
     assert "no shortfall" in str(found).lower()
 
 
+def test_convergence_without_a_unit_that_fails_says_that_it_has_no_result(project: Project) -> None:
+    model = small(carrier="wind")
+    model["carriers"] = [{"name": "wind"}]
+    result = project.solve(model, {"convergenceConfig": {"enabled": True, "forcedOutageRate": 0, "mttrHours": 1, "maxMembers": 4}})
+    assert result["convergenceSampling"] is None and "Convergence-controlled sampling has no result" in str(result)
+
+
 def test_the_readouts_of_every_run(project: Project) -> None:
     """Adequacy of a profile without a spread, the companies, the statement and the unit that sets the price."""
     result = project.solve(half_available(), {"outageMcConfig": {"hoursPerYear": 24, "readoutMembers": 1}})
@@ -278,7 +285,20 @@ def test_the_lifetime_and_the_hours_of_the_finance_settings_are_read_by_the_othe
     company = project.solve(a_year(lifetime=4.0), {"financeConfig": {"defaultLifetimeYears": 2}}, discountRate=RATE)["companyFinance"]["companies"][0]
     assert_allclose(company["npv"], npv(4), rtol=1e-6)
     ess = project.solve(small(), {**STUDIES["storage business case"].options(), "financeConfig": {"hoursPerYear": 24}}, discountRate=RATE)["essBusinessCase"]
-    assert_allclose(ess["bestNpv"], (90 - 50) / RATE, rtol=1e-6)
+    assert_allclose(ess["bestNpv"], (90 - 50 * 24 / 8760) / RATE, rtol=1e-6)
+
+
+@pytest.mark.parametrize("cost", [{"capital_cost": 5000.0 * 24 / 8760}, {"overnight_cost": 5000.0 / crf(RATE, 10), "discount_rate": RATE}], ids=["cost of the window", "overnight cost"])
+@pytest.mark.parametrize("hours", [8760, 24])
+def test_a_unit_of_the_least_cost_size_earns_its_capital_charge_whatever_the_hours_per_year(project: Project, cost: dict[str, float], hours: int) -> None:
+    """Zero profit of the least-cost size: sum w p (price - c) = a H / 8760. So margin and charge are equal, NPV = 0 and IRR = the discount rate, both for a
+    year of 8760 h and for one of the 24 h of the window; a of 24 h = 5000 x 50 MW x 24 / 8760."""
+    options = {"financeConfig": {"hoursPerYear": hours}}
+    result = project.solve(small(p_nom_extendable=True, lifetime=10, **cost), options, discountRate=RATE)
+    line, company = result["companyStatement"]["companies"][0], result["companyFinance"]["companies"][0]
+    charge = 5000 * 50 * hours / 8760
+    assert_allclose([line["grossMargin"], line["capexAnnual"], line["ebit"]], [charge, charge, 0], rtol=1e-6, atol=0.02)
+    assert_allclose([company["annualMargin"], company["npv"], company["irr"]], [charge, 0, RATE], rtol=1e-4, atol=0.05)
 
 
 def test_the_carbon_price_and_the_owner_column_of_the_project_arrive(project: Project) -> None:
