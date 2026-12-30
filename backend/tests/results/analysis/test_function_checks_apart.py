@@ -180,6 +180,13 @@ def test_procurement_costs_the_energy_and_takes_the_cheapest_hedge(project: Proj
     assert_allclose((answer.json()["optimal"] or answer.json()["baseline"])["expectedCost"], (load * price).sum() + min(adds, 0), rtol=1e-6)
 
 
+def test_the_prices_of_a_run_are_what_procurement_pays(project: Project) -> None:
+    """The screen posts the price series of a run: with lost load at 200 the last 12 hours cost twice as much."""
+    series = project.solve(small(), {}, loadSheddingCost=200.0)["systemPriceSeries"]
+    answer = project.client.post("/api/procurement/optimize", json={**BUY, "prices": [row["value"] for row in series]}).json()
+    assert_allclose(answer["baseline"]["expectedCost"], (12 * 30 * COST + 12 * 50 * 200), rtol=1e-6)
+
+
 # ── strategic bidding ────────────────────────────────────────────────────────
 
 SIMULATED = {"enabled": True, "pricing": "uniform", "voll": 100}
