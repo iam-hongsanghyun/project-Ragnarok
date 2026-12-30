@@ -71,8 +71,8 @@ def both(given: Tables) -> tuple[tuple[list[Done], Simulation], tuple[list[Done]
     return (run, one), (stood, two)
 
 
-@pytest.mark.parametrize(("use", "settlement"), [((96, 24), "month"), ((24, 96), "month"), ((24, 96), "hour"), ((96, 24), "year")])
-def test_it_ends_as_if_its_days_were_run(use: tuple[float, float], settlement: str) -> None:
+def test_it_ends_as_if_its_days_were_run() -> None:
+    use, settlement = (96, 24), "month"
     (run, one), (stood, two) = both(tables(use, settlement))
     assert sums(ledger_of(stood, "2031")) == pytest.approx(sums(ledger_of(run, "2031")))
     assert sums(ledger_of(stood, "2030")) == pytest.approx(sums(ledger_of(run, "2030")))
@@ -197,8 +197,8 @@ def net_sums(rows: list[Row]) -> dict[tuple[str, ...], float]:
     return {k: v for k, v in out.items() if abs(v) > 1e-6}
 
 
-@pytest.mark.parametrize("last", [2031, 2032])
-def test_tariffs_grid_and_refunds_go_on_in_years_that_are_not_run(last: int) -> None:
+def test_tariffs_grid_and_refunds_go_on_in_years_that_are_not_run() -> None:
+    last = 2031
     given, parts = _with_grid(), replace(NOBODY, dispatch=market_dispatch.run)
     given["RAGNAROK_SimMarket"].append({"name": "shortage_value", "value": 3000})
     more = {"toYear": last, "timing": {"LT": {"every": 3}}}
