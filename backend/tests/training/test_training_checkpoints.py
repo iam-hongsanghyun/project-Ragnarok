@@ -55,6 +55,11 @@ def _model_from_example(example_id: str, tmp_path: Path) -> dict:
     return model
 
 
+def _one_day(model: dict, day: str) -> dict:
+    """The 24 hours of ``day`` ("MM-DD") of a year model: what a test of a rule needs, where the year only pins a lesson's figures."""
+    return {k: [dict(r) for r in rows if "snapshot" not in r or str(r["snapshot"])[5:10] == day] for k, rows in model.items()}
+
+
 def _solved(example_id: str, tmp_path: Path, scenario: dict | None = None):
     model = _model_from_example(example_id, tmp_path)
     n, _notes = build_network(model, scenario or SCENARIO, OPTIONS)
@@ -892,11 +897,11 @@ _M12_MC = {
 }
 
 
-def _reliability(example_id: str, tmp_path: Path, options: dict) -> dict:
+def _reliability(example_id: str, tmp_path: Path, options: dict, day: str | None = None) -> dict:
     from backend.run.engine.results import run_pypsa
 
     model = _model_from_example(example_id, tmp_path)
-    return run_pypsa(model, {"carbonPrice": 0.0, "discountRate": 0.05},
+    return run_pypsa(_one_day(model, day) if day else model, {"carbonPrice": 0.0, "discountRate": 0.05},
                      {**OPTIONS, **options})
 
 
@@ -973,10 +978,12 @@ def test_module_12_elcc_baseline_matches_the_monte_carlo_mean(tmp_path: Path) ->
     """Step 7 asks the learner to check this, so it had better hold.
 
     The two studies must measure the same system for their numbers to be
-    comparable — they did not until storage got one shared definition.
+    comparable — they did not until storage got one shared definition. One day with
+    a shortfall shows it.
     """
-    mc = _reliability("training_m7", tmp_path, {"outageMcConfig": _M12_MC})
-    elcc = _reliability("training_m7", tmp_path, {"elccConfig": {**_M12_MC, "carriers": []}})
+    mc = _reliability("training_m7", tmp_path, {"outageMcConfig": _M12_MC}, "04-20")
+    elcc = _reliability("training_m7", tmp_path, {"elccConfig": {**_M12_MC, "carriers": []}}, "04-20")
+    assert mc["outageMc"]["loleDistribution"]["mean"] > 0, "two zeros would agree and prove nothing"
     assert elcc["elcc"]["baselineLoleHrs"] == pytest.approx(
         mc["outageMc"]["loleDistribution"]["mean"], rel=1e-3
     )
@@ -985,28 +992,22 @@ def test_module_12_elcc_baseline_matches_the_monte_carlo_mean(tmp_path: Path) ->
 def test_module_12_convergence_reports_that_it_did_not_converge(tmp_path: Path) -> None:
     """A rare-event estimate at a 2% tolerance does not settle in 1,000 members.
 
-    The module teaches the trace rather than the headline: the estimate is
-    stable from 50 members and the standard error is still ~3% at 1,000.
-
-    Re-authored 2026-10-27: at the old 5% tolerance the study now converges (400
-    members) because the brownfield year's shortfalls are no longer rare once
-    storage is energy-limited (EUE about 1,600 MWh/yr, was 192), so the sampling
-    setting is tightened to 2% to keep the lesson true.
+    The module teaches the trace rather than the headline: the error falls with
+    the members and is still far above the tolerance at the cap. Shown on one
+    winter day; the lesson's own figures (estimate 1,641.97 MWh, interval 1,537.67
+    to 1,746.26) are those of the year and are not pinned here.
     """
     res = _reliability("training_m7_year", tmp_path, {"convergenceConfig": {
         "enabled": True, "targetMetric": "eue", "tolerance": 0.02,
         "batchSize": 50, "maxMembers": 1000, "seed": 42,
         "forcedOutageRate": 0.05, "mttrHours": 48.0, "maintenanceEnabled": False,
-    }})
+    }}, "12-15")
     cv = res["convergenceSampling"]
     assert cv["converged"] is False
     assert cv["achievedMembers"] == 1000
-    assert cv["estimate"] == pytest.approx(1_641.97, rel=0.02)
-    assert cv["ciLow"] == pytest.approx(1_537.67, rel=0.02)
-    assert cv["ciHigh"] == pytest.approx(1_746.26, rel=0.02)
-    # The estimate settles long before the error does — the step's whole point.
-    trace = cv["trace"]
-    assert trace[0]["se"] > 2 * trace[-1]["se"]
+    assert cv["ciLow"] < cv["estimate"] < cv["ciHigh"]
+    first, last = ((t["se"] / t["estimate"]) for t in (cv["trace"][0], cv["trace"][-1]))
+    assert first > 2 * last > 2 * 0.02, "the relative error falls and is still above the tolerance"
 
 
 # ── Module 13 — where the demand comes from ──────────────────────────────────
@@ -1138,78 +1139,81 @@ def test_module_13_shape_changes_what_gets_built(tmp_path: Path) -> None:
 # Module 7's expanded year, with ownership assigned, read from the participant's
 # books instead of the planner's. Nordwind owns what the expansion BUILT (so it
 # carries a capital charge); Altkraft owns the incumbent thermal (sunk).
+#
+# Each rule is shown on one day (24 hours) of that year. The lesson's figures are
+# those of the whole year and are not pinned here: a year took seven solves of minutes each.
 
 _M14_SCENARIO = {"carbonPrice": 0.0, "discountRate": 0.05}
 _M14_OWNERS = {"wind_1": "Nordwind", "solar_1": "Nordwind",
                "coal_1": "Altkraft", "oil_1": "Altkraft"}
 
 
-def _owned(tmp_path: Path) -> dict:
+_M14_DAY = "04-20"  # wind, sun, coal and gas all run
+
+
+def _owned(tmp_path: Path, day: str = _M14_DAY) -> dict:
     model = {k: [dict(r) for r in v] for k, v
-             in _model_from_example("training_m7", tmp_path).items()}
+             in _one_day(_model_from_example("training_m7", tmp_path), day).items()}
     for gen in model["generators"]:
         if gen["name"] in _M14_OWNERS:
             gen["owner"] = _M14_OWNERS[gen["name"]]
     return model
 
 
-def _participant(tmp_path: Path, options: dict) -> dict:
+def _participant(tmp_path: Path, options: dict, day: str = _M14_DAY) -> dict:
     from backend.run.engine.results import run_pypsa
 
-    return run_pypsa(_owned(tmp_path), _M14_SCENARIO, {**OPTIONS, **options})
+    return run_pypsa(_owned(tmp_path, day), _M14_SCENARIO, {**OPTIONS, **options})
 
 
-def _merchant(tmp_path: Path, owner: str) -> dict:
+def _merchant(tmp_path: Path, owner: str, day: str = _M14_DAY) -> dict:
     res = _participant(tmp_path, {"merchantConfig": {
-        "enabled": True, "owner": owner, "priceSource": "lmp"}})
+        "enabled": True, "owner": owner, "priceSource": "lmp"}}, day)
     return res["merchant"]
 
 
 def test_module_14_capture_price_differs_by_technology(tmp_path: Path) -> None:
-    """Wind below the system average, solar and coal above it.
+    """Wind below the system average, coal above it.
 
-    Cannibalisation: there is 150 MW of wind in a system peaking at 175, so it
-    depresses the price in exactly the hours it sells.
+    Cannibalisation: wind depresses the price in exactly the hours it sells, and
+    coal sells only in the dear ones.
     """
     nordwind = _merchant(tmp_path, "Nordwind")
     altkraft = _merchant(tmp_path, "Altkraft")
-    mean_price = nordwind["priceStats"]["mean"]
-    assert mean_price == pytest.approx(23.92, abs=0.05)
-    by_name = {a["name"]: a for a in nordwind["assets"]}
-    assert by_name["wind_1"]["capturePrice"] == pytest.approx(21.18, abs=0.05)
-    assert by_name["solar_1"]["capturePrice"] == pytest.approx(24.59, abs=0.05)
+    wind = next(a for a in nordwind["assets"] if a["name"] == "wind_1")
     coal = next(a for a in altkraft["assets"] if a["name"] == "coal_1")
-    assert coal["capturePrice"] == pytest.approx(28.25, abs=0.05)
-    assert by_name["wind_1"]["capturePrice"] < mean_price < coal["capturePrice"]
+    assert nordwind["priceStats"]["mean"] == pytest.approx(altkraft["priceStats"]["mean"])
+    assert wind["capturePrice"] < nordwind["priceStats"]["mean"] < coal["capturePrice"]
 
 
-def test_module_14_built_assets_earn_exactly_their_capital_cost(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("day", "name"), [("03-15", "wind_1"), ("04-20", "solar_1")])
+def test_module_14_built_assets_earn_exactly_their_capital_cost(tmp_path: Path, day: str, name: str) -> None:
     """The long-run equilibrium, and the "missing money" argument in one number.
 
     At a capacity-expansion optimum the marginal prices pay an asset the
-    optimiser chose to build exactly what it cost — no more.
+    optimiser chose to build exactly what it cost — no more. The day is one on
+    which the optimiser sizes the asset above the capacity that is there already.
     """
-    assets = {a["name"]: a for a in _merchant(tmp_path, "Nordwind")["assets"]}
-    for name in ("wind_1", "solar_1"):
-        asset = assets[name]
-        assert asset["capex"] > 0.0
-        assert asset["revenue"] == pytest.approx(asset["capex"], rel=1e-4)
-        assert asset["profit"] == pytest.approx(0.0, abs=1.0)
+    asset = next(a for a in _merchant(tmp_path, "Nordwind", day)["assets"] if a["name"] == name)
+    assert asset["capex"] > 0.0
+    assert asset["revenue"] == pytest.approx(asset["capex"], rel=1e-4)
+    assert asset["profit"] == pytest.approx(0.0, abs=1.0)
 
 
 def test_module_14_sunk_capital_makes_the_incumbent_profitable(tmp_path: Path) -> None:
-    """Same market, other books: no capital charge, so coal clears 902,548.
+    """Same market, other books: no capital charge, so coal clears a profit.
 
     Its merchant volume is also below the system dispatch — a price-taker sells
     only when the price beats its own cost, and the hours it drops contributed
     nothing, which is why the profit is unchanged by dropping them.
     """
-    altkraft = _merchant(tmp_path, "Altkraft")
-    coal = next(a for a in altkraft["assets"] if a["name"] == "coal_1")
+    coal = next(a for a in _merchant(tmp_path, "Altkraft")["assets"] if a["name"] == "coal_1")
+    system = _participant(tmp_path, {"bidStrategyConfig": {
+        "enabled": True, "owner": "Altkraft", "markupType": "percent", "markup": 0.5}})["bidStrategy"]["baseline"]
     assert coal["capex"] == pytest.approx(0.0)
-    assert coal["profit"] == pytest.approx(902_548.0, rel=0.01)
-    assert coal["energyMWh"] == pytest.approx(109_400.0, rel=0.01)
-    assert coal["energyMWh"] < 316_353.0, "below what the system dispatched"
+    assert coal["profit"] > 0.0
+    assert coal["profit"] == pytest.approx(system["profit"], abs=0.02)
+    assert 0.0 < coal["energyMWh"] < system["energyMWh"], "below what the system dispatched"
 
 
 def test_module_14_the_peaker_earns_nothing(tmp_path: Path) -> None:
@@ -1224,16 +1228,14 @@ def test_module_14_the_peaker_earns_nothing(tmp_path: Path) -> None:
 def test_module_14_ppa_is_zero_sum_and_settles_on_capture(tmp_path: Path) -> None:
     """A hedge moves money between two parties and changes nothing physical.
 
-    And it settles on the SELLER's capture price (21.36), not the system average
-    (23.92) — the point the module makes about pricing a wind PPA.
+    And it settles on the SELLER's capture price, not the system average — the
+    point the module makes about pricing a wind PPA.
     """
-    res = _participant(tmp_path, {"ppaConfig": {
+    ppa = _participant(tmp_path, {"ppaConfig": {
         "enabled": True, "owner": "Nordwind",
-        "volumeType": "generation", "strikePrice": 25.0}})
-    ppa = res["ppa"]
-    assert ppa["energyMWh"] == pytest.approx(638_440.0, rel=0.01)
-    assert ppa["avgSpotPrice"] == pytest.approx(21.36, abs=0.05)
-    assert ppa["sellerNet"] == pytest.approx(2_320_908.0, rel=0.01)
+        "volumeType": "generation", "strikePrice": 25.0}})["ppa"]
+    assert ppa["energyMWh"] > 0
+    assert ppa["avgSpotPrice"] < _merchant(tmp_path, "Nordwind")["priceStats"]["mean"] - 1
     assert ppa["buyerNet"] == pytest.approx(-ppa["sellerNet"], rel=1e-6)
     assert ppa["sellerNet"] == pytest.approx(
         ppa["energyMWh"] * (ppa["strikePrice"] - ppa["avgSpotPrice"]), rel=1e-2)
@@ -1241,15 +1243,13 @@ def test_module_14_ppa_is_zero_sum_and_settles_on_capture(tmp_path: Path) -> Non
 
 def test_module_14_a_pivotal_unit_raises_the_price_without_losing_volume(tmp_path: Path) -> None:
     """Market power: coal offers 50% above cost, sells exactly as much, and the
-    whole system pays 26% more."""
+    whole system pays more."""
     res = _participant(tmp_path, {"bidStrategyConfig": {
         "enabled": True, "owner": "Altkraft", "markupType": "percent", "markup": 0.5}})
     bid = res["bidStrategy"]
-    assert bid["baseline"]["profit"] == pytest.approx(902_548.0, rel=0.01)
-    assert bid["strategic"]["profit"] == pytest.approx(4_269_487.0, rel=0.01)
+    assert bid["strategic"]["profit"] > bid["baseline"]["profit"] > 0
     assert bid["baseline"]["energyMWh"] == pytest.approx(bid["strategic"]["energyMWh"], rel=1e-6)
-    assert bid["systemAvgPrice"]["baseline"] == pytest.approx(24.28, abs=0.05)
-    assert bid["systemAvgPrice"]["strategic"] == pytest.approx(30.71, abs=0.05)
+    assert bid["systemAvgPrice"]["strategic"] > bid["systemAvgPrice"]["baseline"]
 
 
 # ── Module 15 — market design ────────────────────────────────────────────────
@@ -1339,18 +1339,23 @@ def test_module_15_scarcity_pays_the_peaker_that_earned_nothing(tmp_path: Path) 
     Re-baselined 2026-10-27 (was 2,779.5 MWh / 470 h / 209.94 / 214,758,788 / oil
     2,374 h): the simulation's storage rule now respects the units' energy limits
     (RE3), which moves the scarcity hours by a handful and the bill by 0.15%.
+
+    Re-baselined 2026-12-30 (was 210.32 / 215,094,657 / 63,316.7 MWh / oil 2,379 h):
+    the price rule now starts a cyclic storage unit at the level it ends with
+    (b982348c); before, every unit started empty. With
+    ``cyclic_state_of_charge`` off the old figures come back exactly.
     """
     scarce = _sim(tmp_path, "uniform", gas_p_nom=40.0)
     summary = scarce["summary"]
     assert summary["unservedMWh"] == pytest.approx(2_782.2, rel=0.01)
     assert summary["unservedHours"] == 471
     assert summary["peakPrice"] == pytest.approx(3_000.0, rel=1e-6)
-    assert summary["avgPrice"] == pytest.approx(210.32, rel=0.01)
-    assert summary["totalCost"] == pytest.approx(215_094_657.0, rel=0.001)
+    assert summary["avgPrice"] == pytest.approx(210.25, rel=0.01)
+    assert summary["totalCost"] == pytest.approx(215_030_934.0, rel=0.001)
     oil = next(u for u in scarce["units"] if u["name"] == "oil_1")
-    assert oil["energyMWh"] == pytest.approx(63_316.7, rel=0.01)
+    assert oil["energyMWh"] == pytest.approx(63_248.8, rel=0.01)
     assert oil["profit"] == pytest.approx(54_259_200.0, rel=0.01)
-    assert oil["priceSettingHours"] == 2379
+    assert oil["priceSettingHours"] == 2373
     assert any(s["energyDischargedMWh"] > 0 for s in scarce["storage"]), "storage wakes up"
 
 

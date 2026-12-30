@@ -51,7 +51,8 @@ from backend.run.queue import queue as run_queue
 
 _SESSION_ID = "e2e-main"
 _IMPORT_SESSION_ID = "e2e-flow-import"
-_SOLVE_TIMEOUT_SECONDS = 25.0
+#: The worker is a new process: it imports PyPSA and the app first (about 16 s, more on a busy machine). A worker that dies ends the wait at once, with status "error".
+_SOLVE_TIMEOUT_SECONDS = 240.0
 
 
 def _snapshot_data_dir(root: Path) -> dict[str, tuple[int, int]]:

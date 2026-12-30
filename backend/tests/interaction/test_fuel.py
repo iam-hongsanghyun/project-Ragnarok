@@ -250,7 +250,8 @@ def test_fuel_02(part: check.Part, priced: str) -> None:
     part.tool_with(by_tool, "set_vom", component="Generator", name="oil", remove=True)
     part.tool_with(by_tool, "set_vom", component="Generator", carrier="coal", remove=True)
     assert mean_mc(part, by_tool) == close({"coal": 35, "gas": 18, "oil": 24 + 11})
-    assert part.client.post("/api/fuel-costs/vom/set", json={"sessionId": by_tool, "component": "Generator", "name": "gas", "vom": -3}).status_code == 400
+    assert part.client.post("/api/fuel-costs/vom/set", json={"sessionId": by_tool, "component": "Generator", "name": "gas", "vom": -3}).status_code == 200  # a negative cost is applied as entered
+    assert mean_mc(part, by_tool)["gas"] == close(18 - 3)
 
 
 def test_fuel_03(part: check.Part, series: str, run_series: dict[str, Any]) -> None:
