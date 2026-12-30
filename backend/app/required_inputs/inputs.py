@@ -7,6 +7,7 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 
+from .choices import unknown_choices, unknown_in
 from .message import is_given, missing, required
 
 number = use("utils.number")
@@ -34,7 +35,6 @@ class Input:
         per_unit: where each unit may state a value of its own instead.
         switch: the field that switches the block on; blank: the block counts as soon as it holds anything.
         verb: "are" for a name in the plural.
-        choices: the words it may hold; another one is refused with the ones it may.
     """
 
     block: str
@@ -45,7 +45,6 @@ class Input:
     per_unit: str = ""
     switch: str = "enabled"
     verb: str = "is"
-    choices: tuple[str, ...] = ()
 
     @property
     def field(self) -> str:
@@ -59,12 +58,6 @@ class Input:
 
     def given(self, cfg: Block) -> bool:
         return any(is_given(cfg.get(key)) and cfg[key] != [] for key in self.keys)
-
-    def unknown(self, cfg: Block) -> ValueError | None:
-        """The error for a word that is none of ``choices``; ``None`` where there is nothing to refuse."""
-        if not self.choices or not self.given(cfg) or str(cfg[self.keys[0]]) in self.choices:
-            return None
-        return ValueError(f"{self.what} is {cfg[self.keys[0]]!r}, which is not one of {', '.join(self.choices)}. Choose one in {self.where}.")
 
     def error(self, of: str = "", why: str = "") -> ValueError:
         """The error for the missing input. ``of``: the units that lack it. ``why``: what makes the run need it, where that is not plain."""
@@ -203,7 +196,7 @@ INPUTS: tuple[Input, ...] = (
           "Any sensitivity or spread of demand, renewables or inflow (share)", "Results > Reliability > Correlated sampling"),
     Input("lmpDecompositionConfig", ("referenceBus",), "The reference bus", "Results > Prices > LMP decomposition", lambda c, _: str(c.get("referenceMode") or "").lower() == "bus"),
     Input("merchantConfig", ("priceSource",), "Where the price comes from (lmp = the prices of the run, series = a price of your own)",
-          "Results > Bidding > Merchant (price-taker)", choices=("lmp", "series")),
+          "Results > Bidding > Merchant (price-taker)"),
     Input("merchantConfig", ("flatPrice", "priceSeries"), "The price the assets sell at (currency/MWh)", "Results > Bidding > Merchant (price-taker)", _is("priceSource", "series")),
     Input("bidStrategyConfig", ("markup",), "The markup", _BID, lambda c, _: c.get("mode") != "optimal"),
     Input("bidStrategyConfig", ("maxMarkup",), "The highest markup to try", _BID, _is("mode", "optimal")),
@@ -235,9 +228,14 @@ def input_of(block: str, key: str) -> Input:
     return _BY_FIELD[block, key]
 
 
+def input_at(field: str) -> Input | None:
+    """The statement of the option ``field`` (``merchantConfig.priceSource``), where it has one."""
+    block, _, key = field.rpartition(".")
+    return _BY_FIELD.get((block, key))
+
+
 def _faults(block: str, cfg: Block, model: dict[str, Any] | None) -> list[ValueError]:
-    asked = [i for i in INPUTS if i.block == block and i.when is not None and i.when(cfg, model or {})]
-    return [fault for i in asked if (fault := i.unknown(cfg) if i.given(cfg) else i.error())]
+    return [i.error() for i in INPUTS if i.block == block and i.when is not None and i.when(cfg, model or {}) and not i.given(cfg)]
 
 
 def check(block: str, cfg: Block, model: dict[str, Any] | None = None) -> None:
@@ -246,8 +244,14 @@ def check(block: str, cfg: Block, model: dict[str, Any] | None = None) -> None:
     Raises:
         ValueError: one sentence for each of them.
     """
-    if faults := _faults(block, cfg, model):
-        raise ValueError(" ".join(map(str, faults)))
+    if faults := [*unknown_in(block, cfg), *map(str, _faults(block, cfg, model))]:
+        raise ValueError(" ".join(faults))
+
+
+def refuse_unknown(block: str, cfg: Block) -> None:
+    """Refuse a block in use that holds an unknown choice, whatever else it lacks (``ValueError``)."""
+    if faults := unknown_in(block, cfg):
+        raise ValueError(" ".join(faults))
 
 
 def value(block: str, cfg: Block, key: str, why: str = "") -> float:
@@ -267,14 +271,15 @@ def _in_use(options: dict[str, Any], block: str, switch: str) -> Block | None:
     return found
 
 
-def missing_inputs(options: dict[str, Any], model: dict[str, Any] | None = None) -> list[str]:
+def missing_inputs(options: dict[str, Any], model: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None) -> list[str]:
     """One sentence for each input that a run with these options needs and does not have, or that holds an unknown choice (empty = nothing to say).
 
     Args:
         options: a run's options.
         model: the workbook rows; without them what depends on the model is not asked for.
+        scenario: the scenario of the run, for the choices of its constraints.
     """
-    out = []
+    out = unknown_choices(options, scenario)
     for block, switch in dict.fromkeys((i.block, i.switch) for i in INPUTS):
         if (cfg := _in_use(options, block, switch)) is not None:
             out += [str(fault) for fault in _faults(block, cfg, model)]

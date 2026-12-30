@@ -81,10 +81,7 @@ def finance_terms(config: dict[str, Any] | None) -> FinanceTerms:
     """The terms of a run's ``financeConfig``. An unknown word is refused: another method is never taken instead."""
     cfg = config or {}
     losses, repayment = str(cfg.get("taxLosses") or "carry"), str(cfg.get("repayment") or "annuity")
-    if losses not in LOSSES:
-        raise ValueError(f"financeConfig.taxLosses {losses!r} is not one of {', '.join(LOSSES)}.")
-    if repayment not in REPAYMENTS:
-        raise ValueError(f"financeConfig.repayment {repayment!r} is not one of {', '.join(REPAYMENTS)}.")
+    required_inputs.refuse_unknown("financeConfig", cfg)
     hours = number(cfg.get("hoursPerYear"), HOURS_PER_YEAR)
     life = number(cfg["defaultLifetimeYears"]) if is_given(cfg.get("defaultLifetimeYears")) else None
     if hours <= 0 or (life is not None and life <= 0):

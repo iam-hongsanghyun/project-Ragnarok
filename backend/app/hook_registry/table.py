@@ -727,6 +727,7 @@ TABLE: dict[str, str] = {
     "required_inputs.missing_inputs": "backend.app.required_inputs:missing_inputs",
     "required_inputs.package": "backend.app.required_inputs",
     "required_inputs.required": "backend.app.required_inputs:required",
+    "required_inputs.unknown_choices": "backend.app.required_inputs:unknown_choices",
     "reserves.OTHERS": "backend.market.market.reserves.products:OTHERS",
     "reserves.PLANTS": "backend.market.market.reserves.products:PLANTS",
     "reserves.Product": "backend.market.market.reserves.products:Product",

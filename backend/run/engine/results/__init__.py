@@ -449,6 +449,7 @@ def run_pypsa(
     """
     progress.stage(STAGE_BUILDING)
     scenario, options = run_settings.reader().fill_unset(scenario, options)  # an emptied field takes its default
+    refuse_unreadable_options(options, model, scenario)
     modes = read_run_modes(options)
     pathway, rolling, stochastic, sampling = modes.pathway, modes.rolling, modes.stochastic, modes.sampling
     sclopf_enabled, pf_enabled, contingency_enabled = modes.sclopf_enabled, modes.pf_enabled, modes.contingency_enabled
@@ -464,7 +465,6 @@ def run_pypsa(
         options.get("ownerColumn") or (options.get("merchantConfig") or {}).get("ownerColumn") or "owner"
     )
     refuse_mode_combinations(modes)
-    refuse_unreadable_options(options, model)
     # Module guards: the study modules (merchant, bid strategy, asset swap, ESS) layer on the plain optimise
     # path and refuse the modes that skip or reshape it - see backend/app/hook_registry/module_hooks.py (kind "guard").
     ctx = module_hooks.RunContext(
