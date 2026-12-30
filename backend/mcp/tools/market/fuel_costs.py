@@ -23,7 +23,7 @@ async def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:
     "What the fuel-costs module would send PyPSA, without solving: per Generator / Link the marginal-cost series fuel price / efficiency + VOM "
     "(fuel prices: sheet RAGNAROK_FuelPrices, one currency/MWh_thermal column per carrier, or carriers.fuel_cost_thermal as a constant; VOM: sheet RAGNAROK_VariableOM, "
     "currency/MWh_el), with the fuel / VOM / carbon split per MWh_el. A Link burning a fuel with a priced supply Generator on bus0 carries VOM x efficiency; the fuel is priced on the supplier. "
-    "Carbon is an objective term, not in marginal_cost: pass price (currency/tCO2) to see it in the breakdown. A priced unit without efficiency is a 400. "
+    "Carbon is an objective term, not in marginal_cost: pass price (currency/tCO2) to see it in the breakdown. A priced unit with no efficiency counts as 1 (notes names it); one with efficiency 0 is a 400. "
     "The system marginal price is an output of the solve, not an input. stochastic_config (options.stochasticConfig) adds each scenario's own series: scenario fuel prices from "
     "RAGNAROK_FuelPriceScenarios or override rows (sheet carriers, attribute fuel_price), efficiency overrides honoured, marginal_cost overrides of priced units refused."))
 async def get_fuel_costs(price: float = 0.0, schedule: list[dict[str, Any]] | None = None, stochastic_config: dict[str, Any] | None = None) -> Any:
@@ -53,7 +53,7 @@ def _series_digest(series: list[dict[str, Any]]) -> dict[str, Any]:
     "snapshots must be on the model's axis, e.g. '2030-01-01 00:00'). unit is needed with a price or series: 'MWh_th' (currency per MWh of fuel heat) or the fuel's native unit converted with the fuel-price importer's factors "
     "(gas 'MMBtu' x3.412142, coal / biomass 'tonne', oil 'bbl'; get_fuel_inputs lists them), or the unit the carriers sheet states: columns fuel_unit and fuel_unit_mwh (MWh of heat in one unit). series replaces the carrier's column (snapshots not given = no price); merge=true overwrites only the given snapshots. "
     "A series beats a constant, so a constant for a carrier that has a series is refused: remove=true first. remove=true deletes the carrier's price (column and constant). "
-    "Needs a carrier that exists in the model; efficiency is required on priced units. carriers.is_electricity (true / false) says whether a bus carrier is electricity where its name does not. Check with get_fuel_costs."))
+    "Needs a carrier that exists in the model; a priced unit with a blank efficiency counts as 1 and is named in the notes of get_fuel_costs and of the run. carriers.is_electricity (true / false) says whether a bus carrier is electricity where its name does not. Check with get_fuel_costs."))
 async def set_fuel_price(
     carrier: str,
     price: float | None = None,

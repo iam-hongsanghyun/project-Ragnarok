@@ -295,6 +295,23 @@ def _load_model(
     return network, uncovered_by_sheet, authored_weights
 
 
+def _no_rate(component: str, names: list[str]) -> str:
+    return (f"{len(names)} {component} row(s) carry an overnight_cost but no discount_rate "
+            f"({', '.join(names[:5])}{'...' if len(names) > 5 else ''}). PyPSA annuitises overnight_cost with the row's own discount_rate and does "
+            "not guess one. Write it into the workbook: Forge -> Fill discount rate "
+            "(or set a discount_rate per asset).")
+
+
+def overnight_without_rate(model: dict[str, Any]) -> str | None:
+    """What :func:`_require_discount_rate_for_overnight` says, from the rows of the workbook, so that a submit and a preview say it too."""
+    for sheet, component in use("engine.load_pypsa_schema")().get("components", {}).items():
+        rows = [r for r in model.get(sheet) or [] if isinstance(r, dict) and r.get("name") not in (None, "")]
+        given = [{k: pd.to_numeric(r.get(k), errors="coerce") for k in ("overnight_cost", "discount_rate")} for r in rows]
+        if names := [str(r["name"]) for r, v in zip(rows, given, strict=True) if pd.notna(v["overnight_cost"]) and pd.isna(v["discount_rate"])]:
+            return _no_rate(component["component_name"], names)
+    return None
+
+
 def _require_discount_rate_for_overnight(network: pypsa.Network) -> None:
     """Refuse a run whose ``overnight_cost`` rows lack a ``discount_rate``.
 
@@ -311,16 +328,7 @@ def _require_discount_rate_for_overnight(network: pypsa.Network) -> None:
         overnight = pd.to_numeric(frame["overnight_cost"], errors="coerce").notna()
         missing = overnight & pd.to_numeric(frame["discount_rate"], errors="coerce").isna()
         if bool(missing.any()):
-            names = ", ".join(map(str, frame.index[missing][:5])) + ("..." if int(missing.sum()) > 5 else "")
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"{int(missing.sum())} {comp.name} row(s) carry an overnight_cost but no discount_rate "
-                    f"({names}). PyPSA annuitises overnight_cost with the row's own discount_rate and does "
-                    "not guess one. Write it into the workbook: Forge -> Fill discount rate "
-                    "(or set a discount_rate per asset)."
-                ),
-            )
+            raise HTTPException(status_code=400, detail=_no_rate(comp.name, list(map(str, frame.index[missing]))))
 
 
 def build_components(

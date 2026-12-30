@@ -277,8 +277,8 @@ def test_fuel_04(part: check.Part, priced: str) -> None:
         return edited(part, priced, "efficiency", ("edit_sheet", {"name": "generators", "ops": [{"op": "set", "row": 1, "column": "efficiency", "value": value}]}))
 
     assert mean_mc(part, with_efficiency(0.6)) == close(MC | {"gas": 9 / 0.6 + 3})
-    for value in (0, None):  # no efficiency to divide by: refused, never taken as 1
-        assert part.client.post("/api/fuel-costs/preview", json={"sessionId": with_efficiency(value)}).status_code == 400
+    assert mean_mc(part, with_efficiency(None)) == close(MC | {"gas": 9 / 1 + 3})  # empty: 1
+    assert part.client.post("/api/fuel-costs/preview", json={"sessionId": with_efficiency(0)}).status_code == 400  # a price / 0 is no cost
 
 
 def test_fuel_05(run_short: dict[str, Any]) -> None:

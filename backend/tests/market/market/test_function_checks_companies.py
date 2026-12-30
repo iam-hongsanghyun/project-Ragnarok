@@ -184,6 +184,18 @@ def test_a_turn_that_is_not_stated_stops_where_it_is_needed() -> None:
         of("limit on building", {f"{P}Projects": projects, **build(new=2, other=2, third=1)})
 
 
+@pytest.mark.parametrize(("limit", "plants", "said"), [({}, 2, True), ({"queue": "in_order"}, 2, False), ({"mw": 20.0}, 2, False), ({}, 1, False)])
+def test_a_turn_that_can_matter_is_said_before_the_run(server: dict[str, Any], limit: dict[str, Any], plants: int, said: bool) -> None:
+    """Two plants of 10 MW each for a limit of 3 MW can wait for each other; for one of 20 MW, or one plant alone, nobody passes anybody."""
+    f = BY_NAME["limit on building"]
+    row = f.sheets[f"{P}BuildLimits"][0]
+    given = project(**{**f.sheets, f"{P}BuildLimits": [{k: v for k, v in (row | limit).items() if not (k == "queue" and "queue" not in limit)}],
+                       f"{P}Projects": [PROJECT | {"project": n} for n in ("new", "other")[:plants]]})
+    server["sheets"] = given
+    found = check_inputs(given, f.settled())
+    assert found["problems"] == [] and any("BuildLimits, row 1: queue is blank" in n for n in found["notes"]) is said
+
+
 def test_a_stated_price_that_a_later_year_needs_is_said_before_the_run() -> None:
     sheets, settings = project(**invests()), BY_NAME["project finance"].settled() | TWO_YEARS
     said = check_inputs(sheets, settings)

@@ -70,6 +70,19 @@ def counts(limit: Cells, project: Cells) -> bool:
     return str(limit.row["applies_to"]) in ("all", str(project.row[column]))
 
 
+def unsaid_queues(tables: Tables) -> list[str]:
+    """A remark for each yearly limit with a blank ``queue`` that its projects can fill: only then somebody has to wait, and who goes next is asked."""
+    said = []
+    for c in rows_of(tables, total_limits.LIMITS):
+        if total_limits.name_of(c.row.get("kind")) not in total_limits.YEARLY or c.has("queue") or is_blank(c.row.get("mw")) or is_blank(c.row.get("applies_to")):
+            continue
+        mine = [p for p in rows_of(tables, PROJECTS) if not is_blank(p.row.get("max_mw")) and counts(c, p)]
+        if len(mine) > 1 and sum(float(p.row["max_mw"]) for p in mine) > float(c.row["mw"]):
+            said.append(f"{total_limits.LIMITS}, row {c.number}: queue is blank: {total_limits.IN_ORDER} (one behind waits too) or {total_limits.NEXT_THAT_FITS}. "
+                        f"{', '.join(str(p.row['project']) for p in mine)} can fill its {float(c.row['mw']):g} MW, and the run stops in a year in which one waits and one behind it would fit")
+    return said
+
+
 def used_in(limit: Cells, assets: Iterable[Row], projects: dict[str, Cells], year: int) -> float:
     """MW a yearly limit counts in ``year``: what began to be built in it."""
     used = 0.0

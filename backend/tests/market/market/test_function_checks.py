@@ -47,6 +47,8 @@ FUEL_CONTRACT = {"name": "c", "carrier": "gas", "price": LOCAL}
 BUILDS = {"p_nom": 0.0, "p_nom_extendable": True, "capital_cost": CAPEX}
 CREDIT = [{"carrier": "gas", "credit": 0.8}]
 STORE = {"storage_units": [{"name": "s", "bus": "b", "p_nom": 10.0, "max_hours": 1.0}]}
+#: The load is at ``c``; the line from the generator carries less than its peak.
+TWO_ZONES = {"buses": [{"name": "b"}, {"name": "c"}], "loads": [{"name": "L", "bus": "c"}], "links": [{"name": "k", "bus0": "b", "bus1": "c", "p_nom": 50.0}]}
 BLOCK = {"name": "k", "generator": "g", "price": 5.0, "quantity": 30.0, "from": STAMPS[0], "to": STAMPS[-1]}
 
 
@@ -69,7 +71,7 @@ _OPTIONAL_MARKET = ["engine", "pricing", "clearingModel", "voll", "chargeQuantil
 
 FUNCTIONS = [
     Function("fuel price", sheets=GAS, blank={"sheets.carriers.0": ["is_electricity", "fuel_unit", "fuel_unit_mwh"]},
-             missing={"unit.efficiency": "efficiency"}, unit={"efficiency": ETA}, where="Generator"),
+             unit={"efficiency": ETA}),
     Function("variable O&M", sheets={"RAGNAROK_VariableOM": [{"component": "Generator", "name": "g", "vom": VOM}]}, blank={"sheets.RAGNAROK_VariableOM.0": ["carrier"]},
              missing={"sheets.RAGNAROK_VariableOM.0.vom": "row 1: vom", "sheets.RAGNAROK_VariableOM.0.component": "row 1: component",
                       "sheets.RAGNAROK_VariableOM.0.name": "row 1: give a name or a carrier"}, where="RAGNAROK_VariableOM"),
@@ -108,6 +110,10 @@ FUNCTIONS = [
     Function("strategic withholding", unit={"owner": "O"}, options=market(voll=VOLL, strategic={"enabled": True, "owner": "O", "strategy": "withhold", "maxWithholdPct": 0.5}),
              missing={"options.marketSimConfig.strategic.maxWithholdPct": "marketSimConfig.strategic.maxWithholdPct"}, where=_SIMULATION),
     Function("auction", options=market(engine="auction"), blank={"options.marketSimConfig": ["pricing", "clearingModel", "voll", "auction", "bids", "markups", "withheldMw"]}),
+    Function("auction, short of supply", unit={"p_nom": 50.0}, options=market(engine="auction", voll=VOLL), blank={"options.marketSimConfig": ["pricing", "clearingModel", "auction", "bids"]},
+             missing={"options.marketSimConfig.voll": "marketSimConfig.voll"}, where=_SIMULATION),
+    Function("auction, short in one zone", sheets=TWO_ZONES, options=market(engine="auction", voll=VOLL, auction={"network": "nodes"}), blank={"options.marketSimConfig": ["pricing", "bids"]},
+             missing={"options.marketSimConfig.voll": "marketSimConfig.voll"}, where=_SIMULATION),
     Function("auction offers", sheets={"RAGNAROK_AuctionOffers": [{"generator": "g", "price": 25.0, "quantity": SIZE}]}, options=market(engine="auction"),
              blank={"sheets.RAGNAROK_AuctionOffers.0": ["from", "to", "basis"]},
              missing={f"sheets.RAGNAROK_AuctionOffers.0.{c}": f"row 1: {c} is missing" for c in ("generator", "price", "quantity")}, where="RAGNAROK_AuctionOffers"),
@@ -198,6 +204,14 @@ def test_fuel_price_and_variable_om_are_the_price() -> None:
     np.testing.assert_allclose(price(of("variable O&M")), VOM, rtol=RTOL)
     both = run(model(None, **GAS, **BY_NAME["variable O&M"].sheets))
     np.testing.assert_allclose(price(both), FUEL / ETA + VOM, rtol=RTOL)
+
+
+def test_an_empty_efficiency_is_1_and_said() -> None:
+    """price = fuel / 1."""
+    empty = run(model({"efficiency": None}, **GAS))
+    np.testing.assert_allclose(price(empty), FUEL, rtol=RTOL)
+    assert "no efficiency is stated for Generator g" in json.dumps(empty)
+    assert "no efficiency is stated" not in json.dumps(of("fuel price"))
 
 
 def test_a_fuel_contract_delivers_before_the_market() -> None:

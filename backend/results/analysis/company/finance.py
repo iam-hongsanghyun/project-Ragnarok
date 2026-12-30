@@ -600,8 +600,8 @@ def build_company_finance(
                     entry["dscr"], entry["dscrAverage"] = round(min(ratios), 3), round(sum(ratios) / len(ratios), 3)
         companies.append(entry)
 
-    if not companies:
-        return None
+    if not companies and not endless:
+        return None  # nobody owns anything; otherwise the block says in its notes why it has no figures
     companies.sort(key=lambda c: (c["npv"] if c["npv"] is not None else 0.0), reverse=True)
     _log.info("company finance: %d companies (r=%.3f, debt=%s)", len(companies), r, use_debt)
     return {

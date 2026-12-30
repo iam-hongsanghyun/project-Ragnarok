@@ -55,7 +55,7 @@ STUDIES: tuple[dict[str, Any], ...] = (
     {"id": "company-breakdown", "title": "Per-owner capacity, energy, revenue and emissions", "optionKey": "ownerColumn", "resultKeys": ("companies",), "hook": "company-breakdown",
      "enable": "Assets tagged with an owner (options.ownerColumn names the column, default 'owner')."},
     {"id": "company-finance", "title": "Company project finance (NPV, IRR, payback, DSCR)", "optionKey": "financeConfig", "resultKeys": ("companyFinance",), "hook": "company-finance",
-     "enable": "Owner-tagged assets with a lifetime (an owner with an asset without one is left out and named in the notes) and scenario.discountRate; options.financeConfig adds debt terms: gearing with interestRate and tenorYears."},
+     "enable": "Owner-tagged assets with a lifetime (an owner with an asset without one is left out and named in notes of the result; companies is empty when that is every owner) and scenario.discountRate; options.financeConfig adds debt terms: gearing with interestRate and tenorYears."},
     {"id": "company-statement", "title": "Company annual P&L (revenue to net income)", "optionKey": "financeConfig", "resultKeys": ("companyStatement",), "hook": "company-statement",
      "enable": "Owner-tagged assets on an LP run; options.financeConfig adds debt terms."},
     {"id": "demand-response", "title": "Demand response and price-elastic demand outcome", "optionKey": "demandResponseConfig", "resultKeys": ("demandResponse", "priceElastic"), "hook": "demand-response",

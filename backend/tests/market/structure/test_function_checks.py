@@ -249,6 +249,23 @@ def test_the_preview_of_a_chain_says_the_same(no_solve: None, function: Function
     assert not seen["canRun"] and seen["problem"] == refused(run, given, scenario, **options)
 
 
+OVERNIGHT = {"p_nom": 0.0, "p_nom_extendable": True, "overnight_cost": 1000.0, "lifetime": 20.0}
+
+
+def test_an_overnight_cost_without_a_discount_rate_is_said_by_the_run_its_dry_run_and_the_preview(no_solve: None) -> None:  # noqa: F811
+    given, options = model(OVERNIGHT), chained()
+    model_store.save_model("default", copy.deepcopy(given), filename="case.xlsx", scenario_name="")
+    by_run = refused(run, given, **options)
+    assert "discount_rate" in by_run and "(g)" in by_run
+    assert refused(dry_run, given, **options) == by_run == refused(run, given) == refused(dry_run, given)
+    body = {"snapshotStart": 0, "snapshotCount": HOURS, **{k: v for k, v in options.items() if k != "chainRun"}}
+    ask = lambda: chain_routes.chain_preview(chain_routes.PreviewBody(definition=options["chainRun"], scenario={"discountRate": RATE}, options=body))  # noqa: E731
+    seen = ask()
+    assert not seen["canRun"] and seen["problem"] == by_run
+    model_store.save_model("default", model(OVERNIGHT | {"discount_rate": RATE}), filename="case.xlsx", scenario_name="")
+    assert ask()["canRun"]
+
+
 @pytest.mark.parametrize(("stated", "said"), [
     ({"source": "year"}, "column year"), ({"source": "series"}, "RAGNAROK_InflowSeries"), ({"probability": 0.5}, "column probability"),
 ])

@@ -1,0 +1,199 @@
+"""What the market functions ask for, as the MCP tools say it: the same words as the run and the routes.
+
+The real client talks to the real app through an ASGI transport, on the smallest models of the function checks (1 bus, 1 generator, 1 load, 24 hours). A dry run
+solves nothing. The cases are those of ``backend/tests/market/**/test_function_checks*.py``.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from backend.app.exchange import Tables
+from backend.app.main import app
+from backend.app.session import model_store, session_store
+from backend.mcp import server
+from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
+from backend.mcp.tools.analysis import studies
+from backend.mcp.tools.market import fuel_costs
+from backend.mcp.tools.run import queue
+from backend.mcp.tools.structure import chain, market_clock
+from backend.tests._market_checks import ETA, HOURS, RATE, Function, model, refused, run
+from backend.tests._market_run_checks import PROJECT, YEAR, MarketFunction, invests, project
+from backend.tests.market.market import test_function_checks as market_cases
+from backend.tests.market.market import test_function_checks_companies as company_cases
+from backend.tests.market.policy import test_function_checks as policy_cases
+from backend.tests.market.structure import test_function_checks as chain_cases
+
+SID = "test-mcp-market-checks"
+P = "RAGNAROK_Sim"
+
+
+@pytest.fixture(autouse=True)
+def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[RagnarokClient]:
+    """The MCP client on the app in this process, with a folder of its own."""
+    monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
+    monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "auto")
+    made = RagnarokClient(Config("http://test", SID, 30.0), transport=httpx.ASGITransport(app=app))
+    monkeypatch.setattr(server, "_client", made)
+    try:
+        yield made
+    finally:
+        model_store.clear(SID)
+        asyncio.run(made.aclose())
+
+
+def load(given: dict[str, Any]) -> None:
+    model_store.save_model(SID, given, filename="case.xlsx", scenario_name="")
+
+
+def window(options: dict[str, Any]) -> dict[str, Any]:
+    return {"snapshotStart": 0, "snapshotCount": HOURS, "enableLoadShedding": False, **options}
+
+
+def dry(given: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any]) -> Any:
+    """``submit_solve`` as a dry run on a loaded model."""
+    load(given)
+    return asyncio.run(queue.submit_solve(scenario={"discountRate": RATE, **scenario}, options=window({**options, "dryRun": True}), confirm=True))
+
+
+def said_by_tool(given: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any]) -> str:
+    with pytest.raises(RagnarokAPIError) as stopped:
+        dry(given, scenario, options)
+    assert stopped.value.status == 400
+    return str(stopped.value.detail).removeprefix("Dry run: ")
+
+
+# ── submit_solve and preview_chain ───────────────────────────────────────────
+
+CASES: list[tuple[Function, str]] = [
+    *((market_cases.BY_NAME[name], f"options.marketSimConfig.{key}") for name, key in (
+        ("market simulation, short of supply", "voll"), ("market simulation, storage", "chargeQuantile"), ("auction, short of supply", "voll"), ("auction, short in one zone", "voll"))),
+    *((chain_cases.CHAIN_OF[name], path) for name, path in (
+        ("chain reliability target in energy", "options.chainSettings.eueTarget"), ("chain inflow scenarios", "sheets.RAGNAROK_InflowScenarios.0.name"))),
+    (chain_cases.ORDINARY_OF["stochastic"], "options.stochasticConfig.scenarios.0.weight"),
+]
+
+
+@pytest.mark.parametrize(("function", "path"), [pytest.param(f, p, id=f"{f.name}: {p.rsplit('.', 1)[-1]}") for f, p in CASES])
+def test_submit_solve_names_the_missing_value_as_the_run_does(function: Function, path: str) -> None:
+    (given, scenario), options = function.without(path)
+    assert said_by_tool(given, scenario, options) == refused(run, given, scenario, **options)
+
+
+@pytest.mark.parametrize(("function", "path"), [pytest.param(f, p, id=f.name) for f, p in CASES if f.name in chain_cases.CHAIN_OF])
+def test_preview_chain_names_the_missing_value_as_the_run_does(function: Function, path: str) -> None:
+    (given, scenario), options = function.without(path)
+    load(given)
+    seen = asyncio.run(chain.preview_chain(options["chainRun"], {"discountRate": RATE, **scenario}, window({k: v for k, v in options.items() if k != "chainRun"})))
+    assert not seen["canRun"] and seen["problem"] == refused(run, given, scenario, **options)
+
+
+def test_an_overnight_cost_without_a_discount_rate_is_said_by_submit_solve_and_preview_chain() -> None:
+    given, options = model(chain_cases.OVERNIGHT), chain_cases.chained()
+    expected = refused(run, given)
+    assert "discount_rate" in expected
+    assert said_by_tool(given, {}, {}) == said_by_tool(given, {}, options) == expected
+    seen = asyncio.run(chain.preview_chain(options["chainRun"], {"discountRate": RATE}, window({k: v for k, v in options.items() if k != "chainRun"})))
+    assert not seen["canRun"] and seen["problem"] == expected
+
+
+# ── fuel costs ───────────────────────────────────────────────────────────────
+
+
+def test_get_fuel_costs_counts_an_empty_efficiency_as_1_and_says_so() -> None:
+    load(model({"efficiency": None}, **market_cases.GAS))
+    seen = asyncio.run(fuel_costs.get_fuel_costs())
+    assert seen["units"][0]["marginalCost"]["newMean"] == pytest.approx(market_cases.FUEL, rel=1e-9)
+    assert "no efficiency is stated for Generator g" in json.dumps(seen["notes"])
+    assert dry(model({"efficiency": None}, **market_cases.GAS), {}, {})["status"] == "checked"
+
+
+def test_get_fuel_costs_refuses_an_efficiency_of_0_as_the_run_does() -> None:
+    given = model({"efficiency": 0}, **market_cases.GAS)
+    load(given)
+    with pytest.raises(RagnarokAPIError) as stopped:
+        asyncio.run(fuel_costs.get_fuel_costs())
+    assert str(stopped.value.detail) == refused(run, given) == said_by_tool(given, {}, {})
+
+
+def test_a_scenario_fuel_price_that_changes_nothing_is_a_note_of_the_dry_run() -> None:
+    row = {"sheet": "carriers", "scopeType": "name", "scopeValue": "gas", "attribute": "fuel_price", "operation": "multiply", "value": 2.0}
+    options = {"stochasticConfig": {"enabled": True, "scenarios": [{"name": "low", "weight": 0.5, "overrides": []}, {"name": "high", "weight": 0.5, "overrides": [row]}]}}
+    assert "fuel_price overrides change nothing" in json.dumps(dry(model(), {}, options))
+
+
+# ── the check of a market run ────────────────────────────────────────────────
+
+
+def market_check(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
+    """``check_market_inputs`` on a loaded project; a start is refused with the same problems."""
+    load(sheets)
+    found = asyncio.run(market_clock.check_market_inputs(settings))
+    if found["problems"]:
+        with pytest.raises(RagnarokAPIError) as stopped:
+            asyncio.run(market_clock.start_market_run(settings=settings, confirm=True))
+        assert str(stopped.value.detail).split("\n") == found["problems"]
+    return found
+
+
+MARKET: list[tuple[MarketFunction, str, int, str]] = [
+    (company_cases.BY_NAME["loan"], f"{P}Finance", 0, "dscr"),
+    (company_cases.BY_NAME["loan"], f"{P}Projects", 0, "capex"),
+]
+
+
+@pytest.mark.parametrize(("function", "sheet", "row", "column"), [pytest.param(*c, id=c[3]) for c in MARKET])
+def test_check_market_inputs_names_the_sheet_and_the_column(function: MarketFunction, sheet: str, row: int, column: str) -> None:
+    found = market_check(function.without(sheet, row, column), function.settled())
+    assert [t for t in found["problems"] if sheet in t and column in t], found["problems"]
+
+
+def test_check_market_inputs_asks_no_terms_of_a_loan_that_is_not_taken() -> None:
+    assert market_check(project(**invests()), company_cases.BY_NAME["project finance"].settled())["problems"] == []
+
+
+def test_check_market_inputs_names_the_instrument_another_one_needs() -> None:
+    function, instrument = policy_cases.TOGETHER[0]
+    given = function.without()
+    given[f"{P}Policies"] = [r for r in given[f"{P}Policies"] if r["instrument"] != instrument]
+    found = market_check(given, function.settled())
+    assert [t for t in found["problems"] if f"{P}Policies" in t and instrument in t], found["problems"]
+
+
+def test_check_market_inputs_names_the_plants_nobody_offers_for() -> None:
+    settled = company_cases.BY_NAME["project finance"].settled() | {"stages": {k: "off" for k in ("LT", "PASA", "MT")} | {"ST": "simulate"}}
+    rules = [r for r in project()[f"{P}Market"] if r["name"] not in ("offer_rule", "missing_price", "payment_rule")]
+    given = project(**{f"{P}Market": [*rules, {"name": "offer_rule", "value": "offer"}, {"name": "payment_rule", "value": "uniform"}]})
+    assert any("nobody makes an offer for g" in t for t in market_check(given, settled)["problems"])
+
+
+def test_check_market_inputs_says_what_a_later_year_and_a_blank_queue_can_stop() -> None:
+    settled = company_cases.BY_NAME["project finance"].settled()
+    later = market_check(project(**invests()), settled | company_cases.TWO_YEARS)
+    assert later["problems"] == [] and any(f"{P}OutlookValues: no row for new in {YEAR + 1}" in n for n in later["notes"])
+    limit = {f"{P}BuildLimits": [{"kind": "building", "applies_to": "sun", "mw": 3.0}], f"{P}Projects": [PROJECT, PROJECT | {"project": "other"}]}
+    found = market_check(project(**invests(**limit)), settled)
+    assert found["problems"] == [] and any("BuildLimits, row 1: queue is blank" in n for n in found["notes"])
+
+
+# ── a stored result ──────────────────────────────────────────────────────────
+
+
+def test_get_study_result_says_why_a_company_has_no_finance(client: RagnarokClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A unit without a lifetime has no last year, so no yearly cash flow; the result names it and where to enter it."""
+    result = run(model({"owner": "Gen", "efficiency": ETA}))
+
+    async def stored(_: str) -> Any:
+        return {"result": json.loads(json.dumps(result, default=str))}
+
+    monkeypatch.setattr(client, "get_analytics", stored)
+    seen = asyncio.run(studies.get_study_result("r", "company-finance"))
+    block = seen["result"]["companyFinance"]
+    assert seen["ran"] and block["companies"] == []
+    assert any("financeConfig.defaultLifetimeYears" in n and "Gen" in n for n in block["notes"]), block["notes"]

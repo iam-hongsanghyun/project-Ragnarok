@@ -10,6 +10,7 @@ Guards (each mirrors a check in ``handleRunModel``):
 * empty / inverted snapshot window,
 * custom-constraint DSL text that does not parse (the text the solver will use),
 * an enabled carrier constraint whose carrier no generator carries,
+* a row with an ``overnight_cost`` and no ``discount_rate``,
 * an engine Ragnarok does not have (an old project can name one that is gone).
 
 DSL precedence (also documented in ``docs/backend.md``): the solver applies, in order,
@@ -156,7 +157,8 @@ def run_input_problems(
     problems = [
         p
         for p in (engine_problem(options), window_problem(options), dsl_problem(scenario), carrier_problem(model, scenario), value_problem(scenario), ramp_problem(model, options),
-                  missing_problem(model, scenario, options), outage_problem(model, options))
+                  missing_problem(model, scenario, options), outage_problem(model, options),
+                  use("network_engine.overnight_without_rate")(model or {}))
         if p
     ]
     return problems

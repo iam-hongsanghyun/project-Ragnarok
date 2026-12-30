@@ -187,9 +187,13 @@ def test_carbon_is_in_the_objective_once_and_not_in_marginal_cost() -> None:
 
 # ── 3. refusals and the no-op ───────────────────────────────────────────────────────
 
-def test_missing_efficiency_on_a_priced_unit_is_a_400_in_the_guard_and_the_build() -> None:
-    m = _model()
+def test_missing_efficiency_on_a_priced_unit_is_1_and_0_is_a_400_in_the_guard_and_the_build() -> None:
+    m, one = _model(), _model()
     del m["generators"][0]["efficiency"]
+    one["generators"][0]["efficiency"] = 1.0
+    cost = [build_network(x, {"carbonPrice": 0.0, "discountRate": 0.0}, {})[0].get_switchable_as_dense("Generator", "marginal_cost")["coal"] for x in (m, one)]
+    np.testing.assert_allclose(cost[0], cost[1], rtol=1e-12)
+    m["generators"][0]["efficiency"] = 0
     ctx = mh.RunContext(model=m, options={})
     with pytest.raises(HTTPException) as exc:
         mh.run_guards(ctx)
@@ -197,20 +201,17 @@ def test_missing_efficiency_on_a_priced_unit_is_a_400_in_the_guard_and_the_build
     with pytest.raises(HTTPException) as exc2:
         build_network(m, {"carbonPrice": 0.0, "discountRate": 0.0}, {})
     assert exc2.value.status_code == 400
-    m["generators"][0]["efficiency"] = 0
-    with pytest.raises(HTTPException):
-        mh.run_guards(mh.RunContext(model=m, options={}))
     # the switch turns the module (and so the refusal) off
     mh.run_guards(mh.RunContext(model=m, options={"fuelCosts": {"enabled": False}}))
 
 
-def test_a_supplier_without_efficiency_is_fine_and_a_link_without_efficiency_is_not() -> None:
+def test_a_supplier_and_a_link_without_efficiency_count_as_1() -> None:
     mh.run_guards(mh.RunContext(model=_model(), options={}))            # gas_supply states no efficiency: 1
     m = _model()
     del m["links"][0]["efficiency"]
-    with pytest.raises(HTTPException) as exc:
-        mh.run_guards(mh.RunContext(model=m, options={}))
-    assert "ccgt" in str(exc.value.detail)
+    mh.run_guards(mh.RunContext(model=m, options={}))
+    ccgt = next(u for u in fc.resolve_units(m, fc.read_vom(m), fc.priced_carriers(m)) if u.name == "ccgt")
+    assert ccgt.blank_eta and ccgt.eta_problem is None
 
 
 def test_malformed_inputs_are_a_400() -> None:
@@ -357,9 +358,9 @@ def test_preview_endpoint_reads_the_session_sheets_including_the_stored_series_s
         assert rows["coal"]["timeMean"]["carbon"] == pytest.approx(50 * 0.34 / ETA_COAL)
         assert rows["gas_supply"]["marginalCost"]["newMean"] == pytest.approx(np.mean(GAS_P))
         assert body["inputs"]["priceSheet"] == fc.SHEET_PRICES
-        # a priced unit without efficiency is a 400 from the preview too
+        # a priced unit with efficiency 0 is a 400 from the preview too
         bad = _model()
-        del bad["generators"][0]["efficiency"]
+        bad["generators"][0]["efficiency"] = 0
         model_store.save_model(sid, bad)
         r = c.post("/api/fuel-costs/preview", json={"sessionId": sid})
         assert r.status_code == 400 and "coal" in r.json()["detail"]

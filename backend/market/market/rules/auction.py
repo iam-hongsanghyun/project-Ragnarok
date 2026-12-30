@@ -6,7 +6,7 @@ from one to the next, and settles the result in the shape of :func:`.simulation.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -405,8 +405,9 @@ def _refuse_moving_demand(network: pypsa.Network) -> None:
 
 
 def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str, Any] | None = None, reserve_cfg: dict[str, Any] | None = None,
-                currency: str = "") -> dict[str, Any]:
+                currency: str = "", *, check_only: bool = False) -> dict[str, Any]:
     """Clear the run as auctions and settle them. ``config`` is ``marketSimConfig``, ``reserve_cfg`` is ``reserveConfig``.
+    ``check_only``: read and check the offers, clear nothing and return nothing.
 
     Raises ``ValueError`` with what to change."""
     _refuse_moving_demand(network)
@@ -477,6 +478,10 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
         reserve = auction_reserves.build(network, reserve_cfg or {}, model, rows.reserves, times, whole, storage_cleared=settings.storage == "cleared", notes=notes)
     except ValueError as exc:
         raise AuctionError(str(exc)) from None
+    index = {n: i for i, n in enumerate(names)}
+    engine.check_voll(replace(whole, blocks=[engine.Block(b.name, index[b.row.generator], b.hours, b.row.price, b.row.quantity) for b in blocks]))
+    if check_only:
+        return {}
     run = _clear_all(whole, parts, blocks, names, times, settings)
     schedule = np.zeros((T, len(network.storage_units)))
     storage_zone = np.array([grid.of_bus[str(b)] for b in network.storage_units["bus"]], dtype=int) if len(network.storage_units) else np.zeros(0, int)

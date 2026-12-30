@@ -559,8 +559,8 @@ def _section_finance(ctx: dict[str, Any]) -> list[dict[str, Any]]:
     finance = result.get("companyFinance")
     if not finance or not finance.get("companies"):
         return [_unavailable(
-            "Company finance is not stored for this run.",
-            "An owner column on generators in the workbook (company attribution).",
+            "Company finance is not stored for this run." if not finance else "No company of this run has yearly cash flows.",
+            "An owner column on generators in the workbook (company attribution)." if not finance else " ".join(finance.get("notes") or []),
         )]
     cur = finance.get("currency") or ctx["currency"]
     rows = finance["companies"]

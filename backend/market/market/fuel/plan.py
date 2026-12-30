@@ -117,11 +117,12 @@ class UnitSpec:
     role: str
     fuel_carrier: str | None  # the carrier whose price applies
     suppliers: tuple[str, ...]  # link-supplied: the supply Generators priced for it
-    needs_eta: bool           # an efficiency must be stated
+    needs_eta: bool           # an efficiency is stated and is looked at on every snapshot
     eta_problem: str | None   # why the stated efficiency is unusable (None = fine)
     vom: float                # currency/MWh_el (0 when no row)
     vom_source: str           # "name" | "carrier" | "workbook" | "none"
     skip: str | None = None   # why the module leaves it as the workbook has it
+    blank_eta: bool = False   # no efficiency is stated, so it is 1
 
 
 def _series_columns(model: dict[str, Any], sheet: str) -> set[str]:
@@ -166,14 +167,14 @@ def resolve_units(model: dict[str, Any], vom: VomTable | None = None, priced: se
         if carrier in priced and is_fuel_bus(bus):
             suppliers_at.setdefault(bus, []).append((str(g["name"]), carrier))
 
-    def eta_check(row: dict[str, Any], series: set[str], *, blank_ok: bool, divides: bool = True) -> tuple[bool, str | None]:
-        """``(needs_eta, problem)``: blank is a problem unless a series or ``blank_ok``, and 0 where the fuel price is divided by it."""
+    def eta_check(row: dict[str, Any], series: set[str], *, divides: bool = True) -> tuple[bool, str | None]:
+        """``(needs_eta, problem)``: blank is 1, as in PyPSA, and 0 is a problem where the fuel price is divided by it."""
         name = str(row["name"])
         if name in series:
             return True, None
         eta = _num(row.get("efficiency"))
         if eta is None:
-            return (not blank_ok), (None if blank_ok else "efficiency is blank (PyPSA would silently use 1)")
+            return False, None
         if eta == 0 and divides:
             return True, "efficiency is 0, and fuel price / 0 is no number the solver can take as a cost"
         return True, None
@@ -192,14 +193,14 @@ def resolve_units(model: dict[str, Any], vom: VomTable | None = None, priced: se
             skip = "part-load generator (stand_by_cost with an incremental marginal_cost: its fuel price is inside its curve)"
         if is_priced and is_fuel_bus(bus):
             role = ROLE_SUPPLIER
-            needs, problem = eta_check(g, gen_eta_series, blank_ok=True)  # a supplier with no efficiency stated is 1
+            needs, problem = eta_check(g, gen_eta_series)
         elif is_priced:
             role = ROLE_GENERATOR
-            needs, problem = eta_check(g, gen_eta_series, blank_ok=False)
+            needs, problem = eta_check(g, gen_eta_series)
         else:
             role, needs, problem = ROLE_VOM_ONLY, False, None
         out.append(UnitSpec(GENERATOR, name, carrier, role, carrier if is_priced else None, (), needs, problem,
-                            float(v or 0.0), vsrc, skip))
+                            float(v or 0.0), vsrc, skip, blank_eta=role == ROLE_GENERATOR and problem is None and not needs))
 
     for ln in _rows(model, "links"):
         name, carrier, bus0 = str(ln["name"]), _text(ln.get("carrier")), _text(ln.get("bus0"))
@@ -232,7 +233,7 @@ def resolve_units(model: dict[str, Any], vom: VomTable | None = None, priced: se
             skip = "piecewise efficiency / marginal_cost curve (its own cost curve is kept)"
         elif skip is None and (_num(ln.get("stand_by_cost")) or 0.0) > 0:
             skip = "part-load link (stand_by_cost: its fuel price is inside its curve)"
-        needs, problem = eta_check(ln, link_eta_series, blank_ok=False, divides=False)
+        needs, problem = eta_check(ln, link_eta_series, divides=False)
         if v is None and role == ROLE_LINK_SUPPLIED:
             # The fuel is on the supplier, so the Link's own static marginal_cost is its non-fuel cost per MWh_th
             # (the plants catalogue writes vom x eta there): keep it as the VOM rather than dropping it to 0.
@@ -241,7 +242,8 @@ def resolve_units(model: dict[str, Any], vom: VomTable | None = None, priced: se
                 v, vsrc = mc0 / eta0, "workbook"
             elif mc0 and eta0 == 0 and skip is None:
                 skip = "its efficiency is 0, so its marginal cost cannot be stated per MWh of output (its own is kept)"
-        out.append(UnitSpec(LINK, name, carrier, role, fuel_carrier, suppliers, needs, problem, float(v or 0.0), vsrc, skip))
+        out.append(UnitSpec(LINK, name, carrier, role, fuel_carrier, suppliers, needs, problem, float(v or 0.0), vsrc, skip,
+                            blank_eta=problem is None and not needs))
 
     pw_storage = _curve_names(model, "storage_units-marginal_cost-pw")
     for su in _rows(model, "storage_units"):
@@ -272,8 +274,7 @@ def bus_notes(model: dict[str, Any], specs: list[UnitSpec]) -> list[str]:
 def efficiency_problems(units: list[UnitSpec]) -> list[str]:
     """Human-readable lines for every unit that is priced (or carries a VOM) with an unusable efficiency.
 
-    Skipped units are not priced, so they are not a problem. A priced Generator, and every Link, needs a stated
-    efficiency: dividing the fuel price by a silent 1 understates the fuel cost. Dividing it by 0 gives no cost.
+    Skipped units are not priced, so they are not a problem. A blank efficiency is 1, and the run notes say so. Dividing the fuel price by 0 gives no cost.
     """
     return [f"{u.component} {u.name}: {u.eta_problem}" for u in units if u.eta_problem and u.skip is None]
 
@@ -285,8 +286,8 @@ def raise_on_efficiency_problems(units: list[UnitSpec]) -> None:
         raise HTTPException(
             status_code=400,
             detail=(
-                f"Fuel costs: {shown}. A priced unit's marginal cost is fuel price / efficiency + VOM, so it needs a stated "
-                "efficiency (Generator / Link `efficiency`, or a `<list>-efficiency` series). Fix the rows, or turn the "
+                f"Fuel costs: {shown}. A priced unit's marginal cost is fuel price / efficiency + VOM. Enter another "
+                "efficiency (Generator / Link `efficiency`, or a `<list>-efficiency` series), or leave it blank for 1, or turn the "
                 "module off with options.fuelCosts.enabled = false."
             ),
         )
@@ -567,6 +568,10 @@ def describe(plan: FuelPlan, currency: str, label: str = "", max_rows: int | Non
     odd = [f"{u.spec.component} {u.spec.name}" for u in applied if u.spec.needs_eta and bool((u.eta <= 0).any())]
     if odd:
         notes.append(f"{tag}Fuel costs: the efficiency of {', '.join(odd)} is 0 or below on some snapshots. It is used as entered, so the cost there can be below 0.")
+    blank = [f"{u.spec.component} {u.spec.name}" for u in applied if u.spec.blank_eta]
+    if blank:
+        names, cut = limits.head(blank, max_rows, "limitResultRows", "Units")
+        notes.append(f"{tag}Fuel costs: no efficiency is stated for {', '.join(names)}, so it is 1: the fuel price counts per MWh of output. Enter it in the column efficiency of the sheet." + (f" {cut}" if cut else ""))
     no_vom = [u.spec.name for u in applied if u.spec.vom_source == "none" and u.spec.role not in (ROLE_VOM_ONLY, ROLE_SUPPLIER)]
     if no_vom:
         names, cut = limits.head(no_vom, max_rows, "limitResultRows", "Units")
