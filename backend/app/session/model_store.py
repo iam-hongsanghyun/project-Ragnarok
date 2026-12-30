@@ -14,6 +14,8 @@ The public API (signatures + JSON shapes) is identical for both, so the
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from contextvars import ContextVar
 
@@ -50,6 +52,18 @@ def append_rows(session_id: str, sheet: str, rows: list[dict]) -> dict | None:
     if native is not None:
         return native(session_id, sheet, rows)
     return _impl.patch_sheet(session_id, sheet, [{"op": "addRow", "values": r} for r in rows])
+
+
+def model_fingerprint(session_id: str, leave_out: tuple[str, ...] = ()) -> str | None:
+    """A hash of the content of every sheet, but those whose name starts with one of ``leave_out``; ``None`` without a project."""
+    native = getattr(_impl, "model_fingerprint", None)
+    if native is not None:
+        return native(session_id, leave_out)
+    model = _impl.load_full_model(session_id)
+    if model is None:
+        return None
+    kept = {k: v for k, v in model.items() if not (leave_out and k.startswith(leave_out))}
+    return hashlib.sha256(json.dumps(kept, sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
 
 def unjournaled():

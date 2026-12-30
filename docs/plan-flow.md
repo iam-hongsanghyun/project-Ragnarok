@@ -213,8 +213,8 @@ Left (user-defined directories & loops)    Right (aligned boxes & branches insid
    sub-branches too.
 2. **Flow storage format inside `project.db`**: dedicated `_flow` / `RAGNAROK_Flow` sheet (travels
    in workbook export too) vs. `_app_state` JSON key (lighter, stays in `project.db` / `RAGNAROK_AppState`).
-3. **Cache key strictness**: whether changing a global Setting (e.g., solver acceptance) marks all
-   Solve nodes stale automatically or only when the user clicks "Re-run stale".
+3. **Cache key strictness** (settled): a solve is stale when the content of the model or a Setting it is solved with has changed. A setting
+   that a box states is that of the box, and an assumption counts only where a box uses it.
 
 ## Implementation steps
 

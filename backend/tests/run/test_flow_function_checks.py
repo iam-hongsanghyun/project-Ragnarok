@@ -19,7 +19,8 @@ from backend.app.session import model_store
 from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
 from backend.run.queue import queue as run_queue
-from backend.tests._function_checks import COST, LOAD, LOST, OUTPUT, SHORT, SID, SIZE, Project, small
+from backend.run.scenarios import run_settings
+from backend.tests._function_checks import COST, HOURS, LOAD, LOST, OUTPUT, SHORT, SID, SIZE, Project, small
 
 Q, L = np.array(OUTPUT), np.array(LOAD)
 TOTAL = float(Q.sum() * COST + (L - Q).sum() * LOST)
@@ -374,6 +375,31 @@ def test_an_assumption_is_used_and_a_new_value_of_it_is_followed(flow: Flow) -> 
     assert_allclose(flow.run()["solve"]["default"]["summary"]["total_cost"], TOTAL + 10 * Q.sum(), rtol=1e-6)
     model_store.merge_static_model(SID, {"RAGNAROK_Assumptions": [{"key": "fuel", "value": 30}]})
     assert_allclose(flow.run()["solve"]["default"]["summary"]["total_cost"], TOTAL + 20 * Q.sum(), rtol=1e-6)
+
+
+def test_a_change_of_the_model_or_of_the_settings_makes_the_solves_that_use_it_stale(flow: Flow) -> None:
+    """The box of "own" states its cost of lost load, so the setting is no input of it; the model is one of both."""
+    flow.open(small())
+    flow.save(box("base", "base"), box("run", "solve", "base"), box("own", "solve", "base", options={"loadSheddingCost": 300}), box("read", "extract", "run", source="total_cost", targetVar="x"))
+
+    def stale() -> set[str]:
+        seen = flow.client.get("/api/flow", params={"session_id": SID}).json()["plan"]["steps"]
+        assert seen == flow.client.post("/api/flow/plan", json={"sessionId": SID}).json()["steps"]
+        return {s["nodeId"] for s in seen if s["status"] == "stale"}
+
+    flow.run()
+    assert stale() == set()
+    model_store.merge_static_model(SID, {"RAGNAROK_Assumptions": [{"key": "unused", "value": 1}]})
+    assert stale() == set()
+    model_store.set_app_state(SID, run_settings.apply(model_store.get_app_state(SID), {"loadSheddingCost": 200}, labels=HOURS), replace=True)
+    assert stale() == {"run", "read"}
+    lost = (L - Q).sum()
+    assert_allclose(flow.run()["read"]["default"]["extracted"], TOTAL + 100 * lost, rtol=1e-6)
+    assert len(flow.sent) == 3 and stale() == set()
+    model_store.patch_sheet(SID, "generators", [{"op": "set", "row": 0, "column": "marginal_cost", "value": 20}])
+    assert stale() == {"run", "own", "read"}
+    cache = flow.run()
+    assert_allclose([cache[n]["default"]["summary"]["total_cost"] for n in ("run", "own")], [20 * Q.sum() + 200 * lost, 20 * Q.sum() + 300 * lost], rtol=1e-6)
 
 
 def test_the_discount_rate_of_the_project_is_that_of_a_solve_unless_a_box_states_one(flow: Flow) -> None:

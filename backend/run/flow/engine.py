@@ -34,6 +34,10 @@ RunPayload = use("session.RunPayload")
 #: Settings of a run that a carry rule can write; any other ``to`` is a column of the units.
 CARRY_SETTINGS = ("carbonPrice", "discountRate", "co2Cap")
 
+#: Sheets that are no part of what a solve reads, by the start of their name: an assumption counts where a box uses it, and the log and the copy of the
+#: settings change with every action; a library of scenarios is no input of a run.
+NO_MODEL_SHEETS = (ASSUMPTIONS_SHEET, "RAGNAROK_Log", "RAGNAROK_AppState", "RAGNAROK_RunSettings", "RAGNAROK_Scenarios", "RAGNAROK_CarbonSchedules")
+
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -343,11 +347,12 @@ def resolve_branch(
     carried_state: dict[str, Any] | None = None,
     assumptions: dict[str, dict[str, Any]] | None = None,
     runs: list[Any] | None = None,
+    project: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Resolve effective adjustments, scenario settings, run options, assumptions, and input hash.
 
     ``carried_state`` is what the pass before hands over; it replaces what the boxes state. ``runs``: the results the box reads, which
-    are inputs of it like its parameters.
+    are inputs of it like its parameters. ``project``: what a solve takes from the project beside what the boxes state (:func:`project_inputs`).
     """
     vars_map = variables or {}
     carry = carried_state or {}
@@ -428,8 +433,34 @@ def resolve_branch(
         effective["reads"] = {"params": params, "runs": runs or []}
     if used_assumptions:
         effective["assumptions"] = used_assumptions
+    if project is not None and path[-1]["kind"] == "solve":
+        effective["project"] = project(scenario, options)
     effective["inputHash"] = _hash_payload(effective)
     return effective
+
+
+def _completed(state: dict[str, str] | None, scenario: dict[str, Any], options: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """What the boxes state, and the project's own settings for the rest."""
+    full, all_options = use("scenarios.run_settings").complete(state, scenario, options)
+    if "carbonPrice" in scenario and "carbonPriceSchedule" not in options:
+        all_options["carbonPriceSchedule"] = []  # the price of the box, not the schedule of the project
+    return full, all_options
+
+
+def project_inputs(session_id: str) -> Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]:
+    """What a solve of this project depends on beside its boxes: the content of the model, and the Settings it is solved with. A setting that a box
+    states is that of the box, so a change of it in the project is no change of that solve."""
+    state = model_store.get_app_state(session_id)
+    model = model_store.model_fingerprint(session_id, NO_MODEL_SHEETS)
+
+    def inputs(scenario: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
+        try:
+            settings = _hash_payload(_completed(state, scenario, options))
+        except HTTPException as exc:  # the run is refused with this message
+            settings = str(exc.detail)
+        return {"model": model, "settings": settings}
+
+    return inputs
 
 
 def apply_adjustments_to_model(
@@ -752,8 +783,9 @@ def evaluate_collect(
 class _Walk:
     """The boxes of a Flow in the order they run, with what the finished ones have handed on. Planning and running walk the same way."""
 
-    def __init__(self, flow: dict[str, Any], assumptions: dict[str, dict[str, Any]]) -> None:
+    def __init__(self, flow: dict[str, Any], assumptions: dict[str, dict[str, Any]], session_id: str | None) -> None:
         self.flow, self.assumptions = flow, assumptions
+        self.project = project_inputs(session_id) if session_id is not None else None
         self.by_id = _node_map(flow)
         self.variables: dict[str, Any] = {}
         self.finished: set[tuple[str, str]] = set()
@@ -851,7 +883,7 @@ class _Walk:
             for key, value in self.carried.get((step["id"], iteration), {}).items():
                 carry[key] = [*carry.get(key, []), *value] if key == "adjustments" else value
         runs = [[b["id"], i, e.get("runName"), e.get("inputHash")] for b, i in self.reads(node, iteration) for e in [self.entry(b, i)]]
-        return resolve_branch(self.flow, node["id"], iteration=iteration, variables=self.variables, carried_state=carry, assumptions=self.assumptions, runs=runs)
+        return resolve_branch(self.flow, node["id"], iteration=iteration, variables=self.variables, carried_state=carry, assumptions=self.assumptions, runs=runs, project=self.project)
 
     def is_cached(self, node: dict[str, Any], iteration: str, resolved: dict[str, Any]) -> bool:
         """Whether the box ran with these inputs. A check without a solve (dry run) is no result, unless the box itself asks for no more."""
@@ -906,10 +938,12 @@ def plan_flow(
     target_node_ids: list[str] | None = None,
     force: bool = False,
     assumptions: dict[str, dict[str, Any]] | None = None,
+    session_id: str | None = None,
 ) -> dict[str, Any]:
-    """Compute topological execution plan, representative deltas, and cached vs. stale status."""
+    """Compute topological execution plan, representative deltas, and cached vs. stale status. With ``session_id``, a solve is stale also when the model
+    or the Settings of that project changed since."""
     amap = assumptions or {}
-    walk = _Walk(flow, amap)
+    walk = _Walk(flow, amap, session_id)
     steps: list[dict[str, Any]] = []
     needed = _boxes_of(flow, target_node_ids)
     for node, it in _passes(flow, needed):
@@ -958,9 +992,7 @@ def _payload_of(session_id: str, model: dict[str, Any], node: dict[str, Any], re
         FlowValidationError: the run would be refused; the message names the box and says why.
     """
     state = model_store.get_app_state(session_id)
-    scenario, options = use("scenarios.run_settings").complete(state, resolved["scenario"], {**resolved["options"], "runLabel": label})
-    if "carbonPrice" in resolved["scenario"] and "carbonPriceSchedule" not in resolved["options"]:
-        options["carbonPriceSchedule"] = []  # the price of the box, not the schedule of the project
+    scenario, options = _completed(state, resolved["scenario"], {**resolved["options"], "runLabel": label})
     patched = apply_adjustments_to_model(model, resolved["adjustments"], resolved["co2Cap"])
     notes: list[str] = []
     if year is not None:
@@ -997,7 +1029,7 @@ def execute_flow(
     amap = load_session_assumptions(session_id) if assumptions is None else assumptions
     refresh_results(flow)
     needed = _boxes_of(flow, target_node_ids)
-    plan = plan_flow(flow, target_node_ids=target_node_ids, force=force, assumptions=amap)
+    plan = plan_flow(flow, target_node_ids=target_node_ids, force=force, assumptions=amap, session_id=session_id)
     problems = missing_inputs(flow, needed) + years_without_a_pass(flow, needed)
     unknown = sorted({k for s in plan["steps"] for k, v in (s.get("resolvedAssumptions") or {}).items() if v == {"__missing__": True}})
     if unknown:
@@ -1015,7 +1047,7 @@ def _run_boxes(
     session_id: str, flow: dict[str, Any], base_model: dict[str, Any], needed: set[str], assumptions: dict[str, dict[str, Any]], *, force: bool, dry_run: bool,
 ) -> dict[str, Any]:
     """Walk through the boxes and write each one's outcome into its ``cache``."""
-    walk = _Walk(flow, assumptions)
+    walk = _Walk(flow, assumptions, session_id)
     submitted_jobs: list[dict[str, Any]] = []
     evaluations: list[dict[str, Any]] = []
     waiting: list[dict[str, Any]] = []
