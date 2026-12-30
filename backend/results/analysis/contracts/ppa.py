@@ -165,7 +165,7 @@ def build_ppa(
             units = [(network.generators, network.generators_t.p, g) for g in _owner_generators(model, owner, column)]
             if terms.include_storage:
                 units += [(network.storage_units, network.storage_units_t.p, str(r.get("name", "")).strip())
-                          for r in model.get("storage_units") or [] if str(r.get(column, "")).strip() == owner.strip()]
+                          for r in model.get("storage_units") or [] if str(r.get(column) or "").strip() == owner.strip()]
             unpriced = []
             for static, flows, name in units:
                 if name not in static.index or name not in flows.columns:

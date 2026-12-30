@@ -32,7 +32,7 @@ FUNCTIONS: dict[str, tuple[dict[str, Any], dict[str, Any], tuple[str, ...]]] = {
     "rampConfig": ({}, {"rampLimitUp": 0.5, "rampLimitDown": 0.5}, ("rampLimitUp", "RAGNAROK_TimeUnits", "g")),
     "reserveConfig": ({}, {"fraction": 0.1}, ("Operating reserve", "fraction")),
     "outageMcConfig": ({"nMembers": 5}, OUTAGES, ("forced_outage_rate", "forcedOutageRate")),
-    "elccConfig": ({"nMembers": 5}, OUTAGES, ("forced_outage_rate", "forcedOutageRate")),
+    "elccConfig": ({"nMembers": 5, "carriers": ["gas"]}, OUTAGES, ("forced_outage_rate", "forcedOutageRate")),
     "convergenceConfig": ({"batchSize": 5, "maxMembers": 10}, OUTAGES, ("forced_outage_rate", "forcedOutageRate")),
     "correlatedSamplingConfig": ({"nMembers": 5}, {k: 0.0 for k in ("loadSensitivity", "renewableSensitivity", "inflowSensitivity", "loadStd", "renewableStd", "inflowStd")},
                                  ("Correlated sampling", "loadSensitivity")),

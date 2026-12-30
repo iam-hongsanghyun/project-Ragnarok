@@ -309,7 +309,7 @@ def test_a_wrong_row_stops_the_run_with_its_reason(rows: list[dict[str, Any]], r
 
 @pytest.mark.parametrize("key", ["mgaConfig", "bidStrategyConfig", "assetSwapConfig", "merchantConfig", "marketSimConfig", "stochasticConfig", "powerFlowConfig"])
 def test_a_mode_that_cannot_keep_a_contract_stops_the_run(key: str) -> None:
-    needed = {"slack": 0.05, "markup": 0.2, "flatPrice": 50}  # so that the contract is the only reason
+    needed = {"slack": 0.05, "markup": 0.2, "priceSource": "series", "flatPrice": 50}  # so that the contract is the only reason
     with pytest.raises(HTTPException) as stop:
         run(two({"price": 1}), **{key: {"enabled": True, "scenarios": [{"name": "a", "weight": 1.0}], **needed}})
     assert stop.value.status_code == 400 and "LNG" in str(stop.value.detail)

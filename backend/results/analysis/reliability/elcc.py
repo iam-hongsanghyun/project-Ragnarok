@@ -356,7 +356,7 @@ def build_elcc(
             set(renewable_carrier_list) | set(storage_carrier_list)
         )
     if not target_carriers:
-        raise ValueError(" ".join(scope.notes) or "the model has no weather-driven carrier and no storage: name the carriers")
+        raise ValueError(" ".join(scope.notes)) if requested_carriers else required_inputs.input_of("elccConfig", "carriers").error()
 
     weights = network.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy()
     load = scope.load()

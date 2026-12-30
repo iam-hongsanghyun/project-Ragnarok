@@ -176,3 +176,6 @@ def _refuse_invalid_model(payload: RunPayload) -> None:
             status_code=400,
             detail="The run was not started: " + " ".join(problems),
         )
+
+
+refuse_invalid_model = _refuse_invalid_model

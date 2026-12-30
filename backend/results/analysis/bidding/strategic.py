@@ -77,7 +77,7 @@ def _owner_units(
     return [
         str(r.get("name", "")).strip()
         for r in model.get("generators", []) or []
-        if str(r.get(column, "")).strip() == want and str(r.get("name", "")).strip() in in_net
+        if str(r.get(column) or "").strip() == want and str(r.get("name", "")).strip() in in_net
     ]
 
 

@@ -194,8 +194,8 @@ def test_state_handed_to_a_run_that_goes_on() -> None:
 
 
 @pytest.mark.parametrize("options, why", [
-    ({"mgaConfig": {"enabled": True}}, "near-optimal"), ({"merchantConfig": {"enabled": True}}, "merchant"), ({"assetSwapConfig": {"enabled": True}}, "asset swap"),
-    ({"marketSimConfig": {"enabled": True}}, "market simulation"), ({"bidStrategyConfig": {"enabled": True}}, "bid-strategy"),
+    ({"mgaConfig": {"enabled": True}}, "near-optimal"), ({"merchantConfig": {"enabled": True, "priceSource": "lmp"}}, "merchant"), ({"assetSwapConfig": {"enabled": True}}, "asset swap"),
+    ({"marketSimConfig": {"enabled": True}}, "market simulation"), ({"bidStrategyConfig": {"enabled": True, "markup": 0.1}}, "bid-strategy"),
     ({"stochasticConfig": {"enabled": True}}, "stochastic"),
 ])
 def test_studies_that_leave_the_rows_out_are_refused(options: dict[str, Any], why: str) -> None:

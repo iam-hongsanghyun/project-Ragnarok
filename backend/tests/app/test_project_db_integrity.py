@@ -282,7 +282,7 @@ def test_full_roundtrip_and_flow_assumption_cache_invalidation(
                 "kind": "policy",
                 "params": {
                     "carbonPrice": "${assumption:carbon_price_base}",
-                    "customDsl": "carbon >= @assumption:carbon_price_base",
+                    "customDsl": "emissions <= @assumption:carbon_price_base",
                 },
                 "sideFeeds": [],
                 "cache": {},
