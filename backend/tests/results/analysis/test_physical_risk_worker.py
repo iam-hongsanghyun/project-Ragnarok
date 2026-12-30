@@ -275,15 +275,15 @@ def test_uncertainty_worker_result_wrapped_in_peril_band(
 ) -> None:
     _install_fake_worker(tmp_path, monkeypatch, _ECHO_WORKER)
     result = engine.run_kind(
-        "uncertainty", _portfolio(), ["tropical_cyclone"], _SCENARIO, {"nSamples": 25}
+        "uncertainty", _portfolio(), ["tropical_cyclone"], _SCENARIO, {"nSamples": 4}
     )
 
     req = _captured(tmp_path)
     assert req["mode"] == "uncertainty"
-    assert req["n_samples"] == 25  # nSamples -> n_samples
+    assert req["n_samples"] == 4  # nSamples -> n_samples
 
     assert isinstance(result, UncertaintyResult)
-    assert result.nSamples == 25
+    assert result.nSamples == 4
     assert len(result.perils) == 1  # single-peril worker result -> one band
     band = result.perils[0]
     assert band.aaiP95 == 260.0  # aai_p95 -> aaiP95

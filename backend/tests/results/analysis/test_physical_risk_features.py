@@ -359,13 +359,13 @@ def test_uncertainty_run_band(_session_dir: Path) -> None:
     sid = _seed()
     done = _run_to_done(
         sid,
-        {"kind": "uncertainty", "perils": ["tropical_cyclone"], "nSamples": 25},
+        {"kind": "uncertainty", "perils": ["tropical_cyclone"], "nSamples": 4},
     )
     assert done["kind"] == "uncertainty"
     out = done["result"]
     assert out["kind"] == "uncertainty"
     assert out["status"] == "ok"
-    assert out["nSamples"] == 25
+    assert out["nSamples"] == 4
     (band,) = out["perils"]
     assert band["aaiP5"] == pytest.approx(0.8 * _TC_AAI_TOTAL)
     assert band["aaiP50"] == pytest.approx(_TC_AAI_TOTAL)
@@ -460,7 +460,7 @@ def test_report_bundles_latest_results_per_kind(_session_dir: Path) -> None:
     _set_profile(sid, {"capex": 1_000_000.0, "annualEbitda": 200_000.0})
     _run_to_done(sid, {"perils": ["tropical_cyclone"]})
     _run_to_done(sid, {"kind": "forecast"})
-    _enter(sid, carbonPrices={"2030": 100.0}, sectorFactors={"utilities": 1.0})
+    _enter(sid, transition="net_zero_2050", carbonPrices={"2030": 100.0}, sectorFactors={"utilities": 1.0})
 
     resp = client.get(f"/api/physical-risk/session/{sid}/report")
     assert resp.status_code == 200, resp.text
@@ -486,7 +486,7 @@ def test_report_bundles_latest_results_per_kind(_session_dir: Path) -> None:
     assert results["uncertainty"] is None  # never run in this session
     assert rep["errors"] == {} and rep["financeDetail"] is None
 
-    # Transition recomputed synchronously under the portfolio's NGFS scenario.
+    # Transition recomputed synchronously under the scenario the portfolio states.
     assert rep["transition"]["scenario"] == "net_zero_2050"
     assert rep["transition"]["totalNpv"] > 0
 
