@@ -100,7 +100,10 @@ def test_without_matching_the_shortfall_is_reported() -> None:
     out = pr.p2x_results(_bundle(model, res))
     c = out["rfnbo"]["compliance"]
     assert out["rfnbo"]["matchingEnabled"] is False
-    assert c["hourly"]["unmatchedMwh"] > 100.0 and c["hourly"]["compliantShareOfOperating"] < 0.5
+    used = out["electrolyser"]["electricityMwh"]                                # wind (30) never runs beside gas (20), so all of it is unmatched
+    assert used > 0
+    assert_allclose(c["hourly"]["unmatchedMwh"], used, rtol=1e-6)
+    assert c["hourly"]["compliantShareOfOperating"] == 0.0
     assert c["hourly"]["unmatchedMwh"] >= c["monthly"]["unmatchedMwh"]          # monthly is looser
     assert out["rfnbo"]["checks"]["additionality"][0]["status"] == "pass"
     assert out["rfnbo"]["checks"]["geographic"][0]["status"] == "pass"

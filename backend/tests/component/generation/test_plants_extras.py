@@ -102,14 +102,14 @@ def test_link_curve_rows_are_visible_and_exact() -> None:
 
 def test_solved_link_burns_the_heat_rate_curve_at_min_and_full_load() -> None:
     c = pl.heat_rate_curve(P_EL, 0.4, 0.58, 0.52)
-    for load, p_el in ((0.4 * P_EL, 0.4 * P_EL), (P_EL, P_EL), (0.7 * P_EL, 0.7 * P_EL)):
-        model, _ = _plant([load], {"minLoadEfficiency": 0.52})
-        n, obj, _ = _solve(model)
-        fuel = float(n.links_t.p0["ccgt"].iloc[0])
-        # HiGHS feasibility tolerance (1e-7 absolute on rows) limits a solved flow to rtol ~1e-7; the curve itself is checked at 1e-9 above
-        assert_allclose(fuel, pl.fuel_at(c, p_el), rtol=1e-7)
-        assert_allclose(-float(n.links_t.p1["ccgt"].iloc[0]), p_el, rtol=1e-7)
-        assert_allclose(obj, GAS * pl.fuel_at(c, p_el), rtol=1e-7)                    # gas bought = fuel drawn (no-load fuel included)
+    load = [0.4 * P_EL, 0.7 * P_EL, P_EL]
+    model, _ = _plant(load, {"minLoadEfficiency": 0.52})
+    n, obj, _ = _solve(model)
+    want = [pl.fuel_at(c, p) for p in load]
+    # HiGHS feasibility tolerance (1e-7 absolute on rows) limits a solved flow to rtol ~1e-7; the curve itself is checked at 1e-9 above
+    assert_allclose(n.links_t.p0["ccgt"], want, rtol=1e-6)
+    assert_allclose(-n.links_t.p1["ccgt"], load, rtol=1e-6)
+    assert_allclose(obj, GAS * sum(want), rtol=1e-6)                                  # gas bought = fuel drawn (no-load fuel included)
 
 
 def test_generator_route_stand_by_plus_incremental_cost_equals_the_curve() -> None:

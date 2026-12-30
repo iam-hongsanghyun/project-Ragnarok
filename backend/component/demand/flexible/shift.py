@@ -99,6 +99,17 @@ def _needed(value: Any, key: str, switch: str) -> float:
     return float(value)
 
 
+def refuse_incomplete(shift: dict[str, Any], elastic: dict[str, Any]) -> None:
+    """Refuse settings that are on and lack a number, before anything is built. ``ValueError`` names it and where to enter it."""
+    if shift["enabled"]:
+        _needed(shift["shift_fraction"], "shiftFraction", "shiftable demand")
+        _needed(shift["max_shift_hours"], "maxShiftHours", "shiftable demand")
+    if elastic["enabled"]:
+        _needed(elastic["fraction"], "elasticFraction", "price-elastic demand")
+        _needed(elastic["tiers"], "elasticTiers", "price-elastic demand")
+        _needed(elastic["wtp_max"], "wtpMax", "price-elastic demand")
+
+
 def apply_demand_response(
     network: pypsa.Network,
     notes: list[str],

@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from scipy.sparse import csr_matrix
 
 from backend.app.hook_registry.table import use
 
@@ -94,8 +95,9 @@ def network_analysis(
         adj = network.adjacency_matrix(return_dataframe=True)
         out["adjacency"] = {"omitted": why} if (why := omitted(len(adj))) else _matrix(adj, 4)
     if "incidence" in parts:
-        inc = network.incidence_matrix()
         buses = list(network.buses.index)
+        # PyPSA cannot put together the incidence of no branch at all: it is a matrix without columns.
+        inc = network.incidence_matrix() if len(network.branches()) else csr_matrix((len(buses), 0))
         out["incidence"] = (
             {"shape": list(inc.shape), "omitted": why} if (why := omitted(*inc.shape)) else
             {"shape": list(inc.shape), "rows": [str(b) for b in buses], "data": inc.toarray().astype(int).tolist()}

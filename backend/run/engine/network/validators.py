@@ -398,7 +398,9 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
                 errors.append("Pathway mode with explicit period mapping requires every snapshots row to have a period value.")
             if snapshot_periods:
                 observed = sorted(set(snapshot_periods))
-                if observed != configured_periods:
+                if unread := [i for i, row in enumerate((options.get("pathwayConfig") or {}).get("periods") or [], start=1) if number(row.get("period"), None) is None]:
+                    errors.append(f"Investment periods, row {unread[0]}: the year (pathwayConfig.periods.period) is not given. Enter it in Market > Horizon > Multi-year planning.")
+                elif observed != configured_periods:
                     errors.append("Snapshot periods must match the configured investment periods exactly.")
         elif raw_snapshot_count == 0:
             errors.append("Pathway mode requires at least one snapshot row.")

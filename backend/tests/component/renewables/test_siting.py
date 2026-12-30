@@ -232,8 +232,8 @@ def test_a_grid_of_weather_and_the_limit_on_its_points(client: TestClient, sky: 
 
 # ── Screening ──────────────────────────────────────────────────────────────────
 def dataset(client: TestClient) -> str:
-    index = pd.date_range("2030-01-01", periods=48, freq="h")
-    series = pd.DataFrame({"time": index, "S1": np.tile(np.arange(24) / 23, 2), "S2": 0.5}).to_csv(index=False).encode()
+    index = pd.date_range("2030-01-01", periods=24, freq="h")
+    series = pd.DataFrame({"time": index, "S1": np.arange(24) / 23, "S2": 0.5}).to_csv(index=False).encode()
     sites = b"name,lat,lon,technology,region,capacity_mw\nS1,37.4,127.1,solar,N,80\nS2,35.3,129.0,wind,S,\n"
     r = client.post("/api/screening/datasets", files={"file": ("s.csv", series), "sitesFile": ("t.csv", sites)}, data={"layout": "wide", "name": "history", "timezone": "UTC", "defaultUnit": "cf"})
     assert r.status_code == 200, r.text

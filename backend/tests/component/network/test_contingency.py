@@ -67,7 +67,7 @@ def test_contingency_rejects_combination_with_other_modes() -> None:
 
 
 def test_a_branch_without_a_rating_has_no_loading() -> None:
-    """AC has no rating: nothing is taken for it, the others are judged; without any rating the check says what is missing."""
+    """AC has no rating: nothing is taken for it, the others are judged; without any rating the run is refused, and the reason says what is missing."""
     model = _triangle(300.0)
     model["generators"].append({"name": "local", "bus": "C", "carrier": "gas", "p_nom": 500.0, "marginal_cost": 5.0})
     model["lines"][2]["s_nom"] = 0.0
@@ -77,4 +77,6 @@ def test_a_branch_without_a_rating_has_no_loading() -> None:
     assert any("No loading for AC: no rating above 0" in n for n in res["narrative"])
     for line in model["lines"]:
         line["s_nom"] = 0.0
-    assert "no line or transformer has a rating" in run_pypsa(model, SCENARIO, {"contingencyConfig": {"enabled": True}})["contingency"]["error"]
+    with pytest.raises(HTTPException) as refused:
+        run_pypsa(model, SCENARIO, {"contingencyConfig": {"enabled": True}})
+    assert refused.value.status_code == 400 and "s_nom" in refused.value.detail

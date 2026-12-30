@@ -97,7 +97,7 @@ def check_spec(hot: float, warm: float | None, cold: float | None, warm_after_h:
         raise ValueError("Start costs must be >= 0.")
     for label, cost, after in (("warm", warm, warm_after_h), ("cold", cold, cold_after_h)):
         if cost is not None and (after is None or after <= 0):
-            raise ValueError(f"A {label} start cost needs {label}After (hours offline before a start counts as {label}), > 0.")
+            raise ValueError(f"A {label} start cost needs {label}After (hours offline before a start counts as {label}; start{label.capitalize()}AfterHours of a plant), > 0.")
         if cost is None and after is not None:
             raise ValueError(f"{label}After is set without a {label} start cost.")
     chain = [("hot", hot)] + [(n, c) for n, c in (("warm", warm), ("cold", cold)) if c is not None]

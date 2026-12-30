@@ -9,6 +9,8 @@ import math
 from datetime import UTC, datetime
 from typing import Any
 
+from fastapi import HTTPException
+
 from backend.app.hook_registry.table import use
 
 from .schema import (
@@ -648,6 +650,28 @@ def plan_flow(
     }
 
 
+def _solve_payload(session_id: str, base_model: dict[str, Any], resolved: dict[str, Any], label: str) -> RunPayload:
+    """The run that a solve box submits. What the boxes do not state is the project's own setting, as in every other run;
+    whether it is a dry run is said by the Flow alone."""
+    scenario, options = use("scenarios.run_settings").complete(
+        model_store.get_app_state(session_id), resolved["scenario"], {"dryRun": False, **resolved["options"], "runLabel": label})
+    return queue_submit.resolve_payload_model(RunPayload(
+        sessionId=session_id,
+        model=apply_adjustments_to_model(base_model, resolved["adjustments"], resolved["co2Cap"]),
+        scenario=scenario,
+        options=options,
+    ))
+
+
+def _refusal(payload: RunPayload) -> str | None:
+    """Why the queue would not take the run of a solve box: the checks of every submitted run."""
+    try:
+        queue_submit._refuse_invalid_model(payload)
+    except HTTPException as exc:
+        return str(exc.detail)
+    return None
+
+
 def execute_flow(
     session_id: str,
     flow: dict[str, Any],
@@ -692,10 +716,15 @@ def execute_flow(
         resolved_assumptions = resolved.get("assumptions")
 
         if node["kind"] == "solve":
+            label = f"{flow['name']} / {node['name']}" + (f" [{it}]" if it != "default" else "")
+            payload = _solve_payload(session_id, base_model, resolved, label) if base_model else None
+            refused = _refusal(payload) if payload else None
             if dry_run or not base_model:
                 summary_obj: dict[str, Any] = {"dryRun": True, "path": resolved["path"]}
                 if resolved_assumptions:
                     summary_obj["resolvedAssumptions"] = resolved_assumptions
+                if refused:
+                    summary_obj["refused"] = refused
                 if resolved["scenario"]:
                     summary_obj["scenario"] = resolved["scenario"]
                 if resolved["adjustments"]:
@@ -707,16 +736,9 @@ def execute_flow(
                     "updatedAt": now,
                     **({} if dry_run else {"error": f"No model loaded in session {session_id!r}."}),
                 }
+            elif refused:
+                node["cache"][it] = {"inputHash": resolved["inputHash"], "status": "error", "error": refused, "updatedAt": now}
             else:
-                patched_model = apply_adjustments_to_model(base_model, resolved["adjustments"], resolved["co2Cap"])
-                label = f"{flow['name']} / {node['name']}" + (f" [{it}]" if it != "default" else "")
-                payload = RunPayload(
-                    sessionId=session_id,
-                    model=patched_model,
-                    scenario=resolved["scenario"],
-                    options={**resolved["options"], "runLabel": label},
-                )
-                payload = queue_submit.resolve_payload_model(payload)
                 item, pos = run_queue.enqueue_payload(payload)
                 submitted_jobs.append({"nodeId": node["id"], "iteration": it, "jobId": item.id, "position": pos, "label": label})
                 node["cache"][it] = {

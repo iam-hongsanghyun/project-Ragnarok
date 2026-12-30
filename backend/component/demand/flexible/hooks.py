@@ -12,12 +12,19 @@ from backend.app.hook_registry.table import use
 from backend.run.engine import day_ahead
 
 from . import flex, flex_alone, flex_forecast, flex_network, flex_reserve, flex_rest, flex_windows
-from .rows import elastic_kwargs, network_has_elastic, network_has_shift, shift_kwargs
+from .rows import (
+    elastic_kwargs,
+    network_has_elastic,
+    network_has_shift,
+    shift_kwargs,
+    workbook_rows,
+)
 from .shift import (
     apply_demand_response,
     apply_price_elastic,
     build_demand_response,
     build_price_elastic,
+    refuse_incomplete,
 )
 
 STATE_PROVIDERS = use("reserves.STATE_PROVIDERS")
@@ -64,6 +71,16 @@ def _build_response(ctx: mh.RunContext) -> None:
 
 def _bad(exc: ValueError) -> HTTPException:
     return HTTPException(status_code=400, detail=str(exc))
+
+
+def _response_guard(ctx: mh.RunContext) -> None:
+    """Refuse at the submission what :func:`_build_response` would refuse; rows of the apply step already hold their numbers."""
+    config, rows = ctx.options.get("demandResponseConfig") or {}, workbook_rows(ctx.model)
+    shift, elastic = shift_kwargs(config), elastic_kwargs(config)
+    try:
+        refuse_incomplete({**shift, "enabled": shift["enabled"] and "links" not in rows}, {**elastic, "enabled": elastic["enabled"] and "generators" not in rows})
+    except ValueError as exc:
+        raise _bad(exc) from exc
 
 
 def _flex_guard(ctx: mh.RunContext) -> None:
@@ -211,6 +228,7 @@ def _outcome(ctx: mh.RunContext) -> dict[str, Any]:
 
 
 mh.register("build_step", "demand-response", _rewire, module=MODULE, order=10)
+mh.register("guard", "demand-response-guard", _response_guard, module=MODULE, order=31)
 mh.register("guard", "flex-demand-guard", _flex_guard, module=MODULE, order=32)
 mh.register("build_step", "flex-demand", _flex_build, module=MODULE, order=11)  # after the old settings: it sees which loads they moved
 mh.register("constraints", "flex-demand", _flex_constraints, module=MODULE, order=38)
