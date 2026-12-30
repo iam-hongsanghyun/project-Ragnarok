@@ -13,8 +13,7 @@ from fastapi import HTTPException
 from backend.market.structure.stages.chain import adequacy_loop, handoff, ranking
 from backend.market.structure.stages.chain.figures import shown
 from backend.market.structure.stages.chain.pasa_network import failing_lines
-from backend.tests.market.structure.test_chain_paths import _energy, _limit_plan, _model, _run
-from backend.tests.market.structure.test_chain_water_values import _lake
+from backend.tests._chain_small import _energy, _limit_plan, _model, _mt, _run
 from backend.tests.market.structure.test_pasa_network import _model as _regions
 from backend.tests.market.structure.test_pasa_network import _set, _system
 
@@ -68,18 +67,16 @@ def test_the_power_factor_of_a_line_in_pasa() -> None:
 
 
 def test_a_stated_cap_is_the_highest_price_of_a_plan() -> None:
-    """C saves 20 per MWh in window 1. A plan at 190 that may cost at most 16 is left for it (2,400,000); at most 100 keeps it (700,000)."""
+    """C saves 20 per MWh in window 1. A plan at 190 that may cost at most 16 is left for it (288,000); at most 100 keeps it (84,000)."""
     model: Any = _model(limit=True, plan=_limit_plan(190.0))
-    assert _energy(_run(model, chainSettings={"priceCap": 100.0}), "C") == pytest.approx(10_000)
+    assert _energy(_run(model, chainSettings={"priceCap": 100.0}), "C") == pytest.approx(1_200)
     cost = {cap: _run(model, chainSettings={"priceCap": cap})["costBreakdown"] for cap in (16.0, 100.0)}
     assert cost[16.0] != cost[100.0]
 
 
 def test_an_inflow_that_is_no_number_is_not_zero() -> None:
-    model = _lake([{"name": "dry", "probability": 0.5, "factor": 0.5}, {"name": "normal", "probability": 0.5}])
-    model["storage_units-inflow"][3]["R"] = "n/a"
-    from backend.tests.market.structure.test_chain_stages import _mt
-
+    model = _model(reservoir=True, RAGNAROK_InflowScenarios=[{"name": "dry", "probability": 0.5, "factor": 0.5}, {"name": "normal", "probability": 0.5}])
+    model["storage_units-inflow"] = [{**s, "R": "n/a" if i == 3 else 10.0} for i, s in enumerate(model["snapshots"])]
     with pytest.raises(HTTPException) as caught:
         _mt(model, {"inflowScenarios": "on"})
     assert caught.value.status_code == 400 and "n/a" in str(caught.value.detail)

@@ -17,10 +17,10 @@ from backend.app.outages import units as chain_outages
 from backend.market.structure.stages.chain import ranking, report, settings
 from backend.results.results.history import run_store
 from backend.run.engine.network.snapshots import run_times
+from backend.tests._chain_small import STEP4, _work, store  # noqa: F401 - store is a fixture
+from backend.tests._chain_small import _model as _windows
 from backend.tests._outage_data import with_outages
-from backend.tests.app.test_chain_outages import ON, _system
 from backend.tests.market.structure.test_chain_report import _solve_again
-from backend.tests.market.structure.test_chain_run import _work, store  # noqa: F401 - store is a fixture
 
 A, C = ("generators", "a"), ("generators", "c")
 
@@ -81,17 +81,17 @@ def test_first_is_the_first_samples_without_a_ranking(monkeypatch: pytest.Monkey
 
 
 def test_groups_stay_equal_and_too_few_samples_are_refused() -> None:
-    picked, ranked, *_ = ranking.choose(_failing(50), {}, _settings(outagePick="groups", outageSamples=3, loleSamples=11))
+    picked, ranked, *_ = ranking.choose(_failing(24), {}, _settings(outagePick="groups", outageSamples=3, loleSamples=11))
     assert ranked == 9 and len({p["sample"] for p in picked}) == 3 and max(p["sample"] for p in picked) <= 9
     with pytest.raises(HTTPException, match="Raise loleSamples"):
         ranking.check(_settings(outagePick="middle", outageSamples=3, loleSamples=2))
 
 
 def test_the_ranked_shares_are_the_events_that_st_gets() -> None:
-    times = pd.date_range("2030-01-01", periods=500, freq="h")
-    units = [outages.Unit("generators", "a", 0.2, 10.0, 3), outages.Unit("links", "a", 0.1, 10.0), outages.Unit("generators", "sure", 0.0, 10.0)]
+    times = pd.date_range("2030-01-01", periods=24, freq="h")
+    units = [outages.Unit("generators", "a", 0.4, 4.0, 3), outages.Unit("links", "a", 0.4, 4.0), outages.Unit("generators", "sure", 0.0, 10.0)]
     shares = outages.shares_out(units, times, seed=5, sample=7)
-    from_events = {key: np.zeros(500) for key in shares}
+    from_events = {key: np.zeros(24) for key in shares}
     for r in outages.draw(units, times, seed=5, sample=7):
         from_events[r["component"], r["name"]] += r["share_out"] * ((times >= r["start"]) & (times < r["end"]))
     assert set(shares) == {("generators", "a"), ("links", "a")}
@@ -100,8 +100,11 @@ def test_the_ranked_shares_are_the_events_that_st_gets() -> None:
 
 
 def test_a_chain_solves_the_samples_that_were_ranked(store: Path) -> None:  # noqa: F811
-    chain = {**ON, "outageSamples": 2, "loleSamples": 9, "outagePick": "middle"}
-    signal, outcome = _work(store, _system(), chainSettings=chain)
+    """24 hours in two windows. Diesel never fails, so every sample has a solution."""
+    chain = {**STEP4, "outages": "samples", "outageSeed": 5, "outageSamples": 2, "loleSamples": 9, "outagePick": "middle"}
+    model = with_outages(_windows(limit=True), 0.1, 10)
+    model["generators"][1]["forced_outage_rate"] = 0
+    signal, outcome = _work(store, model, chainSettings=chain)
     assert signal == "ok", outcome
     name = outcome["runName"]
     seen = report.compare(name, settings.to_settings({}))
