@@ -9,6 +9,7 @@ import copy
 from dataclasses import dataclass, field
 from typing import Any
 
+import numpy as np
 import pytest
 from fastapi import HTTPException
 
@@ -16,10 +17,11 @@ from backend.app.exchange import Row, Tables, definitions
 from backend.market.structure.stages.market_clock import jobs, routes
 from backend.market.structure.stages.market_clock.parts import resolve
 from backend.market.structure.stages.market_clock.runner import Simulation
-from backend.tests._market_checks import LOAD, STAMPS, model
+from backend.tests._market_checks import HOURS, LOAD, load_of, model, stamps_of
 from backend.tests._market_dispatch_case import WORDS
 
-DAY = float(LOAD.sum())  # MWh
+DAY = float(LOAD.sum())  # MWh of the snapshots, which stand for the day
+USED = float(LOAD.mean()) * 8760  # MWh a year of the load
 YEAR = 2030
 OFF = {"LT": "off", "PASA": "off", "MT": "off", "ST": "off"}
 SETTINGS: dict[str, Any] = {"stages": OFF | {"ST": "simulate"}, "fromYear": YEAR, "toYear": YEAR, "days": "all", "seed": 1, "actors": "table"}
@@ -35,17 +37,17 @@ def words(**more: Any) -> list[Row]:
     return [{"name": k, "value": v} for k, v in (RULES | more).items() if v is not None]
 
 
-def project(**sheets: Any) -> Tables:
+def project(hours: int = HOURS, **sheets: Any) -> Tables:
     """The sheets of the smallest project of a market run. ``sheets`` are added, or stand in the place of its own."""
     own: Tables = {
         "loads": [], "loads-p_set": [],
         "RAGNAROK_SimActors": [{"actor": "Gen", "type": "generator"}, {"actor": "Works", "type": "company"}, {"actor": "Pool", "type": "operator"}],
         "RAGNAROK_SimMarket": words(),
         "RAGNAROK_SimSites": [{"site": "works", "actor": "Works", "bus": "b"}],
-        "RAGNAROK_SimDemands": [{"demand": "use", "site": "works", "use": "work", "annual_mwh": DAY * 365, "shape": "w"}],
-        "RAGNAROK_SimShapes": [{"snapshot": s, "w": mw} for s, mw in zip(STAMPS, LOAD.tolist(), strict=True)],
+        "RAGNAROK_SimDemands": [{"demand": "use", "site": "works", "use": "work", "annual_mwh": float(np.mean(load_of(hours))) * 8760, "shape": "w"}],
+        "RAGNAROK_SimShapes": [{"snapshot": s, "w": mw} for s, mw in zip(stamps_of(hours), load_of(hours).tolist(), strict=True)],
     }
-    return model({"owner": "Gen"}, **{**own, **sheets})
+    return model({"owner": "Gen"}, hours, **{**own, **sheets})
 
 
 def invests(finance: Row | None = None, plant: Row | None = None, price: float = 60.0, **sheets: Any) -> Tables:
@@ -126,6 +128,7 @@ class MarketFunction:
         settings: run settings besides :data:`SETTINGS`.
         own: the sheets whose required cells are taken away one by one (check 2) and whose optional cells are added empty (check 3); blank = all of ``sheets``.
         missing: cells that this use of the sheet needs and the sheet in general does not: ``(sheet, row, column)``.
+        hours: snapshots of the project; more than one only where a stage needs them.
     """
 
     name: str
@@ -133,6 +136,7 @@ class MarketFunction:
     settings: dict[str, Any] = field(default_factory=dict)
     own: tuple[str, ...] = ()
     missing: tuple[tuple[str, int, str], ...] = ()
+    hours: int = HOURS
 
     def cells(self) -> list[tuple[str, int, str]]:
         """Every cell whose loss must stop the run."""
@@ -144,7 +148,7 @@ class MarketFunction:
         given = copy.deepcopy(self.sheets)
         if sheet:
             del given[sheet][row][column]
-        return project(**given)
+        return project(self.hours, **given)
 
     def with_blanks(self) -> Tables:
         given, known = copy.deepcopy(self.sheets), definitions()
@@ -153,20 +157,21 @@ class MarketFunction:
                 if c["need"] != "yes" and not c["name"].startswith("<"):
                     for r in given[sheet]:
                         r.setdefault(c["name"], None)
-        return project(**given)
+        return project(self.hours, **given)
 
     def settled(self) -> dict[str, Any]:
         return SETTINGS | self.settings
 
 
-def cells(functions: list[MarketFunction]) -> list[Any]:
-    """One test per required cell of each function."""
-    return [pytest.param(f, *cell, id=f"{f.name}: {cell[0].removeprefix('RAGNAROK_')}.{cell[2]}") for f in functions for cell in f.cells()]
+def needing(functions: list[MarketFunction]) -> list[Any]:
+    """The functions that need a value, one test each."""
+    return [pytest.param(f, id=f.name) for f in functions if f.cells()]
 
 
-def check_stops(server: dict[str, Any], function: MarketFunction, sheet: str, row: int, column: str) -> None:
-    """Check 2: the check and the start say the same, and it names the sheet and the column to fill in."""
-    given, settings = function.without(sheet, row, column), function.settled()
-    said = check(server, given, settings)
-    assert refused(server, given, settings) == said
-    assert [t for t in said if sheet in t and column in t], said
+def check_stops(server: dict[str, Any], function: MarketFunction) -> None:
+    """Check 2: without each required cell in turn the check and the start say the same, and it names the sheet and the column to fill in."""
+    for sheet, row, column in function.cells():
+        given, settings = function.without(sheet, row, column), function.settled()
+        said = check(server, given, settings)
+        assert refused(server, given, settings) == said
+        assert [s for s in said if sheet in s and column in s], (sheet, column, said)

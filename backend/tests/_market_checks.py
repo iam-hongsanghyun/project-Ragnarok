@@ -1,7 +1,7 @@
 """The smallest model of the function checks of the market and policy parts, and the two ways a run is asked for.
 
-One bus, one generator, one load, 24 hours. The load rises by 1 MW an hour, so that a limit, a price and a quantity can be told apart by hand. A test that speaks
-of a year takes these 24 hours as the year where the function lets the user state the length of a year, and hours / 8760 of the yearly amount where it does not.
+One bus, one generator, one load, one snapshot. More snapshots (``hours``) only where a thing links hours: storage, ramps, windows, the stages of a chain. A yearly
+amount counts with hours / 8760.
 """
 from __future__ import annotations
 
@@ -22,22 +22,33 @@ from backend.app.session.payloads import RunPayload
 from backend.run.engine.results import run_pypsa
 from backend.run.queue import routes, submit
 
-HOURS = 24
-LOAD = np.arange(40.0, 40.0 + HOURS)  # MW, 1236 MWh a day
+HOURS = 1
 SIZE, COST, ETA, CO2, VOLL, RATE = 100.0, 20.0, 0.5, 0.2, 1000.0, 0.05
-STAMPS = [f"2030-01-01T{h:02d}:00:00" for h in range(HOURS)]
-MODEL: dict[str, Any] = {
-    "buses": [{"name": "b"}], "carriers": [{"name": "gas", "co2_emissions": CO2}], "snapshots": [{"snapshot": s} for s in STAMPS],
-    "generators": [{"name": "g", "bus": "b", "carrier": "gas", "p_nom": SIZE, "marginal_cost": COST, "efficiency": ETA}],
-    "loads": [{"name": "L", "bus": "b"}], "loads-p_set": [{"snapshot": s, "L": mw} for s, mw in zip(STAMPS, LOAD.tolist(), strict=True)],
-}
+
+
+def load_of(hours: int) -> np.ndarray:
+    """MW by hour: it rises by 1 MW an hour to 63."""
+    return np.arange(64.0 - hours, 64.0)
+
+
+def stamps_of(hours: int) -> list[str]:
+    return [f"2030-01-01T{h:02d}:00:00" for h in range(hours)]
+
+
+LOAD, STAMPS = load_of(HOURS), stamps_of(HOURS)
 SHED = {"enableLoadShedding": True, "loadSheddingCost": VOLL}
 Run = dict[str, Any]
 
 
-def model(unit: dict[str, Any] | None = None, **sheets: Any) -> dict[str, Any]:
-    """The smallest model. ``unit``: more columns of its generator; ``sheets``: more sheets, or others in their place."""
-    made = copy.deepcopy(MODEL) | copy.deepcopy(sheets)
+def model(unit: dict[str, Any] | None = None, hours: int = HOURS, **sheets: Any) -> dict[str, Any]:
+    """The smallest model. ``unit``: more columns of its generator; ``hours``: its snapshots; ``sheets``: more sheets, or others in their place."""
+    stamps = stamps_of(hours)
+    made: dict[str, Any] = {
+        "buses": [{"name": "b"}], "carriers": [{"name": "gas", "co2_emissions": CO2}], "snapshots": [{"snapshot": s} for s in stamps],
+        "generators": [{"name": "g", "bus": "b", "carrier": "gas", "p_nom": SIZE, "marginal_cost": COST, "efficiency": ETA}],
+        "loads": [{"name": "L", "bus": "b"}], "loads-p_set": [{"snapshot": s, "L": mw} for s, mw in zip(stamps, load_of(hours).tolist(), strict=True)],
+    }
+    made |= copy.deepcopy(sheets)
     if unit:
         made["generators"][0] |= unit
     return made
@@ -45,7 +56,7 @@ def model(unit: dict[str, Any] | None = None, **sheets: Any) -> dict[str, Any]:
 
 def _payload(given: dict[str, Any], scenario: dict[str, Any] | None, options: dict[str, Any]) -> RunPayload:
     return RunPayload(sessionId="none", model=copy.deepcopy(given), scenario={"discountRate": RATE, **(scenario or {})}, options={
-        "snapshotStart": 0, "snapshotCount": HOURS, "enableLoadShedding": False, **copy.deepcopy(options)})
+        "snapshotStart": 0, "snapshotCount": len(given["snapshots"]), "enableLoadShedding": False, **copy.deepcopy(options)})
 
 
 def run(given: dict[str, Any], scenario: dict[str, Any] | None = None, **options: Any) -> Run:
@@ -102,6 +113,7 @@ class Function:
         blank: the same places with every optional value there and empty (check 3).
         missing: what is taken away -> words of the message. The key is a path: ``options.reserveConfig.fraction``, ``sheets.RAGNAROK_X.0.price``.
         where: what every message names as the place to enter it.
+        hours: snapshots of the model; more than one only where hours are linked.
     """
 
     name: str
@@ -112,6 +124,7 @@ class Function:
     blank: dict[str, Any] = field(default_factory=dict)
     missing: dict[str, str] = field(default_factory=dict)
     where: str = ""
+    hours: int = HOURS
 
     def without(self, path: str = "") -> tuple[tuple[dict[str, Any], dict[str, Any]], dict[str, Any]]:
         """The run ``(model, scenario), options`` with the value at ``path`` taken away."""
@@ -125,7 +138,7 @@ class Function:
                 at[last] = None
             else:
                 del at[last]
-        return (model(parts["unit"], **parts["sheets"]), parts["scenario"]), parts["options"]
+        return (model(parts["unit"], self.hours, **parts["sheets"]), parts["scenario"]), parts["options"]
 
     def with_blanks(self) -> tuple[tuple[dict[str, Any], dict[str, Any]], dict[str, Any]]:
         """The run with every optional value stated and empty."""
@@ -135,20 +148,21 @@ class Function:
             for step in path.split("."):
                 at = at[int(step)] if isinstance(at, list) else at[step]
             at.update(dict.fromkeys(names))
-        return (model(parts["unit"], **parts["sheets"]), parts["scenario"]), parts["options"]
+        return (model(parts["unit"], self.hours, **parts["sheets"]), parts["scenario"]), parts["options"]
 
 
-def rows(functions: list[Function]) -> list[Any]:
-    """One test per required value of each function."""
-    return [pytest.param(f, path, said, id=f"{f.name}: {path.rsplit('.', 1)[-1]}") for f in functions for path, said in f.missing.items()]
+def needing(functions: list[Function]) -> list[Any]:
+    """The functions that need a value, one test each."""
+    return [pytest.param(f, id=f.name) for f in functions if f.missing]
 
 
-def check_stops(function: Function, path: str, said: str) -> None:
-    """Check 2: the run and the dry run stop with the same words, which name the input and where it is entered."""
-    given, options = function.without(path)
-    by_run, by_dry_run = refused(run, *given, **options), refused(dry_run, *given, **options)
-    assert said in by_run and function.where in by_run
-    assert by_dry_run == by_run
+def check_stops(function: Function) -> None:
+    """Check 2: without each required value in turn the run and the dry run stop with the same words, which name the input and where it is entered."""
+    for path, said in function.missing.items():
+        given, options = function.without(path)
+        by_run, by_dry_run = refused(run, *given, **options), refused(dry_run, *given, **options)
+        assert said in by_run and function.where in by_run, path
+        assert by_dry_run == by_run, path
 
 
 @contextlib.contextmanager

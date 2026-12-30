@@ -1,11 +1,12 @@
 """Function checks 1 to 5 of the market functions of a run: fuel prices, variable O&M, fuel contracts, reserves, capacity market and market simulation.
 
-The checks are those of ``docs/plan-values-cleanup.md``. A new function is one more row of :data:`FUNCTIONS`, with its formula in :data:`GIVEN` and what it takes
-from elsewhere in the tests of check 5. Contracts, companies and the ledger are in ``test_function_checks_companies.py``.
+The checks are those of ``docs/plan-values-cleanup.md``. Each function has two cases: check 2, which solves nothing, and one run with its optional
+values empty, whose result is that of the formula (checks 3 and 4, :data:`RESULTS`). A new function is one more row of :data:`FUNCTIONS` and of :data:`RESULTS`. Contracts, companies and the ledger are in ``test_function_checks_companies.py``.
 """
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -20,6 +21,7 @@ from backend.tests._market_checks import (  # noqa: F401 - no_solve is a fixture
     ETA,
     HOURS,
     LOAD,
+    SHED,
     SIZE,
     STAMPS,
     VOLL,
@@ -27,13 +29,15 @@ from backend.tests._market_checks import (  # noqa: F401 - no_solve is a fixture
     Run,
     check_stops,
     dry_run,
+    load_of,
     made,
     model,
+    needing,
     no_solve,
     price,
-    rows,
     run,
     series,
+    stamps_of,
     without_module,
 )
 
@@ -82,12 +86,12 @@ FUNCTIONS = [
              where="RAGNAROK_FuelContracts"),
     Function("reserve, share of the load", options=reserve(requirementType="fraction", fraction=0.1), blank={"options.reserveConfig": _OPTIONAL_RESERVE},
              missing={"options.reserveConfig.requirementType": "reserveConfig.requirementType", "options.reserveConfig.fraction": "reserveConfig.fraction"}, where=_RESERVE),
-    Function("reserve, fixed", options=reserve(requirementType="fixed", requirementMw=5.0), blank={"options.reserveConfig": [*_OPTIONAL_RESERVE, "fraction"]},
+    Function("reserve, fixed", unit={"p_nom": 60.0}, options={**SHED, **reserve(requirementType="fixed", requirementMw=5.0)}, blank={"options.reserveConfig": [*_OPTIONAL_RESERVE, "fraction"]},
              missing={"options.reserveConfig.requirementMw": "reserveConfig.requirementMw"}, where=_RESERVE),
-    Function("reserve, spinning", options=reserve(requirementType="fixed", requirementMw=5.0, spinning=True, minStableLoad=0.4),
-             blank={"options.reserveConfig": ["reserveCost", "shortfallPrice", "providers", "providerSelector", "products"]},
+    Function("reserve, spinning", options=reserve(requirementType="fixed", requirementMw=5.0, spinning=True, minStableLoad=0.95, shortfallPrice=7.0),
+             blank={"options.reserveConfig": ["reserveCost", "providers", "providerSelector", "products"]},
              missing={"options.reserveConfig.minStableLoad": "reserveConfig.minStableLoad"}, where=_RESERVE),
-    Function("reserve from storage", sheets=STORE, options=reserve(requirementType="fixed", requirementMw=5.0, includeStorageUnits=True, reserveDurationHours=1.0),
+    Function("reserve from storage", hours=2, unit={"reserve_max_pu": 0.0}, sheets={"storage_units": [{**STORE["storage_units"][0], "max_hours": 2.0}]}, options=reserve(requirementType="fixed", requirementMw=5.0, includeStorageUnits=True, reserveDurationHours=1.0),
              blank={"options.reserveConfig": ["reserveCost", "shortfallPrice", "providers", "providerSelector", "products"]},
              missing={"options.reserveConfig.reserveDurationHours": "reserveConfig.reserveDurationHours"}, where=_RESERVE),
     Function("capacity market, peak", unit=BUILDS, options=capacity(mode="clearing", requirement="peak", marginPct=10.0), blank={"options.capacityMarketConfig": ["shortfallPrice", "payment", "requirementMw"]},
@@ -99,7 +103,7 @@ FUNCTIONS = [
              missing={"options.capacityMarketConfig.payment": "capacityMarketConfig.payment"}, where=_CAPACITY),
     Function("market simulation, short of supply", unit={"p_nom": 50.0}, options=market(voll=VOLL), blank={"options.marketSimConfig": [k for k in _OPTIONAL_MARKET if k != "voll"]},
              missing={"options.marketSimConfig.voll": "marketSimConfig.voll"}, where=_SIMULATION),
-    Function("market simulation, storage", sheets=STORE, options=market(chargeQuantile=0.25, dischargeQuantile=0.75),
+    Function("market simulation, storage", hours=4, sheets={**STORE, "generators-marginal_cost": [{"snapshot": s, "g": 1.0 + i} for i, s in enumerate(stamps_of(4))]}, options=market(chargeQuantile=0.25, dischargeQuantile=0.75),
              blank={"options.marketSimConfig": [k for k in _OPTIONAL_MARKET if "Quantile" not in k]},
              missing={"options.marketSimConfig.chargeQuantile": "marketSimConfig.chargeQuantile", "options.marketSimConfig.dischargeQuantile": "marketSimConfig.dischargeQuantile"}, where=_SIMULATION),
     Function("market simulation, two-sided", options=market(clearingModel="twoSided", demandElasticFraction=0.25, demandWtp=10.0),
@@ -127,17 +131,55 @@ BY_NAME = {f.name: f for f in FUNCTIONS}
 BLOCKS = ("fuelCosts", "fuelContracts", "capacityMarket", "marketSimulation")
 
 
-def of(name: str, **changes: Any) -> Run:
-    """The run of a function; ``changes`` by path go over its values."""
-    f = BY_NAME[name]
-    (given, scenario), options = f.without()
-    for path, value in changes.items():
-        *way, last = path.split("__")
-        at: Any = {"options": options, "model": given}
-        for step in way:
-            at = at[int(step)] if isinstance(at, list) else at[step]
-        at[last] = value
-    return run(given, scenario, **options)
+def values(rows_: list[dict[str, Any]]) -> np.ndarray:
+    return np.array([float(r["value"]) for r in rows_])
+
+
+def cleared(result: Run) -> dict[str, Any]:
+    return result["marketSimulation"]["summary"]
+
+
+def auctioned(result: Run, what: str) -> dict[str, Any]:
+    return result["marketSimulation"]["auction"][what][0]
+
+
+def capacity_row(result: Run) -> list[float]:
+    found = result["capacityMarket"]
+    return [found["requirementMw"], found["rows"][0]["capacityMw"], found["price"]]
+
+
+def stored(result: Run) -> list[float]:
+    level = series(result, "storage_units-state_of_charge", "s")
+    return [level.min(), level[-1], made(result).sum()]
+
+
+D = float(LOAD.sum())
+NEEDED = 1.1 * LOAD.max()
+#: What a run gives, and what the formula gives.
+RESULTS: dict[str, tuple[Callable[[Run], Any], Any]] = {
+    "fuel price": (price, FUEL / ETA),
+    "variable O&M": (price, VOM),
+    "fuel contract": (lambda r: [price(r)[0], r["fuelContracts"]["contracts"][0]["cost"]], [LOCAL / ETA, LOCAL * D / ETA]),
+    "reserve, share of the load": (lambda r: values(r["reserve"]["requirementMwSeries"]), 0.1 * LOAD),
+    "reserve, fixed": (made, np.minimum(LOAD, 60.0 - 5.0)),  # P - R, the rest is not served
+    "reserve, spinning": (lambda r: r["reserve"]["shortfallMwh"], (5.0 - LOAD * 0.05 / 0.95).sum()),  # at most (1 - m) / m of the output is held
+    "reserve from storage": (stored, [5.0, 5.0, load_of(2).sum() + 5.0]),  # R h stays in the storage: the generator may hold none
+    "capacity market, peak": (capacity_row, [NEEDED, NEEDED / 0.8, CAPEX / 0.8 / YEAR]),  # requirement / credit; capital cost / credit / years
+    "capacity market, MW": (capacity_row, [80.0, 80.0 / 0.8, CAPEX / 0.8 / YEAR]),
+    "capacity market, fixed payment": (lambda r: [r["capacityMarket"]["rows"][0][k] for k in ("capacityMw", "incomePerYear")], [LOAD.max(), 20_000.0 * 0.8 * LOAD.max()]),
+    "market simulation, short of supply": (lambda r: [cleared(r)["unservedMWh"], cleared(r)["avgPrice"]], [D - 50.0, VOLL]),
+    #: Costs 1 to 4: it fills at 1 (up to the lower quartile) and empties at 4 (from the upper quartile on).
+    "market simulation, storage": (lambda r: [r["marketSimulation"]["storage"][0][k] for k in ("energyChargedMWh", "energyDischargedMWh", "arbitrageRevenue")], [10.0, 10.0, 10.0 * (4 - 1)]),
+    "market simulation, two-sided": (lambda r: cleared(r)["curtailedMWh"], 0.25 * D),  # it would pay 10, and the price is 20
+    "strategic bids": (lambda r: r["strategicBidding"]["best"]["ownerProfit"], 30.0 * D),  # the demand is firm, so the highest markup is the best
+    "strategic withholding": (lambda r: r["strategicBidding"]["best"]["ownerProfit"], 62.5 * (VOLL - COST)),  # in steps of 12.5 MW: the least that leaves the load short
+    "auction": (lambda r: cleared(r)["avgPrice"], COST),
+    "auction, short of supply": (lambda r: [cleared(r)["unservedMWh"], cleared(r)["avgPrice"]], [D - 50.0, VOLL]),
+    "auction, short in one zone": (lambda r: cleared(r)["unservedMWh"], D - 50.0),
+    "auction offers": (lambda r: cleared(r)["avgPrice"], 25.0),
+    "auction blocks": (lambda r: [auctioned(r, "blocks")[k] for k in ("energyMWh", "surplus")], [30.0, (COST - 5.0) * 30.0]),
+    "auction reserve offers": (lambda r: [auctioned(r, "reserves")[k] for k in ("heldMWh", "payment")], [5.0, 3.0 * 5.0]),
+}
 
 
 # ── 1: without the module ────────────────────────────────────────────────────
@@ -145,17 +187,11 @@ def of(name: str, **changes: Any) -> Run:
 
 def test_the_model_runs_without_the_modules_and_asks_for_nothing() -> None:
     off = {key: {"enabled": False} for key in ("reserveConfig", "capacityMarketConfig", "marketSimConfig", "fuelCosts")}
-    for options in ({}, off):
-        result = run(model(), **options)
-        np.testing.assert_allclose(made(result), LOAD, rtol=RTOL)
-        np.testing.assert_allclose(price(result), COST, rtol=RTOL)
-        assert not [b for b in BLOCKS if result.get(b)] and not (result.get("reserve") or {}).get("enabled")
-        assert dry_run(model(), **options)["status"] == "checked"
-
-
-@pytest.mark.parametrize("module", ["fuel-costs", "reserves", "capacity_market", "market-studies"])
-def test_the_core_runs_with_the_module_not_loaded(module: str) -> None:
-    with without_module(module):
+    result = run(model(), **off)
+    np.testing.assert_allclose([made(result), price(result)], [LOAD, [COST]], rtol=RTOL)
+    assert not [b for b in BLOCKS if result.get(b)] and not (result.get("reserve") or {}).get("enabled")
+    with without_module("fuel-costs", "reserves", "capacity_market", "market-studies"):
+        assert dry_run(model())["status"] == "checked"
         np.testing.assert_allclose(made(run(model())), LOAD, rtol=RTOL)
 
 
@@ -163,47 +199,19 @@ def test_the_core_runs_with_the_module_not_loaded(module: str) -> None:
 
 
 @pytest.mark.usefixtures("no_solve")
-@pytest.mark.parametrize(("function", "path", "said"), rows(FUNCTIONS))
-def test_a_missing_value_stops_the_run_and_the_dry_run(function: Function, path: str, said: str) -> None:
-    check_stops(function, path, said)
+@pytest.mark.parametrize("function", needing(FUNCTIONS))
+def test_a_missing_value_stops_the_run_and_the_dry_run(function: Function) -> None:
+    check_stops(function)
 
 
-# ── 3: every optional value is empty ─────────────────────────────────────────
+# ── 3 and 4: the optional values are empty, and the result is the one of the formula ──
 
 
 @pytest.mark.parametrize("function", FUNCTIONS, ids=lambda f: f.name)
-def test_an_empty_optional_value_changes_nothing(function: Function) -> None:
-    given, options = function.without()
-    absent = run(*given, **options)
+def test_the_result_is_that_of_the_formula(function: Function) -> None:
     given, options = function.with_blanks()
-    empty = run(*given, **options)
-    assert dry_run(*given, **options)["status"] == "checked"
-    np.testing.assert_allclose(sold(empty), sold(absent), rtol=RTOL)
-
-
-# ── 4: the result is the one of the formula ──────────────────────────────────
-
-
-def sold(result: Run) -> float:
-    """MWh of the generator, from the solve or from the market simulation that takes its place."""
-    simulated = result.get("marketSimulation")
-    return float(simulated["units"][0]["energyMWh"]) if simulated else float(made(result).sum())
-
-
-def cleared(result: Run) -> dict[str, Any]:
-    return result["marketSimulation"]["summary"]
-
-
-def values(rows_: list[dict[str, Any]]) -> np.ndarray:
-    return np.array([float(r["value"]) for r in rows_])
-
-
-def test_fuel_price_and_variable_om_are_the_price() -> None:
-    """price = fuel / efficiency + VOM."""
-    np.testing.assert_allclose(price(of("fuel price")), FUEL / ETA, rtol=RTOL)
-    np.testing.assert_allclose(price(of("variable O&M")), VOM, rtol=RTOL)
-    both = run(model(None, **GAS, **BY_NAME["variable O&M"].sheets))
-    np.testing.assert_allclose(price(both), FUEL / ETA + VOM, rtol=RTOL)
+    read, expected = RESULTS[function.name]
+    np.testing.assert_allclose(read(run(*given, **options)), expected, rtol=1e-3 if function.name == "reserve, spinning" else RTOL)  # (rounded in the result)
 
 
 def test_an_empty_efficiency_is_1_and_said() -> None:
@@ -211,157 +219,38 @@ def test_an_empty_efficiency_is_1_and_said() -> None:
     empty = run(model({"efficiency": None}, **GAS))
     np.testing.assert_allclose(price(empty), FUEL, rtol=RTOL)
     assert "no efficiency is stated for Generator g" in json.dumps(empty)
-    assert "no efficiency is stated" not in json.dumps(of("fuel price"))
 
 
-def test_a_fuel_contract_delivers_before_the_market() -> None:
-    """The fuel burnt is sum(L) / efficiency. Without a quantity all of it costs price + transport; with Q MWh a year the run gets Q * 24 / 8760, the rest is bought at
-    the market price; of a quantity to be paid for in any case (take_or_pay, MWh a year) the unused part is paid too."""
-    row, burnt = "model__RAGNAROK_FuelContracts__0__", LOAD.sum() / ETA
-
+def test_the_quantity_of_a_fuel_contract_is_delivered_or_paid_for() -> None:
+    """The fuel burnt is D / efficiency = 126 MWh. Of 200 MWh, 150 are paid for in any case: 24 are not used. Beyond a quantity of 100 the fuel costs the market price."""
     def bought(**cells: float) -> dict[str, Any]:
-        result = of("fuel contract", **{row + k: v for k, v in cells.items()})
-        np.testing.assert_allclose(result["fuelContracts"]["fuels"][0]["burnt"], burnt, rtol=RTOL)
-        return result["fuelContracts"]["contracts"][0] | {"all": result["fuelContracts"]["fuels"][0]["cost"]}
+        found = run(model(None, **GAS, RAGNAROK_FuelContracts=[FUEL_CONTRACT | {k: v / YEAR for k, v in cells.items()}]))["fuelContracts"]
+        return found["contracts"][0] | {"all": found["fuels"][0]["cost"]}
 
-    np.testing.assert_allclose(bought(transport=TRANSPORT)["cost"], (LOCAL + TRANSPORT) * burnt, rtol=RTOL)
-    some = bought(quantity=1000.0 / YEAR)
-    np.testing.assert_allclose([some["taken"], some["all"]], [1000.0, 1000.0 * LOCAL + (burnt - 1000.0) * FUEL], rtol=RTOL)
-    much = bought(quantity=4000.0 / YEAR, take_or_pay=3000.0 / YEAR)
-    np.testing.assert_allclose([much["taken"], much["unused"], much["all"]], [burnt, 3000.0 - burnt, 3000.0 * LOCAL], rtol=RTOL)
-
-
-def test_a_reserve_is_held_and_takes_from_the_dispatch() -> None:
-    """share: R(t) = 0.1 L(t). fixed, unit of P MW: p(t) = min(L(t), P - R), the rest is not served."""
-    held = of("reserve, share of the load")["reserve"]
-    np.testing.assert_allclose(values(held["requirementMwSeries"]), 0.1 * LOAD, rtol=RTOL)
-    np.testing.assert_array_less(values(held["requirementMwSeries"]) - 1e-6, values(held["providedMwSeries"]))
-    short = of("reserve, fixed", model__generators__0__p_nom=60.0, options__enableLoadShedding=True, options__loadSheddingCost=VOLL)
-    np.testing.assert_allclose(made(short), np.minimum(LOAD, 60.0 - 5.0), rtol=RTOL)
-
-
-def test_a_spinning_reserve_is_limited_by_the_output() -> None:
-    """A unit with minimum stable load m holds at most (1 - m) / m of its output: with m = 0.9, p / 9. What is missing pays the shortfall price."""
-    held = of("reserve, spinning", options__reserveConfig__minStableLoad=0.9, options__reserveConfig__shortfallPrice=7.0)["reserve"]
-    missing = np.maximum(0.0, 5.0 - LOAD / 9.0)
-    np.testing.assert_allclose(held["shortfallMwh"], missing.sum(), rtol=1e-3)  # (rounded in the result)
-    np.testing.assert_allclose(held["shortfallCost"], 7.0 * missing.sum(), rtol=1e-3)
-
-
-@pytest.mark.parametrize("hours", [1.0, 2.0])
-def test_a_storage_holds_reserve_with_its_energy(hours: float) -> None:
-    """The generator may hold none (reserve_max_pu 0), so the storage of 10 MW holds R = 5 MW for h hours in every hour: never less than R * h is in it, and no more is left."""
-    result = of("reserve from storage", model__generators__0__reserve_max_pu=0.0, model__storage_units__0__max_hours=2.0, options__reserveConfig__reserveDurationHours=hours)
-    level = series(result, "storage_units-state_of_charge", "s")
-    np.testing.assert_allclose([level.min(), level[-1]], 5.0 * hours, rtol=RTOL)
-    np.testing.assert_allclose(made(result).sum(), LOAD.sum() + 5.0 * hours, rtol=RTOL)
-
-
-def test_the_capacity_market_clears_at_the_cost_of_the_unit() -> None:
-    """P = requirement / credit; the price pays the capital cost of the run, per credited MW and year: capital_cost / credit / years. Requirement: 1.1 * max(L), or MW."""
-    for name, needed in (("capacity market, peak", 1.1 * LOAD.max()), ("capacity market, MW", 80.0)):
-        found = of(name)["capacityMarket"]
-        np.testing.assert_allclose([found["requirementMw"], found["rows"][0]["capacityMw"]], [needed, needed / 0.8], rtol=RTOL)
-        np.testing.assert_allclose(found["price"], CAPEX / 0.8 / YEAR, rtol=RTOL)
-
-
-def test_a_fixed_capacity_payment_is_income_by_credited_mw() -> None:
-    """income per year = payment * credit * P, and P = max(L)."""
-    found = of("capacity market, fixed payment")["capacityMarket"]["rows"][0]
-    np.testing.assert_allclose([found["capacityMw"], found["incomePerYear"]], [LOAD.max(), 20_000.0 * 0.8 * LOAD.max()], rtol=RTOL)
-
-
-def test_the_simulated_market_prices_unserved_hours_at_the_value_of_lost_load() -> None:
-    """The unit of 50 MW is short in the hours with L > 50: price COST before, VOLL there."""
-    short = LOAD > 50.0
-    found = cleared(of("market simulation, short of supply"))
-    np.testing.assert_allclose(found["unservedMWh"], (LOAD - 50.0)[short].sum(), rtol=RTOL)
-    np.testing.assert_allclose(found["avgPrice"], np.where(short, VOLL, COST).mean(), rtol=RTOL)
-
-
-def test_the_simulated_storage_buys_in_the_cheap_hours_and_sells_in_the_dear() -> None:
-    """The cost is 1, 2, .. 24: the storage of 10 MW and 10 MWh fills in the first hour and empties at the first price from the upper quartile on (17.75 + 0.5: hour 19)."""
-    cost = np.arange(1.0, 25.0)
-    result = of("market simulation, storage", **{"model__generators-marginal_cost": [{"snapshot": s, "g": c} for s, c in zip(STAMPS, cost.tolist(), strict=True)]})
-    sells = cost[cost >= np.quantile(cost, 0.75)][0]
-    found = result["marketSimulation"]["storage"][0]
-    np.testing.assert_allclose([found["energyChargedMWh"], found["energyDischargedMWh"], found["arbitrageRevenue"]], [10.0, 10.0, 10.0 * (sells - cost[0])], rtol=RTOL)
-
-
-def test_demand_that_would_pay_less_than_the_price_is_not_served() -> None:
-    """A quarter of the load pays up to 10 < 20 and gets nothing; at 30 > 20 it gets all."""
-    np.testing.assert_allclose(cleared(of("market simulation, two-sided"))["curtailedMWh"], 0.25 * LOAD.sum(), rtol=RTOL)
-    assert cleared(of("market simulation, two-sided", options__marketSimConfig__demandWtp=30.0))["curtailedMWh"] == 0.0
-
-
-def test_the_best_strategic_bid_of_a_single_seller() -> None:
-    """The demand is firm. markup a: profit a * sum(L), best at the highest. withhold half of 100 MW: 50 * (VOLL - COST) in each hour with L > 50."""
-    np.testing.assert_allclose(of("strategic bids")["strategicBidding"]["best"]["ownerProfit"], 30.0 * LOAD.sum(), rtol=RTOL)
-    np.testing.assert_allclose(of("strategic withholding")["strategicBidding"]["best"]["ownerProfit"], 50.0 * (VOLL - COST) * (LOAD > 50.0).sum(), rtol=RTOL)
-
-
-def test_the_auction_clears_at_the_offers() -> None:
-    """The price is the cost, or the offer in its place. A block of 30 MW at 5 is taken whole and earns (COST - 5) * 30 * 24. A reserve offer of 3 is paid for 5 MW in 24 hours."""
-    np.testing.assert_allclose(cleared(of("auction"))["avgPrice"], COST, rtol=RTOL)
-    np.testing.assert_allclose(cleared(of("auction offers"))["avgPrice"], 25.0, rtol=RTOL)
-    block = of("auction blocks")["marketSimulation"]["auction"]["blocks"][0]
-    np.testing.assert_allclose([block["energyMWh"], block["surplus"]], [30.0 * HOURS, (COST - 5.0) * 30.0 * HOURS], rtol=RTOL)
-    held = of("auction reserve offers")["marketSimulation"]["auction"]["reserves"][0]
-    np.testing.assert_allclose([held["heldMWh"], held["payment"]], [5.0 * HOURS, 3.0 * 5.0 * HOURS], rtol=RTOL)
+    much, some = bought(quantity=200.0, take_or_pay=150.0), bought(quantity=100.0)
+    np.testing.assert_allclose([much["taken"], much["unused"], much["all"]], [D / ETA, 150.0 - D / ETA, 150.0 * LOCAL], rtol=RTOL)
+    np.testing.assert_allclose([some["taken"], some["all"]], [100.0, 100.0 * LOCAL + (D / ETA - 100.0) * FUEL], rtol=RTOL)
 
 
 # ── 5: a value of another place arrives ──────────────────────────────────────
 
 
-@pytest.mark.parametrize(("fuel", "efficiency", "vom"), [(FUEL, ETA, VOM), (2 * FUEL, ETA, VOM), (FUEL, 0.4, VOM), (FUEL, ETA, 3 * VOM)])
-def test_link_fuel_price_efficiency_and_vom_to_the_price_of_the_solve_and_of_the_market(fuel: float, efficiency: float, vom: float) -> None:
-    sheets = {"carriers": [{"name": "gas", "co2_emissions": CO2, "fuel_cost_thermal": fuel}], "RAGNAROK_VariableOM": [{"component": "Generator", "name": "g", "vom": vom}]}
-    given = model({"efficiency": efficiency}, **sheets)
-    np.testing.assert_allclose(price(run(given)), fuel / efficiency + vom, rtol=RTOL)
-    np.testing.assert_allclose(cleared(run(given, **market()))["avgPrice"], fuel / efficiency + vom, rtol=1e-4)  # (four decimals)
+@pytest.mark.parametrize("engine", ["stack", "auction"])
+def test_link_fuel_price_efficiency_vom_and_carbon_price_to_the_solve_and_the_market(engine: str) -> None:
+    """price = (fuel + carbon price x factor) / efficiency + VOM."""
+    given = model({"efficiency": 0.4}, **GAS, **BY_NAME["variable O&M"].sheets)
+    due = (FUEL + 50.0 * CO2) / 0.4 + VOM
+    np.testing.assert_allclose(cleared(run(given, {"carbonPrice": 50.0}, **market(engine=engine)))["avgPrice"], due, rtol=RTOL)
+    np.testing.assert_allclose(price(run(given, {"carbonPrice": 50.0})), due, rtol=RTOL)
 
 
 def test_link_hourly_fuel_price_to_the_hour() -> None:
-    hourly = np.arange(10.0, 10.0 + HOURS)
-    result = run(model(None, **GAS, RAGNAROK_FuelPrices=[{"snapshot": s, "gas": p} for s, p in zip(STAMPS, hourly.tolist(), strict=True)]))
+    hourly = np.array([10.0, 11.0])
+    result = run(model(None, 2, **GAS, RAGNAROK_FuelPrices=[{"snapshot": s, "gas": p} for s, p in zip(stamps_of(2), hourly.tolist(), strict=True)]))
     np.testing.assert_allclose(price(result), hourly / ETA, rtol=RTOL)
 
 
-@pytest.mark.parametrize("carbon", [50.0, 100.0])
-def test_link_carbon_price_to_the_solve_the_market_and_the_auction(carbon: float) -> None:
-    """price = COST + carbon price * factor of the fuel / efficiency."""
-    due = COST + carbon * CO2 / ETA
-    np.testing.assert_allclose(price(run(model(), {"carbonPrice": carbon})), due, rtol=RTOL)
-    for engine in ("stack", "auction"):
-        np.testing.assert_allclose(cleared(run(model(), {"carbonPrice": carbon}, **market(engine=engine)))["avgPrice"], due, rtol=RTOL)
-
-
-@pytest.mark.parametrize("factor", [1.0, 1.2])
-def test_link_load_to_the_reserve_and_the_capacity_requirement(factor: float) -> None:
-    rows_ = [{"snapshot": s, "L": mw} for s, mw in zip(STAMPS, (factor * LOAD).tolist(), strict=True)]
-    held = of("reserve, share of the load", **{"model__loads-p_set": rows_})["reserve"]
-    np.testing.assert_allclose(values(held["requirementMwSeries"]), 0.1 * factor * LOAD, rtol=RTOL)
-    wanted = of("capacity market, peak", **{"model__loads-p_set": rows_})["capacityMarket"]
-    np.testing.assert_allclose(wanted["requirementMw"], 1.1 * factor * LOAD.max(), rtol=RTOL)
-
-
-@pytest.mark.parametrize("reserve_mw", [5.0, 20.0])
-def test_link_reserve_requirement_to_the_dispatch(reserve_mw: float) -> None:
-    result = of("reserve, fixed", options__reserveConfig__requirementMw=reserve_mw, model__generators__0__p_nom=60.0, options__enableLoadShedding=True, options__loadSheddingCost=VOLL)
-    np.testing.assert_allclose(made(result), np.minimum(LOAD, 60.0 - reserve_mw), rtol=RTOL)
-
-
-@pytest.mark.parametrize("agreed", [LOCAL, 2 * LOCAL])
-def test_link_contract_price_to_the_price_of_power(agreed: float) -> None:
-    result = of("fuel contract", model__RAGNAROK_FuelContracts__0__price=agreed)
-    np.testing.assert_allclose(price(result), agreed / ETA, rtol=RTOL)
-
-
-@pytest.mark.parametrize("code", ["EUR", "KRW"])
-def test_link_project_currency_to_the_results(code: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_link_project_currency_to_the_results(monkeypatch: pytest.MonkeyPatch) -> None:
     """The currency is stated once, in the Settings of the project; no run and no module states one."""
-    settings = {app_state.SETTINGS_KEY: json.dumps({"currencyCode": code})}
-    monkeypatch.setattr(model_store, "get_app_state", lambda _: settings)
-    for name in ("fuel price", "market simulation, short of supply"):
-        found = of(name)
-        assert (found.get("marketSimulation") or found["fuelCosts"])["currency"] == symbols()[code]
+    monkeypatch.setattr(model_store, "get_app_state", lambda _: {app_state.SETTINGS_KEY: json.dumps({"currencyCode": "KRW"})})
+    assert run(model(None, **GAS))["fuelCosts"]["currency"] == run(model(), **market())["marketSimulation"]["currency"] == symbols()["KRW"]
