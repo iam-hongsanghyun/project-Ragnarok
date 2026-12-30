@@ -116,6 +116,16 @@ def _with_losses(result: dict[str, Any]) -> None:
     assert _loss() <= cost(result) / COST - ENERGY <= 1.1 * _loss()
 
 
+def _whole_line(result: dict[str, Any]) -> None:
+    """The loss at 50 MW is r * p^2 = 0.25 MW, below the 1 MW that PyPSA lets its secants err by, so one secant from 0 to p1 = 2 * sqrt(1 / r) = 200 MW stands for it:
+    loss = m * p with m = r * p1 = 0.02, half of it at each end, and p + loss <= 50. At night a gives (1 + m / 2) / (1 - m / 2) MW for each at b."""
+    slope = 1 / VOLTS**2 * 200
+    flow = 50 / (1 + slope)
+    night = COST * NIGHT * (1 + slope / 2) / (1 - slope / 2)
+    day = COST * flow * (1 + slope / 2) + DEAR * (DAY - flow * (1 - slope / 2))
+    assert_allclose(cost(result), 12 * (night + day), rtol=1e-6)
+
+
 def _checked(result: dict[str, Any]) -> None:
     """The dispatch of the optimum is that of lines without loss; the alternating current flow of it has the loss."""
     assert_allclose(cost(result), COST * ENERGY, rtol=1e-6)
@@ -156,6 +166,7 @@ FUNCTIONS: dict[str, Function] = {
     "secure against one branch": Function(ring, {"securityConstrainedConfig": {"enabled": True, "branchOutages": ["ab"]}}, {}, _costs(lambda: through(50))),
     "ring without security": Function(ring, {}, {}, _costs(lambda: through(75))),
     "losses": Function(lambda: two_buses(100), {"transmissionLosses": True}, {}, _with_losses, {"transmissionLosses": {"mode": "secants", "atol": 0.01}}),
+    "losses on a line that loses little": Function(two_buses, {"transmissionLosses": True}, {}, _whole_line),
     "check of the dispatch": Function(lambda: two_buses(100, alone=True), {"nonLinearPowerFlowAfterOptimise": {"enabled": True}}, {}, _checked),
     "expansion in rounds": Function(lambda: two_buses(10, alone=True, **GROWING), {"iterativeExpansion": {"enabled": True}}, {}, _grown(80)),
     "expansion in whole lines": Function(lambda: two_buses(10, alone=True, **GROWING), {"iterativeExpansion": {"enabled": True, "lineUnitSize": 30}}, {}, _grown(30)),

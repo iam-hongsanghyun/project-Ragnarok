@@ -1444,7 +1444,7 @@ readers are the functions that consume them.
 |---|---|---|
 | `solverName`, `solverOptions` | Installed linopy solver, or `tz-highs`; raw solver options merged last | `optimise_options.py` (`parse_optimise_options`), `tz_highs.py` |
 | `crossover` | `on` (default), `off` or `auto` -> HiGHS `run_crossover` = `on` / `off` / `choose`, for interior point (`ipm`, `hipo`). `solverOptions.run_crossover` wins. `off` and `auto` add a run note | `optimise_options.py` (`highs_run_crossover`, `crossover_note`) |
-| `transmissionLosses` | Line and link losses by secants or tangents | `optimise_options.py` |
+| `transmissionLosses` | Line and link losses by secants or tangents. The secants may ask for more than the true loss; a line keeps its full rating all the same | `optimise_options.py` |
 | `linearizedUnitCommitment` | Relaxes committable binaries to an LP | `optimise_options.py` |
 | `committableBigM` | Big-M for committable and extendable units | `optimise_options.py` |
 | `cycleBasisMethod` | Cycle basis for Kirchhoff voltage law (`bfs-refined`, `paton`) | `optimise_options.py` |

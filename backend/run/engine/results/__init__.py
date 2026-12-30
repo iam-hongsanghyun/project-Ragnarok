@@ -14,6 +14,7 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
+from ..optimise_extras import with_full_rating
 from ..progress import Progress
 from ..rolling import WindowFailure
 from .commitment import build_commitment, build_maintenance
@@ -529,6 +530,8 @@ def run_pypsa(
     # resolves its plan here (a bad plan is a 400 before the solve) and the composed ``extra_functionality`` is
     # the one hook PyPSA calls, once per optimised window. See backend/app/hook_registry/module_hooks.py (kind "constraints").
     extra_functionality = module_hooks.compose_constraints(ctx)
+    if oo.transmission_losses:
+        extra_functionality = with_full_rating(extra_functionality)
     if pathway.enabled:  # the growth limit of a carrier counts what is new, not what stands
         extra_functionality = growth.then(extra_functionality)
         notes.extend(growth.notes(network))
