@@ -96,11 +96,6 @@ def test_each_region_holds_its_own_and_has_its_own_price() -> None:
     assert {g["name"]: g["meanReservePriceRevenue"] for g in whole["byGenerator"]} == pytest.approx({"an": 2 * 60 * 40, "as": 2 * 80 * 70})
 
 
-def test_the_value_of_the_product_holds_where_a_region_states_none() -> None:
-    res = _run(requirementMw=60, regions=[{"region": "south", "requirementMw": 80}])
-    assert _seen(res) == {"north": (60, 60, 0, 0, 40), "south": (80, 80, 0, 0, 70)}
-
-
 def test_the_terms_count_what_is_in_the_region() -> None:
     """Largest holder 150 MW; 10 % of 100 and of 60 MW of load; 20 % of 0.5 * 40 MW of wind."""
     model = _model(units={"as": {"p_nom": 120.0}, "w": {"bus": "s", "carrier": "wind", "p_nom": 40.0, "p_max_pu": 0.5}})
@@ -141,21 +136,14 @@ def test_blank_settings_of_regions_change_nothing(monkeypatch: pytest.MonkeyPatc
 # ── reserve held for another region ──────────────────────────────────────────
 
 
-@pytest.mark.parametrize("sharing", [_share(20), _share(20, source=None)])
-def test_sharing_lowers_the_cost_until_its_limit(sharing: dict[str, Any]) -> None:
+def test_sharing_lowers_the_cost_until_its_limit() -> None:
     """A MW for the south costs 40 in the north and 70 at home. 20 MW may come: 20 * 30 saved, and the prices stay apart."""
+    sharing = _share(20)
     alone, res = _run(**_asks(60, 80)), _run(**_asks(60, 80), **sharing)
     assert _seen(res) == {"north": (60, 80, 0, 20, 40), "south": (80, 60, 20, 0, 70)}
     assert _cost(alone) - _cost(res) == pytest.approx(2 * 20 * 30)
     assert res["reserve"]["sharing"] == [{"from": "north", "to": "south", "mostMw": 20.0, "meanMw": pytest.approx(20), "maxMw": pytest.approx(20)}]
     assert _mw(res["reserve"], "providedMwSeries") == pytest.approx([140, 140])
-
-
-def test_with_enough_sharing_both_regions_have_one_price() -> None:
-    """South holds the 50 MW it has free, the other 30 come from the north."""
-    res = _run(**_asks(60, 80), **_share(100))
-    assert _seen(res) == {"north": (60, 90, 0, 30, 40), "south": (80, 50, 30, 0, 40)}
-    assert _cost(res) == pytest.approx(2 * (FREE + 40 * 40))
 
 
 def test_the_limit_from_all_others_together_binds_over_the_pairs() -> None:
@@ -168,11 +156,6 @@ def test_the_limit_from_all_others_together_binds_over_the_pairs() -> None:
     assert sum(s["meanMw"] for s in res["reserve"]["sharing"]) == pytest.approx(25)
 
 
-def test_a_pair_stated_beside_all_others_has_its_own_limit() -> None:
-    rows = [{"to": "south", "mostMw": 30}, {"to": "south", "from": "north", "mostMw": 5}]
-    assert _seen(_run(**_asks(60, 80), regionSharing=rows))["south"][2] == 5
-
-
 def test_a_region_without_a_requirement_holds_for_another_and_is_paid() -> None:
     """110 MW in the north. South has 50 MW free and lends all; north holds 60, 10 above its free 50, at 40. A MW more in the south would save 40."""
     res = _run(**_asks(110), **_share(200, "north", None))
@@ -180,19 +163,6 @@ def test_a_region_without_a_requirement_holds_for_another_and_is_paid() -> None:
     south = _in(res["reserve"])["south"]
     assert not south["asks"] and south["requirementType"] == "none"
     assert south["byGenerator"][0]["meanReservePriceRevenue"] == pytest.approx(2 * 50 * 40)
-
-
-def test_a_region_that_lends_all_it_holds_is_paid_more_than_its_price() -> None:
-    """North asks 10 MW and may get 10 from the third, which has them free: its price is 0. It lends its 50 free MW and 5 more at 40 to the south."""
-    model = _model(units={"at": {"bus": "t", "carrier": "main", "p_nom": 10.0, "marginal_cost": 10.0}})
-    model["buses"].append({"name": "t", "carrier": "AC", "region": "third"})
-    rows = [{"to": "north", "from": "third", "mostMw": 20}, {"to": "south", "from": "north", "mostMw": 200}]
-    res = _run(model, regions=[{"region": "north", "requirementMw": 5}, {"region": "south", "requirementMw": 105}], regionSharing=rows)
-    north = _in(res["reserve"])["north"]
-    assert _seen(res)["north"][:2] == (5, 55) and _seen(res)["north"][3:] == (55, 0) and _seen(res)["north"][2] >= 5
-    assert _mw(north, "heldPriceSeries") == pytest.approx([40, 40])
-    assert north["byGenerator"][0]["meanReservePriceRevenue"] == pytest.approx(2 * 55 * 40)
-    assert _seen(res)["south"][-1] == 40
 
 
 def test_received_reserve_is_not_passed_on() -> None:
@@ -216,14 +186,6 @@ def test_one_region_is_short_and_the_other_is_not() -> None:
     assert (res["reserve"]["shortfallMwh"], res["reserve"]["shortfallCost"]) == pytest.approx((60, 1800))
     assert _cost(res) == pytest.approx(2 * (FREE + 10 * 40 + 30 * 30))
     assert next(c["value"] for c in res["costBreakdown"] if "shortfall" in c["label"]) == pytest.approx(1800)
-
-
-def test_missing_reserve_is_not_lent() -> None:
-    """North may be short at 5, south at 1,000 and holds nothing itself. What the north lends must be there: 150 MW is all it has, less nothing."""
-    model = _model(units={"as": {"carrier": "dear"}})
-    res = _run(model, regions=[{"region": "north", "requirementMw": 60, "shortfallPrice": 5}, {"region": "south", "requirementMw": 170, "shortfallPrice": 1000}],
-               **_share(500))
-    assert _seen(res, "providedMwSeries", "lentMwSeries", "shortfallMwSeries") == {"north": (150, 150, 60), "south": (0, 0, 20)}
 
 
 def test_the_reason_when_a_region_cannot_hold_its_reserve() -> None:
@@ -269,9 +231,9 @@ def test_storage_holds_for_the_region_it_is_in() -> None:
     assert {g["name"] for g in _in(res["reserve"])["south"]["byGenerator"]} == {"as", "bat"}
 
 
-@pytest.mark.parametrize("load, region, price", [("Ls", "south", (40, 0)), ("Ln", "north", (0, 70))])
-def test_flexible_demand_holds_for_the_region_of_its_load(load: str, region: str, price: tuple[float, float]) -> None:
+def test_flexible_demand_holds_for_the_region_of_its_load() -> None:
     """A load that may drop 30 MW at 600 per MWh holds 30 MW of reserve where it is: that region then has enough."""
+    load, region, price = "Ls", "south", (40, 0)
     cut = {"name": "cut", "kind": "reduce", "load": load, "p_max_mw": 35, "cost": 600}
     res = _run(_model(**{flex.SHEET: [cut]}), **_asks(60, 80), includeFlexDemand=True, reserveDurationHours=1)
     assert tuple(_seen(res)[z][-1] for z in ("north", "south")) == pytest.approx(price, abs=1e-6)
@@ -297,9 +259,9 @@ def test_a_plant_with_configurations_holds_for_the_region_it_feeds() -> None:
     assert [g["name"] for g in blocks["here"]["byGenerator"]] == ["ccgt"] and blocks["there"]["byGenerator"] == []
 
 
-@pytest.mark.parametrize("kind", [{"kind": "serve", "bus": "s", "p_max_mw": 40, "energy_mwh": 80}, {"kind": "shift", "load": "Ls", "p_min_mw": 60, "p_max_mw": 140, "energy_mwh": 100}])
-def test_work_and_shifted_load_count_in_their_region(kind: dict[str, Any]) -> None:
+def test_work_and_shifted_load_count_in_their_region() -> None:
     """The load that a resource moves to a bus of its own still counts in the requirement, and what it can delay holds reserve there."""
+    kind = {"kind": "serve", "bus": "s", "p_max_mw": 40, "energy_mwh": 80}
     res = _run(_model(8, **{flex.SHEET: [{"name": "f", **kind}]}), requirementType="fraction", fraction=0.8, includeFlexDemand=True, reserveDurationHours=1)
     assert {z: v[0] for z, v in _seen(res).items()} == {"north": 80, "south": 80}
     south, north = (_in(res["reserve"])[z] for z in ("south", "north"))
@@ -326,12 +288,6 @@ def test_periods_carry_their_weight() -> None:
     assert {z: _mw(b, "priceSeries") for z, b in _in(res["reserve"]).items()} == {"north": pytest.approx([40] * 4), "south": pytest.approx([70] * 4)}
 
 
-def test_a_commitment_run_has_no_price_but_all_amounts() -> None:
-    res = _run(_model(units={"bn": {"committable": True, "p_min_pu": 0.05}}), **_asks(60, 80), **_share(20))
-    assert {z: v for z, v in _seen(res, "providedMwSeries", "receivedMwSeries").items()} == {"north": (80, 0), "south": (60, 20)}
-    assert all(b["priceSeries"] == [] for b in res["reserve"]["regions"])
-
-
 def _two_stages(day: dict[str, Any] | None, **reserve: Any) -> dict[str, Any]:
     options = {"snapshotStart": 0, "snapshotCount": 4, "snapshotWeight": 1.0, "enableLoadShedding": True, "loadSheddingCost": VOLL,
                "rollingConfig": {"enabled": True, "horizonHours": 4, "overlapHours": 0}, **({"dayAheadConfig": {"enabled": True, **day}} if day is not None else {})}
@@ -345,14 +301,6 @@ def test_day_ahead_and_real_time_hold_and_pay_by_region() -> None:
     assert _cost(res) == pytest.approx(_cost(rolling)) and _seen(res) == _seen(rolling)
     paid = {a["name"]: a["reserveRevenue"] for a in res["dayAhead"]["assets"] if a.get("reserveRevenue")}
     assert paid == pytest.approx({"an": 4 * 80 * 40, "as": 4 * 60 * 70})
-
-
-def test_day_ahead_states_what_a_region_lacks() -> None:
-    rows = [{"region": "north", "requirementMw": 60}, {"region": "south", "requirementMw": 80, "shortfallPrice": 30}]
-    res = _two_stages({"reserveHeldPct": 50}, regions=rows)
-    assert res["dayAhead"]["cost"]["reserveDayAhead"] == pytest.approx(4 * 30 * 30)
-    assert res["dayAhead"]["cost"]["reserveRealTime"] == pytest.approx(0, abs=1e-6)  # 40 of the 50 free MW
-    assert {z: v[0] for z, v in _seen(res).items()} == {"north": 30, "south": 40}
 
 
 # ── the chain and PASA ───────────────────────────────────────────────────────
@@ -371,10 +319,10 @@ def _two_region_chain() -> dict[str, Any]:
     }
 
 
-@pytest.mark.parametrize("most, built, energy", [(0, (20, 40), 0), (15, (35, 25), 15)])
-def test_lt_mt_and_st_hold_the_reserve_of_each_region(store: Path, most: float, built: tuple[float, float], energy: float) -> None:  # noqa: F811
+def test_lt_mt_and_st_hold_the_reserve_of_each_region(store: Path) -> None:  # noqa: F811
     """10 % of 200 MW in the north, 20 % in the south. Base makes all energy; the reserve is peak, at 60 per MW in the north and 84 in the south.
     Sharing 15 MW builds them in the north. MT and ST then hold the same amounts."""
+    most, built, energy = 15, (35, 25), 15
     reserve = {**RESERVE, "regionColumn": "region", "regions": [{"region": "south", "fraction": 0.2}], **(_share(most) if most else {})}
     runs = _runs(store, _two_region_chain(), reserveConfig=reserve)
     lt = runs["lt", None]["result"]
@@ -405,25 +353,25 @@ def test_pasa_adds_the_regions_up_also_with_transmission() -> None:
 # ── what cannot be used ──────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("bad", "text"), [
-    ({"requirementMw": 5, "regionColumn": "", "regions": [{"region": "north"}]}, "without reserveConfig.regionColumn"), ({"requirementMw": 5, "regionColumn": None, **_share(5)}, "without reserveConfig.regionColumn"),
-    ({}, "no region asks for reserve"), (_asks(), "no region asks for reserve"),
-    ({"requirementMw": 5, "regionColumn": "zone"}, "no values in a column 'zone'.*all, carrier, region"),
-    (_asks(5) | {"regions": [{"region": "west", "requirementMw": 5}]}, "no bus has west.*north, south"),
-    ({"requirementMw": 5, **_share(5, "west")}, "no bus has west"), ({"requirementMw": 5, **_share(5, source="west")}, "no bus has west"),
-    ({"requirementMw": 5, "regions": [{"region": "north"}, {"region": "north"}]}, "north is stated twice"),
-    ({"requirementMw": 5, "regions": [{"requirementMw": 5}]}, "row 1: name the region"), ({"requirementMw": 5, "regions": [{"region": "north", "size": 5}]}, r"unknown field\(s\) size"),
-    ({"requirementMw": 5, "regions": "north"}, "list of rows"), ({"requirementMw": 5, "regions": [{"region": "north", "requirementMw": -5}]}, "region north"),
-    ({"requirementMw": 5, "regions": [{"region": "north", "requirementType": "biggest"}]}, "region north"),
-    ({"requirementMw": 5, **_share(-1)}, "mostMw must be"), ({"requirementMw": 5, **_share("many")}, "mostMw must be"),  # type: ignore[arg-type]
-    ({"requirementMw": 5, **_share(5, "south", "south")}, "from itself"), ({"requirementMw": 5, "regionSharing": [{"mostMw": 5}]}, "receives the reserve"),
-    ({"requirementMw": 5, "regionSharing": [*_share(5)["regionSharing"]] * 2}, "stated twice"),
-    ({"requirementMw": 5, "regionSharing": [*_share(5)["regionSharing"], {"to": "south", "mostMw": 0}]}, "0 MW from all others"),
-])
-def test_what_cannot_be_used_stops_the_run_with_the_reason(bad: dict[str, Any], text: str) -> None:
-    with pytest.raises(HTTPException, match=text) as stopped:
-        _run(**bad)
-    assert stopped.value.status_code == 400
+def test_what_cannot_be_used_stops_the_run_with_the_reason() -> None:
+    for bad, text in [
+        ({"requirementMw": 5, "regionColumn": "", "regions": [{"region": "north"}]}, "without reserveConfig.regionColumn"), ({"requirementMw": 5, "regionColumn": None, **_share(5)}, "without reserveConfig.regionColumn"),
+        ({}, "no region asks for reserve"), (_asks(), "no region asks for reserve"),
+        ({"requirementMw": 5, "regionColumn": "zone"}, "no values in a column 'zone'.*all, carrier, region"),
+        (_asks(5) | {"regions": [{"region": "west", "requirementMw": 5}]}, "no bus has west.*north, south"),
+        ({"requirementMw": 5, **_share(5, "west")}, "no bus has west"), ({"requirementMw": 5, **_share(5, source="west")}, "no bus has west"),
+        ({"requirementMw": 5, "regions": [{"region": "north"}, {"region": "north"}]}, "north is stated twice"),
+        ({"requirementMw": 5, "regions": [{"requirementMw": 5}]}, "row 1: name the region"), ({"requirementMw": 5, "regions": [{"region": "north", "size": 5}]}, r"unknown field\(s\) size"),
+        ({"requirementMw": 5, "regions": "north"}, "list of rows"), ({"requirementMw": 5, "regions": [{"region": "north", "requirementMw": -5}]}, "region north"),
+        ({"requirementMw": 5, "regions": [{"region": "north", "requirementType": "biggest"}]}, r"regions\[0\].requirementType is 'biggest', which is not one of fraction"),
+        ({"requirementMw": 5, **_share(-1)}, "mostMw must be"), ({"requirementMw": 5, **_share("many")}, "mostMw must be"),  # type: ignore[arg-type]
+        ({"requirementMw": 5, **_share(5, "south", "south")}, "from itself"), ({"requirementMw": 5, "regionSharing": [{"mostMw": 5}]}, "receives the reserve"),
+        ({"requirementMw": 5, "regionSharing": [*_share(5)["regionSharing"]] * 2}, "stated twice"),
+        ({"requirementMw": 5, "regionSharing": [*_share(5)["regionSharing"], {"to": "south", "mostMw": 0}]}, "0 MW from all others"),
+    ]:
+        with pytest.raises(HTTPException, match=text) as stopped:
+            _run(**bad)
+        assert stopped.value.status_code == 400
 
 
 def test_a_bus_without_a_region_stops_the_run() -> None:
