@@ -95,6 +95,7 @@ from backend.results.analysis.reliability.adequacy import (
 )
 from backend.results.analysis.reliability.scope import drawn_units, positive, scope_of, study_outages
 
+required_inputs = use("required_inputs.package")
 maintenance_schedule = use("outages_app.maintenance_schedule")
 sample_outage_masks = use("outages_app.sample_outage_masks")
 is_shedding = use("utils.is_shedding")
@@ -356,7 +357,9 @@ def build_elcc(
             set(renewable_carrier_list) | set(storage_carrier_list)
         )
     if not target_carriers:
-        raise ValueError(" ".join(scope.notes)) if requested_carriers else required_inputs.input_of("elccConfig", "carriers").error()
+        if requested_carriers:
+            raise ValueError(" ".join(scope.notes))
+        raise required_inputs.input_of("elccConfig", "carriers").error()
 
     weights = network.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy()
     load = scope.load()
