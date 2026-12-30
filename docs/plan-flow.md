@@ -177,6 +177,9 @@ Left (user-defined directories & loops)    Right (aligned boxes & branches insid
     one Run goes as far as the results reach and names the boxes that wait (`waiting`); Run again goes on from there. A solve takes the project
     Settings for what no box states and is checked as any other run before the first one is queued. The function checks are in
     `backend/tests/run/test_flow_function_checks.py`.
+  - Stop rule of a convergence loop: `metric`, `tolerance` and `maxIterations` of the loop are the user's and required. After each pass
+    `|m_t - m_(t-1)| / max(|m_t|, |m_(t-1)|)` of every solve box in the loop is compared with the tolerance; the pass in which all are within it is the
+    last one. `loops` of the plan, of the run and of an evaluate box says how it ended; "not converged" when the highest number of passes came first.
   - Marked with the `Experimental` badge and inline notice when `showExperimental` is on.
 - **Project storage (`docs/project-file.md`)**: stored inside `project.db` (flow definition + node
   run-cache references in `_app_state` under `ragnarok:flow:definition`) so opening the project

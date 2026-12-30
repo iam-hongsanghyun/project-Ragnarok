@@ -184,6 +184,15 @@ def test_a_loop_names_its_years(flow: Flow) -> None:
     assert "enter the years of the loop" in flow.refused()
 
 
+@pytest.mark.parametrize(("key", "words"), [("metric", "the metric that has to settle"), ("tolerance", "the tolerance"), ("maxIterations", "the highest number of passes")])
+def test_a_loop_until_a_metric_settles_names_what_it_needs(flow: Flow, key: str, words: str) -> None:
+    flow.open(small())
+    given = {"metric": "total_cost", "tolerance": 0.1, "maxIterations": 3}
+    flow.save(box("base", "base"), box("it", "solve", "base", group="loop"), loop={"mode": "convergence", **{k: v for k, v in given.items() if k != key}})
+    said = flow.refused()
+    assert "Loop: enter " + words in said and "Loop stop rule" in said, said
+
+
 # ── 3 and 4: the boxes with only their own values, and what they do ──────────
 
 
@@ -262,7 +271,7 @@ def test_the_price_of_a_cap_becomes_the_carbon_price_of_the_next_run(flow: Flow)
     assert_allclose(cache["second"]["default"]["summary"]["total_cost"], TOTAL + Q.sum() * FACTOR * dual / 10, rtol=1e-6)
 
 
-@pytest.mark.parametrize("loop", [{"mode": "years", "years": [2030, 2035, 2040]}, {"mode": "convergence", "maxIterations": 3}])
+@pytest.mark.parametrize("loop", [{"mode": "years", "years": [2030, 2035, 2040]}, {"mode": "convergence", "metric": "total_cost", "tolerance": 0, "maxIterations": 3}])
 def test_a_loop_starts_each_pass_from_the_result_of_the_one_before(flow: Flow, loop: dict[str, Any]) -> None:
     """Half of the size is carried on: 40, 20, 10 MW."""
     flow.open(small())
@@ -270,6 +279,53 @@ def test_a_loop_starts_each_pass_from_the_result_of_the_one_before(flow: Flow, l
     passes = flow.run()["run"].values()
     size = SIZE * 0.5 ** np.arange(3)
     assert_allclose([p["summary"]["total_cost"] for p in passes], [np.minimum(L, s).sum() * COST + np.maximum(L - s, 0).sum() * LOST for s in size], rtol=1e-6)
+
+
+def settling(flow: Flow, *, damping: float, offset: float, **stop: Any) -> dict[str, dict[str, Any]]:
+    """A loop until the cost settles, which hands on ``damping`` x size + ``offset``. The caches, and what the run says of the loop."""
+    flow.open(small())
+    flow.save(box("base", "base"), box("run", "solve", "base", group="loop"),
+              box("carry", "feedback", "run", group="loop", rules=[{"from": "p_nom_opt", "to": "p_nom", "damping": damping, "offset": offset}]),
+              box("read", "extract", "run", source="total_cost", targetVar="x"), box("eval", "evaluate"),
+              loop={"mode": "convergence", "metric": "total_cost", "tolerance": 0.01, "maxIterations": 4, **stop})
+    return flow.run()
+
+
+def loop_of(flow: Flow) -> dict[str, Any]:
+    """What the plan and the run say of the loop: the same."""
+    planned, ran = flow.client.post("/api/flow/plan", json={"sessionId": SID}).json()["loops"], flow.ask().json()["loops"]
+    assert planned == ran and len(ran) == 1
+    return ran[0]
+
+
+def test_a_loop_stops_in_the_pass_in_which_the_metric_has_settled(flow: Flow) -> None:
+    """The size is 40, then 50 and 50 MW: the cost of the third pass is that of the second, so the fourth is not solved."""
+    cache = settling(flow, damping=0, offset=50)
+    served = L.sum() * COST
+    assert_allclose([p["summary"]["total_cost"] for p in cache["run"].values()], [TOTAL, served, served], rtol=1e-6)
+    assert len(flow.sent) == 3 and list(cache["run"]) == list(cache["carry"]) == ["iter-1", "iter-2", "iter-3"]
+    said = loop_of(flow)
+    assert (said["passes"], said["converged"], said["change"]) == (3, True, 0) and "Converged after 3 passes" in said["message"]
+    assert_allclose(cache["read"]["default"]["extracted"], served, rtol=1e-6)  # a reader outside the loop sees the last pass
+    assert len(cache["eval"]["default"]["summary"]["rows"]) == 3
+
+
+def test_a_loop_that_does_not_settle_says_so_in_its_result(flow: Flow) -> None:
+    """40, 20, 10 MW: the change of the last pass is |C3 - C2| / C3."""
+    cache = settling(flow, damping=0.5, offset=0, maxIterations=3)
+    cost = [np.minimum(L, s).sum() * COST + np.maximum(L - s, 0).sum() * LOST for s in (20, 10)]
+    said = loop_of(flow)
+    assert (said["passes"], said["converged"]) == (3, False) and "Not converged after 3 pass(es), the highest number allowed" in said["message"]
+    assert_allclose(said["change"], (cost[1] - cost[0]) / cost[1], rtol=1e-6)
+    assert cache["eval"]["default"]["summary"]["loops"] == [said]
+
+
+def test_a_metric_that_the_runs_do_not_have_is_named(flow: Flow) -> None:
+    flow.open(small())
+    flow.save(box("base", "base"), box("it", "solve", "base", group="loop"), loop={"mode": "convergence", "metric": "colour", "tolerance": 0.1, "maxIterations": 3})
+    assert flow.ask().status_code == 200
+    answer = flow.ask()
+    assert answer.status_code == 400 and "the run of it has no 'colour'" in answer.json()["detail"] and len(flow.sent) == 1
 
 
 def test_a_loop_carries_a_setting(flow: Flow) -> None:

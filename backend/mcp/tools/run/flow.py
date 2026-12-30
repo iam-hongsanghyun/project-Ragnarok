@@ -44,7 +44,9 @@ async def get_flow() -> Any:
         "Save or replace the working project's Flow definition (experimental) in project.db (_app_state). "
         "flow holds {name, description, groups: [{id, name, kind: group|loop, collapsed, parentLoopId, loop}], "
         "nodes: [{id, groupId, parentId, order, name, kind: base|edit|policy|solve|extract|feedback|evaluate, "
-        "params, sideFeeds}]}. Nodes (edit, policy, solve, evaluate) may bind RAGNAROK_Assumptions via "
+        "params, sideFeeds}]}. loop of a loop group is {mode: years, years: [2030, 2035]} or {mode: convergence, metric, tolerance, maxIterations}: "
+        "the loop stops when metric (total_cost, co2_emissions, any KPI) of every solve box in it moved by no more than tolerance (relative) from one pass "
+        "to the next, or after maxIterations passes; all three are required. Nodes (edit, policy, solve, evaluate) may bind RAGNAROK_Assumptions via "
         "assumptionKey, assumptionBindings, ${assumption:<key>}, or @assumption:<key>. Open Flow screens refresh live."
     ),
 )
@@ -82,7 +84,8 @@ async def plan_flow(
         "and inputHash (editing an assumption via set_assumptions invalidates downstream caches), queues PyPSA solves "
         "for solve boxes, extracts duals/KPIs for side-feed arrows, carries loop state from year t to t+1 via Feedback "
         "boxes, and evaluates Collect/Compare boxes (including social-WACC re-annuitisation and checks). A call goes as far as the results reach: "
-        "'waiting' names the boxes that need a solve still in the queue; call again when it is done. dry_run=true "
+        "'waiting' names the boxes that need a solve still in the queue; call again when it is done. 'loops' says for each convergence loop how many passes "
+        "it took, the last change and whether it converged (false = maxIterations reached without settling). dry_run=true "
         "checks without queueing solves; force=true ignores cached hashes. Re-call with confirm=true to run."
     ),
 )
