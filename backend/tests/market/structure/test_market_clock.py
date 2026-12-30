@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 import json
-from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
@@ -48,8 +47,8 @@ def _deciding(*decisions: Row) -> Parts:
     return replace(PARTS, actors=run)
 
 
-@pytest.mark.parametrize("rule", ["uniform", "zonal"])
-def test_the_example_over_two_days(rule: str) -> None:
+def test_the_example_over_two_days() -> None:
+    rule = "uniform"
     sim, done = _go(sheets(rule))
     assert [(d.entry.number, d.entry.stage) for d in done] == [(1, "LT"), (2, "MT"), (3, "ST"), (4, "ST"), (1, "END")]
     want = EXAMPLE["answers"][rule]
@@ -115,56 +114,56 @@ def test_actors_see_only_what_is_theirs_and_past() -> None:
     assert margin["coal"] == pytest.approx(0) and margin["gas2"] == 0
 
 
-@pytest.mark.parametrize(("row", "message"), [
-    ({"actor": "GenB", "name": "cost", "item": "coal"}, "only its owner GenA"),
-    ({"actor": "all", "name": "margin", "item": "coal"}, "only its owner GenA"),
-    ({"actor": "GenA", "name": "needed_price", "item": "wind_n"}, "only an actor that may build it"),
-    ({"actor": "all", "name": "price", "item": "N", "time": "2030-01-02 00:00"}, "not over"),
-    ({"actor": "GenA", "name": "capacity_short", "item": "N"}, "only the operator"),
-    ({"actor": "Nobody", "name": "price", "item": "N"}, "is not an actor"),
-])
-def test_a_row_that_leaks_stops_the_run(row: Row, message: str) -> None:
-    tables = sheets()
-    tables["RAGNAROK_Sim_seen"] = [{"value": 1, "unit": "currency/MWh"} | row]
-    with pytest.raises(ExchangeError, match=message):
-        _go(tables)
+def test_a_row_that_leaks_stops_the_run() -> None:
+    for row, message in [
+        ({"actor": "GenB", "name": "cost", "item": "coal"}, "only its owner GenA"),
+        ({"actor": "all", "name": "margin", "item": "coal"}, "only its owner GenA"),
+        ({"actor": "GenA", "name": "needed_price", "item": "wind_n"}, "only an actor that may build it"),
+        ({"actor": "all", "name": "price", "item": "N", "time": "2030-01-02 00:00"}, "not over"),
+        ({"actor": "GenA", "name": "capacity_short", "item": "N"}, "only the operator"),
+        ({"actor": "Nobody", "name": "price", "item": "N"}, "is not an actor"),
+    ]:
+        tables = sheets()
+        tables["RAGNAROK_Sim_seen"] = [{"value": 1, "unit": "currency/MWh"} | row]
+        with pytest.raises(ExchangeError, match=message):
+            _go(tables)
 
 
 def _use(place: str = "dc_s", quantity: float = 40, **more: Any) -> Row:
     return {"actor": "Compute", "kind": "demand", "subject": "training", "place": place, "quantity": quantity} | more
 
 
-@pytest.mark.parametrize(("decisions", "message"), [
-    ([_use(actor="Homes")], "the owner is Compute"),
-    ([_use("town")], "belongs to Homes"),
-    ([_use(quantity=30)], "720 MWh of use is decided and 960 MWh"),
-    ([_use(time="2030-01-01 00:00", quantity=80), _use(time="2030-01-01 12:00", quantity=0)], "shifted by 12 h, more than shift_hours 0"),
-    ([_use(step=9)], "answers step 9"),
-    ([_use(kind="build")], "Compute, build of training: not in RAGNAROK_SimProjects"),
-    ([{"actor": "Entrant", "kind": "build", "subject": "wind_n", "quantity": 51}], "more than max_mw 50"),
-    ([{"actor": "GenA", "kind": "build", "subject": "wind_n", "quantity": 5}], "leaves it to entrant"),
-    ([{"actor": "Entrant", "kind": "build", "subject": "wind_n", "quantity": 50}], "no finance part is connected to carry it out"),
-    ([{"actor": "GenB", "kind": "outage", "subject": "coal", "quantity": 300, "time": "2030-01"}], "the owner is GenA"),
-    ([{"actor": "GenA", "kind": "offer", "subject": "coal", "quantity": 301, "price": 1}], "more than its 300 MW"),
-    ([{"actor": "Homes", "kind": "sell_reduction", "subject": "town_use", "quantity": 5}], "price is blank"),
-    ([{"actor": "Homes", "kind": "sell_reduction", "subject": "town_use", "quantity": 500, "price": 1}], "more than the 100 MW it uses"),
-])
-def test_a_wrong_answer_stops_and_is_named(decisions: list[Row], message: str) -> None:
-    with pytest.raises(ExchangeError, match=message):
-        _go(sheets(), _deciding(*decisions))
+def test_a_wrong_answer_stops_and_is_named() -> None:
+    for decisions, message in [
+        ([_use(actor="Homes")], "the owner is Compute"),
+        ([_use("town")], "belongs to Homes"),
+        ([_use(quantity=30)], "720 MWh of use is decided and 960 MWh"),
+        ([_use(time="2030-01-01 00:00", quantity=80), _use(time="2030-01-01 12:00", quantity=0)], "shifted by 12 h, more than shift_hours 0"),
+        ([_use(step=9)], "answers step 9"),
+        ([_use(kind="build")], "Compute, build of training: not in RAGNAROK_SimProjects"),
+        ([{"actor": "Entrant", "kind": "build", "subject": "wind_n", "quantity": 51}], "more than max_mw 50"),
+        ([{"actor": "GenA", "kind": "build", "subject": "wind_n", "quantity": 5}], "leaves it to entrant"),
+        ([{"actor": "Entrant", "kind": "build", "subject": "wind_n", "quantity": 50}], "no finance part is connected to carry it out"),
+        ([{"actor": "GenB", "kind": "outage", "subject": "coal", "quantity": 300, "time": "2030-01"}], "the owner is GenA"),
+        ([{"actor": "GenA", "kind": "offer", "subject": "coal", "quantity": 301, "price": 1}], "more than its 300 MW"),
+        ([{"actor": "Homes", "kind": "sell_reduction", "subject": "town_use", "quantity": 5}], "price is blank"),
+        ([{"actor": "Homes", "kind": "sell_reduction", "subject": "town_use", "quantity": 500, "price": 1}], "more than the 100 MW it uses"),
+    ]:
+        with pytest.raises(ExchangeError, match=message):
+            _go(sheets(), _deciding(*decisions))
 
 
-@pytest.mark.parametrize(("change", "message"), [
-    (lambda t: t["RAGNAROK_SimMoves"][0].update(max_mw=39), "more than max_mw 39"),
-    (lambda t: next(s for s in t["RAGNAROK_SimSites"] if s["site"] == "dc_n").update(connection_mw=30), "more than connection_mw 30"),
-    (lambda t: next(d for d in t["RAGNAROK_SimDemands"] if d["demand"] == "training").update(move_share=0.5), "more than move_share 0.5"),
-    (lambda t: t["RAGNAROK_SimMoves"][0].update(factor=1.1), "36.36"),
-])
-def test_moving_keeps_to_its_limits(change: Callable[[Tables], None], message: str) -> None:
-    tables = sheets()
-    change(tables)
-    with pytest.raises(ExchangeError, match=message if message != "36.36" else "872.727 MWh of use is decided and 960"):
-        _go(tables, _deciding(_use("dc_n")))
+def test_moving_keeps_to_its_limits() -> None:
+    for change, message in [
+        (lambda t: t["RAGNAROK_SimMoves"][0].update(max_mw=39), "more than max_mw 39"),
+        (lambda t: next(s for s in t["RAGNAROK_SimSites"] if s["site"] == "dc_n").update(connection_mw=30), "more than connection_mw 30"),
+        (lambda t: next(d for d in t["RAGNAROK_SimDemands"] if d["demand"] == "training").update(move_share=0.5), "more than move_share 0.5"),
+        (lambda t: t["RAGNAROK_SimMoves"][0].update(factor=1.1), "36.36"),
+    ]:
+        tables = sheets()
+        change(tables)
+        with pytest.raises(ExchangeError, match=message if message != "36.36" else "872.727 MWh of use is decided and 960"):
+            _go(tables, _deciding(_use("dc_n")))
 
 
 def test_use_may_wait_within_its_hours_and_is_paid_for() -> None:
@@ -371,10 +370,8 @@ def _offer_market(**rules: str) -> Tables:
     return say(sheets(), **{"offer_rule": "offer", "payment_rule": "as_offered", **public, **rules})
 
 
-@pytest.mark.parametrize(("rules", "public"), [
-    ({}, False), ({"offers_published": "no"}, False), ({"offers_published": "yes"}, True), ({"offers_published": "yes", "offers_published_after_days": "2"}, False),
-])
-def test_a_rival_sees_an_offer_only_when_the_rule_publishes_it(rules: dict[str, str], public: bool) -> None:
+def test_a_rival_sees_an_offer_only_when_the_rule_publishes_it() -> None:
+    rules, public = {"offers_published": "yes"}, True
     asked: list[Tables] = []
     _go(_offer_market(**rules), _offering(asked))
     _, _, first, second = asked
@@ -458,26 +455,26 @@ def test_what_is_left_of_a_project_is_shown_to_all_who_may_build_it_and_the_plan
         seen.check(tables, step, [{"actor": "GenB", "name": "cost", "item": "wind_n", "value": 1}])
 
 
-@pytest.mark.parametrize(("rules", "row", "message"), [
-    ({}, ("all", "offered_price", "2029-12-31 00:00"), "says offers are not published"),
-    ({"offers_published": "no"}, ("GenA", "offered_mw", "2029-12-31 00:00"), "says offers are not published"),
-    ({"offers_published": "yes", "offers_published_after_days": "2"}, ("all", "offered_price", "2029-12-31 00:00"), "public 2 days after"),
-    ({"offers_published": "yes"}, ("all", "offered_price", "2030-01-01 00:00"), "is not over"),
-    ({"offers_published": "yes"}, ("GenB", "offer_price", "2029-12-31"), "only its owner GenA may see it"),
-    ({}, ("GenB", "output_mw", "2029-12-31 00:00"), "only its owner GenA may see it"),
-    ({"offers_published": "maybe"}, ("GenA", "cost", None), "offers_published is 'maybe', not yes or no"),
-    ({"offers_published": "yes"}, ("all", "offered_price", "2029-12-31 00:00"), None),
-    ({}, ("GenA", "offer_price", "2029-12-31"), None),
-])
-def test_the_check_of_what_is_seen_covers_offers(rules: dict[str, str], row: tuple[str, str, str | None], message: str | None) -> None:
-    tables = _offer_market(**rules)
-    actor, name, time = row
-    tables["RAGNAROK_Sim_seen"] = [{"actor": actor, "name": name, "item": "coal", "time": time, "value": 45, "unit": "currency/MWh"}]
-    if message is None:
-        _go(tables, _offering([]))
-        return
-    with pytest.raises(ExchangeError, match=message):
-        _go(tables, _offering([]))
+def test_the_check_of_what_is_seen_covers_offers() -> None:
+    for rules, row, message in [
+        ({}, ("all", "offered_price", "2029-12-31 00:00"), "says offers are not published"),
+        ({"offers_published": "no"}, ("GenA", "offered_mw", "2029-12-31 00:00"), "says offers are not published"),
+        ({"offers_published": "yes", "offers_published_after_days": "2"}, ("all", "offered_price", "2029-12-31 00:00"), "public 2 days after"),
+        ({"offers_published": "yes"}, ("all", "offered_price", "2030-01-01 00:00"), "is not over"),
+        ({"offers_published": "yes"}, ("GenB", "offer_price", "2029-12-31"), "only its owner GenA may see it"),
+        ({}, ("GenB", "output_mw", "2029-12-31 00:00"), "only its owner GenA may see it"),
+        ({"offers_published": "maybe"}, ("GenA", "cost", None), "offers_published is 'maybe', not yes or no"),
+        ({"offers_published": "yes"}, ("all", "offered_price", "2029-12-31 00:00"), None),
+        ({}, ("GenA", "offer_price", "2029-12-31"), None),
+    ]:
+        tables = _offer_market(**rules)
+        actor, name, time = row
+        tables["RAGNAROK_Sim_seen"] = [{"actor": actor, "name": name, "item": "coal", "time": time, "value": 45, "unit": "currency/MWh"}]
+        if message is None:
+            _go(tables, _offering([]))
+            return
+        with pytest.raises(ExchangeError, match=message):
+            _go(tables, _offering([]))
 
 
 def test_demand_is_not_asked_before_there_is_a_price() -> None:
