@@ -3,10 +3,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from fastapi import HTTPException
+
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 from backend.component.network.security.ac_feasibility import run_ac_feasibility
-from backend.component.network.security.contingency import run_contingency
+from backend.component.network.security.contingency import (
+    refuse_unrated,
+    run_contingency,
+)
 from backend.component.network.security.phase_shift import build_phase_shifters
 from backend.component.network.security.power_flow import run_power_flow, unrated_note
 
@@ -31,6 +36,15 @@ def _power_flow(ctx: mh.RunContext) -> dict[str, Any] | None:
         pf_options=settings,  # P34: xTol / useSeed / distributeSlack / slackWeights / skipPre
         numbers=module_configs.of_run(ctx.options, "networkConfig"),
     )
+
+
+def _contingency_guard(ctx: mh.RunContext) -> None:
+    if not ctx.contingency_enabled:
+        return
+    try:
+        refuse_unrated(ctx.model)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _contingency(ctx: mh.RunContext) -> dict[str, Any] | None:
@@ -67,6 +81,7 @@ def _ac_feasibility(ctx: mh.RunContext, solve_kwargs: dict[str, Any]) -> dict[st
 
 
 # A power flow takes the run before anything else, an N-1 study after everything else that may take it (the market simulation, 10).
+mh.register("guard", "contingency-guard", _contingency_guard, module=MODULE, order=60)
 mh.register("replace_solve", "power-flow", _power_flow, module=MODULE, order=0)
 mh.register("replace_solve", "contingency", _contingency, module=MODULE, order=1000)
 mh.register("after_solve", "ac-feasibility", _ac_feasibility, module=MODULE, order=10, payload_keys=("acFeasibility",))

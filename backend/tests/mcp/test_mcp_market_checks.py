@@ -119,7 +119,8 @@ def test_get_fuel_costs_refuses_an_efficiency_of_0_as_the_run_does() -> None:
     load(given)
     with pytest.raises(RagnarokAPIError) as stopped:
         asyncio.run(fuel_costs.get_fuel_costs())
-    assert str(stopped.value.detail) == refused(run, given) == said_by_tool(given, {}, {})
+    said = refused(run, given)
+    assert said.endswith(str(stopped.value.detail)) and said == said_by_tool(given, {}, {})
 
 
 def test_a_scenario_fuel_price_that_changes_nothing_is_a_note_of_the_dry_run() -> None:

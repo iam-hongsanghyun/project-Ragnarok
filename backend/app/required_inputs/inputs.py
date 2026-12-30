@@ -7,9 +7,11 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 
+from .choices import unknown_choices, unknown_in
 from .message import is_given, missing, required
 
 number = use("utils.number")
+weather_driven = use("utils.weather_driven")
 
 Block = dict[str, Any]
 Need = Callable[[Block, dict[str, Any]], bool]
@@ -100,6 +102,30 @@ def _entered_costs(cfg: Block, model: dict[str, Any]) -> bool:
     return bool(carrier) and (bool(cfg.get("useEnteredCosts")) or (bool(model) and carrier not in {str(g.get("carrier") or "") for g in model.get("generators") or []}))
 
 
+def _nothing_to_credit(_cfg: Block, model: dict[str, Any]) -> bool:
+    """Neither storage nor a weather-driven generator, the carriers that are credited unless others are named."""
+    if not model or model.get("storage_units") or model.get("stores"):
+        return False
+    weather = weather_driven(model.get("carriers"))
+    return not any(weather(str(g.get("carrier") or "")) for g in model.get("generators") or [])
+
+
+def _always_out(cfg: Block, model: dict[str, Any]) -> bool:
+    """Climate damage on top of the outage rate of a unit leaves it no hour in service."""
+    uplift = cfg.get("forRateUplift")
+    if not isinstance(uplift, dict):
+        return False
+    weather = weather_driven(model.get("carriers"))
+
+    def total(unit: dict[str, Any]) -> float:
+        own = unit.get("forced_outage_rate")
+        if not is_given(own) and weather(str(unit.get("carrier") or "")):
+            return 0.0  # it has a profile and no outages
+        return number(own if is_given(own) else cfg.get("forcedOutageRate")) + number(unit.get("partial_outage_rate")) + number(uplift[str(unit["name"])])
+
+    return any(total(g) >= 1 for g in model.get("generators") or [] if number(uplift.get(str(g.get("name")))) > 0)
+
+
 def _forecast_error(cfg: Block, _model: dict[str, Any]) -> bool:
     return any(number(v) > 0 for v in (*(cfg.get(k) for k in ("loadErrorPct", "windErrorPct", "solarErrorPct")), *(cfg.get("carrierErrorPct") or {}).values()))
 
@@ -159,12 +185,18 @@ INPUTS: tuple[Input, ...] = (
     *(Input(block, (key,), what, f"Results > Reliability > {title}", None, f"the column {column} of the generators sheet for each unit")
       for block, title in OUTAGE_STUDIES.items() for key, column, what in (
           ("forcedOutageRate", "forced_outage_rate", "The forced outage rate (share of time, 0 = never out)"), ("mttrHours", "mean_time_to_repair", "The mean time to repair (h)"))),
+    Input("elccConfig", ("carriers",), "The carriers to credit (needed in a model without storage and without a weather-driven carrier)",
+          f"Results > Reliability > {OUTAGE_STUDIES['elccConfig']}", _nothing_to_credit, verb="are"),
     Input("outageMcConfig", ("readoutVariability",), "The relative spread of the renewable profiles", "Results > Reliability > Outage Monte Carlo", _on("includeRenewableEnsemble")),
+    Input("outageMcConfig", ("maxTotalOutageRate",), "The highest total outage rate (the climate damage brings a unit to 1 or above: always out)",
+          "Results > Reliability > Outage Monte Carlo", _always_out),
     Input("convergenceConfig", ("maintenanceWeeks",), "The weeks of planned maintenance of each unit per year", "Results > Reliability > Convergence sampling",
           _on("maintenanceEnabled"), verb="are"),
     Input("correlatedSamplingConfig", ("loadSensitivity", "renewableSensitivity", "inflowSensitivity", "loadStd", "renewableStd", "inflowStd"),
           "Any sensitivity or spread of demand, renewables or inflow (share)", "Results > Reliability > Correlated sampling"),
     Input("lmpDecompositionConfig", ("referenceBus",), "The reference bus", "Results > Prices > LMP decomposition", lambda c, _: str(c.get("referenceMode") or "").lower() == "bus"),
+    Input("merchantConfig", ("priceSource",), "Where the price comes from (lmp = the prices of the run, series = a price of your own)",
+          "Results > Bidding > Merchant (price-taker)"),
     Input("merchantConfig", ("flatPrice", "priceSeries"), "The price the assets sell at (currency/MWh)", "Results > Bidding > Merchant (price-taker)", _is("priceSource", "series")),
     Input("bidStrategyConfig", ("markup",), "The markup", _BID, lambda c, _: c.get("mode") != "optimal"),
     Input("bidStrategyConfig", ("maxMarkup",), "The highest markup to try", _BID, _is("mode", "optimal")),
@@ -196,18 +228,30 @@ def input_of(block: str, key: str) -> Input:
     return _BY_FIELD[block, key]
 
 
-def _lacking(block: str, cfg: Block, model: dict[str, Any] | None) -> list[Input]:
-    return [i for i in INPUTS if i.block == block and i.when is not None and i.when(cfg, model or {}) and not i.given(cfg)]
+def input_at(field: str) -> Input | None:
+    """The statement of the option ``field`` (``merchantConfig.priceSource``), where it has one."""
+    block, _, key = field.rpartition(".")
+    return _BY_FIELD.get((block, key))
+
+
+def _faults(block: str, cfg: Block, model: dict[str, Any] | None) -> list[ValueError]:
+    return [i.error() for i in INPUTS if i.block == block and i.when is not None and i.when(cfg, model or {}) and not i.given(cfg)]
 
 
 def check(block: str, cfg: Block, model: dict[str, Any] | None = None) -> None:
-    """Refuse a block in use that lacks an input. The caller knows that it is switched on.
+    """Refuse a block in use that lacks an input or holds an unknown choice. The caller knows that it is switched on.
 
     Raises:
-        ValueError: one sentence for each missing input.
+        ValueError: one sentence for each of them.
     """
-    if lacking := _lacking(block, cfg, model):
-        raise ValueError(" ".join(str(i.error()) for i in lacking))
+    if faults := [*unknown_in(block, cfg), *map(str, _faults(block, cfg, model))]:
+        raise ValueError(" ".join(faults))
+
+
+def refuse_unknown(block: str, cfg: Block) -> None:
+    """Refuse a block in use that holds an unknown choice, whatever else it lacks (``ValueError``)."""
+    if faults := unknown_in(block, cfg):
+        raise ValueError(" ".join(faults))
 
 
 def value(block: str, cfg: Block, key: str, why: str = "") -> float:
@@ -227,15 +271,16 @@ def _in_use(options: dict[str, Any], block: str, switch: str) -> Block | None:
     return found
 
 
-def missing_inputs(options: dict[str, Any], model: dict[str, Any] | None = None) -> list[str]:
-    """One sentence for each input that a run with these options needs and does not have (empty = nothing is missing).
+def missing_inputs(options: dict[str, Any], model: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None) -> list[str]:
+    """One sentence for each input that a run with these options needs and does not have, or that holds an unknown choice (empty = nothing to say).
 
     Args:
         options: a run's options.
         model: the workbook rows; without them what depends on the model is not asked for.
+        scenario: the scenario of the run, for the choices of its constraints.
     """
-    out = []
+    out = unknown_choices(options, scenario)
     for block, switch in dict.fromkeys((i.block, i.switch) for i in INPUTS):
         if (cfg := _in_use(options, block, switch)) is not None:
-            out += [str(i.error()) for i in _lacking(block, cfg, model)]
+            out += [str(fault) for fault in _faults(block, cfg, model)]
     return out

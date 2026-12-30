@@ -192,11 +192,11 @@ def test_carbon_term_uses_a_passed_map_and_the_hook_passes_the_run_context_map()
 
 
 @pytest.mark.parametrize(("config", "name"), [
-    ({**SHIFT, "shiftFraction": None}, "shiftFraction is required while shiftable demand"), ({**SHIFT, "maxShiftHours": None}, "maxShiftHours is required while shiftable demand"),
-    ({**ELASTIC, "elasticFraction": None}, "elasticFraction is required while price-elastic demand"), ({"elasticEnabled": True, "elasticFraction": 0.4}, "wtpMax is required while price-elastic demand"),
+    ({**SHIFT, "shiftFraction": None}, "shiftFraction"), ({**SHIFT, "maxShiftHours": None}, "maxShiftHours"),
+    ({**ELASTIC, "elasticFraction": None}, "elasticFraction"), ({"elasticEnabled": True, "elasticFraction": 0.4}, "wtpMax"),
 ])
 def test_a_number_that_a_switch_needs_is_named(config: dict[str, Any], name: str) -> None:
-    with pytest.raises(ValueError, match=f"Demand response: {name}"):
+    with pytest.raises(ValueError, match=rf"is not given\. Enter it in Component > Demand > Flexible demand > Demand response \(demandResponseConfig\.{name}\)"):
         dr.compute_rows(_model(), config)
 
 

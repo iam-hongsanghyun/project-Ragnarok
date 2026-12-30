@@ -160,7 +160,7 @@ def place_maintenance(
     T = net_load.shape[0]
     mask = np.ones((G, T), dtype=bool)
     schedule: list[tuple[str, int, int]] = []
-    if G == 0 or T == 0:
+    if G == 0 or T == 0 or maintenance_weeks <= 0:  # no maintenance takes nobody out
         return mask, schedule
 
     window_len = _maintenance_window_length(weights, maintenance_weeks)

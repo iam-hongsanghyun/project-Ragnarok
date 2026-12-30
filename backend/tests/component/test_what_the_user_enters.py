@@ -84,14 +84,13 @@ def test_ev_charging_follows_the_stated_hours() -> None:
 CARS = {"name": "cars", "bus": "b", "vehicles": 1000, "batteryKWh": 40.0, "chargerKW": 10.0, "dailyKWh": 4.0, "cyclic": True, "driving": [1.0] * 24}
 
 
-def test_a_fleet_that_drives_at_weekends_only() -> None:
+@pytest.mark.parametrize(("day", "noon"), [("2030-01-04", 0.0), ("2030-01-05", -14.0)], ids=["friday", "saturday"])
+def test_a_fleet_that_drives_at_weekends_only(day: str, noon: float) -> None:
     """168 values: driving in the noon hour of Saturday and Sunday. A week is 7 x 4 MWh = 28, so 14 MWh in each of the two hours."""
-    snaps = stamps("2030-01-04", 72)  # Friday to Sunday
     driving = [1.0 if h in (5 * 24 + 12, 6 * 24 + 12) else 0.0 for h in range(168)]
-    out = fleet.compute_rows({"buses": [{"name": "b"}], "snapshots": [{"snapshot": s} for s in snaps]}, {"fleets": [{**CARS, "driving": driving}]})
+    out = fleet.compute_rows({"buses": [{"name": "b"}], "snapshots": [{"snapshot": s} for s in stamps(day, 24)]}, {"fleets": [{**CARS, "driving": driving}]})
     drain = np.array([r["ev_cars"] for r in out["model"]["storage_units-inflow"]])
-    assert_allclose(drain[[12, 36, 60]], [0.0, -14.0, -14.0], atol=1e-9)
-    assert_allclose(drain.sum(), -28.0)
+    assert_allclose(drain, [noon if h == 12 else 0.0 for h in range(24)], atol=1e-9)
 
 
 def test_a_fleet_that_cannot_recharge_is_built_and_said() -> None:

@@ -204,7 +204,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model, *, project_rate: f
         raise ValueError(f"chainId {cid!r} must start with a letter and use letters, digits and underscores only.")
     if any(str(r.get("name")) == cid for r in model.get(REGISTRY_SHEET) or []):
         raise ValueError(f"A P2X chain {cid!r} already exists in this model; choose another chainId.")
-    products = [str(p) for p in spec["products"]]
+    products = [str(p) for p in spec["products"] or []]
     bad = [p for p in products if p not in ALL_PRODUCTS]
     if bad:
         raise ValueError(f"Unknown product(s) {bad}. Options: {list(ALL_PRODUCTS)}.")

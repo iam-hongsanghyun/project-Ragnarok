@@ -24,7 +24,7 @@ slice_router = APIRouter(tags=["optimise"])
 
 class ClusterRequest(BaseModel):
     sessionId: str
-    nClusters: int
+    nClusters: int | None = None  # needed unless groupByColumn is given or the method is single
     method: str = "modularity"
     # When set, buses are grouped by this workbook column (e.g. "province",
     # "country") instead of by nClusters/method. Buses sharing a value merge;

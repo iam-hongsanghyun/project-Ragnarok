@@ -70,47 +70,44 @@ def test_kernel_recharges_only_from_surplus_and_applies_standing_loss() -> None:
     np.testing.assert_allclose(out[0], [0.0, 16.2], rtol=1e-12)  # 20*0.9 -> 18, then 0.9 again -> 16.2
 
 
-def _system(max_hours: float) -> pypsa.Network:
+def _system(energy: float) -> pypsa.Network:
+    """100 MW that never fail and a lossless battery of 20 MW; the last four hours are short by 5, 10, 15 and 20 MW."""
     n = pypsa.Network()
     n.set_snapshots(range(24))
     n.add("Bus", "b")
-    n.add("Carrier", ["gas", "solar", "battery", "shed"])
-    load = 100 + 60 * np.exp(-((np.arange(24) - 19) ** 2) / 6)
-    n.add("Load", "L", bus="b", p_set=load)
-    n.add("Generator", "g", bus="b", carrier="gas", p_nom=130, marginal_cost=50)
-    cf = np.clip(np.sin((np.arange(24) - 6) / 12 * np.pi), 0, None)
-    n.add("Generator", "pv", bus="b", carrier="solar", p_nom=200, p_max_pu=cf, marginal_cost=0)
+    n.add("Carrier", ["gas", "wind", "battery", "shed"])
+    n.add("Load", "L", bus="b", p_set=[50.0] * 20 + [105.0, 110.0, 115.0, 120.0])
+    n.add("Generator", "g", bus="b", carrier="gas", p_nom=100, marginal_cost=50)
+    n.add("Generator", "calm", bus="b", carrier="wind", p_nom=1, p_max_pu=[0.0] * 24)  # the readout needs a profile: this one never blows
     n.add("Generator", "load_shedding_b", bus="b", carrier="shed", p_nom=1e4, marginal_cost=3000)
-    n.add("StorageUnit", "bat", bus="b", carrier="battery", p_nom=40, max_hours=max_hours,
-          efficiency_store=0.95, efficiency_dispatch=0.95, cyclic_state_of_charge=True)
+    n.add("StorageUnit", "bat", bus="b", carrier="battery", p_nom=20, max_hours=energy / 20, cyclic_state_of_charge=True)
     n.optimize(solver_name="highs", include_objective_constant=False)
     return n
 
 
-def _elcc_pct(n: pypsa.Network, carrier: str) -> float:
-    res = build_elcc(n, {"elccConfig": {"enabled": True, "nMembers": 100, "carriers": [carrier], "forcedOutageRate": 0.05, "mttrHours": 48}})
-    assert res is not None
-    return next(r["elccPct"] for r in res["byCarrier"] if r["carrier"] == carrier)
-
-
 @pytest.fixture(scope="module")
 def systems() -> dict[float, pypsa.Network]:
-    return {h: _system(h) for h in (0.25, 1.0, 8.0)}
+    return {e: _system(e) for e in (5.0, 15.0, 60.0)}
+
+
+NO_OUTAGE = {"enabled": True, "nMembers": 1, "forcedOutageRate": 0.0, "mttrHours": 1.0}
 
 
 def test_elcc_rises_with_battery_duration(systems: dict[float, pypsa.Network]) -> None:
-    pct = {h: _elcc_pct(n, "battery") for h, n in systems.items()}
-    assert pct[0.25] < pct[1.0] < pct[8.0]
-    assert pct[8.0] > 50.0  # an 8 h battery covers the 5 h evening deficit
+    """5, 15 or 60 MWh serve the first one, two or all four short hours: a firm block of 5, 10 or 20 MW does the same."""
+    for energy, firm in ((5.0, 5.0), (15.0, 10.0), (60.0, 20.0)):
+        res = build_elcc(systems[energy], {"elccConfig": {**NO_OUTAGE, "carriers": ["battery"]}})
+        assert res is not None
+        np.testing.assert_allclose([res["byCarrier"][0]["elccMw"], res["byCarrier"][0]["elccPct"]], [firm, 5 * firm], rtol=1e-3)
 
 
 def test_adequacy_and_outage_mc_count_storage_energy(systems: dict[float, pypsa.Network]) -> None:
-    eens = {h: build_adequacy(n)["eens"] for h, n in systems.items()}
-    assert eens[0.25] > eens[1.0] > eens[8.0]
-    cfg = {"outageMcConfig": {"enabled": True, "nMembers": 50, "seed": 3, "forcedOutageRate": 0.05, "mttrHours": 48}}
-    lole = {h: build_outage_mc(n, cfg)["loleDistribution"]["mean"] for h, n in systems.items()}
-    assert lole[0.25] >= lole[1.0] >= lole[8.0]
-    assert lole[0.25] > lole[8.0]
+    """50 MWh are missing in the four hours; what the battery holds is served."""
+    for energy, short_hours in ((5.0, 3), (15.0, 2), (60.0, 0)):
+        missing = max(50.0 - energy, 0.0)
+        np.testing.assert_allclose(build_adequacy(systems[energy])["eens"], missing * 365, rtol=1e-3)
+        out = build_outage_mc(systems[energy], {"outageMcConfig": {**NO_OUTAGE, "hoursPerYear": 24}})
+        np.testing.assert_allclose([out["loleDistribution"]["mean"], out["eueDistribution"]["mean"]], [short_hours, missing], rtol=1e-3)
 
 
 def test_store_with_links_is_part_of_the_fleet() -> None:
@@ -171,22 +168,23 @@ def test_a_drain_empties_the_store_but_not_below_zero() -> None:
 
 def test_zero_inflow_changes_nothing(systems: dict[float, pypsa.Network]) -> None:
     rng = np.random.default_rng(1)
-    fleet = _fleet(30.0, 60.0, 0.9, 0.9, 50, loss=0.01, soc0=70.0)  # starts above its size, as today's kernel allows
-    gen = rng.uniform(50.0, 150.0, (20, 50))
-    args = (gen, np.full(50, 100.0), np.ones(50))
-    np.testing.assert_array_equal(storage_dispatch(*args, fleet), storage_dispatch(*args, dataclasses.replace(fleet, inflow_mw=np.zeros((1, 50)))))
-    assert extract_storage_fleet(systems[1.0]).inflow_mw is None
-    assert reservoir_inflow(systems[1.0]) == ({}, set())
+    fleet = _fleet(30.0, 60.0, 0.9, 0.9, 24, loss=0.01, soc0=70.0)  # starts above its size, as today's kernel allows
+    gen = rng.uniform(50.0, 150.0, (3, 24))
+    args = (gen, np.full(24, 100.0), np.ones(24))
+    np.testing.assert_array_equal(storage_dispatch(*args, fleet), storage_dispatch(*args, dataclasses.replace(fleet, inflow_mw=np.zeros((1, 24)))))
+    assert extract_storage_fleet(systems[5.0]).inflow_mw is None
+    assert reservoir_inflow(systems[5.0]) == ({}, set())
 
 
 def _hydro(inflow: float, *, as_store: bool) -> pypsa.Network:
-    """Two 60 MW units (the second fails), a 60 MW dam and 120 MW of load; the dam starts empty."""
+    """60 MW that never fail, a 60 MW dam and 120 MW of load; the dam starts empty."""
     n = pypsa.Network()
-    n.set_snapshots(range(48))
-    n.add("Carrier", ["AC", "gas", "water", "hydro"])
+    n.set_snapshots(range(24))
+    n.add("Carrier", ["AC", "gas", "water", "hydro", "shed"])
     n.add("Bus", "b", carrier="AC")
     n.add("Load", "L", bus="b", p_set=120.0)
-    n.add("Generator", ["a", "c"], bus="b", carrier="gas", p_nom=60.0, marginal_cost=50.0)
+    n.add("Generator", "a", bus="b", carrier="gas", p_nom=60.0, marginal_cost=50.0)
+    n.add("Generator", "load_shedding_b", bus="b", carrier="shed", p_nom=1e4, marginal_cost=3000.0)
     if as_store:  # 0.5 MWh per unit of water, as the hydro cascade writes it
         n.add("Bus", ["water", "tail"], carrier="water")
         n.add("Store", "dam", bus="water", carrier="water", e_nom=1200.0)
@@ -201,12 +199,13 @@ def _hydro(inflow: float, *, as_store: bool) -> pypsa.Network:
     return n
 
 
-def test_inflow_lowers_lole_and_a_store_equals_a_storage_unit() -> None:
-    cfg = {"outageMcConfig": {"enabled": True, "nMembers": 50, "seed": 3, "forcedOutageRate": 0.05, "mttrHours": 48}}
-    lole = {(i, s): build_outage_mc(_hydro(i, as_store=s), cfg)["loleDistribution"]["mean"] for i, s in ((0.0, False), (20.0, False), (20.0, True))}
-    assert 0 < lole[20.0, False] < lole[0.0, False]
+def test_inflow_serves_what_it_brings_and_a_store_equals_a_storage_unit() -> None:
+    """60 MW are missing in every hour; an inflow of 20 MW leaves 40."""
+    cfg = {"outageMcConfig": {**NO_OUTAGE, "hoursPerYear": 24}}
+    unserved = {(i, s): build_outage_mc(_hydro(i, as_store=s), cfg)["eueDistribution"]["mean"] for i, s in ((0.0, False), (20.0, False), (20.0, True))}
+    np.testing.assert_allclose([unserved[0.0, False], unserved[20.0, False]], [24 * 60, 24 * 40], rtol=1e-3)
     # The river and its outflow are water, not MW on the grid: they do not count as generation.
-    assert lole[20.0, True] == pytest.approx(lole[20.0, False], rel=1e-9)
+    assert unserved[20.0, True] == pytest.approx(unserved[20.0, False], rel=1e-9)
     n = _hydro(20.0, as_store=True)
     flow, not_power = reservoir_inflow(n)
     np.testing.assert_allclose(flow["dam"], 40.0, rtol=1e-12)

@@ -32,6 +32,16 @@ mga_slack = use("engine.mga_slack")
 _log = logging.getLogger("pypsa.solver")
 
 
+#: How PyPSA builds the problem of an alternative. Its budget constraint is written to pair with the constant INCLUDED:
+#:
+#:     objective + installed_capex <= (1 + slack) * (capex + opex)
+#:
+#: With the constant in, the objective is (capex + opex) minus the installed capex, so the two sides balance. Without it, as in the
+#: main solve, the left-hand side has the installed capex twice and every direction is infeasible. It is an argument of the model
+#: and not of the solve: given beside ``solver_name`` it goes on to the solver, which has no option of that name.
+_WITH_CONSTANT = {"include_objective_constant": True}
+
+
 def _capacity_by_carrier(network: pypsa.Network) -> dict[str, float]:
     """Optimised generator capacity (MW) summed per carrier."""
     gens = network.generators
@@ -239,6 +249,7 @@ def build_mga_directions(
         "solver_name": solver_name,
         "solver_options": solver_options,
         "extra_functionality": partial(_budget_of_the_run, slack=slack) if multi_investment_periods else growth.limit_new_capacity,
+        "model_kwargs": _WITH_CONSTANT,
     }
     if io_api:
         solve_kwargs["io_api"] = io_api
@@ -265,14 +276,13 @@ def build_mga_directions(
             direction = {k: float(v) for k, v in drow.items()}
             try:
                 work = _priced_copy(network)
-                with pypsa.option_context("params.optimize.include_objective_constant", True):
-                    status, _condition, coords = work.optimize.optimize_mga_in_direction(
-                        direction=direction,
-                        dimensions=dimensions,
-                        multi_investment_periods=multi_investment_periods,
-                        slack=slack,
-                        **solve_kwargs,
-                    )
+                status, _condition, coords = work.optimize.optimize_mga_in_direction(
+                    direction=direction,
+                    dimensions=dimensions,
+                    multi_investment_periods=multi_investment_periods,
+                    slack=slack,
+                    **solve_kwargs,
+                )
             except Exception as exc:  # noqa: BLE001 - one direction must not sink the rest
                 _log.warning("MGA direction %s failed: %s", direction, exc)
                 failed += 1
@@ -403,20 +413,7 @@ def build_mga(
                     sense=sense,
                     slack=slack,
                     multi_investment_periods=multi_investment_periods,
-                    # include_objective_constant stays True here (passed explicitly:
-                    # PyPSA 1.4 warns when unset), however tempting it is to match
-                    # the main solve's False. PyPSA's budget
-                    # constraint is written to pair with the constant INCLUDED:
-                    #
-                    #     objective + installed_capex <= (1 + slack) * (capex + opex)
-                    #
-                    # With the constant in, the objective is (capex + opex) minus
-                    # the installed capex, so the two sides balance. Take it out
-                    # and the left-hand side gains that installed capex twice —
-                    # on this course's expanded year, 25.6M + 7.5M against a
-                    # budget of 26.9M — so EVERY direction came back infeasible
-                    # and the whole study returned nothing at all.
-                    include_objective_constant=True,
+                    model_kwargs=_WITH_CONSTANT,
                     solver_name=solver_name,
                     solver_options=solver_options,
                     io_api=io_api,

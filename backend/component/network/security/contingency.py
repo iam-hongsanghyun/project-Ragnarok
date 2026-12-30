@@ -27,6 +27,23 @@ read_time = use("utils.read_time")
 number = use("utils.number")
 
 
+NO_RATING = "no line or transformer has a rating (s_nom, MVA), so no overload can be found"
+
+
+def refuse_unrated(model: dict[str, list[dict[str, Any]]]) -> None:
+    """Refuse the study of a model whose branches have no rating at all, before it is built. ``ValueError`` says where to enter it."""
+    rated = [_above_zero(row.get("s_nom")) for sheet in ("lines", "transformers") for row in model.get(sheet) or []]
+    if rated and not any(rated):
+        raise ValueError(f"N-1 contingency analysis: {NO_RATING}. Enter s_nom on the lines and transformers sheet.")
+
+
+def _above_zero(value: Any) -> bool:
+    try:
+        return float(value) > 0
+    except (TypeError, ValueError):
+        return False
+
+
 def run_contingency(
     network: pypsa.Network,
     *,
@@ -93,7 +110,7 @@ def run_contingency(
 
     try:
         if unrated and not rating:
-            raise ValueError("no line or transformer has a rating (s_nom, MVA), so no overload can be found")
+            raise ValueError(NO_RATING)
         df = network.lpf_contingency(
             snapshots=peak_snap,
             branch_outages=pd.MultiIndex.from_tuples(list(outage_subset)) if outage_subset else None,

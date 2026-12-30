@@ -582,7 +582,7 @@ def _aggregate_participants(
         name = str(row.get("name", "")).strip()
         if not name:
             continue
-        tag = str(row.get(column, "")).strip()
+        tag = str(row.get(column) or "").strip()
         if tag:
             owner_of[name] = tag
         try:

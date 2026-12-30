@@ -15,6 +15,7 @@ from backend.app.hook_registry.table import use
 from . import conversions
 from . import snap as snapping
 
+missing = use("required_inputs.message_missing")
 model_store = use("session.model_store")
 loaded_model = use("session.loaded_model")
 write_sheets = use("session.write_sheets")
@@ -35,13 +36,15 @@ class SnapRequest(BaseModel):
     targetRows: list[dict[str, Any]] | None = Field(
         None, description="Inline bus rows (name, x = lon, y = lat) to derive the snap targets from (UI)."
     )
-    bufferKm: float = Field(ge=0, description="Farthest bus a component may be connected to (km).")
+    bufferKm: float | None = Field(None, ge=0, description="Farthest bus a component may be connected to (km). Needed.")
     apply: bool = Field(False, description="Write the changed bus fields into the session sheet.")
 
 
 @snap_router.post("/api/forge/snap")
 def snap(req: SnapRequest) -> dict[str, Any]:
     """Connect components carrying x/y to their nearest bus within ``bufferKm``."""
+    if req.bufferKm is None:
+        raise HTTPException(status_code=400, detail=str(missing("The farthest distance to a bus in km (bufferKm)", "Model > Build > Snap to nearest bus")))
     model: dict[str, list[dict[str, Any]]] | None = None
     rows = req.rows
     if rows is None:

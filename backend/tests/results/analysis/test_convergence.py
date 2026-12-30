@@ -184,12 +184,10 @@ def test_convergence_achieved_members_never_exceeds_max() -> None:
     assert result["converged"] is False
 
 
-def test_convergence_zero_estimate_converges_immediately() -> None:
+def test_convergence_says_so_when_no_shortfall_was_seen() -> None:
     """A perfectly firm unit (FOR=0, i.e. never on forced outage) with ample
-    capacity guarantees zero shortfall on every draw, so the estimate is
-    exactly 0. The |estimate| ~ 0 early-exit fires only once the minimum-member
-    floor is cleared (min_stop = max(2*batch_size, 100) = 100 here), never on a
-    single lucky batch."""
+    capacity gives no shortfall in any draw. With nothing seen there is no
+    estimate to converge on: all members are drawn, and the result says it."""
     for_rates = np.array([0.0])
     mttr = np.array([24.0])
     n_snaps = 24 * 7
@@ -202,11 +200,11 @@ def test_convergence_zero_estimate_converges_immediately() -> None:
 
     result = run_convergence_sampling(
         _names(for_rates), for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
-        target_metric="eue", tolerance=0.05, batch_size=50, max_members=2000,
+        target_metric="eue", tolerance=0.05, batch_size=50, max_members=150,
         seed=7, modeled_hours=modeled_hours,
     )
-    assert result["converged"] is True
-    assert result["achievedMembers"] == 100
+    assert result["converged"] is False and result["noShortfall"] is True
+    assert result["achievedMembers"] == 150
     assert result["estimate"] == 0.0
 
 
@@ -492,3 +490,15 @@ def test_integration_maintenance_disabled_gives_null_block() -> None:
     model = _thermal_model(n_snaps=24 * 10, load_mw=95.0, gen_cap=100.0, n_gens=1)
     result = run_pypsa(model, SCENARIO, _convergence_options(maintenanceEnabled=False))
     assert result["convergenceSampling"]["maintenance"] is None
+
+
+@pytest.mark.parametrize(("metric", "expected"), [("eue", 12 * (50 - 20) + 12 * (30 - 20)), ("lole", 24)])
+def test_without_a_unit_to_draw_nothing_has_converged(metric: str, expected: float) -> None:
+    """No unit: 24 hours with 20 MW of fixed supply and a demand of 30 MW, then 50 MW. Nothing is sampled, so the value is that of the fixed supply."""
+    load = np.array([30.0] * 12 + [50.0] * 12)
+    result = run_convergence_sampling(
+        [], np.zeros(0), np.zeros(0), np.ones(24), load, np.zeros(0), np.ones((24, 0)), np.full(24, 20.0),
+        target_metric=metric, tolerance=0.05, batch_size=2, max_members=4, seed=1, modeled_hours=24.0, hours_per_year=24.0,
+    )
+    assert (result["converged"], result["achievedMembers"], result["noShortfall"]) == (False, 0, False)
+    assert result["notSampled"] == "no unit has an outage to draw" and result["estimate"] == result["ciLow"] == result["ciHigh"] == expected

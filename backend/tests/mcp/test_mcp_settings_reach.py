@@ -150,7 +150,7 @@ def test_constraints_schedule_and_owner_reach_a_run_and_go_back() -> None:
 
 @pytest.mark.parametrize(("values", "reason"), [
     ({"constraints": [{"metric": "carrier_max_share", "value": 40}]}, "needs a carrier"),
-    ({"constraints": [{"metric": "co2", "value": 1}]}, "metric must be one of"),
+    ({"constraints": [{"metric": "co2", "value": 1}]}, "constraints[0].metric is 'co2', which is not one of"),
     ({"carbonPriceSchedule": [{"year": 2030}]}, "row 1 needs price"),
     ({"mgaConfig": {"slak": 0.1}}, "valid: carriers, dimensions, directions, enabled, maxParallel, minMax, slack"),
 ])

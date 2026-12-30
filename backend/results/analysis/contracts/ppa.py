@@ -61,10 +61,7 @@ def ppa_terms(config: dict[str, Any] | None) -> PpaTerms:
     """The terms of a run's ``ppaConfig``. What has no meaning is refused with its reason; nothing is taken in its place."""
     cfg = config or {}
     structure, settlement = str(cfg.get("structure") or "cfd"), str(cfg.get("settlement") or "default")
-    if structure not in STRUCTURES:
-        raise ValueError(f"ppaConfig.structure {structure!r} is not one of {', '.join(STRUCTURES)}.")
-    if settlement not in SETTLEMENTS:
-        raise ValueError(f"ppaConfig.settlement {settlement!r} is not one of {', '.join(SETTLEMENTS)}.")
+    required_inputs.refuse_unknown("ppaConfig", cfg)
     cap, shape = cfg.get("capPrice"), tuple(number(v) for v in cfg.get("shape") or ())
     if structure in ("cap", "collar") and cap in (None, ""):
         raise required_inputs.input_of("ppaConfig", "capPrice").error()
@@ -165,7 +162,7 @@ def build_ppa(
             units = [(network.generators, network.generators_t.p, g) for g in _owner_generators(model, owner, column)]
             if terms.include_storage:
                 units += [(network.storage_units, network.storage_units_t.p, str(r.get("name", "")).strip())
-                          for r in model.get("storage_units") or [] if str(r.get(column, "")).strip() == owner.strip()]
+                          for r in model.get("storage_units") or [] if str(r.get(column) or "").strip() == owner.strip()]
             unpriced = []
             for static, flows, name in units:
                 if name not in static.index or name not in flows.columns:

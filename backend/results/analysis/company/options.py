@@ -19,7 +19,7 @@ def _o(path: str, kind: str, meaning: str, unit: str | None = None, allowed: lis
 #: Fields of ``RunOption``; ``backend/app/main.py`` adds them to the reference of the run options.
 OPTIONS: list[dict[str, Any]] = [
     _o("financeConfig.hoursPerYear", "number", "Hours a window total is made yearly with: x hoursPerYear / hours of the window. Absent = 8760; 8784 for a leap year; the hours of the "
-       "window itself for a window that is the whole period. Read by company finance, company statement, ESS business case and asset swap.", "hours"),
+       "window itself for a window that is the whole period. An amount per year (fixed cost, investment, other income) counts hoursPerYear / 8760, as the solve charges a window. Read by company finance, company statement, ESS business case and asset swap.", "hours"),
     _o("financeConfig.defaultLifetimeYears", "number", "Lifetime of an asset whose lifetime is blank or infinite. Absent = none: a company with such an asset has no cash flow, and the notes name the asset.", "years"),
     _o("financeConfig.taxRate", "number", "Tax on the yearly margin less depreciation, in company finance and the ESS business case. Absent = 0, before tax.", "fraction"),
     _o("financeConfig.depreciationYears", "number", "Years of straight-line depreciation. Absent = the asset's lifetime.", "years"),

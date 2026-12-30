@@ -41,7 +41,7 @@ export function insertGroup(
     collapsed: false,
     parentLoopId: kind === 'loop' ? null : (opts.parentLoopId ?? null),
     loop: kind === 'loop'
-      ? { mode: 'years', years: [], metric: null, tolerance: 0.01, maxIterations: 5 }
+      ? { mode: 'years', years: [], metric: null, tolerance: null, maxIterations: null }
       : null,
   };
   const at = Math.max(0, Math.min(index, flow.groups.length));
@@ -81,6 +81,16 @@ export function updateGroupLoop(flow: FlowDefinition, groupId: string, patch: Pa
         : g
     )),
   };
+}
+
+/** The inputs a loop still needs before it can run, in the words of its fields. */
+export function missingLoopInputs(loop: FlowLoopConfig): string[] {
+  if (loop.mode === 'years') return loop.years.length > 0 ? [] : ['years'];
+  return [
+    ...(loop.metric ? [] : ['metric']),
+    ...(loop.tolerance == null ? ['tolerance'] : []),
+    ...(loop.maxIterations == null ? ['most passes'] : []),
+  ];
 }
 
 export function setGroupParentLoop(flow: FlowDefinition, groupId: string, parentLoopId: string | null): FlowDefinition {
@@ -915,7 +925,7 @@ export function summarizeNodeDelta(node: FlowNode, assumptions: readonly Assumpt
       const valStr = adj.assumptionKey
         ? (amap.has(adj.assumptionKey) ? `@${adj.assumptionKey} (${String(amap.get(adj.assumptionKey)?.value)})` : `@${adj.assumptionKey} (missing)`)
         : fmtVal('value', adj.value);
-      chips.push(`${adj.column}${carrier} ${sym} ${valStr}`);
+      chips.push(`${adj.column}${carrier} ${sym} ${valStr}${adj.year == null ? '' : ` in ${adj.year}`}`);
     }
   } else if (node.kind === 'policy') {
     if (p.disableCo2Cap) chips.push('CO₂ cap: off');

@@ -837,9 +837,8 @@ because `annuity(r, inf) = r`. Non-extendable rows move too (their old `capital_
 statistics report it; read as per-horizon it would overstate sunk capex by `1 / (annuity × nyears)`); their `lifetime` is left
 alone because it also decides retirement in a multi-period run. Transformers were never converted by the old builder
 and are left alone. Components with a piecewise `capital_cost` curve are **flagged for review** and untouched. Saved scenario presets (`RAGNAROK_Scenarios`) whose `modelOverrides` set `capital_cost` are retargeted to `overnight_cost` (the project rate is added as a `discount_rate` override for a row that has none, and reported). The solve is
-unchanged because the old window factor equals `n.nyears`: the three audited objectives (capacity_expansion 1,194,599.23;
-training_m17_store 948,727.73; training_m16 626,611,133.65) are bit-identical before and after
-(`tests/run/test_cost_basis.py`, from the pre-change workbooks in `tests/fixtures/legacy_cost_basis`).
+unchanged because the old window factor equals `n.nyears`: an old workbook costs `overnight × annuity × nyears × size` before and after
+(`tests/run/test_cost_basis.py`, on one bus and one day; the loader is checked on a pre-change project in `tests/fixtures/legacy_cost_basis`).
 Multi-period models: PyPSA scales `overnight_cost` by each period's `nyears`; equal to the old figures while a period represents 8760 h.
 
 Where it runs: `sqlite_store._ensure_cost_basis` (any session `project.db` without the sheet - a bundled or older example - is migrated on
@@ -1445,7 +1444,7 @@ readers are the functions that consume them.
 |---|---|---|
 | `solverName`, `solverOptions` | Installed linopy solver, or `tz-highs`; raw solver options merged last | `optimise_options.py` (`parse_optimise_options`), `tz_highs.py` |
 | `crossover` | `on` (default), `off` or `auto` -> HiGHS `run_crossover` = `on` / `off` / `choose`, for interior point (`ipm`, `hipo`). `solverOptions.run_crossover` wins. `off` and `auto` add a run note | `optimise_options.py` (`highs_run_crossover`, `crossover_note`) |
-| `transmissionLosses` | Line and link losses by secants or tangents | `optimise_options.py` |
+| `transmissionLosses` | Line and link losses by secants or tangents. The secants may ask for more than the true loss; a line keeps its full rating all the same | `optimise_options.py` |
 | `linearizedUnitCommitment` | Relaxes committable binaries to an LP | `optimise_options.py` |
 | `committableBigM` | Big-M for committable and extendable units | `optimise_options.py` |
 | `cycleBasisMethod` | Cycle basis for Kirchhoff voltage law (`bfs-refined`, `paton`) | `optimise_options.py` |

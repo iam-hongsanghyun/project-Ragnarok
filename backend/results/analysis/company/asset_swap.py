@@ -166,7 +166,7 @@ def build_asset_swap(
     A swap that gives no result says why in ``run_notes``.
     """
     notes: list[str] = []
-    hours_per_year = (terms or FinanceTerms()).hours_per_year
+    terms = terms or FinanceTerms()
 
     def nothing(why: str) -> None:
         if run_notes is not None:
@@ -345,15 +345,16 @@ def build_asset_swap(
     added_names = [r["name"] for r in replacements]
     added_ess = [r["name"] for r in after.get("storage_units", []) if str(r.get("name", "")).startswith("__swap_ess_")]
     fixed = fixed_cost_table(after_net, ["Generator", "StorageUnit"])
-    annualised_capex = sum(fixed_cost_of(fixed, "Generator", n)["annual"] for n in added_names) + sum(
+    # A year of Y hours carries Y/8760 of it, as the saving below is that of Y hours.
+    annualised_capex = terms.year_share * (sum(fixed_cost_of(fixed, "Generator", n)["annual"] for n in added_names) + sum(
         fixed_cost_of(fixed, "StorageUnit", n)["annual"] for n in added_ess
-    )
+    ))
     overnight_all = overnight_capex_table(after_net, ["Generator", "StorageUnit"])
     resolved = [overnight_all.get(("Generator", n), float("nan")) for n in added_names] + [
         overnight_all.get(("StorageUnit", n), float("nan")) for n in added_ess
     ]
     if resolved and all(v == v for v in resolved):
-        overnight_capex = float(sum(resolved))
+        overnight_capex = float(sum(resolved)) * terms.year_share
     else:
         # PyPSA cannot back out an overnight cost from a per-horizon capital_cost without a
         # discount_rate / lifetime: use the capital recovery factor at the run's rate over the stated life.
@@ -365,14 +366,14 @@ def build_asset_swap(
             notes.append(f"No payback time. {missing('The lifetime of the replacement (years)', 'Results > Company > Asset swap (repowering) (assetSwapConfig.lifetimeYears)')}")
     # ``statistics.opex()`` integrates over the modelled window of H represented
     # hours, so the saving is a window total; a payback in YEARS needs the
-    # annual saving: × 8760/H (or the hours per year the user states).
-    #   paybackYears = overnight_capex / (opex_savings_window · 8760/H)
+    # annual saving: × Y/H, Y = 8760 or the hours per year the user states.
+    #   paybackYears = overnight_capex · Y/8760 / (opex_savings_window · Y/H)
     opex_savings = before["operatingCost"] - after_m["operatingCost"]
     H = float(base_network.snapshot_weightings["objective"].sum())
     if payback_basis == "margin":
         opex_savings = _margin(after_net, added_names, added_ess) - _margin(base_network, sorted(removed_names), [])
         notes.append("Payback from the change of margin at nodal prices of the units taken out and added.")
-    annual_savings = opex_savings * (hours_per_year / H) if H > 0 else 0.0
+    annual_savings = opex_savings * (terms.hours_per_year / H) if H > 0 else 0.0
     payback = round(overnight_capex / annual_savings, 2) if annual_savings > 1e-9 and overnight_capex > 0 else None
 
     remove_summary = " · ".join(f"{f['field']} ∈ {{{', '.join(f['values'])}}}" for f in filters)

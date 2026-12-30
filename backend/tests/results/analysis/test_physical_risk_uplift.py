@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from backend.app.required_inputs import missing_inputs
 from backend.results.analysis.climate_risk import store as physical_risk_store
 from backend.results.analysis.climate_risk.entities import Asset as PhysicalRiskAsset
 from backend.results.analysis.climate_risk.entities import Portfolio, Scenario
@@ -30,8 +31,6 @@ from backend.results.analysis.climate_risk.uplift import (
     apply_physical_risk_uplift,
     compute_for_rate_uplift,
 )
-from backend.results.analysis.reliability.outage_mc import build_outage_mc
-from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
 from backend.tests import _fake_climada
 
@@ -317,81 +316,43 @@ def test_apply_handles_none_and_missing_outage_config() -> None:
 # ── PyPSA layer: build_outage_mc applies forRateUplift ──────────────────────
 
 
-def _hourly_snapshots(n_snaps: int) -> list[str]:
-    labels = []
-    day, hour = 1, 0
-    for _ in range(n_snaps):
-        labels.append(f"2025-01-{day:02d}T{hour:02d}:00:00")
-        hour += 1
-        if hour == 24:
-            hour = 0
-            day += 1
-    return labels
-
-
-def _thermal_model(*, n_snaps: int, load_mw: float, gen_cap: float) -> dict[str, Any]:
-    """A tight single-generator 1-bus system (mirrors test_outage_mc.py)."""
-    snaps = _hourly_snapshots(n_snaps)
+def _thermal_model() -> dict[str, Any]:
+    """One bus, one unit of 100 MW, a load of 95 MW, 24 hours."""
     return {
         "buses": [{"name": "b0", "v_nom": 1.0}],
         "carriers": [{"name": "gas", "co2_emissions": 0.4}],
-        "snapshots": [{"snapshot": s} for s in snaps],
-        "generators": [
-            {"name": "g0", "bus": "b0", "carrier": "gas", "p_nom": gen_cap, "marginal_cost": 10.0},
-        ],
-        "loads": [{"name": "load", "bus": "b0", "p_set": load_mw}],
-        "loads-p_set": [{"snapshot": s, "load": load_mw} for s in snaps],
+        "snapshots": [{"snapshot": f"2025-01-01T{h:02d}:00:00"} for h in range(24)],
+        "generators": [{"name": "g0", "bus": "b0", "carrier": "gas", "p_nom": 100.0, "marginal_cost": 10.0}],
+        "loads": [{"name": "load", "bus": "b0", "p_set": 95.0}],
     }
 
 
 def _outage_options(**overrides: Any) -> dict[str, Any]:
     cfg = {
         "enabled": True,
-        "nMembers": 500,
-        "seed": 42,
-        "forcedOutageRate": 0.05,
-        "mttrHours": 24.0,
+        "nMembers": 1,
+        "forcedOutageRate": 0.0,
+        "mttrHours": 1.0,
+        "hoursPerYear": 24,
     }
     cfg.update(overrides)
     return {"outageMcConfig": cfg}
 
 
-def test_build_outage_mc_applies_for_rate_uplift_and_raises_effective_for() -> None:
-    model = _thermal_model(n_snaps=24 * 14, load_mw=95.0, gen_cap=100.0)
-    options = _outage_options(seed=7, forRateUplift={"g0": 0.2})
-    result = run_pypsa(model, SCENARIO, options)
-    mc = result["outageMc"]
-    assert mc is not None
-    assert mc["upliftApplied"] == pytest.approx({"g0": 0.2})
-
-
-def test_uplift_raises_eue_relative_to_no_uplift_baseline_same_seed() -> None:
-    """Same seed, same base FOR: with an uplift, the sampled fleet is down
-    more often, so EUE (and LOLE) must not decrease, and should meaningfully
-    increase for a tight system."""
-    model = _thermal_model(n_snaps=24 * 14, load_mw=95.0, gen_cap=100.0)
-    n, _ = build_network(
-        model, SCENARIO,
-        {"snapshotStart": 0, "snapshotCount": 24 * 14, "snapshotWeight": 1.0},
-    )
-    n.optimize(solver_name="highs")
-
-    baseline = build_outage_mc(n, _outage_options(seed=7))
-    uplifted = build_outage_mc(n, _outage_options(seed=7, forRateUplift={"g0": 0.3}))
-
-    assert baseline is not None and uplifted is not None
-    assert uplifted["upliftApplied"] == pytest.approx({"g0": 0.3})
-    assert baseline.get("upliftApplied") == {}
-    assert uplifted["eueDistribution"]["mean"] > baseline["eueDistribution"]["mean"]
-    assert uplifted["loleDistribution"]["mean"] >= baseline["loleDistribution"]["mean"]
+def test_the_uplift_is_added_to_the_outage_rate_of_the_unit() -> None:
+    """A unit that never fails serves all. With 0.5 on top and a repair of 1 h it is out every second hour: 12 h of 95 MW."""
+    for uplift, hours in ({}, 0), ({"g0": 0.5}, 12):
+        mc = run_pypsa(_thermal_model(), SCENARIO, _outage_options(forRateUplift=uplift))["outageMc"]
+        assert mc["upliftApplied"] == uplift
+        np.testing.assert_allclose([mc["loleDistribution"]["mean"], mc["eueDistribution"]["mean"]], [hours, hours * 95.0], rtol=1e-6)
 
 
 def test_uplift_note_surfaced_in_result() -> None:
-    model = _thermal_model(n_snaps=24, load_mw=50.0, gen_cap=100.0)
+    model = _thermal_model()
     note = "forced-outage uplift derived from physical-risk session 'sid', run 'rid', perils [wildfire]."
     result = run_pypsa(
         model, SCENARIO,
-        _outage_options(seed=1, forRateUplift={"g0": 0.1}, forRateUpliftNote=note),
+        _outage_options(forRateUplift={"g0": 0.1}, forRateUpliftNote=note),
     )
     mc = result["outageMc"]
     assert mc["forRateUpliftNote"] == note
@@ -401,8 +362,8 @@ def test_uplift_note_surfaced_in_result() -> None:
 def test_uplift_ignores_nonmatching_generator_names() -> None:
     """A forRateUplift entry for a generator that doesn't exist in this model
     must be silently ignored (not raise), and upliftApplied must stay empty."""
-    model = _thermal_model(n_snaps=24, load_mw=50.0, gen_cap=100.0)
-    result = run_pypsa(model, SCENARIO, _outage_options(seed=1, forRateUplift={"not_a_real_gen": 0.5}))
+    model = _thermal_model()
+    result = run_pypsa(model, SCENARIO, _outage_options(forRateUplift={"not_a_real_gen": 0.5}))
     mc = result["outageMc"]
     assert mc is not None
     assert mc["upliftApplied"] == {}
@@ -411,29 +372,20 @@ def test_uplift_ignores_nonmatching_generator_names() -> None:
 def test_zero_uplift_entry_not_reported_as_applied() -> None:
     """A forRateUplift entry of exactly 0.0 is a no-op: it must not appear in
     upliftApplied nor be counted in the 'Physical-risk FOR uplift' summary."""
-    model = _thermal_model(n_snaps=24, load_mw=50.0, gen_cap=100.0)
-    result = run_pypsa(model, SCENARIO, _outage_options(seed=1, forRateUplift={"g0": 0.0}))
+    model = _thermal_model()
+    result = run_pypsa(model, SCENARIO, _outage_options(forRateUplift={"g0": 0.0}))
     mc = result["outageMc"]
     assert mc is not None
     assert mc["upliftApplied"] == {}
     assert all(row["label"] != "Physical-risk FOR uplift" for row in mc["summary"])
 
 
-def test_uplift_clips_total_for_at_max() -> None:
-    """A huge base FOR + uplift must clip at 0.95, not exceed it — checked by
-    ensuring the empirical down-fraction of the sampler stays <= ~0.95."""
-    for_rates = np.array([0.5])
-    mttr = np.array([24.0])
-    weights = np.ones(2000)
-    from backend.app.outages.sampler import sample_outage_masks
-
-    # Directly exercise the clip semantics documented in build_outage_mc:
-    # base 0.5 + uplift 0.9 -> clipped to 0.95 before being handed to the sampler.
-    clipped_for = np.clip(for_rates + 0.9, 0.0, 0.95)
-    assert clipped_for[0] == pytest.approx(0.95)
-    mask = sample_outage_masks(["g0"], clipped_for, mttr, weights, n_members=50, seed=3)
-    empirical_for = 1.0 - mask.mean()
-    assert empirical_for == pytest.approx(0.95, abs=0.02)
+def test_a_rate_that_the_uplift_brings_to_one_needs_the_highest_total() -> None:
+    """0.25 + 0.9 is always out: refused with the place of the limit; a limit of 0.5 gives every second hour."""
+    asked = {"forcedOutageRate": 0.25, "forRateUplift": {"g0": 0.9}}
+    assert any("outageMcConfig.maxTotalOutageRate" in said for said in missing_inputs(_outage_options(**asked), _thermal_model()))
+    mc = run_pypsa(_thermal_model(), SCENARIO, _outage_options(**asked, maxTotalOutageRate=0.5))["outageMc"]
+    np.testing.assert_allclose(mc["eueDistribution"]["mean"], 12 * 95.0, rtol=1e-6)
 
 
 def test_uplift_names_the_perils_not_modelled(monkeypatch: pytest.MonkeyPatch) -> None:

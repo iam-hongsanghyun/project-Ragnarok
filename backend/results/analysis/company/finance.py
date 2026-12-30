@@ -15,20 +15,22 @@ payback and the capital recovery factor are in ``backend/app/discounting``.
 Basis: dispatch and prices cover only the modelled window of
 ``H = Σ_t w_t`` represented hours (the build path scales snapshot weightings
 to the window, not to 8760 h). Every recurring cashflow here is **annual**, so
-the window operating margin is annualised by ``× 8760 / H`` (or the hours per year the user states) before it enters
-the cashflow, NPV, IRR, payback and DSCR. The overnight capex is already on a
-true annual→present basis and is not rescaled.
+the window operating margin is annualised by ``× Y / H`` before it enters
+the cashflow, NPV, IRR, payback and DSCR. ``Y`` is 8760 or the hours per year the user states; the solve
+charges the window ``H / 8760`` of a yearly cost, so what is stated per year of 8760 h (fixed cost, investment,
+other income) counts ``Y / 8760``, and with ``Y = H`` margin and charge are those of the window.
 
 Algorithm:
     $$M = \\left(\\text{revenue}_H - \\text{opex}_H\\right) \\cdot
-      \\frac{8760}{H} - F, \\quad
+      \\frac{Y}{H} - F \\frac{Y}{8760}, \\quad
+      C = \\frac{a}{\\mathrm{CRF}(r, L)} \\frac{Y}{8760}, \\quad
       \\mathrm{NPV} = \\sum_{t=0}^{T} \\frac{CF_t}{(1+r)^t}, \\quad
       CF_0 = -C,\\; CF_{1..L} = M$$
-    ASCII: M = (revenue_H - opex_H) * 8760/H - F ; NPV = sum_t CF_t / (1+r)^t ;
+    ASCII: M = (revenue_H - opex_H) * Y/H - F * Y/8760 ; C = a / CRF(r, L) * Y/8760 ; NPV = sum_t CF_t / (1+r)^t ;
     CF_0 = -C ; CF_t = M.
 
     Symbols: r = discount rate [-], L = asset lifetime [yr], C = overnight
-    capex [currency], H = modelled window [h], revenue_H / opex_H = window
+    capex [currency], H = modelled window [h], Y = hours per year [h], revenue_H / opex_H = window
     totals [currency], F = fixed cost of keeping the asset, ``fom_cost`` times its
     capacity [currency/yr], M = annual operating margin [currency/yr], a =
     annualised capital cost [currency/yr], IRR = rate solving NPV(IRR)=0 [-].
@@ -406,12 +408,12 @@ def build_company_finance(
     if mp is None or mp.empty:
         return None  # no price signal ⇒ no revenue ⇒ no finance
     weights = network.snapshot_weightings["objective"].to_numpy()
-    # Modelled window (represented hours). Window money × 8760/H = annual.
+    # Modelled window (represented hours). Window money × Y/H = annual.
     H = float(weights.sum())
     if H <= 0:
         return None
     terms = terms or FinanceTerms()
-    annualize = terms.hours_per_year / H
+    annualize, share = terms.hours_per_year / H, terms.year_share
     r = float(discount_rate or 0.0)
 
     gearing = float((debt or {}).get("gearing", 0.0) or 0.0)
@@ -423,7 +425,7 @@ def build_company_finance(
         out: dict[str, str] = {}
         for row in model.get(sheet, []) or []:
             n = str(row.get("name", "")).strip()
-            o = str(row.get(column, "")).strip()
+            o = str(row.get(column) or "").strip()
             if n and o:
                 out[n] = o
         return out
@@ -461,7 +463,8 @@ def build_company_finance(
         (a capital_cost row with no discount_rate / lifetime) it is the rest of the per-year charge over the
         capital recovery factor of ``r`` and ``life`` - the only place a conversion is made, and the one that
         needs the PROJECT discount rate."""
-        margin += income.pop(key, 0.0) + other_income.pop(key, 0.0) - fom
+        annual_capex, fom, overnight = annual_capex * share, fom * share, overnight * share
+        margin += (income.pop(key, 0.0) + other_income.pop(key, 0.0)) * share - fom
         if _stated_lifetime(network.components[key[0]].static, key[1]) is None:
             no_life.append(key[1])
             if not math.isfinite(life):

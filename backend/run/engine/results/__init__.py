@@ -67,6 +67,7 @@ from .stat_metrics import generator_operating_cost
 from .statistics import build_statistics
 from .summaries import _month_window_summaries, _pathway_period_summaries, _rolling_window_summaries, emissions_text
 
+with_full_rating = use("engine.with_full_rating")
 run_currency = use("utils.currency")
 carrier_color = use("engine.carrier_color")
 day_ahead = use("engine.day_ahead")
@@ -449,6 +450,7 @@ def run_pypsa(
     """
     progress.stage(STAGE_BUILDING)
     scenario, options = run_settings.reader().fill_unset(scenario, options)  # an emptied field takes its default
+    refuse_unreadable_options(options, model, scenario)
     modes = read_run_modes(options)
     pathway, rolling, stochastic, sampling = modes.pathway, modes.rolling, modes.stochastic, modes.sampling
     sclopf_enabled, pf_enabled, contingency_enabled = modes.sclopf_enabled, modes.pf_enabled, modes.contingency_enabled
@@ -464,7 +466,6 @@ def run_pypsa(
         options.get("ownerColumn") or (options.get("merchantConfig") or {}).get("ownerColumn") or "owner"
     )
     refuse_mode_combinations(modes)
-    refuse_unreadable_options(options, model)
     # Module guards: the study modules (merchant, bid strategy, asset swap, ESS) layer on the plain optimise
     # path and refuse the modes that skip or reshape it - see backend/app/hook_registry/module_hooks.py (kind "guard").
     ctx = module_hooks.RunContext(
@@ -529,6 +530,8 @@ def run_pypsa(
     # resolves its plan here (a bad plan is a 400 before the solve) and the composed ``extra_functionality`` is
     # the one hook PyPSA calls, once per optimised window. See backend/app/hook_registry/module_hooks.py (kind "constraints").
     extra_functionality = module_hooks.compose_constraints(ctx)
+    if oo.transmission_losses:
+        extra_functionality = with_full_rating(extra_functionality)
     if pathway.enabled:  # the growth limit of a carrier counts what is new, not what stands
         extra_functionality = growth.then(extra_functionality)
         notes.extend(growth.notes(network))

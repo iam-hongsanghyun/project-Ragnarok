@@ -87,7 +87,7 @@ def test_contract_price_other_income_links_and_hours_per_year() -> None:
     res = run_pypsa(_model(), {"discountRate": 0.05}, {"financeConfig": {"hoursPerYear": 4, "priceColumn": "ppa", "incomeColumn": "grant", "defaultLifetimeYears": 25}})
     statement = _companies(res, "companyStatement")
     # 40 MW x 4 h x 70, not made yearly (4 h per year on a window of 4 h).
-    assert statement["Acme"]["revenue"] == pytest.approx(40 * 4 * 70) and statement["Acme"]["otherIncome"] == pytest.approx(1000)
+    assert statement["Acme"]["revenue"] == pytest.approx(40 * 4 * 70) and statement["Acme"]["otherIncome"] == pytest.approx(1000 * 4 / 8760, abs=0.01)
     # The link draws 10 MW at 50, delivers 9 MW at 200, and costs 1 per MWh drawn.
     assert statement["Warm"]["revenue"] == pytest.approx(4 * (9 * 200 - 10 * 50)) and statement["Warm"]["fuelVomCost"] == pytest.approx(40)
     finance = _companies(res, "companyFinance")
@@ -115,6 +115,6 @@ def test_studies_run_with_sampled_blocks_and_rolling_prices() -> None:
     sampled = run_pypsa(model, {}, {"essConfig": ess, "bidStrategyConfig": {"enabled": True, "owner": "Acme", "markup": -0.1},
                                     "samplingConfig": {"enabled": True, "mode": "gap", "blockSize": 1, "gapSnapshots": 1}})
     assert sampled["essBusinessCase"] is not None and sampled["bidStrategy"] is not None
-    rolling = run_pypsa(model, {}, {"essConfig": ess, "merchantConfig": {"enabled": True, "owner": "Acme"},
+    rolling = run_pypsa(model, {}, {"essConfig": ess, "merchantConfig": {"enabled": True, "owner": "Acme", "priceSource": "lmp"},
                                     "rollingConfig": {"enabled": True, "horizonHours": 2, "overlapHours": 0}})
     assert rolling["essBusinessCase"] is not None and rolling["merchant"] is not None

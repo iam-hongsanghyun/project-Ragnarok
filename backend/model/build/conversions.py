@@ -127,7 +127,7 @@ def _composite_plant(template: dict[str, Any], *, anchor_bus: str, p_nom: float,
         "plantId": next_plant_id((name or "").strip() or template["id"], model), "bus": anchor_bus, "pNom": p_nom, "extendable": extendable,
         "discountRate": discount_rate, "efficiency": template["efficiency"], "gasPrice": template["fuelCost"],
         "params": {f"{kind}.capex": template["capitalCost"] / 1000.0, f"{kind}.fom": template.get("fomPct") or 0.0, f"{kind}.vom": template.get("marginalCost") or 0.0,
-                   f"{kind}.lifetime": template["lifetime"], "fuels.gas_co2": template.get("co2") or 0.0},    # capex is per kW of electricity in the technology data
+                   f"{kind}.lifetime": template.get("lifetime"), "fuels.gas_co2": template.get("co2") or 0.0},    # capex is per kW of electricity in the technology data
     }
     if gas_bus:
         spec["gasBus"] = gas_bus
@@ -181,7 +181,7 @@ def build_conversion_fragment(
         if bus not in known:
             raise ValueError(f"The bus {bus!r} for {carrier} is not in the model.")
     if template.get("plantType"):
-        _needed(template, {"capitalCost": "the capital cost (currency per MW of electricity)", "lifetime": "the lifetime (years)", "fuelCost": "the fuel price (currency per MWh of fuel)"})
+        _needed(template, {"capitalCost": "the capital cost (currency per MW of electricity)", "fuelCost": "the fuel price (currency per MWh of fuel)"})
         built = _composite_plant(template, anchor_bus=anchor_bus, p_nom=p_nom, extendable=extendable, name=name, model=model, discount_rate=discount_rate,
                                  gas_bus=carrier_buses.get("gas"))
         if warnings is not None:

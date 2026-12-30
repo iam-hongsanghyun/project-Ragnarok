@@ -5,9 +5,11 @@ functions act on a built ``pypsa.Network``.
 
 * :func:`run_two_stage`             - LP sizing, ``fix_optimal_capacities``, dispatch re-solve (P26)
 * :func:`export_lp_file`            - ``create_model`` + ``Model.to_file`` (P26)
+* :func:`full_rating_with_losses`   - a branch keeps its rating when secants stand for its losses
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -93,6 +95,40 @@ def write_lp_file(m: Any, path: Path) -> dict[str, Any]:
     }
 
 
+def full_rating_with_losses(network: pypsa.Network, snapshots: Any) -> None:
+    r"""Let a branch carry its full rating when its losses are approximated by secants (an ``extra_functionality`` step).
+
+    PyPSA bounds the loss by the true loss at the rating, while the secants it writes lie above the true loss by up to ``atol``
+    (1 MW by default). At the rating the two contradict each other: a line that loses less than that could carry only a part of
+    its rating. The bound becomes what the secants themselves ask for at the rating.
+
+    Algorithm:
+        $$ \bar L_{l,t} = \max\big(r_l \bar p_{l,t}^2,\; \max_k (m_{l,k}\,\bar p_{l,t} + b_{l,k})\big) $$
+        ASCII: bound = max(r * p_max^2, max over the secants k of m[k] * p_max + b[k]).
+
+    Symbols: r resistance [1/MW]; p_max = s_max_pu * s_nom, the rating (``s_nom_max`` for a branch that may grow) [MW]; m [1] and b [MW] slope and
+    offset of a secant. Tangents lie below the true loss and need nothing.
+    """
+    model = network.model
+    for name in [n for n in model.constraints if n.endswith("-loss_secants-pos")]:
+        component = name.removesuffix("-loss_secants-pos")
+        branch, secants, bound = network.components[component].da, model.constraints[name], model.constraints[f"{component}-loss_upper"]
+        rating = branch.s_max_pu.sel(snapshot=snapshots) * branch.s_nom_max.where(branch.s_nom_extendable, branch.s_nom)
+        slope = abs(secants.coeffs.isel(_term=1))  # written as loss +- slope * flow >= offset, one constraint for each direction of the flow
+        needed = (secants.rhs + slope * rating).max("secant")
+        bound.update(rhs=bound.rhs.where(bound.rhs >= needed, needed))
+
+
+def with_full_rating(extra_functionality: Callable[[Any, Any], None]) -> Callable[[Any, Any], None]:
+    """``extra_functionality`` with :func:`full_rating_with_losses` before it."""
+
+    def hook(network: Any, snapshots: Any) -> None:
+        full_rating_with_losses(network, snapshots)
+        extra_functionality(network, snapshots)
+
+    return hook
+
+
 def export_lp_file(
     network: pypsa.Network,
     path: Path,
@@ -118,6 +154,7 @@ def export_lp_file(
     )
     emission_charges = use("emission_charges.package")
 
+    full_rating_with_losses(network, network.snapshots)
     growth.limit_new_capacity(network)
     emission_charges.extra_functionality(network, network.snapshots)  # the module's objective term is part of the problem
     return write_lp_file(m, path)
@@ -125,6 +162,8 @@ def export_lp_file(
 
 __all__ = [
     "export_lp_file",
+    "full_rating_with_losses",
     "run_two_stage",
+    "with_full_rating",
     "write_lp_file",
 ]

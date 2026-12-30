@@ -59,7 +59,7 @@ def owner_assets_from_model(
     for sheet, key in (("generators", "generators"), ("storage_units", "storage_units"), ("stores", "stores")):
         for row in model.get(sheet, []) or []:
             name = str(row.get("name", "")).strip()
-            if name and str(row.get(column, "")).strip() == want:
+            if name and str(row.get(column) or "").strip() == want:
                 out[key].append(name)
     return out
 
@@ -87,11 +87,12 @@ def _price_by_bus(
     """π(t) per owner bus. ``None`` if LMPs were requested but unavailable.
 
     Raises:
-        ValueError: a price of the user's own was chosen and none is given, or the series has another length than the run.
+        ValueError: the source of the price is not stated or unknown, a price of the user's own was chosen and none is given, or the
+            series has another length than the run.
     """
     n_snap = len(network.snapshots)
+    required_inputs.check("merchantConfig", {"priceSource": price_source, "flatPrice": flat_price, "priceSeries": price_series})
     if price_source == "series":
-        required_inputs.check("merchantConfig", {"priceSource": price_source, "flatPrice": flat_price, "priceSeries": price_series})
         if price_series and len(price_series) != n_snap:
             raise ValueError(f"the price series has {len(price_series)} values and the run {n_snap} snapshots. Correct it in {required_inputs.input_of('merchantConfig', 'priceSeries').where}.")
         series = [float(v) for v in price_series] if price_series else [float(flat_price)] * n_snap  # type: ignore[arg-type]
@@ -197,6 +198,8 @@ def build_merchant(
         return None
     if price is None:
         _log.warning("merchant: LMPs unavailable for owner %r — skipping", owner)
+        if run_notes is not None:
+            run_notes.append("Merchant study: no result, this run has no price at the buses of the owner's assets.")
         return None
 
     weights = network.snapshot_weightings["objective"].to_numpy()

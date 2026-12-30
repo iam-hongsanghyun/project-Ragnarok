@@ -1,7 +1,7 @@
 /** Tests for Flow visual editor and directory/branch/copy-paste/move/loop operations. */
-import React from 'react';
+import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { click, mount, settle, stubFetch, type Mounted } from 'app/testing/dom';
+import { button, click, mount, setValue, settle, stubFetch, type Mounted } from 'app/testing/dom';
 import {
   FLOW_COL_W,
   FLOW_ROW_H,
@@ -225,6 +225,62 @@ describe('FlowView UI', () => {
     expect(buttons).toContain('Import Flow');
     expect(buttons).toContain('Export Flow');
     expect(buttons).toContain('Assumptions (0)');
+  });
+
+  it('asks for the stop rule of a loop and the year of an override instead of filling them in, and saves them with the Flow', async () => {
+    window.localStorage.clear();
+    const start = insertGroup(makeSampleBranchFlow(), 3, { kind: 'loop', name: 'Settle' });
+    const loopId = start.groups[3].id;
+    const saved: FlowDefinition[] = [];
+    stubFetch((_url, body) => {
+      if (body.flow) saved.push(body.flow as FlowDefinition);
+      return { json: { saved: true, flow: start, plan: { steps: [], loops: [{ loopId, message: 'Not converged after 3 pass(es)' }] } } };
+    });
+    m = await mount(<FlowView />);
+    await settle();
+    const card = () => document.querySelector(`[data-flow-group="${loopId}"]`)!;
+    const field = (label: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+    expect(card().textContent).toContain('Needed: years.');
+
+    // The box of an override has a year while the Flow has a yearly loop.
+    await click(document.querySelector('[data-flow-view-mode="all"]'));
+    await click(document.querySelector('[data-flow-node="n-branch-a"]'));
+    expect(field('Year of override 1')?.value).toBe('');
+    await setValue(field('Year of override 1'), '2035');
+
+    await setValue(card().querySelector('select'), 'convergence');
+    expect(card().textContent).toContain('Needed: metric, tolerance, most passes.');
+    expect(['Metric that has to settle', 'Convergence tolerance', 'Most passes'].map((l) => field(l)?.value)).toEqual(['', '', '']);
+    await setValue(field('Metric that has to settle'), 'total_cost');
+    await setValue(field('Convergence tolerance'), '0.2');
+    await setValue(field('Most passes'), '3');
+    expect(card().textContent).not.toContain('Needed');
+    expect(card().textContent).toContain('Not converged after 3 pass(es)');
+
+    await act(async () => { await new Promise((done) => { setTimeout(done, 300); }); });
+    const last = saved[saved.length - 1];
+    expect(last.groups[3].loop).toMatchObject({ mode: 'convergence', metric: 'total_cost', tolerance: 0.2, maxIterations: 3 });
+    const branch = last.nodes.find((n) => n.id === 'n-branch-a')!;
+    expect((branch.params.adjustments as Array<{ year?: number }>)[0].year).toBe(2035);
+    expect(summarizeNodeDelta(branch)).toContain('discount_rate = 0.08 in 2035');
+  });
+
+  it('shows on a box which other box it waits for', async () => {
+    stubFetch(() => ({
+      json: {
+        saved: true,
+        flow: createDefaultFlow(),
+        plan: {
+          flowId: 'flow-default', flowName: 'New Flow', totalSteps: 3, cachedCount: 0, staleCount: 3, variables: {}, steps: [],
+          waiting: [{ nodeId: 'n-ref', name: 'Baseline', iteration: 'default', waitsFor: ['Read price'] }],
+        },
+      },
+    }));
+    m = await mount(<FlowView />);
+    await settle();
+    await click(Array.from(m.container.querySelectorAll('button')).find((b) => /All groups/.test(b.textContent ?? '')) ?? null);
+    expect(m.container.querySelector('[data-flow-node="n-ref"]')?.textContent).toContain('Waits for Read price');
+    expect(m.container.querySelector('[data-flow-node="n-base"]')?.textContent).not.toContain('Waits for');
   });
 
   it('edits assumption rows in FlowAssumptionsPanel, saves, and formats assumption chips', async () => {

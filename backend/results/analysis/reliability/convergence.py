@@ -30,17 +30,18 @@ Algorithm:
         ASCII: mean_n = (1/n) sum(x_i); s_n = sample_std(x_i); se_n = s_n / sqrt(n)
 
     Stop (declare convergence) once the *relative* standard error drops below
-    the tolerance, or the estimate itself is ~0 (a relative criterion is
-    undefined/meaningless at zero — a system with no shortfall in any sampled
-    member has already "converged" trivially):
+    the tolerance, or the estimate itself is ~0 but not zero (a relative criterion
+    means little there). With no shortfall in ANY member there is no estimate to
+    converge on: sampling goes on to ``maxMembers`` and the result says that
+    nothing was seen, not that it converged:
         $$ \\text{stop when } \\quad \\frac{\\mathrm{SE}_n}{|\\hat{\\mu}_n|} < \\text{tolerance}
-           \\quad \\text{or} \\quad |\\hat{\\mu}_n| < \\varepsilon
+           \\quad \\text{or} \\quad 0 < |\\hat{\\mu}_n| < \\varepsilon
            \\quad \\text{or} \\quad n \\ge \\text{maxMembers} $$
-        ASCII: stop if se_n/|mean_n| < tolerance OR |mean_n| < eps OR n >= maxMembers
+        ASCII: stop if se_n/|mean_n| < tolerance OR 0 < |mean_n| < eps OR n >= maxMembers
 
     Neither the relative-SE nor the zero-estimate branch may fire before a
     minimum accumulated member count (``min(maxMembers, max(2*batchSize, minMembers))``)
-    is reached: a single lucky batch can read exactly zero shortfall — tripping
+    is reached: a single lucky batch can read almost no shortfall — tripping
     the zero floor on a genuinely inadequate system — and ``SE`` is undefined
     (0) for n < 2, which would make the relative test trivially true for
     ``batchSize`` 1. The floor never exceeds ``maxMembers`` so a small budget
@@ -207,8 +208,9 @@ def run_convergence_sampling(
         confidence: Two-sided level of the confidence interval, in (0, 1).
 
     Returns:
-        Dict with ``achievedMembers``, ``converged``, ``estimate``, ``ciLow``,
-        ``ciHigh``, ``unit``, and ``trace`` (list of
+        Dict with ``achievedMembers``, ``converged``, ``noShortfall`` (no member
+        had any: nothing to converge on), ``notSampled`` (why nothing was drawn, else ``None``; then the estimate is that of the supply without
+        outages and nothing has converged), ``estimate``, ``ciLow``, ``ciHigh``, ``unit``, and ``trace`` (list of
         ``{"members", "estimate", "se"}`` after each batch).
 
     Algorithm:
@@ -234,12 +236,21 @@ def run_convergence_sampling(
     converged = False
 
     if G == 0 or T == 0 or batch_size <= 0 or max_members <= 0:
+        fixed = 0.0
+        if T:
+            available = (renewable_floor + thermal_pmax @ thermal_cap if G else renewable_floor)[None, :]
+            if storage_fleet is not None and len(storage_fleet):
+                available = available + storage_dispatch(available, load, weights, storage_fleet)
+            lole, eue = _per_member_metrics(available, load, weights, annual_scale=annual_scale)
+            fixed = round(float((eue if target_metric == "eue" else lole)[0]), 4)
         return {
             "achievedMembers": 0,
-            "converged": True,
-            "estimate": 0.0,
-            "ciLow": 0.0,
-            "ciHigh": 0.0,
+            "converged": False,
+            "noShortfall": not fixed,
+            "notSampled": "no unit has an outage to draw" if G == 0 else "the run has no snapshot" if T == 0 else "the batch size and the highest number of members must be above 0",
+            "estimate": fixed,
+            "ciLow": fixed,
+            "ciHigh": fixed,
             "unit": unit,
             "trace": [],
         }
@@ -286,6 +297,8 @@ def run_convergence_sampling(
             # would trip the zero floor, and se is unreliable (0.0 for n<2).
             continue
 
+        if not accumulated.any():
+            continue  # nothing seen: no estimate whose error could be small
         if abs(mean) < zero_estimate:
             converged = True
             break
@@ -301,6 +314,8 @@ def run_convergence_sampling(
     return {
         "achievedMembers": int(achieved_members),
         "converged": bool(converged),
+        "noShortfall": not accumulated.any(),
+        "notSampled": None,
         "estimate": round(float(mean), 4),
         "ciLow": round(float(ci_low), 4),
         "ciHigh": round(float(ci_high), 4),
@@ -518,17 +533,24 @@ def build_convergence(
         zero_estimate=zero_estimate, confidence=confidence,
     )
 
+    nothing_seen = result["noShortfall"]
     summary = [
         {
             "label": f"{target_metric.upper()} estimate",
             "value": f"{result['estimate']:,.2f} {result['unit']}",
-            "detail": f"{100 * confidence:.4g}% CI [{result['ciLow']:,.2f}, {result['ciHigh']:,.2f}] {result['unit']}",
+            "detail": (
+                "the supply without outages: nothing was drawn" if result["notSampled"]
+                else "no shortfall in any member: no estimate, and no confidence interval" if nothing_seen
+                else f"{100 * confidence:.4g}% CI [{result['ciLow']:,.2f}, {result['ciHigh']:,.2f}] {result['unit']}"
+            ),
         },
         {
             "label": "Members drawn",
             "value": str(result["achievedMembers"]),
             "detail": (
                 f"converged at tolerance {tolerance:.2%}" if result["converged"]
+                else result["notSampled"] if result["notSampled"]
+                else f"stopped at maxMembers={max_members}; no shortfall seen, so nothing to converge on" if nothing_seen
                 else f"stopped at maxMembers={max_members} before converging"
             ),
         },
@@ -540,7 +562,14 @@ def build_convergence(
     ]
 
     notes = [*scope.notes, *([f"{drawn.from_study} generator(s) have the forced outage rate of the study, {study_rate:g}."] if drawn.from_study else [])]
-    if not result["converged"]:
+    if result["notSampled"]:
+        notes.append(f"Nothing was drawn, so nothing has converged: {result['notSampled']}.")
+    elif nothing_seen:
+        notes.append(
+            f"No shortfall in any of the {result['achievedMembers']} members, so there is no {target_metric.upper()} estimate to converge on: "
+            "this shows that a shortfall is rare, not that it never happens."
+        )
+    elif not result["converged"]:
         notes.append(
             f"Did not reach the target relative standard error ({tolerance:.2%}) "
             f"within maxMembers={max_members}; the estimate's CI may still be wide."
@@ -559,6 +588,8 @@ def build_convergence(
         "tolerance": tolerance,
         "achievedMembers": result["achievedMembers"],
         "converged": result["converged"],
+        "noShortfall": result["noShortfall"],
+        "notSampled": result["notSampled"],
         "estimate": result["estimate"],
         "ciLow": result["ciLow"],
         "ciHigh": result["ciHigh"],

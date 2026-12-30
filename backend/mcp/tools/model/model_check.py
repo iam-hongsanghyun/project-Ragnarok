@@ -26,12 +26,12 @@ def _forge_gate(preview: dict[str, Any], effect: str, confirm: bool) -> dict[str
     annotations=_MUT,
     description=(
         "Write the project discount rate (fraction per year, 0.05 = 5 %) into the discount_rate column of every row that has an overnight_cost, so PyPSA annuitises each cost with it "
-        "(Forge, the Settings -> Discount rate action). overwrite=true also replaces a discount_rate a row already carries. Without confirm=true it returns the preview (the sheets it would rewrite, with row counts); "
+        "(Forge, the Settings -> Discount rate action). discount_rate is needed and has no default. overwrite=true also replaces a discount_rate a row already carries. Without confirm=true it returns the preview (the sheets it would rewrite, with row counts); "
         "re-call with confirm=true to write. Run it once after importing a model whose costs are overnight. "
         "The original rates are kept in the log (get_function_log): a repeat with another rate replaces the earlier fill, and remove_log_entry or go_back_in_log brings the originals back."
     ),
 )
-async def fill_discount_rate(discount_rate: float, overwrite: bool = False, confirm: bool = False) -> Any:
+async def fill_discount_rate(discount_rate: float | None = None, overwrite: bool = False, confirm: bool = False) -> Any:
     client = get_client()
     body = {"sessionId": client.session_id, "discountRate": discount_rate, "overwrite": overwrite}
     preview = await client._post("/api/forge/fill-discount-rate", {**body, "apply": False})
@@ -81,7 +81,7 @@ async def network_analysis(include: list[str] | None = None, cycle_basis_method:
 
 @mcp.tool(
     annotations=_RO,
-    description="Validate the working model WITHOUT solving — the check a run must pass (missing required fields, duplicate names, every row that names a bus the model lacks, time series that do not match the snapshots or the components, an empty window, constraint text that does not parse, constraints on carriers the model lacks). Run this before submit_solve to catch errors in one call instead of waiting minutes for a solve to fail. scenario / options: check that run body (keys as in submit_solve; missing ones come from the project); scenario_id: check a saved scenario (scenario / options then replace single keys of it).",
+    description="Validate the working model WITHOUT solving — the check a run must pass (missing required fields, duplicate names, every row that names a bus the model lacks, time series that do not match the snapshots or the components, an empty window, constraint text that does not parse, constraints on carriers the model lacks, a word that is no choice of its option, an overnight_cost without a discount_rate). Run this before submit_solve to catch errors in one call instead of waiting minutes for a solve to fail. scenario / options: check that run body (keys as in submit_solve; missing ones come from the project); scenario_id: check a saved scenario (scenario / options then replace single keys of it).",
 )
 async def validate_model(
     scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None, scenario_id: str | None = None

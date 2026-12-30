@@ -18,6 +18,9 @@ import numpy as np
 from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
 
+is_given = use("required_inputs.message_is_given")
+missing = use("required_inputs.message_missing")
+
 kinds = use("log_app.kinds")
 store = use("log_app.store")
 number = use("log_app.number")
@@ -43,7 +46,10 @@ def _words(p: dict[str, Any]) -> str:
 kinds.register(RATING, _effect, _words)
 
 
-def _shares(book: Book, ratings: dict[str, dict[str, float]]) -> tuple[dict[str, list[float]], dict[str, float]]:
+WHERE = "Network > Line rating"
+
+
+def _shares(book: Book, ratings: dict[str, dict[str, float | None]]) -> tuple[dict[str, list[float]], dict[str, float]]:
     """``{line: [summer, winter] / s_nom}``, or the twelve months of a line that has them, and the static ``s_max_pu`` of each line, or a ``ValueError`` for what PyPSA refuses."""
     if not book.rows("lines"):
         raise ValueError("The model has no lines.")
@@ -56,7 +62,9 @@ def _shares(book: Book, ratings: dict[str, dict[str, float]]) -> tuple[dict[str,
     for name, rating in ratings.items():
         keys = ("summer", "winter") if "summer" in rating or "winter" in rating else tuple(str(m) for m in range(1, 13))
         if set(rating) != set(keys):
-            raise ValueError(f"ratings[{name!r}] must have 'summer' and 'winter' MVA values, or one for each month, '1' to '12'.")
+            raise ValueError(f"ratings[{name!r}] must have 'summer' and 'winter' MVA values, or one for each month, '1' to '12'. Enter them in {WHERE}.")
+        if blank := [k for k in keys if not is_given(rating[k])]:
+            raise missing(f"The rating of the line {name!r} in MVA for {', '.join(blank)} (ratings)", WHERE)
         if not all(rating[k] > 0 for k in keys):
             raise ValueError(f"The ratings of {name!r} must be above zero.")
         s_nom, s_max_pu = number(rows[name].get("s_nom")), number(rows[name].get("s_max_pu"))
@@ -67,7 +75,7 @@ def _shares(book: Book, ratings: dict[str, dict[str, float]]) -> tuple[dict[str,
     return shares, static
 
 
-def rate(book: Book, ratings: dict[str, dict[str, float]], summer_months: list[int] | None, compose: bool, mode: str) -> dict[str, Any]:
+def rate(book: Book, ratings: dict[str, dict[str, float | None]], summer_months: list[int] | None, compose: bool, mode: str) -> dict[str, Any]:
     """Write ``lines-s_max_pu`` from ratings ``{line: {"summer": MVA, "winter": MVA}}`` or ``{line: {"1": MVA, ... "12": MVA}}``; ``s_nom`` stays."""
     if not book.rows("snapshots"):
         raise ValueError("The model has no snapshots; seasonal ratings need datetime snapshots.")

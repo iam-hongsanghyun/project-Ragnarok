@@ -90,6 +90,37 @@ class FlowValidationError(ValueError):
     """Raised when a Flow definition is malformed or has broken references."""
 
 
+def _loop_config(gid: str, raw: dict[str, Any]) -> dict[str, Any]:
+    """The loop of a group as the user states it. What is not stated stays ``None``: the Flow is kept, and a run asks for it."""
+    mode = str(raw.get("mode") or "years")
+    if mode not in VALID_LOOP_MODES:
+        raise FlowValidationError(f"Loop group {gid!r} has unknown mode {mode!r}.")
+
+    def stated(key: str, *, lowest: float, whole: bool = False) -> float | None:
+        value = raw.get(key)
+        if value is None or value == "":
+            return None
+        try:
+            found = float(value)
+        except (TypeError, ValueError):
+            found = float("nan")
+        if not lowest <= found < float("inf") or (whole and found != int(found)):
+            raise FlowValidationError(f"Loop group {gid!r}: {key} is {value!r}, not a {'whole ' if whole else ''}number of {lowest:g} or more.")
+        return int(found) if whole else found
+
+    try:
+        years = [int(y) for y in (raw.get("years") if isinstance(raw.get("years"), list) else [])]
+    except (TypeError, ValueError) as exc:
+        raise FlowValidationError(f"Loop group {gid!r}: years are whole numbers such as 2030 ({exc}).") from exc
+    return {
+        "mode": mode,
+        "years": years,
+        "metric": str(raw.get("metric") or "").strip() or None,
+        "tolerance": stated("tolerance", lowest=0),
+        "maxIterations": stated("maxIterations", lowest=1, whole=True),
+    }
+
+
 def default_flow() -> dict[str, Any]:
     """Minimal starter Flow: Base model → Policy → Solve."""
     return {
@@ -144,20 +175,7 @@ def normalize_flow(raw: dict[str, Any]) -> dict[str, Any]:
         if kind == "loop":
             loop_ids.add(gid)
             raw_loop = g.get("loop") if isinstance(g.get("loop"), dict) else {}
-            mode = str(raw_loop.get("mode") or "years")
-            if mode not in VALID_LOOP_MODES:
-                raise FlowValidationError(f"Loop group {gid!r} has unknown mode {mode!r}.")
-            years_raw = raw_loop.get("years") if isinstance(raw_loop.get("years"), list) else []
-            years = [int(y) for y in years_raw]  # none stated: the Flow is kept, and a run asks for them
-            max_iter = max(1, int(raw_loop.get("maxIterations") or 5))
-            tol = float(raw_loop.get("tolerance") if raw_loop.get("tolerance") is not None else 0.01)
-            loop_cfg = {
-                "mode": mode,
-                "years": years,
-                "metric": raw_loop.get("metric"),
-                "tolerance": tol,
-                "maxIterations": max_iter,
-            }
+            loop_cfg = _loop_config(gid, raw_loop)
         group_ids.add(gid)
         groups.append({
             "id": gid,
@@ -262,6 +280,7 @@ def missing_inputs(flow: dict[str, Any], node_ids: set[str]) -> list[str]:
     """What the boxes ``node_ids`` still need before they can run: one sentence each, with the box and the field."""
     out: list[str] = []
     groups = {g["id"]: g for g in flow["groups"]}
+    by_id = {n["id"]: n for n in flow["nodes"]}
     asked: set[str] = set()
 
     def need(node: dict[str, Any], fields: list[tuple[str, Any]], where: str) -> None:
@@ -273,10 +292,21 @@ def missing_inputs(flow: dict[str, Any], node_ids: set[str]) -> list[str]:
             continue
         group = groups[node["groupId"]]
         loop = group if group["kind"] == "loop" else groups.get(group.get("parentLoopId") or "")
-        if loop and loop["id"] not in asked and loop["loop"]["mode"] == "years" and not loop["loop"]["years"]:
+        if loop and loop["id"] not in asked:
             asked.add(loop["id"])
-            out.append(f"{loop['name']}: enter the years of the loop (Flow > process list > Loop years).")
+            stop = loop["loop"]
+            if stop["mode"] == "years" and not stop["years"]:
+                out.append(f"{loop['name']}: enter the years of the loop (Flow > process list > Loop years).")
+            elif stop["mode"] == "convergence":
+                need(loop, [("the metric that has to settle", stop["metric"]), ("the tolerance (largest relative change from one pass to the next)", stop["tolerance"]),
+                            ("the highest number of passes", stop["maxIterations"])], "Flow > process list > Loop stop rule: metric, tolerance, maxIterations")
+                if not any(n["kind"] == "solve" and loop["id"] in (n["groupId"], groups[n["groupId"]].get("parentLoopId")) for n in flow["nodes"]):
+                    out.append(f"{loop['name']}: add a solve box to the loop. Without one there is no result that can settle.")
         params = node.get("params") or {}
+        for sf in node.get("sideFeeds") or []:
+            box = by_id[sf["fromNodeId"]]
+            if box["kind"] != "extract" or str((box.get("params") or {}).get("targetVar") or "") != sf["varName"]:
+                out.append(f"{node['name']}: the arrow from {box['name']} brings {sf['varName']!r}, which that box does not give. Correct the variable name (Box editor > Extract).")
         if node["kind"] == "edit":
             for i, adj in enumerate(params.get("adjustments") or [], start=1):
                 value = adj.get("assumptionKey") or adj.get("value")
@@ -331,7 +361,8 @@ def summarize_node_delta(node: dict[str, Any], assumptions: dict[str, dict[str, 
                 val_str = fmt_val("value", adj.get("value"))
             carrier = f" ({adj['carrier']})" if adj.get("carrier") else ""
             sym = "=" if op == "set" else ("×" if op == "multiply" else "+")
-            chips.append(f"{col}{carrier} {sym} {val_str}")
+            year = f" in {adj['year']}" if adj.get("year") not in (None, "") else ""
+            chips.append(f"{col}{carrier} {sym} {val_str}{year}")
     elif kind == "policy":
         if params.get("disableCo2Cap"):
             chips.append("CO₂ cap: off")

@@ -205,17 +205,20 @@ def test_a_chain_with_sites_costs_what_one_solve_costs(tmp_path: Path, monkeypat
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
-    m = chain._model(limit=True)
+    m = chain._model(limit=True)  # cut to one day: 100 MW, then 200 MW from noon, and coal for 1200 of the 3600 MWh
+    m["snapshots"] = m["snapshots"][:24]
+    m["loads-p_set"] = [{**r, "L": 100.0 if h < 12 else 200.0} for h, r in enumerate(m["loads-p_set"][:24])]
+    next(g for g in m["generators"] if g["name"] == "C")["e_sum_max"] = 1200.0
     m["buses"].append({"name": "c"})
     m["links"] = [{"name": "bc", "bus0": "b", "bus1": "c", "p_nom": 50, "efficiency": 1.0}]
     m[flex.SHEET] = [
-        {"name": "job", "kind": "serve", "bus": "b", "p_max_mw": 20, "energy_mwh": 2000, "end": m["snapshots"][180]["snapshot"]},
+        {"name": "job", "kind": "serve", "bus": "b", "p_max_mw": 20, "energy_mwh": 240, "end": m["snapshots"][20]["snapshot"]},
         {"name": "first", "kind": "site", "load": "job", "bus": "b", "p_max_mw": 12},
         {"name": "second", "kind": "site", "load": "job", "bus": "c", "p_max_mw": 12, "ramp_mw_per_h": 6},
     ]
-    signal, outcome = chain._work(tmp_path, m)
+    signal, outcome = chain._work(tmp_path, m, snapshotCount=24, rollingConfig={"enabled": True, "horizonHours": 12, "overlapHours": 0})
     assert signal == "ok", outcome.get("error")
     st = run_store.get_run(outcome["runName"])["result"]
-    once = chain.run_pypsa(m, dict(chain.SCENARIO), {"snapshotStart": 0, "snapshotCount": 200, "snapshotWeight": 1.0, "enableLoadShedding": False})
+    once = chain.run_pypsa(m, dict(chain.SCENARIO), {"snapshotStart": 0, "snapshotCount": 24, "snapshotWeight": 1.0, "enableLoadShedding": False})
     assert chain._cost(st) == pytest.approx(chain._cost(once), rel=1e-6)
-    assert _resource(st, "first")["servedMWh"] + _resource(st, "second")["servedMWh"] == pytest.approx(2000, abs=0.01)
+    assert _resource(st, "first")["servedMWh"] + _resource(st, "second")["servedMWh"] == pytest.approx(240, abs=0.01)

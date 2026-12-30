@@ -29,10 +29,10 @@ async def slice_model(start: int | str | None = None, end: int | str | None = No
 
 @mcp.tool(
     annotations=_MUT,
-    description="Hierarchical agglomerative (HAC) spatial clustering to n_clusters buses on numeric bus columns (features, default ['x','y']), linkage ward|complete|average|single, affinity euclidean|l1|l2|manhattan|cosine (ward needs euclidean). aggregate_components, resolve_conflicts and conflict_strategy as in cluster_network. Returns the busmap and the line map back to the original grid. Without confirm=true it returns the result without writing it.",
+    description="Hierarchical agglomerative (HAC) spatial clustering to n_clusters buses (needed, no default) on numeric bus columns (features, default ['x','y']), linkage ward|complete|average|single, affinity euclidean|l1|l2|manhattan|cosine (ward needs euclidean). aggregate_components, resolve_conflicts and conflict_strategy as in cluster_network. Returns the busmap and the line map back to the original grid. Without confirm=true it returns the result without writing it.",
 )
 async def cluster_network_hac(
-    n_clusters: int,
+    n_clusters: int | None = None,
     features: list[str] | None = None,
     linkage: str = "ward",
     affinity: str = "euclidean",
@@ -56,10 +56,10 @@ async def cluster_network_hac(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Cluster/reduce the network to fewer buses (method: modularity|kmeans|single; n_clusters is needed for modularity and kmeans; the seed of kmeans is the run setting networkConfig.kmeansSeed) or merge buses sharing a column value (group_by_column, e.g. 'country'). aggregate_components additionally merges one-port components by carrier per merged bus (any of Generator, StorageUnit, Store, Load, ShuntImpedance, Link). When buses/lines in a cluster disagree on an attribute, resolve_conflicts=true (default) merges them using conflict_strategy (mean|max|min|zero|default); set resolve_conflicts=false to fail instead and surface the disagreement. Without confirm=true it returns the counts before and after; nothing is written.",
+    description="Cluster/reduce the network to fewer buses (method: modularity|kmeans|single; n_clusters is needed for modularity and kmeans and has no default; the seed of kmeans is the run setting networkConfig.kmeansSeed) or merge buses sharing a column value (group_by_column, e.g. 'country'). aggregate_components additionally merges one-port components by carrier per merged bus (any of Generator, StorageUnit, Store, Load, ShuntImpedance, Link). When buses/lines in a cluster disagree on an attribute, resolve_conflicts=true (default) merges them using conflict_strategy (mean|max|min|zero|default); set resolve_conflicts=false to fail instead and surface the disagreement. Without confirm=true it returns the counts before and after; nothing is written.",
 )
 async def cluster_network(
-    n_clusters: int = 0,
+    n_clusters: int | None = None,
     method: str = "modularity",
     group_by_column: str | None = None,
     aggregate_components: list[str] | None = None,

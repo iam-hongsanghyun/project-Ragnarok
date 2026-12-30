@@ -156,16 +156,16 @@ def test_emissions_avoided_identity_and_agreement_with_the_app_total() -> None:
     assert_allclose(plant["fuel"]["h2EnergyShare"], S_MAX, rtol=1e-6)
 
 
-def test_derate_is_off_by_default_and_flagged_as_an_assumption_when_on() -> None:
+def test_derate_is_off_by_default_and_said_when_on() -> None:
     _, b0 = _network_case({"blendMax": 0.3, "blendUnit": "vol"})
     assert b0["registry"]["derate"]["applied"] is False
     assert not any("derate" in w.lower() for w in b0["warnings"])
     _model, on = _network_case({"blendMax": 0.3, "blendUnit": "vol", "params": {"fuels.h2_derate_efficiency_per_share": 0.1}})
     d = on["registry"]["derate"]
-    assert d["applied"] is True and "assumption" in d["basis"]
+    assert d["applied"] is True and d["efficiencyLossPerShare"] == 0.1
     eta = file_values()["ccgt"]["efficiency"]
     assert_allclose(on["registry"]["efficiency"], eta - 0.1 * S_MAX, rtol=1e-9)
-    assert any("assumption" in w for w in on["warnings"])
+    assert any("H2 derate: efficiency" in w for w in on["warnings"])
 
 
 def test_a_shared_gas_supplier_is_not_booked_on_the_plant_that_owns_the_row() -> None:
@@ -204,7 +204,7 @@ def test_a_registry_row_that_cannot_be_read_stops_the_run(module: str) -> None:
     """The limit it may hold would be lost. A blank row, and a row the run does not use, stop nothing."""
     from backend.component.demand.p2x import rfnbo
 
-    part, sheet, on = (cf, registry.REGISTRY_SHEET, None) if module == "cofiring" else (rfnbo, rfnbo.REGISTRY_SHEET, {"enabled": True})
+    part, sheet, on = (cf, registry.REGISTRY_SHEET, None) if module == "cofiring" else (rfnbo, rfnbo.REGISTRY_SHEET, {"enabled": True, "temporal": "hourly"})
     blank = {"name": None, "json": float("nan")}
     with pytest.raises(ValueError, match="row\\(s\\) 2 cannot be read"):
         part.resolve_plan({sheet: [blank, {"name": "x", "json": "{broken"}]}, on)

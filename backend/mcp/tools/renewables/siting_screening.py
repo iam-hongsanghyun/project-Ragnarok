@@ -272,7 +272,7 @@ async def siting_correlation(
         "Lagged cross-correlation of one site against others, lags -N..+N hours (weather fronts moving between "
         "sites). A positive best lag means the other site repeats what `site` did that many hours earlier. Hourly "
         "series; start/end/months/utc_offset_hours as in siting_correlation. max_lag_hours blank = run setting sitingScreeningConfig.maxLagHours; no limit unless run setting limitLagHours is set. Returns the "
-        "full r(lag) per other site and the best lag + r."
+        "full r(lag) per other site and the best lag, with its r and overlapHours, the hours it rests on. r(lag) is weighed by those hours to pick the best: near the end of the series a few hours agree by chance."
         + " " + _LEVEL_HELP
     ),
 )

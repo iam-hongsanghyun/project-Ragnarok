@@ -8,6 +8,9 @@ from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
 
+is_given = use("required_inputs.message_is_given")
+missing = use("required_inputs.message_missing")
+
 model_store = use("session.model_store")
 
 router = APIRouter(prefix="/api/session", tags=["session"])
@@ -17,14 +20,14 @@ class SnapshotRetarget(BaseModel):
     """Body for ``POST /api/session/snapshots/retarget`` (T1).
 
     Regenerate the snapshot index over ``[start, end]`` at ``stepHours`` and
-    reindex every temporal sheet onto it (``fill``: ``tile`` = cycle the source to
+    reindex every temporal sheet onto it; all three are needed (``fill``: ``tile`` = cycle the source to
     fill a longer window, ``pad`` = repeat the last value; needed only when a series
     is shorter than the new window).
     """
 
-    start: str
-    end: str
-    stepHours: float
+    start: str | None = None
+    end: str | None = None
+    stepHours: float | None = None
     fill: Literal["tile", "pad"] | None = None
     sessionId: str = "default"
 
@@ -32,6 +35,10 @@ class SnapshotRetarget(BaseModel):
 @router.post("/snapshots/retarget")
 def retarget_snapshots(payload: SnapshotRetarget) -> dict:
     """Retarget the session's snapshot window and reindex all temporal sheets."""
+    for value, name in ((payload.start, "The first hour of the new window (start)"), (payload.end, "The last hour of the new window (end)"),
+                        (payload.stepHours, "The time step of the new window in hours (stepHours)")):
+        if not is_given(value):
+            raise HTTPException(status_code=400, detail=str(missing(name, "Model > Time > Retarget snapshot window")))
     timeseries = use("session.timeseries")  # local import: keeps the module's import graph light
 
     model = model_store.load_full_model(payload.sessionId)

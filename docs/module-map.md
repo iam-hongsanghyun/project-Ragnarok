@@ -43,7 +43,7 @@ backend/
     session/                 the working model: session store, project.db store, series windows, sheet statistics, merge of a fragment
     project_settings/        app state, config files, data folder, dates, limits
     setting_defaults/        the defaults of the project settings as every part reads them: thresholds, run settings
-    required_inputs/         the inputs a run option needs while it is in use, each stated once: what it is, where to enter it, when it is needed; and the one error message
+    required_inputs/         the inputs a run option needs while it is in use, each stated once: what it is, where to enter it, when it is needed; the words an option may hold, which its module hands over (hook kind `option_choices`); and the one error message
     journal/                 history of edits, diff and undo
     log/                     the log of what was applied to the model: originals, entries, the values computed from them; each part registers its rows
     events/                  live messages to open screens, and who made a change
@@ -373,6 +373,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `results/history` | `file/files` | export of a run |
 | `run/queue` | `structure/stages` | the solve worker runs the chain |
 | `run/queue` | `results/history` | a finished run is stored; the time estimate reads past runs |
+| `run/flow` | `results/analytics` | an extract box reads the KPIs of a stored run |
 | `run/flow` | `results/history` | Flow reads stored runs to extract duals/KPIs and cache solved branches |
 | `results/history` | `run/queue` | the files of the queue |
 | `run/scenarios` | `market/reserves`, `policy/constraints` | which run modes fit together; the constraint sheet |

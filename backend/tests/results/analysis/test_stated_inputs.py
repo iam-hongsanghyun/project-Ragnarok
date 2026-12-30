@@ -60,7 +60,7 @@ def _without(cfg: dict[str, Any], *keys: str) -> dict[str, Any]:
         ({"outageMcConfig": {"enabled": True}}, "The forced outage rate (share of time, 0 = never out) of g1", "outageMcConfig.forcedOutageRate"),
         ({"outageMcConfig": {"enabled": True, "forcedOutageRate": 0.05}}, "The mean time to repair", "outageMcConfig.mttrHours"),
         ({"correlatedSamplingConfig": {"enabled": True}}, "Any sensitivity or spread", "correlatedSamplingConfig"),
-        ({"elccConfig": {"enabled": True}}, "The forced outage rate (share of time, 0 = never out) of g1", "elccConfig.forcedOutageRate"),
+        ({"elccConfig": {"enabled": True, "carriers": ["gas"]}}, "The forced outage rate (share of time, 0 = never out) of g1", "elccConfig.forcedOutageRate"),
         ({"convergenceConfig": {"enabled": True, "forcedOutageRate": 0.05, "mttrHours": 48, "maintenanceEnabled": True}}, "maintenance", "convergenceConfig.maintenanceWeeks"),
         *(({"essConfig": _without(ESS, k)}, "", f"essConfig.{k}") for k in ("maxHours", "minSizeMW", "maxSizeMW", "capitalCostPerMW")),
         *(({"assetSwapConfig": _without(SWAP, k)}, "", f"assetSwapConfig.{k}") for k in ("addCapitalCost", "addMarginalCost")),

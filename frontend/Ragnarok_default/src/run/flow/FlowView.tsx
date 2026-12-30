@@ -33,6 +33,7 @@ import {
   deleteNode,
   insertGroup,
   layoutGroupBoxes,
+  missingLoopInputs,
   moveGroup,
   moveNode,
   pasteBoxIntoTargets,
@@ -508,13 +509,14 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
       await saveFlowRemote(flow);
       const out = await runFlowRemote({ dryRun });
       setFlow(out.flow);
-      setPlan(out.plan);
+      setPlan({ ...out.plan, waiting: out.waiting, loops: out.loops ?? out.plan.loops });
       setLastEval(out.evaluations ?? []);
       if (out.submittedJobs.length > 0) await onQueueChanged?.();
       setNotice(
         dryRun
           ? `Dry run complete (${out.plan.totalSteps} step(s) checked).`
-          : `Flow run submitted: ${out.submittedJobs.length} solve job(s) queued.`,
+          : `Flow run submitted: ${out.submittedJobs.length} solve job(s) queued.${
+            out.waiting.length > 0 ? ` ${out.waiting.length} box(es) wait for a result: run again when it is there.` : ''}`,
       );
     } catch (err) {
       setNotice(`Run failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -743,6 +745,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                               type="text"
                               className="flow-input flow-input--sm"
                               aria-label="Loop years"
+                              aria-required
                               placeholder="years, e.g. 2030, 2035"
                               defaultValue={group.loop.years.join(', ')}
                               onBlur={(e) => {
@@ -752,31 +755,49 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                             />
                           ) : (
                             <>
+                              <input
+                                type="text"
+                                className="flow-input flow-input--sm"
+                                aria-label="Metric that has to settle"
+                                aria-required
+                                title="Metric that has to settle: total_cost, co2_emissions or the name of any KPI of the run"
+                                placeholder="metric, e.g. total_cost"
+                                value={group.loop.metric ?? ''}
+                                onChange={(e) => commitFlow(updateGroupLoop(flow, group.id, { metric: e.target.value || null }))}
+                              />
                               <NumberDraftInput
                                 min={0}
-                                step="0.005"
+                                step="any"
                                 className="flow-input flow-input--sm"
                                 aria-label="Convergence tolerance"
-                                title="Convergence tolerance"
+                                aria-required
+                                title="Tolerance: the largest change of the metric from one pass to the next, as a share of its size"
+                                placeholder="tolerance"
                                 value={group.loop.tolerance}
-                                whenEmpty={0.01}
-                                onCommit={(v) => commitFlow(updateGroupLoop(flow, group.id, { tolerance: v ?? 0.01 }))}
+                                onCommit={(v) => commitFlow(updateGroupLoop(flow, group.id, { tolerance: v }))}
                               />
                               <NumberDraftInput
                                 min={1}
                                 step={1}
                                 integer
                                 className="flow-input flow-input--sm"
-                                aria-label="Most iterations"
-                                title="Most iterations"
+                                aria-label="Most passes"
+                                aria-required
+                                title="Most passes: the loop stops there even when the metric has not settled"
+                                placeholder="passes"
                                 value={group.loop.maxIterations}
-                                whenEmpty={5}
-                                onCommit={(v) => commitFlow(updateGroupLoop(flow, group.id, { maxIterations: v ?? 5 }))}
+                                onCommit={(v) => commitFlow(updateGroupLoop(flow, group.id, { maxIterations: v }))}
                               />
                             </>
                           )}
                         </div>
                       )}
+                      {group.kind === 'loop' && group.loop && missingLoopInputs(group.loop).length > 0 && (
+                        <p className="sg-setting-hint">{`Needed: ${missingLoopInputs(group.loop).join(', ')}.`}</p>
+                      )}
+                      {(plan?.loops ?? []).filter((l) => l.loopId === group.id).flatMap((l) => [...(l.message ? [l.message] : []), ...(l.notes ?? [])]).map((text) => (
+                        <p key={text} className="sg-setting-hint">{text}</p>
+                      ))}
 
                       <div className="flow-group-actions">
                         <button
@@ -1092,6 +1113,12 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                   )}
                                   <span className="flow-kind-pill">{node.kind}</span>
                                 </div>
+
+                                {(plan?.waiting ?? []).filter((w) => w.nodeId === node.id).slice(0, 1).map((w) => (
+                                  <span key={w.iteration} className="flow-delta-chip" title="Run the Flow again when the result is there">
+                                    {`Waits for ${w.waitsFor.join(', ')}${w.iteration === 'default' ? '' : ` (${w.iteration})`}`}
+                                  </span>
+                                ))}
 
                                 <div className="flow-box-deltas">
                                   {deltas.map((chip, cIdx) => (

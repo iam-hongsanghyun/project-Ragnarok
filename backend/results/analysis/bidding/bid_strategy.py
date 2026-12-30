@@ -32,7 +32,7 @@ def _owner_generators(model: dict[str, list[dict[str, Any]]], owner: str, column
     return [
         str(r.get("name", "")).strip()
         for r in model.get("generators", []) or []
-        if str(r.get("name", "")).strip() and str(r.get(column, "")).strip() == want
+        if str(r.get("name", "")).strip() and str(r.get(column) or "").strip() == want
     ]
 
 

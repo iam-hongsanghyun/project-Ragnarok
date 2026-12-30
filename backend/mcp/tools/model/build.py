@@ -35,12 +35,12 @@ async def list_conversions() -> Any:
     annotations=_MUT,
     description=(
         "Forge spatial snap: set bus / bus0 / bus1 of every row on 'sheet' that carries x/y (x0/y0, x1/y1 for "
-        "branches) to its nearest bus within 'buffer_km' (great-circle). Components beyond the buffer are left "
+        "branches) to its nearest bus within 'buffer_km' (great-circle; needed, no default: left out it is refused with the place to enter it). Components beyond the buffer are left "
         "unchanged and listed under 'outside'. Without confirm=true returns the dry-run result (assigned, "
         "outside, noCoords) without writing; confirm=true writes the sheet."
     ),
 )
-async def snap_to_buses(sheet: str, buffer_km: float, confirm: bool = False) -> Any:
+async def snap_to_buses(sheet: str, buffer_km: float | None = None, confirm: bool = False) -> Any:
     client = get_client()
     gated = _needs_confirm(cheap=False) and not confirm
     res = await client.forge_snap(sheet=sheet, bufferKm=buffer_km, apply=not gated)
@@ -60,7 +60,7 @@ async def snap_to_buses(sheet: str, buffer_km: float, confirm: bool = False) -> 
         "(the Link gets p_nom / efficiency) and MW of input for the others, unless extendable=true (the solver sizes it: the row carries PyPSA's overnight_cost, "
         "fom_cost, lifetime and discount_rate, capital_cost blank; discount_rate, default the project's). CCGT and OCGT are built as composite plants, the same as add_plant builds from the same inputs: name is then the plant id (letters, digits, underscores), and edit_plant and remove_plant work on them. Only new builds count by electricity: a conversion that is already in a project or template (built per MW of fuel before 2026-12-24) is not rewritten. Without confirm=true "
         "returns the fragment that would be merged. 'values' states the numbers, the templates hold none: efficiency (blank = 1), efficiency2 (needed by CHP), capitalCost (needed when extendable and by CCGT / OCGT), "
-        "lifetime (blank = without end; needed by CCGT / OCGT), fuelCost (needed by CCGT / OCGT and where the model has no supply of the fuel), co2, marginalCost, fomPct (blank = 0); p_nom is needed unless extendable; 'carrier_buses' {carrier: bus} picks the gas, hydrogen or heat bus."
+        "lifetime (blank = without end), fuelCost (needed by CCGT / OCGT and where the model has no supply of the fuel), co2, marginalCost, fomPct (blank = 0); p_nom is needed unless extendable; 'carrier_buses' {carrier: bus} picks the gas, hydrogen or heat bus."
     ),
 )
 async def add_conversion(
@@ -86,7 +86,7 @@ async def add_conversion(
 
 @mcp.tool(
     annotations=_MUT,
-    description="Merge another model into the working model with n.merge: give other_run (a stored run name) OR other_session_id. Component names must be unique across the two. components_to_skip lists PyPSA component classes of the other model to leave out, e.g. ['Carrier', 'Load'], not single names. Without confirm=true it returns the counts before and after; nothing is written.",
+    description="Merge another model into the working model with n.merge: give other_run (a stored run name) OR other_session_id. Component names must be unique across the two, but for carriers: one that both have is kept once, and refused when the two state different values for it (e.g. co2_emissions). components_to_skip lists PyPSA component classes of the other model to leave out, e.g. ['Carrier', 'Load'], not single names. Without confirm=true it returns the counts before and after; nothing is written.",
 )
 async def merge_models(other_run: str | None = None, other_session_id: str | None = None, components_to_skip: list[str] | None = None, with_time: bool = True, confirm: bool = False) -> Any:
     args = {"otherRun": other_run, "otherSessionId": other_session_id, "componentsToSkip": components_to_skip, "withTime": with_time}

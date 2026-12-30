@@ -181,24 +181,25 @@ def test_a_run_without_flexibility_in_windows_with_sites_and_old_settings() -> N
     model = _two_nodes(*SITES, JOB)
     whole, cut = _run(model, flexDemandFixed=True), _run(model, flexDemandFixed=True, rollingConfig={"enabled": True, "horizonHours": 2, "overlapHours": 0})
     assert whole["result"]["outputs"]["series"]["loads-p"] == cut["result"]["outputs"]["series"]["loads-p"]
-    old = {"demandResponseConfig": {"enabled": True, "maxShiftHours": 2, "shiftableShare": 0.2, "powerCapMult": 1.2}}
+    old = {"demandResponseConfig": {"enabled": True, "maxShiftHours": 2, "shiftFraction": 0.2}}
     plain = _run(_model(), flexDemandFixed=True, **old)
     assert sum(c["value"] for c in plain["result"]["costBreakdown"]) == pytest.approx(LOAD_COST)
 
 
 def test_new_plans_during_st_keep_the_schedule_of_the_whole_run(monkeypatch: pytest.MonkeyPatch) -> None:
-    """600 MWh of work at 20 MW from hour 6 on: hours 6 to 35. A new MT that worked it out again would do all of it once more after its start."""
+    """160 MWh of work at 20 MW from hour 6 on: hours 6 to 13, in windows of 6 hours. A new MT that worked it out again would do all of it once more after its start."""
     from backend.tests.market.structure.test_chain_update_state import EVERY, _at, _chain
-    from backend.tests.market.structure.test_chain_update_state import _model as four_days
+    from backend.tests.market.structure.test_chain_update_state import PRICES as BY_HOUR
+    from backend.tests.market.structure.test_chain_update_state import _model as by_hour
 
-    job = {**JOB, "p_min_mw": 0, "energy_mwh": 600, "start": _at(6), "end": _at(90)}
-    st, mts = _chain(monkeypatch, four_days(job, {**MOVE, "energy_mwh": 100}), step=3, options={"flexDemandFixed": True}, **EVERY)
-    want = [20.0 * (6 <= h < 36) for h in range(96)]
+    job = {**JOB, "p_min_mw": 0, "energy_mwh": 160, "start": _at(6), "end": _at(22)}
+    st, mts = _chain(monkeypatch, by_hour(job, {**MOVE, "energy_mwh": 100}, prices=BY_HOUR[:24]), step=3, window=6, options={"flexDemandFixed": True}, **EVERY)
+    want = [20.0 * (6 <= h < 14) for h in range(24)]
     assert [r["flexfixed_job"] for r in st["outputs"]["series"]["loads-p"]] == pytest.approx(want)
-    assert [first for first, _ in mts][:2] == [24, 48]
+    assert [first for first, _ in mts][:2] == [6, 12]
     for first, mt in mts:
         rows = mt["outputs"]["series"]["loads-p"]
-        assert sum(r["flexfixed_job"] for r in rows) * (96 - first) / len(rows) == pytest.approx(sum(want[first:]))
+        assert sum(r["flexfixed_job"] for r in rows) * (24 - first) / len(rows) == pytest.approx(sum(want[first:]))
 
 
 def test_a_run_without_flexibility_over_investment_periods() -> None:
@@ -231,7 +232,7 @@ def test_the_route_and_the_tool_give_the_same_answer(monkeypatch: pytest.MonkeyP
             return client.post("/api/procurement/flexibility", json=req).json()
 
     monkeypatch.setattr(tools, "get_client", Client)
-    out = asyncio.run(tools.value_flexible_demand("still", compare_run="used", ppa={"strike": 50, "mw": 5}, unmatched_price=3))
+    out = asyncio.run(tools.value_flexible_demand("still", compare_run="used", ppa={"strike": 50, "mw": 5, "excessShare": 1}, unmatched_price=3))
     assert out["system"]["value"] == pytest.approx(500) and _case(out)["value"] == pytest.approx(500) and "series" not in out
     assert {c["form"] for c in out["cases"]} == {"spot", "ppa", "matched"}
     assert "no field size" in asyncio.run(tools.value_flexible_demand("still", ppa={"size": 5}))["error"]

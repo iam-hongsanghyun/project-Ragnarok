@@ -176,10 +176,11 @@ def _sim_network(load: float = 200.0) -> pypsa.Network:
 
 
 def test_simulation_totals_scale_with_snapshot_weight() -> None:
-    base = run_market_simulation(_sim_network())
+    asked = {"voll": 3000.0}  # 10 MW are short in every hour
+    base = run_market_simulation(_sim_network(), asked)
     weighted_net = _sim_network()
     weighted_net.snapshot_weightings["objective"] = 3.0
-    weighted = run_market_simulation(weighted_net)
+    weighted = run_market_simulation(weighted_net, asked)
 
     sb, sw = base["summary"], weighted["summary"]
     # Energy and currency totals are ×3 (each snapshot represents 3 h).
@@ -223,7 +224,7 @@ def test_simulation_storage_energy_is_weighted() -> None:
     n.add("StorageUnit", "batt", bus="b", p_nom=20.0, max_hours=2.0,
           efficiency_store=1.0, efficiency_dispatch=1.0)
     n.snapshot_weightings["objective"] = 2.0
-    res = run_market_simulation(n)
+    res = run_market_simulation(n, {"chargeQuantile": 0.25, "dischargeQuantile": 0.75})  # the prices are 20, 20, 200, 200
     # The battery is 20 MW × 2 h = 40 MWh, so no more than 40 MWh can ever be
     # discharged. (The old expectation of 80 = 20 MW × 2 peak snapshots × 2 h
     # ignored that energy limit.) Each snapshot is 2 h: charging 20 MW in one

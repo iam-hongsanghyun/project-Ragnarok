@@ -168,9 +168,10 @@ _I = "integer"
 _B = "boolean"
 _S = "string"
 
-#: The parts that register with the retirement calculation (backend/app/retirement/parts.py).
+#: The parts that register with the retirement calculation (backend/app/retirement/parts.py), with their sheets.
 _RETIREMENT_PARTS = {
-    "generation": "Every generator but wind and solar, links and processes", "renewables": "Wind and solar generators", "storage": "Storage units",
+    "generation": ("Every generator but wind and solar, links and processes", ["generators", "links", "processes"]),
+    "renewables": ("Wind and solar generators", ["generators"]), "storage": ("Storage units", ["storage_units"]),
 }
 _FIELDS: dict[str, dict[str, tuple]] = {
     "pathwayConfig": {
@@ -248,12 +249,12 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "rules[].values": ("string[]", None, "Values of the column, one or more."),
         "wholeUnits": (_B, None, "Retire only whole units, a whole-number problem: the size of one is p_nom_mod, else outage_unit_mw, else the row. false = any part of a unit."),
         "parts": ("object", None, "What one part of the system has of its own; a field that is not stated is read from the common values above. Its rules are added to the common ones."),
-        **{f"parts.{part}{field}": info for part, what in _RETIREMENT_PARTS.items() for field, info in {
+        **{f"parts.{part}{field}": info for part, (what, sheets) in _RETIREMENT_PARTS.items() for field, info in {
             "": ("object", None, f"{what}."),
             ".enabled": (_B, None, "Let them retire; null = the common value."),
             ".units": (_S, None, "Which of them may retire; null = the common value.", ["selected", "all"]),
             ".rules[]": ("object[]", None, "More rows of this part that may retire. A rule that finds no row of the part refuses the run."),
-            ".rules[].component": (_S, None, "Sheet of this part.", ["generators", "storage_units", "links", "processes"]),
+            ".rules[].component": (_S, None, "Sheet of this part.", sheets),
             ".rules[].column": (_S, None, "Column of that sheet."),
             ".rules[].values": ("string[]", None, "Values of the column, one or more."),
             ".wholeUnits": (_B, None, "Retire only whole units of this part; null = the common value."),
@@ -442,7 +443,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
     "merchantConfig": {
         "enabled": (_B, None, "Run the merchant analysis."),
         "owner": (_S, None, "Owner value whose assets are analysed."),
-        "priceSource": (_S, None, "lmp = the run's system marginal price; series = an exogenous price.", ["lmp", "series"]),
+        "priceSource": (_S, None, "Where the price comes from; required. lmp = the run's system marginal price; series = an exogenous price.", ["lmp", "series"]),
         "flatPrice": (_N, "currency/MWh", "Flat price when priceSource is series."),
         "priceSeries": ("number[]", "currency/MWh", "Optional hourly price overriding flatPrice (series mode)."),
     },

@@ -48,13 +48,13 @@ class ImportFlowBody(BaseModel):
 @router.get("")
 def get_flow(session_id: str = Query("default")) -> dict[str, Any]:
     """Return the session's Flow definition, saved flag, assumptions table, and current cache plan."""
-    flow = store.load_flow(session_id)
+    flow = engine.refresh_results(store.load_flow(session_id))
     assumption_rows = engine.load_session_assumption_rows(session_id)
     amap = schema.load_assumptions_map(assumption_rows)
     return {
         "saved": store.has_saved_flow(session_id),
         "flow": flow,
-        "plan": engine.plan_flow(flow, assumptions=amap),
+        "plan": engine.plan_flow(flow, assumptions=amap, session_id=session_id),
         "assumptions": assumption_rows,
         "assumptionsSummary": schema.summarize_assumptions(assumption_rows),
         "templates": [
@@ -71,23 +71,24 @@ def put_flow(body: SaveFlowBody) -> dict[str, Any]:
     except schema.FlowValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     amap = engine.load_session_assumptions(body.sessionId)
-    return {"saved": True, "flow": saved, "plan": engine.plan_flow(saved, assumptions=amap)}
+    return {"saved": True, "flow": saved, "plan": engine.plan_flow(saved, assumptions=amap, session_id=body.sessionId)}
 
 
 @router.post("/plan")
 def post_plan_flow(body: PlanFlowBody) -> dict[str, Any]:
     """Preview resolved branches, representative deltas, loop iterations, and cache status."""
     try:
-        flow = schema.normalize_flow(body.flow) if body.flow is not None else store.load_flow(body.sessionId)
+        flow = schema.normalize_flow(body.flow) if body.flow is not None else engine.refresh_results(store.load_flow(body.sessionId))
     except schema.FlowValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     amap = engine.load_session_assumptions(body.sessionId)
-    return engine.plan_flow(flow, target_node_ids=body.targetNodeIds, force=body.force, assumptions=amap)
+    return engine.plan_flow(flow, target_node_ids=body.targetNodeIds, force=body.force, assumptions=amap, session_id=body.sessionId)
 
 
 @router.post("/run")
 def post_run_flow(body: RunFlowBody) -> dict[str, Any]:
-    """Execute stale steps of the saved Flow (or selected targets), persisting updated cache."""
+    """Execute stale steps of the saved Flow (or selected targets), persisting updated cache. ``waiting`` names the boxes that need a solve
+    still in the queue: call again when it is done."""
     flow = store.load_flow(body.sessionId)
     amap = engine.load_session_assumptions(body.sessionId)
     try:
@@ -119,4 +120,4 @@ def post_import_flow(body: ImportFlowBody) -> dict[str, Any]:
     except schema.FlowValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     amap = engine.load_session_assumptions(body.sessionId)
-    return {**out, "plan": engine.plan_flow(out["flow"], assumptions=amap)}
+    return {**out, "plan": engine.plan_flow(out["flow"], assumptions=amap, session_id=body.sessionId)}

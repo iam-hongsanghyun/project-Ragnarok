@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from fastapi import HTTPException
 
 from backend.app.outages.sampler import sample_outage_masks
 from backend.results.analysis.reliability.elcc import _elcc_for_carrier, _lole_of, build_elcc
@@ -376,9 +377,9 @@ def test_build_elcc_returns_none_when_unsolved() -> None:
     assert build_elcc(n, _elcc_options()) is None
 
 
-def test_build_elcc_returns_none_when_no_target_carrier_present() -> None:
+def test_elcc_asks_for_the_carriers_when_the_model_has_none_of_its_own_to_credit() -> None:
     """An all-thermal fleet (no variable-renewable or storage carrier) has no
-    default ELCC target — build_elcc must degrade to None."""
+    default ELCC target: the run is refused and names what to enter."""
     T = 24
     snaps = _hourly_snapshots(T)
     model = {
@@ -391,8 +392,8 @@ def test_build_elcc_returns_none_when_no_target_carrier_present() -> None:
         "loads": [{"name": "load", "bus": "b0", "p_set": 50.0}],
         "loads-p_set": [{"snapshot": s, "load": 50.0} for s in snaps],
     }
-    result = run_pypsa(model, SCENARIO, _elcc_options())
-    assert result["elcc"] is None
+    with pytest.raises(HTTPException, match=r"The carriers to credit .* not given\. Enter them in Results > Reliability"):
+        run_pypsa(model, SCENARIO, _elcc_options())
 
 
 def test_elcc_result_contract_shape() -> None:

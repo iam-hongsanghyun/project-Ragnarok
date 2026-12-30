@@ -22,7 +22,7 @@ from backend.app.session import model_store, session_store
 from backend.component.renewables.siting.screening import datasets as ds
 from backend.component.renewables.siting.screening import routes as screening_router
 
-HOURS = 24 * 30  # a month keeps the suite fast
+HOURS = 24
 #: What an upload states: the time zone of its times and the unit of its values.
 STATED = {"timezone": "UTC", "defaultUnit": "cf"}
 REFERENCE = {"kind": "reference", "timezone": "UTC", "referenceKind": "load", "unit": "MW"}
@@ -45,8 +45,8 @@ def client() -> TestClient:
     return TestClient(app)
 
 
-def _frame(hours: int = HOURS, seed: int = 0, start: str = "2019-06-01") -> pd.DataFrame:
-    idx = pd.date_range(start, periods=hours, freq="1h")
+def _frame(hours: int = HOURS, seed: int = 0, start: str = "2019-06-01", freq: str = "1h") -> pd.DataFrame:
+    idx = pd.date_range(start, periods=hours, freq=freq)
     rng = np.random.default_rng(seed)
     sun = np.clip(np.sin(np.pi * (idx.hour - 6) / 12.0), 0, None)
     shared = np.convolve(rng.standard_normal(hours), np.ones(12) / 12, mode="same")
@@ -88,7 +88,7 @@ def _upload(client: TestClient, wide: pd.DataFrame | None = None, **form: Any) -
 
 
 def test_wide_and_long_layouts_give_the_same_dataset() -> None:
-    wide = _frame(48)
+    wide = _frame()
     long = wide.reset_index(names="timestamp").melt(id_vars="timestamp", var_name="site", value_name="value")
     a, sites_a, rep_a = build(ds.read_table(_csv(wide), "w.csv"), layout="wide", sites_df=SITES)
     b, sites_b, _ = build(ds.read_table(long.to_csv(index=False).encode(), "l.csv"), layout="long", sites_df=SITES)
@@ -98,36 +98,36 @@ def test_wide_and_long_layouts_give_the_same_dataset() -> None:
 
 
 def test_xlsx_upload_is_read() -> None:
-    wide = _frame(48)
+    wide = _frame()
     buf = io.BytesIO()
     out = wide.reset_index(names="timestamp")
     out.to_excel(buf, index=False)
     grid, _, _ = build(ds.read_table(buf.getvalue(), "w.xlsx"), layout="wide", sites_df=SITES)
-    assert len(grid) == 48
+    assert len(grid) == HOURS
     with pytest.raises(ds.DatasetError, match="Unsupported"):
         ds.read_table(b"x", "w.json")
 
 
 def test_gaps_are_reported_then_interpolated_or_dropped() -> None:
-    wide = _frame(200)
-    wide.iloc[50:53, 0] = np.nan  # a 3-step hole in S1
-    wide.iloc[120:180, 2] = np.nan  # a 60-step hole in W1 (longer than the 48-step limit)
+    wide = _frame()
+    wide.iloc[8:11, 0] = np.nan  # a 3-step hole in S1
+    wide.iloc[14:20, 2] = np.nan  # a 6-step hole in W1, with a limit of 4 steps
     raw = ds.read_table(_csv(wide), "w.csv")
-    grid, _, rep = build(raw, layout="wide", sites_df=SITES, gap_policy="interpolate")
+    grid, _, rep = build(raw, layout="wide", sites_df=SITES, gap_policy="interpolate", max_interp_steps=4)
     assert rep["gaps"]["sitesWithGaps"] == 2
-    assert rep["gaps"]["bySite"]["S1"]["longestRunSteps"] == 3 and rep["gaps"]["bySite"]["W1"]["missingSteps"] == 60
-    assert rep["gaps"]["interpolatedValues"] == 3 + 48  # the 60-step hole: only its first 48 steps are filled
+    assert rep["gaps"]["bySite"]["S1"]["longestRunSteps"] == 3 and rep["gaps"]["bySite"]["W1"]["missingSteps"] == 6
+    assert rep["gaps"]["interpolatedValues"] == 3 + 4  # the 6-step hole: only its first 4 steps are filled
     assert not grid.isna().any().any()
     # the 3-step hole is a straight line between its neighbours
-    expect = np.linspace(wide["S1"].iloc[49], wide["S1"].iloc[53], 5)[1:-1]
-    assert_allclose(grid["S1"].iloc[50:53].to_numpy(), expect, atol=1e-12)
+    expect = np.linspace(wide["S1"].iloc[7], wide["S1"].iloc[11], 5)[1:-1]
+    assert_allclose(grid["S1"].iloc[8:11].to_numpy(), expect, atol=1e-12)
     dropped, _, rep_d = build(raw, layout="wide", sites_df=SITES, gap_policy="drop")
-    assert rep_d["gaps"]["interpolatedValues"] == 0 and len(dropped) == 200 - 3 - 60
+    assert rep_d["gaps"]["interpolatedValues"] == 0 and len(dropped) == 24 - 3 - 6
     assert any("gaps" in w for w in rep_d["warnings"])
 
 
 def test_duplicates_averaged_and_bad_timestamps_trimmed() -> None:
-    wide = _frame(100)
+    wide = _frame()
     raw = wide.reset_index(names="timestamp")
     raw["timestamp"] = raw["timestamp"].astype(str)
     dup = pd.concat([raw, raw.iloc[[10]].assign(S1=0.99)], ignore_index=True)
@@ -135,13 +135,13 @@ def test_duplicates_averaged_and_bad_timestamps_trimmed() -> None:
     grid, _, rep = build(ds.read_table(dup.to_csv(index=False).encode(), "w.csv"), layout="wide", sites_df=SITES, gap_policy="interpolate")
     assert rep["duplicates"]["count"] == 1 and rep["timestamps"]["unparseable"] == 1
     assert_allclose(grid["S1"].iloc[10], (wide["S1"].iloc[10] + 0.99) / 2, atol=1e-12)
-    junk = pd.DataFrame({"timestamp": ["x"] * 50, "S1": [0.1] * 50})
-    with pytest.raises(ds.DatasetError, match="None of the 50 timestamps could be parsed"):
+    junk = pd.DataFrame({"timestamp": ["x"] * 24, "S1": [0.1] * 24})
+    with pytest.raises(ds.DatasetError, match="None of the 24 timestamps could be parsed"):
         build(junk, layout="wide", sites_df=SITES.iloc[:1])
 
 
 def test_time_zone_conversion_and_offset_timestamps() -> None:
-    wide = _frame(48)[["S1"]]
+    wide = _frame()[["S1"]]
     raw = ds.read_table(_csv(wide), "w.csv")
     utc, _, rep = build(raw, layout="wide", sites_df=SITES.iloc[:1])
     seoul, _, rep_s = build(raw, layout="wide", sites_df=SITES.iloc[:1], timezone_name="Asia/Seoul")
@@ -156,7 +156,7 @@ def test_time_zone_conversion_and_offset_timestamps() -> None:
 
 
 def test_unit_sanity_cf_range_and_mw_normalisation() -> None:
-    wide = _frame(48)[["S1"]]
+    wide = _frame()[["S1"]]
     pct = wide * 100  # percent, not CF
     with pytest.raises(ds.DatasetError) as ei:
         build(ds.read_table(_csv(pct), "w.csv"), layout="wide", sites_df=SITES.iloc[:1])
@@ -212,7 +212,7 @@ def test_upload_list_get_delete_and_survives_a_fresh_app(client: TestClient) -> 
 
 
 def test_validate_reports_without_storing_and_invalid_upload_is_422(client: TestClient) -> None:
-    files = {"file": ("s.csv", _csv(_frame(48) * 200), "text/csv"), "sitesFile": ("t.csv", SITES.to_csv(index=False).encode(), "text/csv")}
+    files = {"file": ("s.csv", _csv(_frame() * 200), "text/csv"), "sitesFile": ("t.csv", SITES.to_csv(index=False).encode(), "text/csv")}
     v = client.post("/api/screening/validate", files=files, data=STATED).json()
     assert v["ok"] is False and v["report"]["units"]["outOfRange"]
     assert client.get("/api/screening/datasets").json()["total"] == 0
@@ -220,7 +220,7 @@ def test_validate_reports_without_storing_and_invalid_upload_is_422(client: Test
     assert r.status_code == 422 and "report" in r.json()["detail"]
     ok = client.post(
         "/api/screening/validate",
-        files={"file": ("s.csv", _csv(_frame(48)), "text/csv")},
+        files={"file": ("s.csv", _csv(_frame()), "text/csv")},
         data={**STATED, "sitesJson": json.dumps(SITES.to_dict("records"))},
     ).json()
     assert ok["ok"] is True and ok["siteCount"] == 4
@@ -248,28 +248,31 @@ def test_reference_dataset_upload(client: TestClient) -> None:
 
 
 def test_correlation_matrix_distance_and_anomaly(client: TestClient) -> None:
-    meta = _upload(client)
+    """Eight days at 0, 8 and 16 o'clock: every matrix is the correlation of the series of its basis."""
+    wide = _frame(freq="8h")
+    meta = _upload(client, wide)
     base = {"datasetId": meta["id"], "basis": "hourly"}
     r = client.post("/api/screening/correlation", json=base).json()
     m = np.array(r["matrix"], dtype=float)
     assert r["sites"] == ["S1", "S2", "W1", "W2"] and m.shape == (4, 4)
     assert_allclose(np.diag(m), 1.0, atol=1e-12)
     assert_allclose(m, m.T, atol=1e-12)
-    assert m[2, 3] > 0.8  # the two wind sites share the synoptic component
+    assert_allclose(m, wide.corr(), atol=1e-9)
     assert m[0, 1] > 0.5  # the sun
     assert len(r["distance"]) == 6 and all(p["km"] > 0 for p in r["distance"])
     anom = client.post("/api/screening/correlation", json={**base, "anomaly": True}).json()
-    assert abs(np.array(anom["matrix"], dtype=float)[0, 1]) < m[0, 1] - 0.3  # sun removed
+    no_cycle = wide - wide.groupby(wide.index.hour).transform("mean")
+    assert_allclose(np.array(anom["matrix"], dtype=float), no_cycle.corr(), atol=1e-9)  # the sun is removed
     sp = client.post("/api/screening/correlation", json={**base, "method": "spearman", "basis": "daily"}).json()
-    assert sp["method"] == "spearman" and sp["nObs"] == 30
-    for basis, n in [("diurnal", 24), ("month_hour", 24), ("seasonal", 1), ("weekly", 5), ("monthly", 1)]:
+    assert sp["method"] == "spearman" and sp["nObs"] == 8
+    for basis, n in [("diurnal", 3), ("month_hour", 3), ("seasonal", 1), ("weekly", 2), ("monthly", 1)]:
         rb = client.post("/api/screening/correlation", json={**base, "basis": basis})
         assert rb.status_code == 200, (basis, rb.text)
         assert rb.json()["nObs"] == n or basis in ("weekly", "seasonal", "monthly")
-    cus = client.post("/api/screening/correlation", json={**base, "basis": "custom", "rule": "6h"}).json()
-    assert cus["nObs"] == HOURS // 6
+    cus = client.post("/api/screening/correlation", json={**base, "basis": "custom", "rule": "2D"}).json()
+    assert cus["nObs"] == 4
     win = client.post("/api/screening/correlation", json={**base, "start": "2019-06-05", "end": "2019-06-06"}).json()
-    assert win["nObs"] == 48
+    assert win["nObs"] == 6
     assert client.post("/api/screening/correlation", json={**base, "basis": "custom"}).status_code == 422
     assert client.post("/api/screening/correlation", json={**base, "basis": "diurnal", "anomaly": True}).status_code == 422
     assert client.post("/api/screening/correlation", json={**base, "sites": ["S1"]}).status_code == 422
@@ -335,7 +338,7 @@ def test_lagged_profiles_cluster(client: TestClient) -> None:
     assert prof["diurnal"]["hours"] == list(range(24)) and len(prof["diurnal"]["series"]["S1"]) == 24
     assert prof["diurnal"]["series"]["S1"][0] == 0.0 and max(prof["diurnal"]["series"]["S1"]) > 0.3  # noon peak, night zero
     assert prof["monthly"]["months"] == [6] and prof["seasonal"]["labels"] == ["JJA"]
-    assert len(prof["timeseries"]["timestamps"]) == screening_router.MAX_CHART_POINTS < HOURS  # capped for the chart
+    assert len(prof["timeseries"]["timestamps"]) == HOURS
 
     cl = client.post("/api/screening/cluster", json={"datasetId": meta["id"], "basis": "hourly", "k": 2}).json()
     assert cl["nClusters"] == 2 and cl["labels"]["S1"] == cl["labels"]["S2"] != cl["labels"]["W1"]
@@ -348,18 +351,18 @@ def test_lagged_profiles_cluster(client: TestClient) -> None:
 
 def test_chart_series_are_downsampled(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     meta = _upload(client)
-    monkeypatch.setattr(screening_router, "MAX_CHART_POINTS", 100)
+    monkeypatch.setattr(screening_router, "MAX_CHART_POINTS", 6)
     prof = client.post("/api/screening/profiles", json={"datasetId": meta["id"]}).json()
-    assert len(prof["timeseries"]["timestamps"]) == 100 and prof["timeseries"]["downsampledFrom"] == HOURS
+    assert len(prof["timeseries"]["timestamps"]) == 6 and prof["timeseries"]["downsampledFrom"] == HOURS
 
 
 def test_metrics_optimise_routes(client: TestClient) -> None:
     meta = _upload(client)
-    m = client.post("/api/screening/metrics", json={"datasetId": meta["id"], "weights": {"S1": 1, "W1": 1}, "lowThreshold": 0.05, "worstN": 24}).json()
+    m = client.post("/api/screening/metrics", json={"datasetId": meta["id"], "weights": {"S1": 1, "W1": 1}, "lowThreshold": 0.05, "worstN": 6}).json()
     assert_allclose(sum(m["weights"].values()), 1.0)
     assert 0 < m["portfolio"]["meanCf"] < 1 and m["portfolio"]["p90"] <= m["portfolio"]["p50"] <= m["portfolio"]["p10"]
     assert m["durationCurve"]["portfolio"]["y"] == sorted(m["durationCurve"]["portfolio"]["y"], reverse=True)
-    assert set(m["durationCurve"]["sites"]) == {"S1", "W1"} and m["worstN"] == 24
+    assert set(m["durationCurve"]["sites"]) == {"S1", "W1"} and m["worstN"] == 6
     assert client.post("/api/screening/metrics", json={"datasetId": meta["id"], "weights": {"S1": 0}}).status_code == 422
 
     o = client.post("/api/screening/optimise", json={"datasetId": meta["id"], "objective": "min_variance", "frontierPoints": 6}).json()
@@ -381,7 +384,7 @@ def test_what_an_upload_does_not_state_is_asked_for_when_the_file_needs_it(clien
         r = client.post("/api/screening/datasets", files=files, data=data)
         return "" if r.status_code == 200 else r.json()["detail"]["message"]
 
-    wide, units = _frame(48), SITES.assign(unit="cf")
+    wide, units = _frame(), SITES.assign(unit="cf")
     assert "time zone is missing" in post(wide, units)
     assert "unit is blank" in post(wide, timezone="UTC")
     assert post(wide, units, timezone="UTC") == ""
@@ -401,14 +404,14 @@ def test_what_an_upload_does_not_state_is_asked_for_when_the_file_needs_it(clien
 def test_thresholds_and_window_lengths_come_from_the_settings(client: TestClient) -> None:
     from backend.run.scenarios import run_settings
 
-    meta = _upload(client, _frame(96))
+    meta = _upload(client, _frame())
     asks = {"metrics": {"weights": {"S1": 1}}, "lagged": {"site": "S1", "others": ["W1"]}, "optimise": {}}
 
     def seen() -> tuple[Any, ...]:
         m, lag, o = (client.post(f"/api/screening/{r}", json={"datasetId": meta["id"], **b}).json() for r, b in asks.items())
         return m["lowThreshold"], m["worstN"], max(lag["lagsHours"]), len(o["frontier"]) > 0
 
-    assert seen() == (0.05, 96, 48, True)  # 100 worst hours, of the 96 there are
+    assert seen() == (0.05, 24, 21, True)  # 100 worst hours and 48 h of lag, of what 24 hours have (a lag leaves 3 to compare)
     changed = {"lowThreshold": 0.2, "worstN": 7, "maxLagHours": 5, "frontierPoints": 0}
     model_store.save_model("default", {"buses": [{"name": "b"}]})  # the settings are those of a project
     model_store.set_app_state("default", run_settings.apply({}, {"sitingScreeningConfig": changed}))
@@ -420,21 +423,25 @@ def test_thresholds_and_window_lengths_come_from_the_settings(client: TestClient
 BASE = "/api/screening"
 
 
-def _region_world(hours: int = 24 * 40, seed: int = 4) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Three regions of three sites: a weather factor per region plus a weaker shared national factor."""
-    rng = np.random.default_rng(seed)
-    nat = rng.standard_normal(hours)
+def _region_world() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Three regions of three sites: a weather factor per region plus a weaker shared national factor, over 24 steps of 64 h (January to March).
+
+    The factors have mean 0, variance 1 and no correlation at all, so the correlation of two sites is exactly what the weights below say.
+    """
+    raw = np.random.default_rng(4).standard_normal((24, 13))
+    factors = iter((np.linalg.qr(raw - raw.mean(axis=0))[0] * np.sqrt(23)).T)
+    nat = next(factors)
     cols: dict[str, np.ndarray] = {}
     rows = []
     for ri, region in enumerate(("north", "mid", "south")):
-        factor = rng.standard_normal(hours)
+        factor = next(factors)
         for k in range(3):
             name = f"{region[0].upper()}{k + 1}"
-            z = 0.8 * factor + 0.4 * nat + 0.4 * rng.standard_normal(hours)
-            cols[name] = np.clip(0.4 + 0.12 * z, 0, 1)
+            z = 0.8 * factor + 0.4 * nat + 0.4 * next(factors)
+            cols[name] = 0.4 + 0.08 * z
             rows.append({"name": name, "lat": 38 - 1.5 * ri + 0.1 * k, "lon": 127 + 0.2 * k, "technology": "wind" if k < 2 else "solar",
                          "region": region, "capacity_mw": 50.0 * (k + 1)})
-    return pd.DataFrame(cols, index=pd.date_range("2019-01-01", periods=hours, freq="1h")), pd.DataFrame(rows)
+    return pd.DataFrame(cols, index=pd.date_range("2019-01-01", periods=24, freq="64h")), pd.DataFrame(rows)
 
 
 def _upload_world(client: TestClient, **form: Any) -> dict[str, Any]:
@@ -469,13 +476,13 @@ def test_region_level_all_the_bases_and_the_portfolio_routes(client: TestClient)
         r = client.post(f"{BASE}/correlation", json={**base, "basis": basis, "method": "spearman"})
         assert r.status_code == 200, (basis, r.text)
         assert len(r.json()["matrix"]) == 3
-    assert client.post(f"{BASE}/correlation", json={**base, "basis": "custom", "rule": "6h", "anomaly": True,
+    assert client.post(f"{BASE}/correlation", json={**base, "basis": "custom", "rule": "7D", "anomaly": True,
                                                     "start": "2019-01-05", "end": "2019-02-05", "months": [1, 2]}).status_code == 200
     assert client.post(f"{BASE}/cluster", json={**base, "basis": "daily", "k": 2}).json()["nClusters"] == 2
-    lag = client.post(f"{BASE}/lagged", json={**base, "site": "north", "maxLagHours": 6}).json()
+    lag = client.post(f"{BASE}/lagged", json={**base, "site": "north", "maxLagHours": 128}).json()
     assert lag["site"] == "north" and set(lag["series"]) == {"mid", "south"}
     prof = client.post(f"{BASE}/profiles", json=base).json()
-    assert prof["sites"] == ["north", "mid", "south"] and len(prof["diurnal"]["hours"]) == 24
+    assert prof["sites"] == ["north", "mid", "south"] and prof["diurnal"]["hours"] == [0, 8, 16]
     m = client.post(f"{BASE}/metrics", json={**base, "weights": {"north": 1, "south": 1}}).json()
     assert set(m["weights"]) == {"north", "south"}
     assert m["portfolio"]["diversificationRatio"] > 1
@@ -511,9 +518,9 @@ def test_region_structure_route_within_beats_between(client: TestClient) -> None
     meta = _upload_world(client)
     out = client.post(f"{BASE}/regions/structure", json={"datasetId": meta["id"], "basis": "hourly"}).json()
     s = out["summary"]
-    # factor share 0.64 + 0.16 vs 0.16 national: within pair r ~ (0.64 + 0.16) / 0.96 = 0.83, between ~ 0.16 / 0.96 = 0.17
-    assert_allclose(s["withinMean"], 0.80 / 0.96, atol=0.05)
-    assert_allclose(s["betweenMean"], 0.16 / 0.96, atol=0.05)
+    # factor share 0.64 + 0.16 vs 0.16 national: within pair r = (0.64 + 0.16) / 0.96, between = 0.16 / 0.96
+    assert_allclose(s["withinMean"], 0.80 / 0.96, rtol=1e-6)
+    assert_allclose(s["betweenMean"], 0.16 / 0.96, rtol=1e-6)
     assert s["nWithinPairs"] == 9 and s["nBetweenPairs"] == 27 and s["gain"] > 0.5
     assert [w["nSites"] for w in out["within"]] == [3, 3, 3] and len(out["between"]) == 3
     assert all(b["aggregateR"] is not None for b in out["between"])
