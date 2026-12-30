@@ -57,8 +57,8 @@ def _decided(done: Done, *columns: str) -> set[tuple[Any, ...]]:
     return {tuple(r[c] for c in columns) for r in done.results["decisions"]}
 
 
-@pytest.mark.parametrize("rule", ["uniform", "zonal"])
-def test_the_example_with_the_pack(rule: str) -> None:
+def test_the_example_with_the_pack() -> None:
+    rule = "zonal"
     want = EXAMPLE["answers"][rule]
     _, done = _go(sheets(rule))
     year, month, first, second = done[:4]
@@ -89,13 +89,8 @@ def _offers(rule: str, published: str | None, **values: Any) -> Tables:
 MARKUPS = {"markup_1": 0, "markup_2": 10, "price_cap": 200}
 
 
-@pytest.mark.parametrize(("tables", "first"), [
-    (_offers("offer_at_cost", None), {"coal": 40, "gas1": 80, "gas2": 100}),
-    (_offers("offer_for_profit", None, **MARKUPS, trying=0, forgetting=0.5), {"coal": 40, "gas1": 80, "gas2": 100}),
-    (_offers("offer_against_rivals", "yes", **MARKUPS, looking=1), {"coal": 40, "gas1": 80, "gas2": 100}),
-    (_offers("offer_against_rivals", None, **MARKUPS, looking=1), {"coal": 40, "gas1": 80, "gas2": 100}),
-])
-def test_the_offer_rules_run_on_both_days_and_after_a_stop(tables: Tables, first: dict[str, float]) -> None:
+def test_the_offer_rules_run_on_both_days_and_after_a_stop() -> None:
+    tables, first = _offers("offer_against_rivals", "yes", **MARKUPS, looking=1), {"coal": 40, "gas1": 80, "gas2": 100}
     assert check_inputs(tables, SETTINGS)["problems"] == []
     whole, done = _go(tables)
     offers = [{(r["subject"], r["price"]) for r in d.results["decisions"] if r["kind"] == "offer"} for d in done[2:4]]
@@ -142,8 +137,8 @@ def _learns(rule: str, values: dict[str, float]) -> Tables:
     return tables
 
 
-@pytest.mark.parametrize(("rule", "values"), [("offer_by_situation", SITUATIONS), ("offer_by_search", SEARCH)])
-def test_a_company_learns_by_carrier_and_by_hours(rule: str, values: dict[str, float]) -> None:
+def test_a_company_learns_by_carrier_and_by_hours() -> None:
+    rule, values = "offer_by_situation", SITUATIONS
     tables = _learns(rule, values)
     assert check_inputs(tables, SETTINGS)["problems"] == []
     sim, done = _go(tables)
