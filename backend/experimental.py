@@ -200,8 +200,8 @@ def run_refusal(uses: list[tuple[str, str, dict[str, Any]]]) -> str:
     for kind, name, entry in uses:
         said_as = {"sheet": f"{name} changed by modelOverrides", "rows": f"sheet {name}"}.get(kind, name)
         names.setdefault(str(entry.get("id")), set()).add(said_as)
-    if any(said & {"chainRun", "chainStage"} for said in names.values()):  # the settings of a chain and the windows of its last stage belong to it
-        names = {i: left for i, said in names.items() if (left := said - {"chainSettings", "rollingConfig"})}
+    if any(said & {"chainRun", "chainStage"} for said in names.values()):  # the settings of a chain belong to it
+        names = {i: left for i, said in names.items() if (left := said - {"chainSettings"})}
     shown = "; ".join(f"{labels[i]} ({', '.join(sorted(names[i]))})" for i in sorted(names, key=order.index))
     kinds = {kind for kind, _, _ in uses}
     ways = ["switch them off in the run, or clear the saved option in the project"] if kinds - {"rows"} else []

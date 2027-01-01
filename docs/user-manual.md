@@ -532,7 +532,7 @@ Controls which portion of the snapshot index is submitted to the solver.
   snapshots sheet's `objective` / `stores` / `generators` columns with the gap to the next timestamp
   (irregular spacing and pathway periods handled). Also in Build → Snapshots and, on a model-check
   warning, as an action. Nothing is changed until you press it.
-- **Sampled blocks (test run)** — a reduced set of blocks whose weightings represent the whole window.
+- **Sampled blocks (test run)** — in an item of its own under Horizon, Experimental: a reduced set of blocks whose weightings represent the whole window.
   The kind, the block size, and the number of blocks or the gap are blank until you enter them; a run without them is refused by name.
   The run applies it and says so in its notes; `POST /api/transform/sample` (MCP `sample_workbook`) writes the
   same sampled snapshots and weightings into the workbook. `start_up_cost` / `shut_down_cost` of

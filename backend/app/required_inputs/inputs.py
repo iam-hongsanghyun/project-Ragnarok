@@ -146,9 +146,9 @@ _PPA = "Results > Contracts > PPA contract"
 _BID = "Results > Bidding > Bid strategy (market power)"
 _RAMP = "Component > Generation > Plants > Ramp-rate limits"
 _DAY_AHEAD = "Market > Day-ahead > Day-ahead and real time"
-_RISK = "Market > Horizon > Risk (CVaR) and two-stage"
+_RISK = "Market > Horizon > Risk (CVaR)"
 _FLEXIBLE = "Component > Demand > Flexible demand > Demand response"
-_SAMPLING = "Market > Horizon > Simulation window, Sampled blocks (or Write sample, for a sample written into the workbook)"
+_SAMPLING = "Market > Horizon > Sampled blocks (or Write sample, for a sample written into the workbook)"
 _ROLLING = "Market > Horizon > Rolling horizon, or in the run setting"
 #: Studies that draw outages: block -> its section.
 OUTAGE_STUDIES = {"outageMcConfig": "Outage Monte Carlo", "elccConfig": "ELCC / capacity credit", "convergenceConfig": "Convergence sampling"}

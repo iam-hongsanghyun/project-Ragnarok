@@ -634,7 +634,8 @@ Its file is in the `sections/` folder of the function, its entry in the `menu.ts
 | File | Section ID |
 |---|---|
 | `Scenarios.tsx` | `scenarios` |
-| `Window.tsx` | `window`; under *Sampled blocks* the **Start-up and shut-down costs** switch (`samplingConfig.scaleStartUpCosts`; the preset carries the key only when it is `false`, in both normalisers: `normalizeSamplingConfig` and `scenario_presets.normalize_sampling_config`, pinned by the shared parity fixture) |
+| `Window.tsx` | `window` |
+| `Sampling.tsx` | `sampling`; under *Sampled blocks* the **Start-up and shut-down costs** switch (`samplingConfig.scaleStartUpCosts`; the preset carries the key only when it is `false`, in both normalisers: `normalizeSamplingConfig` and `scenario_presets.normalize_sampling_config`, pinned by the shared parity fixture) |
 | `Carbon.tsx` | `carbon` |
 | `Planning.tsx` | `planning` |
 | `Rolling.tsx` | `rolling`; the Terminal SOC target switch and, when on, the **Terminal SOC penalty** field (blank = automatic: the backend's 2 x the highest marginal cost, floor 1; the key is dropped from `rollingConfig` when blank) |

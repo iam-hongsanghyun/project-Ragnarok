@@ -691,17 +691,20 @@
     {
       "id": "network-reduction",
       "function": "network/reduction",
-      "items": ["forge:cluster", "forge:sliceNetwork"],
-      "label": "Network reduction",
-      "reason": "Clustering and slicing of the network is not yet user-confirmed.",
+      "items": [
+        "forge:sliceNetwork"
+      ],
+      "label": "Network slice",
+      "reason": "Slicing of the network is not yet user-confirmed.",
       "sheets": [],
       "options": [],
       "studies": [],
       "routes": [
-        "POST /api/transform/cluster",
         "POST /api/transform/slice"
       ],
-      "mcp_tools": ["cluster_network", "slice_model", "cluster_network_hac"]
+      "mcp_tools": [
+        "slice_model"
+      ]
     },
     {
       "id": "network-line-rating",
@@ -718,22 +721,6 @@
       "mcp_tools": ["apply_seasonal_rating"]
     },
     {
-      "id": "network-security",
-      "function": "network/security",
-      "items": ["sclopf", "powerflow", "contingency"],
-      "label": "Network security (SCLOPF, power flow, N-1)",
-      "reason": "Security-constrained dispatch, power flow, N-1 contingency and phase shifters are not yet user-confirmed.",
-      "sheets": [],
-      "options": ["securityConstrainedConfig", "powerFlowConfig", "contingencyConfig"],
-      "studies": [
-        "security-constrained",
-        "power-flow",
-        "contingency",
-        "phase-shifters"
-      ],
-      "mcp_tools": []
-    },
-    {
       "id": "network-outages",
       "function": "network/outages",
       "items": ["networkOutages"],
@@ -747,11 +734,13 @@
     {
       "id": "network-expansion",
       "function": "network/expansion",
-      "items": ["iterativeExpansion", "networkExpansion"],
+      "items": [
+        "networkExpansion"
+      ],
       "label": "Expansion of the network",
-      "reason": "Expansion of the network and its iterative solve is not yet user-confirmed.",
+      "reason": "The screen and the totals of the expansion of the network are not yet user-confirmed.",
       "sheets": [],
-      "options": ["iterativeExpansion"],
+      "options": [],
       "studies": [],
       "mcp_tools": []
     },
@@ -811,34 +800,35 @@
       "mcp_tools": []
     },
     {
-      "id": "structure-horizon",
+      "id": "horizon-sampling",
       "function": "structure/horizon",
       "items": [
-        "window",
-        "planning",
-        "rolling",
-        "stochastic",
-        "riskTwoStage",
-        "mga"
+        "sampling"
       ],
-      "label": "Horizon (window, pathway, rolling, stochastic, MGA)",
-      "reason": "The horizon functions (window, multi-year planning, rolling, sampling, stochastic, risk, two-stage, near-optimal) are not yet user-confirmed.",
-      "sheets": ["RAGNAROK_Pathway", "RAGNAROK_Rolling", "RAGNAROK_Sampling"],
+      "label": "Sampled blocks",
+      "reason": "A run of sampled blocks of the window is not yet user-confirmed.",
+      "sheets": [
+        "RAGNAROK_Sampling"
+      ],
       "options": [
-        "pathwayConfig",
-        "rollingConfig",
-        "samplingConfig",
-        "stochasticConfig",
-        "riskPreference",
-        "twoStage",
-        "mgaConfig"
+        "samplingConfig"
       ],
-      "studies": [
-        "pathway",
-        "rolling",
-        "stochastic",
-        "near-optimal"
+      "studies": [],
+      "mcp_tools": []
+    },
+    {
+      "id": "horizon-two-stage",
+      "function": "structure/horizon",
+      "items": [
+        "twoStage"
       ],
+      "label": "Two-stage sizing",
+      "reason": "Sizing on the relaxed problem with a dispatch after it is not yet user-confirmed.",
+      "sheets": [],
+      "options": [
+        "twoStage"
+      ],
+      "studies": [],
       "mcp_tools": []
     },
     {
@@ -875,5 +865,11 @@
       ]
     }
   ],
-  "confirmed": []
+  "confirmed": [
+    {"function": "structure/horizon", "items": ["window", "rolling"], "who": "Project owner", "date": "2027-01-01", "project": "OEP", "note": "In use in the OEP project."},
+    {"function": "structure/horizon", "items": ["planning", "stochastic", "riskTwoStage", "mga"], "who": "Project owner", "date": "2027-01-01", "project": "", "note": "PyPSA's own functions: investment periods, scenarios, CVaR, optimize_mga."},
+    {"function": "network/security", "items": ["sclopf", "powerflow", "contingency"], "who": "Project owner", "date": "2027-01-01", "project": "", "note": "PyPSA's own functions: optimize_security_constrained, pf, lpf, lpf_contingency."},
+    {"function": "network/expansion", "items": ["iterativeExpansion"], "who": "Project owner", "date": "2027-01-01", "project": "", "note": "PyPSA's own function: optimize_transmission_expansion_iteratively."},
+    {"function": "network/reduction", "items": ["forge:cluster"], "who": "Project owner", "date": "2027-01-01", "project": "", "note": "PyPSA's own function: cluster.spatial."}
+  ]
 }

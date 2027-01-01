@@ -284,7 +284,7 @@ Settings, Market & Policy and Post-analysis were one component cut three ways by
 | Section id | Label | Today | New place |
 |---|---|---|---|
 | `scenarios` | Scenarios | Setup | Run / Scenarios |
-| `window` | Simulation window | Setup | Structure / Horizon |
+| `window` | Simulation window; sampled blocks are an item of their own (`sampling`) | Setup | Structure / Horizon |
 | `planning` | Multi-year planning | Setup | Structure / Horizon |
 | `rolling` | Rolling horizon | Setup | Structure / Horizon |
 | `dayAhead` | Day-ahead and real time | Setup | Structure / Day-ahead |
@@ -294,7 +294,7 @@ Settings, Market & Policy and Post-analysis were one component cut three ways by
 | `evFleets` | EV fleets | Setup | Demand / EV |
 | `stochastic` | Stochastic | Solve | Structure / Horizon |
 | `sclopf` | Security-constrained (SCLOPF) | Solve | Network / Security |
-| `riskTwoStage` | Risk (CVaR) and two-stage | Solve | Structure / Horizon |
+| `riskTwoStage` | Risk (CVaR); two-stage sizing is an item of its own (`twoStage`) | Solve | Structure / Horizon |
 | `iterativeExpansion` | Iterative expansion | Solve | Network / Expansion |
 | `cofiring` | Gas + H2 co-firing | Solve | Generation / Plants |
 | `reserve` | Operating reserve | Solve | Market / Reserves |

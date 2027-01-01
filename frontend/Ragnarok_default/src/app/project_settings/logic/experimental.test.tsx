@@ -76,11 +76,9 @@ describe('menu bar and function page visibility', () => {
     'run/flow',
     'model/composites',
     'demand/p2x',
-    'network/reduction',
     'market/fuel',
     'market/capacity',
     'structure/day_ahead',
-    'structure/horizon',
   ];
 
   it('hides fully experimental functions when off and marks them when on', async () => {
@@ -91,8 +89,9 @@ describe('menu bar and function page visibility', () => {
     expect(offIds).toContain('analysis/company');
     expect(offIds).toContain('analysis/contracts');
     for (const id of ['market/reserves', 'policy/limits', 'policy/carbon', 'policy/constraints']) expect(offIds).toContain(id);
-    // Every component function is experimental, so the group has nothing to open while they are hidden.
-    expect(viewsOnOffer([], { showExperimental: false }).groups.map((g) => g.id)).toEqual(['file', 'model', 'market', 'tools', 'run', 'results']);
+    // What PyPSA does by itself is open: the horizon of a run, security of the network, its expansion in rounds and its clustering.
+    for (const id of ['structure/horizon', 'network/security', 'network/expansion', 'network/reduction']) expect(offIds).toContain(id);
+    expect(viewsOnOffer([], { showExperimental: false }).groups.map((g) => g.id)).toEqual(['file', 'model', 'component', 'market', 'tools', 'run', 'results']);
 
     const onViews = viewsOnOffer([], { showExperimental: true }).groups.flatMap(viewsOf);
     for (const id of FULLY_EXPERIMENTAL) {
@@ -184,12 +183,15 @@ describe('menu bar and function page visibility', () => {
     expect(enabled).toBe(true);
   });
 
-  it('marks every item of the components, and of market and policy all but the four that are open', () => {
+  it('marks every item of the components, market and policy but the ones that are open', () => {
     const open = FUNCTIONS
       .filter((f) => /^(component|market)\//.test(f.folder))
       .flatMap((f) => f.items.filter((i) => !isExperimentalItem(f.id, i.id)).map((i) => `${f.id}:${i.id}`));
     expect(open.sort()).toEqual([
-      'market/reserves:reserve', 'policy/carbon:carbon', 'policy/constraints:constraints', 'policy/constraints:constraintsAdvanced', 'policy/limits:annualBudgets',
+      'market/reserves:reserve', 'network/expansion:iterativeExpansion', 'network/reduction:forge:cluster',
+      'network/security:contingency', 'network/security:powerflow', 'network/security:sclopf',
+      'policy/carbon:carbon', 'policy/constraints:constraints', 'policy/constraints:constraintsAdvanced', 'policy/limits:annualBudgets',
+      'structure/horizon:mga', 'structure/horizon:planning', 'structure/horizon:riskTwoStage', 'structure/horizon:rolling', 'structure/horizon:stochastic', 'structure/horizon:window',
     ]);
     // Every item of the register is one the menu has.
     for (const e of getExperimentalEntries()) {
@@ -200,9 +202,9 @@ describe('menu bar and function page visibility', () => {
 
   it('counts an option or a sheet as used only when it is on', () => {
     const ids = (model: Record<string, unknown>, options: Record<string, unknown>) => experimentalEntriesUsedByProject(model, options).map((e) => e.id);
-    expect(ids({ RAGNAROK_Rolling: [{ enabled: false }] }, { rollingConfig: { enabled: false }, riskPreference: undefined, twoStage: false })).toEqual([]);
-    expect(ids({ RAGNAROK_Rolling: [{ enabled: true }] }, {})).toEqual(['structure-horizon']);
-    expect(ids({}, { riskPreference: { alpha: 0.95, omega: 0.5 } })).toEqual(['structure-horizon']);
+    expect(ids({ RAGNAROK_Sampling: [{ enabled: false }] }, { samplingConfig: { enabled: false }, twoStage: false })).toEqual([]);
+    expect(ids({ RAGNAROK_Sampling: [{ enabled: true }] }, {})).toEqual(['horizon-sampling']);
+    expect(ids({ RAGNAROK_Rolling: [{ enabled: true }] }, { riskPreference: { alpha: 0.95, omega: 0.5 }, twoStage: true })).toEqual(['horizon-two-stage']);
     expect(ids({}, { retirementConfig: { enabled: false, parts: { storage: { enabled: true } } } })).toEqual(['generation-retirement']);
   });
 

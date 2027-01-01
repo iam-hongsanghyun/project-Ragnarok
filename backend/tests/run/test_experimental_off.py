@@ -23,7 +23,7 @@ MODEL: dict[str, Any] = {
 }
 FUEL = {"RAGNAROK_FuelPrices": [{"snapshot": "2030-01-01T00:00:00", "gas": 30.0}]}
 # What a project may hold without the switch: a sheet without rows, one that says it is off, a reserve, a CO2 cap and a carbon price.
-PLAIN = {"RAGNAROK_Pollutants": [], "RAGNAROK_Abatement": [{"carrier": "", "pollutant": None}], "RAGNAROK_Rolling": [{"enabled": False, "horizonSnapshots": 24}]}
+PLAIN = {"RAGNAROK_Pollutants": [], "RAGNAROK_Abatement": [{"carrier": "", "pollutant": None}], "RAGNAROK_Sampling": [{"enabled": False, "blockSize": 1}]}
 SCENARIO = {"label": "case", "carbonPrice": 10, "discountRate": 0.05, "constraints": [{"id": "c", "enabled": True, "metric": "co2_cap", "value": 9, "unit": "tCO2/MWh"}]}
 OPTIONS = {"snapshotStart": 0, "snapshotCount": 1, "snapshotWeight": 1.0, "dryRun": True, "reserveConfig": {"enabled": True, "requirementType": "fixed", "requirementMw": 1}}
 ROUTE = ("/api/fuel-costs/price/set", {"carrier": "gas", "price": 30.0, "unit": "MWh_th"})

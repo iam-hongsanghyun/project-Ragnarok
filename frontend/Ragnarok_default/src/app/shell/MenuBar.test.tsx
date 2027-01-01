@@ -79,7 +79,7 @@ describe('with the pointer', () => {
     const names = () => Array.from(document.querySelectorAll('[role="menu"] .popup-menu-name')).map((n) => n.textContent);
     expect(names()).toEqual(['Network', 'Generation', 'Renewables', 'Storage', 'Demand', 'All compositesExperimental']);
     await click(inner('network'));
-    expect(names()).toEqual(['Network', 'ReductionExperimental', 'Line ratingExperimental', 'SecurityExperimental', 'OutagesExperimental', 'ExpansionExperimental', 'Generation', 'Renewables', 'Storage', 'Demand', 'All compositesExperimental']);
+    expect(names()).toEqual(['Network', 'Reduction', 'Line ratingExperimental', 'Security', 'OutagesExperimental', 'Expansion', 'Generation', 'Renewables', 'Storage', 'Demand', 'All compositesExperimental']);
     await click(inner('storage'));
     expect(inner('network')?.getAttribute('aria-expanded')).toBe('false');
     expect(inner('storage')?.getAttribute('aria-expanded')).toBe('true');

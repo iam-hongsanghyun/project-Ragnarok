@@ -32,6 +32,9 @@ Status: **built (way B: in place, marked, with a switch in Settings).**
    - Stage chain: `structure/stages` (`Chain`, LT → PASA → MT/SDDP → ST).
    - External physical risk worker: `analysis/climate_risk` (`PhysicalRisk`).
    - Unconfirmed analysis modules: `analysis/bidding` (`bidding`), `analysis/reliability` (`outageMc`, `correlatedSampling`, `elcc`, `convergence`), `analysis/company` (`assetSwap`, `ess`), `analysis/contracts` (`procurement`).
+8. **Not experimental any more (owner, 2027-01-01)**: what the OEP project uses (simulation window, rolling horizon) and what PyPSA does by itself (multi-year planning,
+   stochastic, CVaR, near-optimal, SCLOPF, power flow, N-1, iterative expansion, clustering of the network). Ragnarok's own parts of the same menus stay: sampled
+   blocks, two-stage sizing, the network slice, and the screen and totals of the network expansion. The records are in `confirmed`.
 
 To promote a function to Core: remove its entry from `entries` and add a confirmation record to `confirmed` in `backend/data/config/experimental.json`.
 

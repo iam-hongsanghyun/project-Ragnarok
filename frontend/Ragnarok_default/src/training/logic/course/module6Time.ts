@@ -667,7 +667,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
     section: SECTION,
     title: 'Representative periods — and what they break',
     tab: 'Analytics',
-    where: 'Market → Structure → Horizon → Simulation window → Sampled blocks',
+    where: 'Market → Structure → Horizon → Sampled blocks',
     concept: [
       'A year is 8,760 hours and a capacity-expansion model over 8,760 hours with storage and a network '
       + 'can take hours to solve. The standard answer is representative periods: solve a handful of '
@@ -687,7 +687,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
       + 'which is not a reason to avoid it, but is a reason to know which questions you may still ask.',
     ],
     explain: [
-      'Market → Structure → Horizon → Simulation window, switch Sampling from "Contiguous window" to "Sampled blocks". You '
+      'Market → Structure → Horizon → Sampled blocks, switch Sampling from "Contiguous window" to "Sampled blocks". You '
       + 'get a choice of shape, a block size and a block count, all blank until you enter them, and then a '
       + 'live summary reporting how many steps will be solved and the weight applied.',
 
@@ -702,10 +702,10 @@ export const MODULE_6_TIME: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '[data-settings-section="window"]',
+        selector: '[data-settings-section="sampling"]',
         title: 'Sampled blocks',
         tab: 'structure/horizon',
-        note: 'On the same Simulation window section as resolution, because both answer the same question '
+        note: 'Next to the Simulation window section with its resolution, because both answer the same question '
           + '— how much of the axis does the solver actually see — by different means. Sampling writes '
           + 'its weights in the run notes; Resolution writes them into the workbook.',
       },

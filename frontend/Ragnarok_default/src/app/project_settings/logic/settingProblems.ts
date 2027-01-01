@@ -22,7 +22,7 @@ export const SECTION_OF_SETTING: Record<string, string> = {
   dayAheadConfig: 'dayAhead',
   retirementConfig: 'retirement',
   capacityMarketConfig: 'capacityMarket',
-  samplingConfig: 'window',
+  samplingConfig: 'sampling',
   stochasticConfig: 'stochastic',
   securityConstrainedConfig: 'sclopf',
   reserveConfig: 'reserve',
@@ -43,7 +43,7 @@ export const SECTION_OF_SETTING: Record<string, string> = {
   essConfig: 'ess',
   ppaConfig: 'ppa',
   iterativeExpansion: 'iterativeExpansion',
-  twoStage: 'riskTwoStage',
+  twoStage: 'twoStage',
   cofiringConfig: 'cofiring',
 };
 

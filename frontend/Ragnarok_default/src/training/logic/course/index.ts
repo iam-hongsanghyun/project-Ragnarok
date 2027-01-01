@@ -162,8 +162,7 @@ const COURSE_MODULES: ModuleEntry[] = [
       minutes: 150,
       summary: 'Capacity becomes a decision on a full year. Four assets compete, three get built, and '
         + 'solar wins a place despite losing on levelised cost. Ends by showing what a brownfield run '
-        + 'hides and how two points on the discount rate reweight the whole portfolio.'
-        + NEEDS_SWITCH,
+        + 'hides and how two points on the discount rate reweight the whole portfolio.',
     },
     steps: MODULE_7_INVESTMENT,
   },
@@ -199,8 +198,7 @@ const COURSE_MODULES: ModuleEntry[] = [
       minutes: 100,
       summary: 'Steps back to a three-bus ring small enough to compute by hand, and shows that power '
         + 'divides itself between parallel paths whatever anyone wants. Ends with a nodal price above '
-        + 'every generator in the model, an AC power flow, and an N-1 check two outages fail.'
-        + NEEDS_SWITCH,
+        + 'every generator in the model, an AC power flow, and an N-1 check two outages fail.',
     },
     steps: MODULE_10_POWER_FLOW,
   },
@@ -277,8 +275,7 @@ const COURSE_MODULES: ModuleEntry[] = [
       summary: 'One problem across 2030, 2040 and 2050: plant that retires on a date, wind and batteries that '
         + 'get cheaper each decade, a cap that tightens. Two weights that look alike and do different jobs, '
         + 'a period view that masks what is not there, and a cap ten times too loose or too tight that '
-        + 'solves without a warning.'
-        + NEEDS_SWITCH,
+        + 'solves without a warning.',
     },
     steps: MODULE_16_PATHWAY,
   },

@@ -1,9 +1,9 @@
 /**
- * Risk (CVaR) and two-stage sizing — two Solve options kept in the advanced solve settings.
+ * Risk (CVaR) — a Solve option kept in the advanced solve settings.
  *
- *  - CVaR: in stochastic mode PyPSA weighs the worst share of scenario probability next to the expected cost
- *    (`options.riskPreference {alpha, omega}`); the backend refuses it without at least two weighted scenarios.
- *  - Two-stage: size capacities on the LP relaxation, fix them, re-solve the dispatch (`options.twoStage`).
+ * In stochastic mode PyPSA weighs the worst share of scenario probability next to the expected cost
+ * (`options.riskPreference {alpha, omega}`); the backend refuses it without at least two weighted scenarios.
+ * The section keeps the id `riskTwoStage`, which saved projects name.
  *
  * Labels' units and help text come from the run-options reference.
  */
@@ -12,27 +12,26 @@ import type { StochasticConfig } from 'app/types';
 import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from 'settings/sections/OptionRow';
 
-export interface RiskTwoStageSectionProps {
+export interface RiskSectionProps {
   advancedSolve?: AdvancedSolveOptions;
   onAdvancedSolveChange: (v: AdvancedSolveOptions) => void;
   stochasticConfig: StochasticConfig;
 }
 
-export function RiskTwoStageSection({ advancedSolve, onAdvancedSolveChange, stochasticConfig }: RiskTwoStageSectionProps) {
+export function RiskSection({ advancedSolve, onAdvancedSolveChange, stochasticConfig }: RiskSectionProps) {
   const adv = advancedSolve ?? {};
   const set = (patch: Partial<AdvancedSolveOptions>) => onAdvancedSolveChange({ ...adv, ...patch });
   const risk = adv.riskPreference;
   const alphaFields = useOptionFields('options.riskPreference');
-  const twoStageFields = useOptionFields('options.twoStage');
   const stochasticReady = stochasticConfig.enabled && stochasticConfig.scenarios.length >= 2;
 
   return (
     <section className="constraints-workspace-section">
       <header className="constraints-workspace-section-header">
-        <h3>Risk (CVaR) and two-stage</h3>
+        <h3>Risk (CVaR)</h3>
         <p>
           Stochastic planning minimises the expected cost over the weighted scenarios. A CVaR preference also weighs the
-          worst scenarios, so the investment hedges tail risk. Two-stage sizing separates capacity sizing from dispatch.
+          worst scenarios, so the investment hedges tail risk.
         </p>
       </header>
 
@@ -60,11 +59,6 @@ export function RiskTwoStageSection({ advancedSolve, onAdvancedSolveChange, stoc
           </OptionRow>
         </>
       )}
-
-      <div className="sg-setting-divider" />
-      <OptionRow label="Two-stage sizing" field={twoStageFields['options.twoStage.enabled']}>
-        <OnOff value={!!adv.twoStage} onChange={(on) => set({ twoStage: on || undefined })} />
-      </OptionRow>
     </section>
   );
 }

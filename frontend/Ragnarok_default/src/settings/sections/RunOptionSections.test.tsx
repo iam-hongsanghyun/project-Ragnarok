@@ -8,7 +8,8 @@ import { getRunOptionFields } from 'run/queue/options/api/runOptions';
 import { fetchPlants } from 'app/composites/api';
 import type { SecurityConstrainedConfig, StochasticConfig, WorkbookModel } from 'app/types';
 import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
-import { RiskTwoStageSection } from 'market/structure/horizon/sections/RiskTwoStage';
+import { RiskSection } from 'market/structure/horizon/sections/Risk';
+import { TwoStageSection } from 'market/structure/horizon/sections/TwoStage';
 import { IterativeExpansionSection } from 'component/network/expansion/sections/IterativeExpansion';
 import { CofiringSection } from 'component/generation/plants/sections/Cofiring';
 import { SclopfSection } from 'component/network/security/sections/Sclopf';
@@ -35,17 +36,17 @@ beforeEach(() => {
 const emptyStochastic = { enabled: false, scenarios: [] } as unknown as StochasticConfig;
 const twoScenarios = { enabled: true, scenarios: [{ id: 'a' }, { id: 'b' }] } as unknown as StochasticConfig;
 
-describe('RiskTwoStageSection', () => {
+describe('RiskSection and TwoStageSection', () => {
   it('turns CVaR on with empty weights, warns without stochastic mode, and edits alpha', async () => {
     const onChange = jest.fn<(v: AdvancedSolveOptions) => void>();
-    mounted = await mount(<RiskTwoStageSection advancedSolve={{}} onAdvancedSolveChange={onChange} stochasticConfig={emptyStochastic} />);
+    mounted = await mount(<RiskSection advancedSolve={{}} onAdvancedSolveChange={onChange} stochasticConfig={emptyStochastic} />);
     expect(mounted.container.textContent).toContain('help for options.riskPreference');
     await click(button(mounted.container, 'CVaR'));
     expect(onChange).toHaveBeenLastCalledWith({ riskPreference: { alpha: null, omega: null } });
     await mounted.unmount();
 
     const onChange2 = jest.fn<(v: AdvancedSolveOptions) => void>();
-    mounted = await mount(<RiskTwoStageSection advancedSolve={{ riskPreference: { alpha: 0.95, omega: 0.5 } }} onAdvancedSolveChange={onChange2} stochasticConfig={emptyStochastic} />);
+    mounted = await mount(<RiskSection advancedSolve={{ riskPreference: { alpha: 0.95, omega: 0.5 } }} onAdvancedSolveChange={onChange2} stochasticConfig={emptyStochastic} />);
     expect(mounted.container.querySelector('[role="alert"]')?.textContent).toContain('at least two weighted scenarios');
     expect(mounted.container.textContent).toContain('Confidence level alpha (probability 0-1)');
     await setValue(mounted.container.querySelector('#rs-cvar-alpha'), '0.9');
@@ -56,10 +57,11 @@ describe('RiskTwoStageSection', () => {
 
   it('shows no warning with two weighted scenarios and toggles two-stage', async () => {
     const onChange = jest.fn<(v: AdvancedSolveOptions) => void>();
-    mounted = await mount(<RiskTwoStageSection advancedSolve={{ riskPreference: { alpha: 0.9, omega: 0.3 } }} onAdvancedSolveChange={onChange} stochasticConfig={twoScenarios} />);
+    mounted = await mount(<RiskSection advancedSolve={{ riskPreference: { alpha: 0.9, omega: 0.3 } }} onAdvancedSolveChange={onChange} stochasticConfig={twoScenarios} />);
     expect(mounted.container.querySelector('[role="alert"]')).toBeNull();
-    const buttons = Array.from(mounted.container.querySelectorAll('button')).filter((b) => b.textContent === 'On');
-    await click(buttons[buttons.length - 1]);
+    await mounted.unmount();
+    mounted = await mount(<TwoStageSection advancedSolve={{ riskPreference: { alpha: 0.9, omega: 0.3 } }} onAdvancedSolveChange={onChange} />);
+    await click(button(mounted.container, 'On'));
     expect(onChange).toHaveBeenLastCalledWith({ riskPreference: { alpha: 0.9, omega: 0.3 }, twoStage: true });
   });
 });

@@ -217,7 +217,7 @@ def test_submit_solve_gates_experimental_options(monkeypatch: pytest.MonkeyPatch
     {"chainStage": {"kind": "dispatch"}},
     {"chainSettings": {"method": "sddp"}},
     {"retirementConfig": {"enabled": False, "parts": {"storage": {"enabled": True}}}},
-    {"rollingConfig": {"enabled": True}},
+    {"samplingConfig": {"enabled": True}},
 ])
 @pytest.mark.parametrize("unified", [False, True])
 def test_options_without_a_plain_switch_are_refused_when_off(monkeypatch: pytest.MonkeyPatch, option: dict[str, Any], unified: bool) -> None:
@@ -243,8 +243,10 @@ def test_options_without_a_plain_switch_are_refused_when_off(monkeypatch: pytest
 
 
 @pytest.mark.parametrize("option", [
-    {"rollingConfig": {"enabled": False, "horizonHours": 24}}, {"chainRun": False}, {"chainSettings": {}}, {"outageMcConfig": {"samples": 5}},
-    {"reserveConfig": {"enabled": True}}, {"annualBudgets": {"enabled": True}}, {"carbonPriceSchedule": [{"year": 2030, "price": 50}]},
+    {"samplingConfig": {"enabled": False, "blockSize": 24}}, {"chainRun": False}, {"chainSettings": {}}, {"outageMcConfig": {"samples": 5}},
+    {"rollingConfig": {"enabled": True, "horizonHours": 24}}, {"pathwayConfig": {"enabled": True}}, {"stochasticConfig": {"enabled": True}}, {"riskPreference": {"alpha": 0.9, "omega": 0.5}},
+    {"mgaConfig": {"enabled": True}}, {"securityConstrainedConfig": {"enabled": True}}, {"powerFlowConfig": {"enabled": True}}, {"contingencyConfig": {"enabled": True}},
+    {"iterativeExpansion": {"enabled": True}}, {"reserveConfig": {"enabled": True}}, {"annualBudgets": {"enabled": True}}, {"carbonPriceSchedule": [{"year": 2030, "price": 50}]},
 ])
 def test_switched_off_and_open_options_pass_when_off(monkeypatch: pytest.MonkeyPatch, option: dict[str, Any]) -> None:
     stub = _StubClient(show_experimental=False)
@@ -255,8 +257,8 @@ def test_switched_off_and_open_options_pass_when_off(monkeypatch: pytest.MonkeyP
 
 # ── Every way to start a run passes the same check ────────────────────────────
 
-_ROLLING = {"rollingConfig": {"enabled": True}}
-_SCENARIOS = {"plain": {}, "rolling": _ROLLING, "fuel": {"modelOverrides": [{"sheet": "RAGNAROK_SimMarket", "name": "a", "column": "b", "value": 1}]}}
+_SAMPLING = {"samplingConfig": {"enabled": True}}
+_SCENARIOS = {"plain": {}, "sampled": _SAMPLING, "fuel": {"modelOverrides": [{"sheet": "RAGNAROK_SimMarket", "name": "a", "column": "b", "value": 1}]}}
 
 
 def _call(tool: str, arguments: dict[str, Any], unified: bool = False) -> Any:
@@ -267,19 +269,19 @@ def _call(tool: str, arguments: dict[str, Any], unified: bool = False) -> Any:
 
 @pytest.mark.parametrize("unified", [False, True])
 @pytest.mark.parametrize(("tool", "arguments", "named"), [
-    ("submit_scenario", {"scenario_id": "rolling", "confirm": True}, "rollingConfig"),
-    ("submit_scenario", {"scenario_id": "plain", "options_patch": _ROLLING, "confirm": True}, "rollingConfig"),
+    ("submit_scenario", {"scenario_id": "sampled", "confirm": True}, "samplingConfig"),
+    ("submit_scenario", {"scenario_id": "plain", "options_patch": _SAMPLING, "confirm": True}, "samplingConfig"),
     ("submit_scenario", {"scenario_id": "fuel", "confirm": True}, "RAGNAROK_SimMarket"),
-    ("submit_scenarios", {"scenario_ids": ["plain", "rolling"], "confirm": True}, "scenario 'rolling'"),
+    ("submit_scenarios", {"scenario_ids": ["plain", "sampled"], "confirm": True}, "scenario 'sampled'"),
     ("submit_scenarios", {"confirm": True}, "RAGNAROK_SimMarket"),
-    ("export_lp", {"options": _ROLLING}, "rollingConfig"),
-    ("export_lp", {"scenario_id": "rolling"}, "rollingConfig"),
-    ("rerun_queue_item", {"item_id": "new", "confirm": True}, "mgaConfig"),
+    ("export_lp", {"options": _SAMPLING}, "samplingConfig"),
+    ("export_lp", {"scenario_id": "sampled"}, "samplingConfig"),
+    ("rerun_queue_item", {"item_id": "new", "confirm": True}, "outageMcConfig"),
     ("rerun_queue_item", {"item_id": "patched", "confirm": True}, "RAGNAROK_SimMarket"),
-    ("rerun_queue_item", {"item_id": "old", "confirm": True}, "rollingConfig"),
+    ("rerun_queue_item", {"item_id": "old", "confirm": True}, "chainRun"),
 ])
 def test_every_run_path_is_refused_when_off(monkeypatch: pytest.MonkeyPatch, tool: str, arguments: dict[str, Any], named: str, unified: bool) -> None:
-    jobs = [{"id": "new", "optionsOn": ["chainSettings", "mgaConfig"]}, {"id": "old", "rolling": True},
+    jobs = [{"id": "new", "optionsOn": ["chainSettings", "outageMcConfig"]}, {"id": "old", "chain": True},
             {"id": "patched", "optionsOn": ["modelOverrides"], "overrideSheets": ["RAGNAROK_SimMarket"]}]
     off = _StubClient(show_experimental=False, scenarios=_SCENARIOS, jobs=jobs)
     _patch_client(monkeypatch, off)
@@ -296,7 +298,7 @@ def test_every_run_path_is_refused_when_off(monkeypatch: pytest.MonkeyPatch, too
 
 @pytest.mark.parametrize(("tool", "arguments"), [
     ("submit_scenario", {"scenario_id": "plain", "confirm": True}),
-    ("submit_scenario", {"scenario_id": "rolling", "options_patch": {"rollingConfig": {"enabled": False}}, "confirm": True}),
+    ("submit_scenario", {"scenario_id": "sampled", "options_patch": {"samplingConfig": {"enabled": False}}, "confirm": True}),
     ("submit_scenarios", {"scenario_ids": ["plain"], "confirm": True}),
     ("export_lp", {}),
     ("rerun_queue_item", {"item_id": "plain", "confirm": True}),
@@ -310,10 +312,9 @@ def test_core_runs_pass_on_every_path_when_off(monkeypatch: pytest.MonkeyPatch, 
 
 
 _SAVED = [
-    ({mcp_exp.CONTROLS_KEY: _ROLLING}, "rollingConfig", {"enabled": False}),
-    ({mcp_exp.CONTROLS_KEY: {"scenario": {"mgaConfig": {"enabled": True}}}}, "mgaConfig", {"enabled": False}),
+    ({mcp_exp.CONTROLS_KEY: _SAMPLING}, "samplingConfig", {"enabled": False}),
+    ({mcp_exp.CONTROLS_KEY: {"scenario": {"outageMcConfig": {"enabled": True}}}}, "outageMcConfig", {"enabled": False}),
     ({mcp_exp.SETTINGS_KEY: {"advancedSolve": {"twoStage": True}}}, "twoStage", {"enabled": False}),
-    ({mcp_exp.SETTINGS_KEY: {"advancedSolve": {"riskPreference": {"alpha": 0.9, "omega": 0.5}}}}, "riskPreference", None),
     ({mcp_exp.RFNBO_KEY: {"enabled": True}}, "rfnboConfig", {"enabled": False}),
     ({mcp_exp.CONTROL_SWITCHES_KEY: {"version": 1, "rules": [{"id": "r", "on": False}]}}, "controlSwitches", []),
 ]
@@ -344,7 +345,7 @@ def test_saved_experimental_options_are_refused_when_off(
 
 def test_saved_options_that_change_no_run_pass_when_off(monkeypatch: pytest.MonkeyPatch) -> None:
     stub = _StubClient(show_experimental=False, saved={
-        mcp_exp.CONTROLS_KEY: {"rollingConfig": {"enabled": False}, "scenario": _ROLLING}, mcp_exp.RFNBO_KEY: {"enabled": False},
+        mcp_exp.CONTROLS_KEY: {"samplingConfig": {"enabled": False}, "scenario": _SAMPLING}, mcp_exp.RFNBO_KEY: {"enabled": False},
         mcp_exp.CONTROL_SWITCHES_KEY: {"version": 1, "rules": [{"id": "r", "on": True}]}, "ragnarok:chain:settings": {"method": "sddp"},
     })
     _patch_client(monkeypatch, stub)
@@ -381,7 +382,7 @@ def test_the_saved_keys_and_the_completed_run_match_the_backend() -> None:
 
 
 def test_a_queue_item_records_the_options_a_rerun_would_use() -> None:
-    options = {"mgaConfig": {"enabled": True}, "rollingConfig": {"enabled": False}, "retirementConfig": {"parts": {"a": {"enabled": True}}},
+    options = {"mgaConfig": {"enabled": True}, "samplingConfig": {"enabled": False}, "retirementConfig": {"parts": {"a": {"enabled": True}}},
                "chainRun": "path", "outageMcConfig": {"samples": 5}, "riskPreference": {"alpha": 0.9}, "controlSwitchesApplied": [{"id": "r"}],
                "modelOverrides": [{"sheet": "generators", "name": "g", "column": "p_nom", "value": 1}]}
     summary = run_queue._queue_summary(RunPayload(model={}, scenario={}, options=options))
@@ -414,9 +415,9 @@ def test_the_four_exceptions_are_not_in_the_register() -> None:
     assert not sheets & {f"RAGNAROK_{s}" for s in ("Constraints", "CustomDSL", "AnnualBudgets", "PeriodBudgets", "CarrierOutputCap",
                                                    "CarrierOutputFloor", "CarbonSchedules")}
     for tool in ("set_custom_dsl", "get_annual_budgets", "set_annual_budget", "apply_annual_budgets", "get_carbon_price", "set_carbon_price",
-                 "set_carbon_schedule", "delete_carbon_schedule"):
+                 "set_carbon_schedule", "delete_carbon_schedule", "cluster_network", "cluster_network_hac"):
         assert mcp_exp.entry_for_tool(tool) is None
-    for study in ("reserves", "annual-budgets"):
+    for study in ("reserves", "annual-budgets", "rolling", "pathway", "stochastic", "near-optimal", "power-flow", "contingency", "security-constrained"):
         assert mcp_exp.entry_for_study(study) is None
 
 
