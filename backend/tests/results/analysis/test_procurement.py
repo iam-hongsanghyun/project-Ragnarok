@@ -26,6 +26,8 @@ def test_empirical_cvar_is_worst_tail_mean() -> None:
     assert empirical_cvar(costs, 0.8) == pytest.approx(100.0)
     # alpha 0.6 → worst 40% = 2 scenarios = mean(40, 100).
     assert empirical_cvar(costs, 0.6) == pytest.approx(70.0)
+    # alpha 0.5 → 2.5 scenarios = (100 + 40 + half of 30) / 2.5, as the linear program counts them.
+    assert empirical_cvar(costs, 0.5) == pytest.approx(62.0)
     assert empirical_cvar(np.array([]), 0.95) == 0.0
 
 
@@ -93,7 +95,7 @@ def test_frontier_is_monotone_cost_falls_as_risk_budget_rises() -> None:
 def test_risk_budget_binds_and_is_respected() -> None:
     rng = np.random.default_rng(3)
     prices = np.abs(rng.normal(60, 50, 24))
-    scen = generate_scenarios(prices, n_bootstrap=119, block_hours=6, seed=3, hours=TWO_HOURS)
+    scen = generate_scenarios(prices, n_bootstrap=120, block_hours=6, seed=3, hours=TWO_HOURS)
     load = np.full(24, 100.0)
     unc = optimize_portfolio(scen, load, {
         "ppa": {"enabled": True, "strike": 55.0, "maxMw": 100.0, "profile": None},
@@ -106,8 +108,8 @@ def test_risk_budget_binds_and_is_respected() -> None:
         "ppa": {"enabled": True, "strike": 55.0, "maxMw": 100.0, "profile": None},
         "forward": {"enabled": True, "price": 57.0, "maxMw": 100.0},
     }, alpha=0.9, cvar_budget=budget)
-    # 120 scenarios: the worst tenth is a whole number, so the CVaR of the program and the reported one are the same.
-    assert res["optimal"]["cvar"] <= budget + 1.0  # respects the budget
+    # 121 scenarios: the worst tenth is 12.1 of them, in the program and in the reported CVaR.
+    assert res["optimal"]["cvar"] <= budget + 0.01  # respects the budget, rounded to 2 decimals
 
 
 def test_no_instruments_reports_error() -> None:

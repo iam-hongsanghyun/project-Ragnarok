@@ -4,6 +4,7 @@ Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here import
 """
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from backend.mcp.catalogue import declare_areas
@@ -15,6 +16,12 @@ def _hours(meta: dict[str, Any], count: int) -> list[int] | None:
     weights = meta.get("snapshotWeights") or [meta.get("snapshotWeight", 1.0)] * count
     whole = [round(w) for w in weights]
     return whole if all(abs(w - h) < 1e-6 for w, h in zip(weights, whole)) else None
+
+
+def _gaps(series: list[dict[str, Any]], key: str) -> str:
+    """The snapshots without a finite value, named by their time or, without one, their position; empty when there are none."""
+    return ", ".join(str(p.get("timestamp") or p.get("label") or f"snapshot {i + 1}") for i, p in enumerate(series)
+                     if p.get(key) is None or not math.isfinite(p[key]))
 
 
 @mcp.tool(
@@ -51,7 +58,9 @@ async def optimize_procurement(
             whole = _hours(meta, len(series))
             if whole is None:
                 return {"error": not_whole}
-            prices = [p["value"] for p, h in zip(series, whole) if p.get("value") is not None for _ in range(h)]
+            if gaps := _gaps(series, "value"):
+                return {"error": f"run {run_name!r} has no price at {gaps}: leaving those hours out would shift the hours of the day. Give prices and load_mw as series."}
+            prices = [p["value"] for p, h in zip(series, whole) for _ in range(h)]
         if load_shape_from_run:
             if isinstance(load_mw, list):
                 return {"error": "load_shape_from_run needs load_mw as one number (the mean MW)."}
@@ -59,11 +68,12 @@ async def optimize_procurement(
             whole = _hours(meta, len(dispatch))
             if whole is None:
                 return {"error": not_whole}
-            total = [p.get("total") or 0.0 for p, h in zip(dispatch, whole) for _ in range(h)]
-            total = [v for v in total if v > 0]
-            if not total:
-                return {"error": f"run {run_name!r} has no dispatch series to take the load shape from."}
-            mean = sum(total) / len(total)
+            if gaps := _gaps(dispatch, "total"):
+                return {"error": f"run {run_name!r} has no total dispatch at {gaps}: the load shape needs every hour. Give load_mw as a series."}
+            total = [p["total"] for p, h in zip(dispatch, whole) for _ in range(h)]
+            mean = sum(total) / len(total) if total else 0.0
+            if mean <= 0:
+                return {"error": f"run {run_name!r} has no dispatch to take the load shape from: its mean is not above 0."}
             load_mw = [load_mw * v / mean for v in total]
     elif load_shape_from_run:
         return {"error": "load_shape_from_run needs run_name."}

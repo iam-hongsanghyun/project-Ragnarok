@@ -47,12 +47,11 @@ def test_the_payment_of_each_structure(terms: dict[str, Any], seller: float) -> 
     np.testing.assert_allclose([ppa["sellerNet"], ppa["buyerNet"]], [seller, -seller], atol=0.02)
 
 
-def test_a_contract_that_cannot_be_read_is_refused_and_a_bus_without_a_price_is_named() -> None:
+def test_a_contract_that_cannot_be_read_and_an_unknown_bus_are_refused_by_name() -> None:
     with pytest.raises(HTTPException, match="capPrice"):
         _run(structure="cap")
-    result = _run(settlement="bus", settlementBus="nowhere")
-    assert result["ppa"] is None
-    assert any("nowhere" in n for n in result["narrative"])
+    with pytest.raises(HTTPException, match="'nowhere' is not a bus of the model"):
+        _run(settlement="bus", settlementBus="nowhere")
 
 
 def test_the_price_follows_the_unit_inside_its_limits() -> None:

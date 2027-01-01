@@ -56,12 +56,25 @@ _PLACE = "Results > Contracts > Procurement"
 
 
 def empirical_cvar(costs: np.ndarray, alpha: float) -> float:
-    """CVaR_alpha = mean of the worst ``(1 − alpha)`` share of scenario costs."""
+    """CVaR of equally likely scenario costs, by the same definition as the linear program of :func:`_solve`.
+
+    Reference: R. T. Rockafellar and S. Uryasev, "Conditional value-at-risk for general loss distributions",
+    Journal of Banking & Finance 26 (2002) 1443-1471: the minimum over zeta below, which for scenarios is the mean of the worst
+    (1 - alpha) S of them, where the scenario at the edge of the tail counts with the part of it that lies inside.
+
+    Algorithm:
+        $$ \\mathrm{CVaR}_\\alpha = \\min_\\zeta \\Big[ \\zeta + \\tfrac{1}{n} \\sum_s (c_s - \\zeta)^+ \\Big]
+           = \\tfrac{1}{n} \\Big[ \\sum_{i \\le \\lfloor n \\rfloor} c_{(i)} + (n - \\lfloor n \\rfloor)\\, c_{(\\lfloor n \\rfloor + 1)} \\Big], \\quad n = (1-\\alpha) S $$
+        ASCII: ``CVaR = (sum of the floor(n) largest costs + (n - floor(n)) * the next) / n, n = (1 - alpha) * S``
+
+        Symbols: $c_s$ cost of scenario s and $c_{(i)}$ the i-th largest [currency], $S$ number of scenarios [-], $\\alpha$ tail level [-],
+        $\\zeta$ value at risk [currency], $n$ scenarios in the tail [-].
+    """
     if len(costs) == 0:
         return 0.0
-    k = max(1, round((1.0 - alpha) * len(costs)))
-    worst = np.sort(costs)[-k:]
-    return float(worst.mean())
+    n = (1.0 - alpha) * len(costs)
+    inside = np.clip(n - np.arange(len(costs)), 0.0, 1.0)  # part of each scenario, from the worst, that lies in the tail
+    return float(inside @ np.sort(costs)[::-1] / n)
 
 
 KINDS = ("swap", "cap", "floor")

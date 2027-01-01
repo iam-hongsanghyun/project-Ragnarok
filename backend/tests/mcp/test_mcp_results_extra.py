@@ -182,6 +182,18 @@ def test_procurement_reads_prices_and_load_shape_from_a_run(monkeypatch) -> None
     asyncio.run(optimise(load_mw=70.0, run_name="r", load_shape_from_run=True))
     assert run.sent["prices"] == [10.0, 10.0, 20.0, 30.0]
     assert [round(v, 6) for v in run.sent["loadMw"]] == [40.0, 40.0, 80.0, 120.0]
+    whole = run.get_analytics
+
+    async def with_gaps(name: str) -> Any:
+        found = await whole(name)
+        return found | {"result": found["result"] | {"systemPriceSeries": [{"value": 10.0}, {"value": None, "timestamp": "2030-01-01T01:00"}, {"value": 30.0}],
+                                                     "dispatchSeries": [{"total": 1.0}, {"total": 0.0}, {"total": 2.0}]}}
+
+    monkeypatch.setattr(run, "get_analytics", with_gaps)
+    assert "2030-01-01T01:00" in asyncio.run(optimise(load_mw=70.0, run_name="r"))["error"]  # not left out: the hours of the day would shift
+    asyncio.run(optimise([1.0] * 4, 75.0, run_name="r", load_shape_from_run=True))
+    assert [round(v, 6) for v in run.sent["loadMw"]] == [75.0, 75.0, 0.0, 150.0]  # an hour without dispatch is an hour without load
+    monkeypatch.setattr(run, "get_analytics", whole)
     weighted["snapshotWeights"] = [0.5, 0.5, 0.5]
     assert "whole hours" in asyncio.run(optimise(load_mw=70.0, run_name="r"))["error"]
     asyncio.run(optimise([5.0, 6.0], 100.0))

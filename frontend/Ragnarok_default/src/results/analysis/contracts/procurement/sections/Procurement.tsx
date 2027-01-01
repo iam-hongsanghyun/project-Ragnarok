@@ -73,13 +73,14 @@ export function typedPrices(text: string): number[] | null {
 export function ProcurementSection(props: ProcurementSectionProps) {
   const c = props.currency;
   // Whole hours become an hourly series; other steps stay as they are and go out with the hours each one stands for.
-  const { runPrices, runHours, runLoad } = React.useMemo(() => {
+  // An hour without a price is not left out, as that would shift the hours of the day: the run is refused with its name.
+  const { runPrices, runHours, runLoad, gaps } = React.useMemo(() => {
     const [hours, load] = [props.snapshotHours ?? [], props.loadShape ?? []];
     const values = (props.priceSeries ?? []).map((p) => p.value);
+    const missing = (props.priceSeries ?? []).filter((p) => !Number.isFinite(p.value)).map((p, i) => p.timestamp || p.label || `gap ${i + 1}`);
     const whole = hourly(values, hours);
-    if (whole) return { runPrices: whole.filter((v) => Number.isFinite(v)), runHours: undefined, runLoad: hourly(load, hours) ?? [] };
-    const known = values.map((_, i) => i).filter((i) => Number.isFinite(values[i]));
-    return { runPrices: known.map((i) => values[i]), runHours: known.map((i) => hours[i] ?? 1), runLoad: load };
+    if (whole) return { runPrices: whole, runHours: undefined, runLoad: hourly(load, hours) ?? [], gaps: missing };
+    return { runPrices: values, runHours: values.map((_, i) => hours[i] ?? 1), runLoad: load, gaps: missing };
   }, [props.priceSeries, props.loadShape, props.snapshotHours]);
   const haveRun = runPrices.length >= 2;
 
@@ -93,8 +94,8 @@ export function ProcurementSection(props: ProcurementSectionProps) {
 
   // Normalised run load shape (mean 1), aligned to the price series length.
   const loadShape = React.useMemo(() => {
-    const raw = runLoad.filter((v) => Number.isFinite(v) && v > 0);
-    if (raw.length < 2) return null;
+    const raw = runLoad;
+    if (raw.length < 2 || !raw.every((v) => Number.isFinite(v))) return null;
     const mean = raw.reduce((a, b) => a + b, 0) / raw.length;
     return mean > 0 ? raw.map((v) => v / mean) : null;
   }, [runLoad]);
@@ -124,6 +125,7 @@ export function ProcurementSection(props: ProcurementSectionProps) {
   const anyInstrument = inst.ppa.enabled || inst.forward.enabled || inst.retail.enabled || others.length > 0;
   /** What the calculation needs and nobody entered. */
   const lacking = [
+    source === 'run' && gaps.length > 0 && `price of the run at ${gaps.join(', ')} (leaving these hours out would shift the hours of the day)`,
     prices.length < 2 && 'prices',
     loadMw == null && 'load to cover',
     inst.ppa.enabled && inst.ppa.strike == null && 'strike price of the PPA',
