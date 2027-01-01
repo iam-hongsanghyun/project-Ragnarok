@@ -1,17 +1,18 @@
 # Plan: experimental functions are marked and can be switched off
 
-Status: **built (way B: in place, marked, with a switch in Settings).**
+Status: **built (way B: in place, marked, with a switch in Settings; not shown while the switch is off).**
 
 ## Implemented design
 
 1. **Single source of truth**: `backend/data/config/experimental.json` holds both `entries` (experimental functions, their UI items, project sheets, run options, study ids, MCP tools, and `routes`: the method and address of each route of the app that changes or calculates something for them) and `confirmed` (confirmation log: who, date, project, note). Served to the screen inside `GET /api/config` (`bundle.experimental`) and read by `backend/experimental.py` for the app and MCP.
 2. **Project setting**: `showExperimental` in Settings → Project defaults (`project_ragnarok_settings`), default `false` for new projects, persisted in `project.db` `_app_state` like every setting (`docs/project-file.md`).
 3. **Screen (way B — in place, marked)**:
-   - **Off** (owner, 2027-01-01: nothing disappears from the menus): every group, part, function and item stays in its place. An experimental one is greyed with its badge and can be opened; its page says that it is off and has the button to turn the switch on. Changes and runs are refused.
-   - **Saved projects**: projects that already contain experimental sheets, enabled experimental options, or an open experimental tab still open without data loss. A run that uses an experimental function is refused until the user turns the switch on. A dismissible project banner and an inline notice explain this and offer one-click enabling.
+   - **Off** (owner, 2027-01-02; it replaces the way of 2027-01-01, in which they stayed in the menus): an experimental item is not shown: not in a menu, a left rail, a sub-tab, a card, a list of choices, or as a button that leads to one. A function, a part or a group stays while one thing in it is left, and goes only when everything in it is experimental. Changes and runs are refused. Settings says how many functions are hidden; a click on the line lists them.
+   - **A hidden place** (a saved place, a link, a training step, a request of an agent, or the page that is open when the switch goes off) opens the nearest page that is shown: another item of the same function, then of the same part, then of the same group, else Welcome. A banner names the page that was asked for and has the button that turns the switch on and opens it. One place decides this: `app/shell/tabs/hidden.ts`.
+   - **Saved projects**: projects that already contain experimental sheets, enabled experimental options, or were left on an experimental page still open without data loss. A run that uses an experimental function is refused until the user turns the switch on. A dismissible project banner and an inline notice explain this and offer one-click enabling. Their sheets stay in the editor, and a stored result is shown as before.
    - **On**: every function stays in place, marked with an `Experimental` badge, a red accent border, and an inline confirmation notice on its page.
 4. **MCP**:
-   - **Off**: experimental tools — and `submit_solve` experimental options / `get_study_result` experimental studies — refuse cleanly with `status: "disabled"` and instructions pointing to Settings. `tool_catalogue` marks them with `experimental`.
+   - **Off**: experimental tools — and `submit_solve` experimental options / `get_study_result` experimental studies — refuse cleanly with `status: "disabled"` and instructions pointing to Settings. The lists keep them, marked as off: `tool_catalogue` has `OFF.` before what the tool does, `call(action='search' or 'describe')` and `describe_studies` have a field `off`. They are not left out, because the list of tools is the same for every project and the switch belongs to one.
    - **On**: calls run normally and attach `experimental: true` and `experimentalWarning`.
 5. **Runs (owner, 2026-12-30: the switch cannot be bypassed)**: while the switch is off, `POST /api/queue`, its dry run, a chain, a solve of a Flow, the LP
    export and the worker refuse a run that uses an experimental option (stated, or saved in the project), changes an experimental sheet with
@@ -74,7 +75,7 @@ Decided: B. A is kept here only as the way not taken.
 1. ~~A or B.~~ Decided: B.
 2. Where "experimental" is stated for a function: one field in its registration (the module map /
    the registry table), read by the menu, the screen and MCP alike. Not a second list.
-3. What "off" means: hidden on the screen only, or also absent from MCP and the routes. A saved
+3. What "off" means. Decided: hidden on the screen, listed as off over MCP, refused on every route. A saved
    project that already uses an experimental function must still open; its run is refused while the switch is off.
 4. The rule "no on/off switches for built-in parts" stays. This switch is the one stated
    exception, and it applies only to functions marked experimental.

@@ -146,7 +146,15 @@ Expansion also holds the growth limits of the carriers (new MW per investment pe
 **File > Log** shows what is applied to each part, and every edit. The buttons at the top choose one part, or the edits alone; a project saved on the Log of a part opens there with that part chosen.
 A project or a link from an older menu opens the same page at its new place.
 **Settings** holds the settings of the app itself: API keys, appearance, project defaults, limits and sessions.
-Every function is always in its menu. A tab module you install under **Plugins > External modules** appears in the part it names, otherwise under **Tools**.
+The table shows every function. Those that are not confirmed yet are **experimental**, and a new project does not show them: turn on **Settings → Project defaults → Experimental functions** to see and use them. While they
+are off, a menu has only its other functions. In **Component** only **Network** (Reduction, Security, Expansion) is left; in **Market** the parts Market (Reserves) and Policy (Carbon, Limits, Constraints); in **Structure** only Horizon. A project
+or a link that leads to a hidden page opens a page near it and says so, with a button that turns the functions on and opens the page.
+
+표에는 모든 기능이 나와 있습니다. 아직 확인되지 않은 기능은 **실험 기능**이며, 새 프로젝트에서는 보이지 않습니다. 보고 쓰려면 **Settings → Project defaults → Experimental functions**를 켜십시오. 꺼져 있는 동안 메뉴에는 나머지 기능만 나옵니다.
+**Component**에는 **Network**(Reduction, Security, Expansion)만, **Market**에는 Market(Reserves)과 Policy(Carbon, Limits, Constraints)만, **Structure**에는 Horizon만 남습니다. 숨은 화면을 가리키는 프로젝트나 링크를 열면 가까운 다른 화면이 열리고 그 이유가
+표시됩니다. 그 안내에 있는 단추를 누르면 실험 기능이 켜지고 원래 화면이 열립니다.
+
+A tab module you install under **Plugins > External modules** appears in the part it names, otherwise under **Tools**.
 
 Analytics, and the Results menu with it, shows a badge with the number of validation errors and warnings after a
 validation. Plugins shows the number of installed plugins.
@@ -1096,7 +1104,7 @@ Settings that affect parsing and display across all sessions.
 | Discount rate | Fraction (0–1) | 0.05 | The project discount rate (0.05 = 5% WACC). It changes no cost at run time: the buttons beneath it (a Forge action) write it into the `discount_rate` column of every row that has an `overnight_cost`; PyPSA annuitises with the row's own rate, and a run is refused if such a row has none. |
 | Load shedding | Off / On | Off | When On, PyPSA's `add_load_shedding` puts a VOLL (value of lost load) generator (`<bus> load shedding`, carrier `LoadShedding`) at each bus, sized by the system peak of static and time-series loads, rather than causing solver infeasibility. |
 | Value of lost load | Currency/MWh | 2000 | Visible only when load shedding is On. Sets the penalty cost for unserved energy. |
-| Show experimental functions | Off / On | Off | Unconfirmed experimental features (such as Actor market, Stage chain, Physical risk, Bid strategy, Reliability studies, Procurement, and Flow) carry a red **Experimental** badge in the menus. When Off they stay in place, greyed, and can be looked at, but are blocked everywhere: in the app, over the API and over MCP. When On they work, and experimental MCP tools return a warning. Saved projects that already use an experimental feature still open, save and export, with an on-screen notice. A run of one is refused while the switch is Off, also when only a sheet of the feature has rows (for example fuel prices or pollutants): turn the switch On, or remove the rows. |
+| Show experimental functions | Off / On | Off | Unconfirmed experimental features (such as Actor market, Stage chain, Physical risk, Bid strategy, Reliability studies, Procurement, and Flow) are hidden when Off: they are in no menu, list or page, and are refused in the app, over the API and over MCP. The setting says how many are hidden; click the line to see which. When On they are shown at once with a red **Experimental** badge and work, and experimental MCP tools return a warning. Saved projects that already use an experimental feature still open, save and export, with an on-screen notice, and keep their data. A run of one is refused while the switch is Off, also when only a sheet of the feature has rows (for example fuel prices or pollutants): turn the switch On, or remove the rows. 꺼져 있으면 실험 기능은 메뉴, 목록, 화면 어디에도 보이지 않고 실행도 거절됩니다. 설정 화면에 숨은 기능의 수와 이름이 나옵니다. 켜면 바로 **Experimental** 표시와 함께 나타납니다. 이미 실험 기능을 쓰는 프로젝트는 그대로 열리고 데이터도 남습니다. |
 
 #### Limits
 
@@ -1172,7 +1180,7 @@ Each queued, running, paused, or finished job renders on a single horizontal-scr
 
 ### Graphical project flows (`Run > Flow`, Experimental)
 
-**Run > Flow** opens a two-pane graphical scenario-tree editor. To change or run a Flow, turn on **Settings → Project defaults → Experimental functions**:
+**Run > Flow** opens a two-pane graphical scenario-tree editor. It is in the menu once you turn on **Settings → Project defaults → Experimental functions**:
 
 - **Left pane (Process groups):** user-defined directory groups and `↻ Loop` containers (yearly or convergence feedback loops) that can be added, inserted in the middle, renamed (double-click or `✎`), reordered, collapsed, or deleted.
 - **Right pane (Scenario tree):** switches between **Selected group** (default, with clickable upstream/downstream portal pills and arrows) and **All groups**. Sequential steps stack vertically downward and sibling branches sit side-by-side horizontally. Boxes can be dragged within their group with 20 px grid & column/row magnetic snapping (**Auto-layout** resets manual positions), copied and pasted onto one or multiple branches, and connected via dashed side-feed arrows (e.g. extracting a CO₂ cap dual price into another branch) that route around intermediate cards.

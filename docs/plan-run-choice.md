@@ -57,7 +57,7 @@ Flow and the climate risk analysis start from their own pages and are not in the
 
 What exists, when it can run, and what goes with what comes from the backend: one list with the reason of each grey item. The screen, MCP and Flow read it. The reasons are those of the checks that refuse a run today
 (`mode_conflicts`, the `guard` hooks, `required_inputs`, `GET /api/session/run-settings/problems`), not a second copy in the screen. A module registers its own choice, so a removed module is not in the list. A function that is
-experimental is grey while the switch of the project is off.
+experimental is not in the list while the switch of the project is off.
 
 A run over MCP or the API that does not state a choice works as today.
 

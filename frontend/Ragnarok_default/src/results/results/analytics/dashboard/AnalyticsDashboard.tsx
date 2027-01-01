@@ -93,6 +93,7 @@ import { useDashboardLayout } from './useDashboardLayout';
 import { PRESETS } from 'results/results/analytics/logic/dashboard/presets';
 import { effectiveEndIndex, fullRunTimeline } from 'results/results/history/api';
 import { fetchRunAnalysis, type AssetKind } from 'results/results/analytics/api/resultsDerived';
+import { useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
 import { useAsync } from 'app/hooks/useAsync';
 import { PivotChartCard } from 'results/results/analytics/cards/PivotChartCard';
 import { pivotSeriesSheet } from 'results/results/analytics/logic/pivot';
@@ -257,6 +258,7 @@ export function AnalyticsDashboard({
   onNeedAssets,
   runName,
 }: Props) {
+  const experimentalOn = useExperimentalSwitch();
   const { layout, setLayout, editing, setEditing, resetToDefault } =
     useDashboardLayout(initialLayout, storageKey, followRun);
   const { alert: alertDialog } = useDialog();
@@ -883,7 +885,7 @@ export function AnalyticsDashboard({
         renderCard={renderCard}
         cardTitle={cardTitle}
         onCardRename={(cardId, title) => updateCard(cardId, { title })}
-        addableCards={ADDABLE_CARDS}
+        addableCards={experimentalOn ? ADDABLE_CARDS : ADDABLE_CARDS.filter((c) => c.kind !== 'maintenance')}
         createCard={createCard}
       />
     </div>

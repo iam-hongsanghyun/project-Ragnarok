@@ -12,6 +12,8 @@
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { usePersistedSet } from 'app/hooks/usePersistedSet';
 import React, { useMemo, useState } from 'react';
+import { useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
+import { isExperimentalOption, optionIsOn } from 'app/project_settings/logic/experimental';
 import type { ScenarioCatalog, ScenarioPreset } from 'app/types';
 import {
   cellValue,
@@ -51,7 +53,13 @@ export function ScenarioDiffTable({
   const [concurrency, setConcurrency] = usePersistedState('ui:scenario-diff:concurrency', 2);
   const [selected, setSelected] = usePersistedSet('ui:scenario-diff:selected');
 
-  const columns = useMemo(() => scenarioDiffColumns(scenarios, { includeAll: showAll }), [scenarios, showAll]);
+  const experimentalOn = useExperimentalSwitch();
+  // While the experimental functions are off, their settings are left out of "show all", but not where a scenario uses or changes one.
+  const columns = useMemo(() => scenarioDiffColumns(scenarios, { includeAll: showAll }).filter((c) => {
+    const key = c.path.split('.')[0];
+    return experimentalOn || !isExperimentalOption(key) || cellDiffers(scenarios, c.path)
+      || scenarios.some((s) => optionIsOn(key, (s as unknown as Record<string, unknown>)[key]));
+  }), [scenarios, showAll, experimentalOn]);
 
   const runIds = selected.size > 0 ? scenarios.filter((s) => selected.has(s.id)).map((s) => s.id) : scenarios.map((s) => s.id);
 

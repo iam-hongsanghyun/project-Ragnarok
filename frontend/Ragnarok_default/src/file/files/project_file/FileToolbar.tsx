@@ -4,6 +4,7 @@
  */
 import React from 'react';
 import { ViewPaneHeader } from 'app/components/primitives';
+import { useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
 import { API_BASE } from 'app/constants';
 
 export interface FileToolbarProps {
@@ -30,6 +31,7 @@ export interface FileToolbarProps {
 }
 
 export function FileToolbar(props: FileToolbarProps) {
+  const experimentalOn = useExperimentalSwitch(); // Flow is experimental
   return (
     <ViewPaneHeader variant="toolbar">
       <button className="tb-btn" onClick={props.onOpen}>Open</button>
@@ -76,7 +78,7 @@ export function FileToolbar(props: FileToolbarProps) {
           <button className="tb-btn" onClick={props.onExportHdf5}>Export HDF5</button>
           <div className="view-toolbar-more-sep" />
           <button className="tb-btn" onClick={props.onOpenPypsaIo} title="Import PyPSA Excel, PyPSA CSV, MATPOWER or pandapower files; export PyPSA Excel or CSV">PyPSA I/O…</button>
-          {(props.onImportFlow || props.onExportFlow) && (
+          {experimentalOn && (props.onImportFlow || props.onExportFlow) && (
             <>
               <div className="view-toolbar-more-sep" />
               {props.onImportFlow && (

@@ -11,6 +11,7 @@ export const menu: FunctionMenu = {
   folder: 'results/analysis/company',
   label: 'Company',
   hint: 'Decisions, owners, asset swap, business case of storage',
+  hintWithoutExperimental: 'Decisions and owners',
   icon: lineIcon(<path d="M10 3a5 5 0 0 0-3 9v2h6v-2a5 5 0 0 0-3-9ZM8 17h4" />),
   items: [
     { id: 'decisions', label: 'Decisions (use cases)', render: (p) => <DecisionsSection {...p} /> },

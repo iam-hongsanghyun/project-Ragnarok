@@ -8,6 +8,8 @@
  */
 import React from 'react';
 import { EXPANSION_PLACES } from 'app/expansion/places';
+import { useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
+import { isExperimentalItem } from 'app/project_settings/logic/experimental';
 import { AppliedConstraint, CustomConstraint, GridRow, PathwayConfig, Primitive, WorkbookModel } from 'app/types';
 import { generatorCarriers } from 'market/policy/constraints/logic/custom';
 import { GlobalConstraintsSection as CustomConstraintsEditor } from 'market/policy/constraints/GlobalConstraintsSection';
@@ -57,6 +59,8 @@ export function StandardConstraintsSection(props: ConstraintsSectionProps) {
   const investmentPeriods = props.pathwayConfig.enabled
     ? props.pathwayConfig.periods.map((p) => p.period)
     : [];
+  const experimentalOn = useExperimentalSwitch();
+  const expansionPlaces = EXPANSION_PLACES.filter((p) => experimentalOn || !isExperimentalItem(p.fn, p.item));
   const globalRows = (props.model.global_constraints ?? []) as GridRow[];
   return (
     <section className="constraints-workspace-section">
@@ -100,17 +104,17 @@ export function StandardConstraintsSection(props: ConstraintsSectionProps) {
             />
           </section>
         </SectionTab>
-        <SectionTab id="growth" label="Growth limits">
+        {expansionPlaces.length > 0 && <SectionTab id="growth" label="Growth limits">
           <section className="constraints-workspace-section">
             <header className="constraints-workspace-section-header">
               <h3>Carrier growth limits</h3>
               <p>New capacity per investment period is limited with the part its carrier belongs to.</p>
             </header>
             <div className="sg-btn-row">
-              {EXPANSION_PLACES.map((p) => <button key={p.item} type="button" className="tb-btn" onClick={() => props.onNavigate(p.item)}>{p.label}</button>)}
+              {expansionPlaces.map((p) => <button key={p.item} type="button" className="tb-btn" onClick={() => props.onNavigate(p.item)}>{p.label}</button>)}
             </div>
           </section>
-        </SectionTab>
+        </SectionTab>}
       </SectionTabs>
     </section>
   );

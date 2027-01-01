@@ -78,7 +78,12 @@ def test_resolve_server_modes_preserve_full_registry() -> None:
     assert "call" not in {t.name for t in asyncio.run(server.mcp.list_tools())}
 
 
-def test_discovery_search_and_describe() -> None:
+def test_discovery_search_and_describe(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Project:
+        async def get_app_state(self) -> dict[str, Any]:
+            return {"state": {}}
+
+    monkeypatch.setattr(server, "_client", Project())
     overview = asyncio.run(unified.dispatch_call(action="catalogue"))
     assert overview["status"] == "ok"
     assert "run" in overview["catalogue"]

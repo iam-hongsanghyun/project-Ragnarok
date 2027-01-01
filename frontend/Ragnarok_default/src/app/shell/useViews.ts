@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkspaceTab } from 'app/types';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { useServerChange } from 'app/hooks/useServerChange';
 import { APP_STATE_LIVE_EVENT } from 'app/project_settings/logic/appState';
 import { isEmbedded, listenForShowRequests } from './embedHost';
 import { useExternalModules } from './tabs/external/useExternalModules';
+import { land, shownItems, type HiddenPlace } from './tabs/hidden';
 import { isKnownTab, placeOfFunction, placeOfItem, savedPlace, type Place } from './tabs/savedPlace';
 import { viewsOnOffer, type ViewEntry } from './tabs/viewsOnOffer';
 
@@ -25,12 +26,20 @@ export function useViews(showExperimental = true) {
   const [tab, setStoredTab] = usePersistedState<WorkspaceTab>('ui:app:tab', 'Welcome', tabFromUrl());
   /** The tab this screen itself opened last. Any other value came from outside and may be an old one. */
   const opened = useRef<WorkspaceTab | null>(null);
-  const setTab = useCallback((next: WorkspaceTab) => { opened.current = next; setStoredTab(next); }, [setStoredTab]);
-  const goTo = useCallback((place: Place | null) => {
-    if (!place) return;
+  /** A ref: the ways to open a view stay the same functions when the switch changes, so nothing that holds one acts again. */
+  const show = useRef(showExperimental);
+  show.current = showExperimental;
+  /** The hidden place that was asked for last, until another view is opened. */
+  const [hiddenPlace, setHiddenPlace] = useState<HiddenPlace | null>(null);
+  const goTo = useCallback((asked: Place | null, all = show.current) => {
+    if (!asked) return;
+    const { place, hidden } = land(asked, all);
+    setHiddenPlace(hidden);
     store(place);
-    setTab(place.tab);
-  }, [setTab]);
+    opened.current = place.tab;
+    setStoredTab(place.tab);
+  }, [setStoredTab]);
+  const setTab = useCallback((next: WorkspaceTab) => goTo({ tab: next, set: [] }), [goTo]);
 
   // External tab-modules (Plugins → External modules): third-party MODULES — a
   // whole tab from a user-picked directory or .zip. Distinct from plugins.
@@ -39,8 +48,11 @@ export function useViews(showExperimental = true) {
     (m) => m.enabled && m.manifest.id === tab,
   ) ?? null;
   useEffect(() => {
-    if (opened.current !== tab) {
-      const place = savedPlace(tab);
+    const fromOutside = opened.current !== tab;
+    // Also when the switch goes off while a place that it hides is open.
+    const { place, hidden } = land(fromOutside ? savedPlace(tab) : { tab, set: [] }, showExperimental);
+    if (fromOutside || hidden) {
+      setHiddenPlace(hidden);
       store(place);
       opened.current = place.tab;
       if (place.tab !== tab) { setStoredTab(place.tab); return; }
@@ -52,7 +64,8 @@ export function useViews(showExperimental = true) {
       (m) => m.enabled && m.manifest.id === tab,
     );
     if (!isKnownTab(tab) && !knownExternal) setTab('Welcome');
-  }, [tab, externalModules.installed, setTab, setStoredTab]);
+  }, [tab, externalModules.installed, setTab, setStoredTab, showExperimental]);
+  useEffect(() => { if (showExperimental) setHiddenPlace(null); }, [showExperimental]);
   const viewGroups = useMemo(
     () => viewsOnOffer(externalModules.installed, { showExperimental }),
     [externalModules.installed, showExperimental],
@@ -64,10 +77,13 @@ export function useViews(showExperimental = true) {
   /** Open a section or view wherever it is; `fnId` when several functions show it. */
   const openItem = useCallback((id: string, fnId?: string) => goTo(placeOfItem(id, fnId)), [goTo]);
   /** Open a menu entry: the item of the function that was open last. An external module opens under its own id. */
-  const openEntry = useCallback((entry: ViewEntry) => goTo(placeOfFunction(entry.id) ?? { tab: entry.tabs[0], set: [] }), [goTo]);
+  const openEntry = useCallback((entry: ViewEntry) => goTo(placeOfFunction(entry.id, (f) => shownItems(f, show.current)) ?? { tab: entry.tabs[0], set: [] }), [goTo]);
 
   /** Open a function of the menu by its id. */
-  const openFunction = useCallback((id: string) => goTo(placeOfFunction(id)), [goTo]);
+  const openFunction = useCallback((id: string) => goTo(placeOfFunction(id, (f) => shownItems(f, show.current))), [goTo]);
+  /** Open the hidden place after all; the caller turns the switch on with it. */
+  const openHidden = useCallback(() => { if (hiddenPlace) goTo(hiddenPlace.place, true); }, [hiddenPlace, goTo]);
+  const closeHidden = useCallback(() => setHiddenPlace(null), []);
   // An embedding host (Bifrost's Ragnarok tab) asking us to show something. The
   // agent can then point at the map instead of describing where to look. The
   // listener validates origin and whitelists the tab; `select` is data the view
@@ -88,7 +104,9 @@ export function useViews(showExperimental = true) {
   }, [goTo]);
 
   return {
-    tab, setTab, openItem, openFunction, openEntry, externalModules, activeExternalModule, viewGroups, showExperimental,
+    tab, setTab, openItem, openFunction, openEntry, externalModules, activeExternalModule, viewGroups, showExperimental, hiddenPlace, openHidden, closeHidden,
+    /** The open tab is hidden, and the effect above goes to a shown one. */
+    leaving: !showExperimental && land({ tab, set: [] }, false).hidden !== null,
   };
 }
 
