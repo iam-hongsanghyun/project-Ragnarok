@@ -54,7 +54,7 @@ describe('with the pointer', () => {
   it('shows the groups and the single views by name, all menus closed', async () => {
     await show();
     expect(Array.from(document.querySelectorAll('.nav-entry-name')).map((n) => n.textContent))
-      .toEqual(['File', 'Model', 'Component', 'Market', 'Tools', 'Run', 'Results', 'Training', 'Plugins', 'Settings']);
+      .toEqual(['File', 'Model', 'Component', 'Market', 'Structure', 'Tools', 'Run', 'Results', 'Training', 'Plugins', 'Settings']);
     expect(openMenu()).toBeNull();
   });
 

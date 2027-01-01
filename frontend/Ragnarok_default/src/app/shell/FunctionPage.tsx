@@ -9,6 +9,7 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import { LeftRail } from 'app/components/primitives';
 import { ExperimentalFunctionNotice } from 'app/project_settings/ExperimentalBanner';
 import { experimentalEntryForItem, isExperimentalItem } from 'app/project_settings/logic/experimental';
+import { SWITCHED_OFF } from 'app/project_settings/ExperimentalSwitch';
 import { SettingProblemsNote } from 'app/project_settings/SettingProblems';
 import { ResizablePanels } from './ResizablePanels';
 import { functionLabel, functionOfTab, placeOf, storageKeyOf } from './tabs/registry';
@@ -45,19 +46,20 @@ export function FunctionPage({ views, sections, children }: { views: Views; sect
 
 function Page({ fn, views, sections, children }: { fn: FunctionMenu; views: Views; sections: SectionProps; children: React.ReactNode }) {
   const { tab, openItem, showExperimental } = views;
-  const visible = showExperimental ? fn.items : fn.items.filter((i) => !isExperimentalItem(fn.id, i.id));
-  // Saved projects that already opened a fully-experimental function still show it when the switch is off.
-  const shownItems = visible.length > 0 ? visible : fn.items;
-  const [last, setLast] = usePersistedState<string>(storageKeyOf(fn), shownItems[0].id);
+  // With the switch off every item stays in the list, greyed where it is experimental; the page opens at one that can be used.
+  const isOff = (i: MenuItem) => !showExperimental && isExperimentalItem(fn.id, i.id);
+  const first = fn.items.find((i) => !isOff(i)) ?? fn.items[0];
+  const [last, setLast] = usePersistedState<string>(storageKeyOf(fn), first.id);
   // The tab says which whole view is open; the tab of the function itself shows the last section.
-  const open: MenuItem = shownItems.find((i) => isView(i) && i.tab === tab)
-    ?? shownItems.find((i) => !isView(i) && i.id === last)
-    ?? shownItems.find((i) => !isView(i))
-    ?? shownItems[0];
+  const open: MenuItem = fn.items.find((i) => isView(i) && i.tab === tab)
+    ?? fn.items.find((i) => !isView(i) && i.id === last)
+    ?? fn.items.find((i) => !isView(i) && !isOff(i))
+    ?? fn.items.find((i) => !isView(i))
+    ?? fn.items[0];
   useEffect(() => { setLast(open.id); }, [open.id, setLast]);
 
   const title = functionLabel(fn);
-  const buttons = (className: string, active: string) => shownItems.map((i) => {
+  const buttons = (className: string, active: string) => fn.items.map((i) => {
     const isExp = isExperimentalItem(fn.id, i.id);
     return (
       <button
@@ -66,7 +68,8 @@ function Page({ fn, views, sections, children }: { fn: FunctionMenu; views: View
         data-settings-section={i.id}
         data-experimental={isExp ? 'true' : undefined}
         aria-current={i.id === open.id ? 'page' : undefined}
-        className={`${className}${i.id === open.id ? ` ${active}` : ''}${isExp ? ' is-experimental' : ''}`}
+        className={`${className}${i.id === open.id ? ` ${active}` : ''}${isExp ? ' is-experimental' : ''}${isOff(i) ? ' is-off' : ''}`}
+        title={isOff(i) ? SWITCHED_OFF : undefined}
         onClick={() => openItem(i.id, fn.id)}
       >
         <span>{i.label}</span>

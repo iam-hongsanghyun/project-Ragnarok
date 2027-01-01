@@ -131,7 +131,7 @@ above it, and opens the one that was open last.
 | | Policy | Carbon (price, SOx, NOx and dust), Limits (annual budgets), Support, Constraints (standard, advanced, Control Panel) |
 | Structure | | Horizon (window, multi-year, rolling, stochastic, risk, near-optimal), Stages (Chain, Actor market) |
 | Tools | | Data (import), Forge (bulk changes of numbers), Master model |
-| Run | | Queue (with the solver settings), Scenarios, Flow *(Experimental — shown when Experimental functions is enabled)* |
+| Run | | Queue (with the solver settings), Scenarios, Flow *(Experimental)* |
 | Results | Results | History, Analytics (dashboard, validation, comparison), Reporting (printable reports) |
 | | Analysis | Reliability, Prices, Company, Bidding, Contracts, Climate risk |
 
@@ -1006,7 +1006,7 @@ Settings that affect parsing and display across all sessions.
 | Discount rate | Fraction (0–1) | 0.05 | The project discount rate (0.05 = 5% WACC). It changes no cost at run time: the buttons beneath it (a Forge action) write it into the `discount_rate` column of every row that has an `overnight_cost`; PyPSA annuitises with the row's own rate, and a run is refused if such a row has none. |
 | Load shedding | Off / On | Off | When On, PyPSA's `add_load_shedding` puts a VOLL (value of lost load) generator (`<bus> load shedding`, carrier `LoadShedding`) at each bus, sized by the system peak of static and time-series loads, rather than causing solver infeasibility. |
 | Value of lost load | Currency/MWh | 2000 | Visible only when load shedding is On. Sets the penalty cost for unserved energy. |
-| Show experimental functions | Off / On | Off | Hides unconfirmed experimental features (such as Actor market, Stage chain, Physical risk, Bid strategy, Reliability studies, Procurement, and Flow) from menus and blocks them everywhere when Off: in the app, over the API and over MCP. When On, shows them with a red **Experimental** badge and returns a warning from experimental MCP tools. Saved projects that already use an experimental feature still open, save and export, with an on-screen notice. A run of one is refused while the switch is Off, also when only a sheet of the feature has rows (for example fuel prices or pollutants): turn the switch On, or remove the rows. |
+| Show experimental functions | Off / On | Off | Unconfirmed experimental features (such as Actor market, Stage chain, Physical risk, Bid strategy, Reliability studies, Procurement, and Flow) carry a red **Experimental** badge in the menus. When Off they stay in place, greyed, and can be looked at, but are blocked everywhere: in the app, over the API and over MCP. When On they work, and experimental MCP tools return a warning. Saved projects that already use an experimental feature still open, save and export, with an on-screen notice. A run of one is refused while the switch is Off, also when only a sheet of the feature has rows (for example fuel prices or pollutants): turn the switch On, or remove the rows. |
 
 #### Limits
 
@@ -1082,7 +1082,7 @@ Each queued, running, paused, or finished job renders on a single horizontal-scr
 
 ### Graphical project flows (`Run > Flow`, Experimental)
 
-When **Settings → Project defaults → Show experimental functions** is enabled, **Run > Flow** opens a two-pane graphical scenario-tree editor:
+**Run > Flow** opens a two-pane graphical scenario-tree editor. To change or run a Flow, turn on **Settings → Project defaults → Experimental functions**:
 
 - **Left pane (Process groups):** user-defined directory groups and `↻ Loop` containers (yearly or convergence feedback loops) that can be added, inserted in the middle, renamed (double-click or `✎`), reordered, collapsed, or deleted.
 - **Right pane (Scenario tree):** switches between **Selected group** (default, with clickable upstream/downstream portal pills and arrows) and **All groups**. Sequential steps stack vertically downward and sibling branches sit side-by-side horizontally. Boxes can be dragged within their group with 20 px grid & column/row magnetic snapping (**Auto-layout** resets manual positions), copied and pasted onto one or multiple branches, and connected via dashed side-feed arrows (e.g. extracting a CO₂ cap dual price into another branch) that route around intermediate cards.

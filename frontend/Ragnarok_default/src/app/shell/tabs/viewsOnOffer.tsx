@@ -20,6 +20,8 @@ export interface ViewEntry {
   action?: FunctionMenu['action'];
   /** True when every item of this function is marked experimental. */
   experimental?: boolean;
+  /** True when it is experimental and the switch is off: still in its place and can be opened, but its changes and runs are refused. */
+  off?: boolean;
 }
 export interface Part { id: PartId; label: string; views: ViewEntry[] }
 export interface Group {
@@ -45,18 +47,22 @@ const EXTERNAL_ICON = lineIcon(<>
   <circle cx="10" cy="9.8" r="1.7" />
 </>);
 
-const entryOf = (f: FunctionMenu): ViewEntry => ({
-  id: f.id,
-  label: f.label,
-  hint: f.hint,
-  icon: f.icon,
-  tabs: tabsOf(f),
-  action: f.action,
-  experimental: isExperimentalFunction(f.id, f.items.map((i) => i.id)) || undefined,
-});
+const entryOf = (f: FunctionMenu, showExperimental: boolean): ViewEntry => {
+  const experimental = isExperimentalFunction(f.id, f.items.map((i) => i.id)) || undefined;
+  return {
+    id: f.id,
+    label: f.label,
+    hint: f.hint,
+    icon: f.icon,
+    tabs: tabsOf(f),
+    action: f.action,
+    experimental,
+    off: (experimental && !showExperimental) || undefined,
+  };
+};
 
 export interface ViewsOnOfferOptions {
-  /** Include functions whose items are all marked experimental (default true when omitted). */
+  /** The switch of the experimental functions (default true when omitted). Off greys them; it takes nothing out of the menus. */
   showExperimental?: boolean;
 }
 
@@ -68,20 +74,16 @@ export function viewsOnOffer(
   const modules = external.filter((m) => m.enabled).map((m) => m.manifest).sort((a, b) => (a.order ?? 200) - (b.order ?? 200));
   const ofPart = (id: string): ViewEntry[] => modules.filter((m) => partOfManifest(m.area) === id)
     .map((m) => ({ id: m.id, label: m.label, hint: m.hint ?? m.label, icon: EXTERNAL_ICON, tabs: [m.id] }));
-  const keep = (v: ViewEntry) => showExperimental || !v.experimental;
   const functions = (group: string, part?: string) => FUNCTIONS
     .filter((f) => menuOf(f).group === group && menuOf(f).part === part)
-    .map(entryOf)
-    .filter(keep);
+    .map((f) => entryOf(f, showExperimental));
   return {
     groups: GROUPS.map(({ id, label, parts }) => ({
       id,
       label,
-      parts: parts
-        .map((p) => ({ ...p, views: [...functions(id, p.id), ...ofPart(p.id)] }))
-        .filter((p) => showExperimental || p.views.length > 0),
+      parts: parts.map((p) => ({ ...p, views: [...functions(id, p.id), ...ofPart(p.id)] })),
       views: [...functions(id), ...(parts.length > 0 ? [] : ofPart(id))],
-    })).filter((g) => showExperimental || viewsOf(g).length > 0),
-    single: RIGHT_PARTS.flatMap((id) => FUNCTIONS.filter((f) => f.id === id).map(entryOf)).filter(keep),
+    })),
+    single: RIGHT_PARTS.flatMap((id) => FUNCTIONS.filter((f) => f.id === id).map((f) => entryOf(f, showExperimental))),
   };
 }
