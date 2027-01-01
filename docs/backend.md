@@ -2651,9 +2651,12 @@ into `backend/app/main.py` and the plugin/module install routers:
 
 ## 18. Flow — `/api/flow*` (Experimental)
 
-**Modules:** `backend/run/flow/{schema,store,engine,routes}.py`; MCP wrappers in
+**Modules:** `backend/run/flow/{schema,store,engine,routes}.py`, and for the cases of modules
+`cases.py` (the differences of a case: found, applied, compared), `boxes.py` (modules and cases as boxes of a
+Flow) and `routes_cases.py`; MCP wrappers in
 `backend/mcp/tools/run/flow.py` (`get_flow`, `save_flow`, `plan_flow`, `run_flow`,
-`export_flow`, `import_flow`). Registered as experimental (`run-flow`) in
+`export_flow`, `import_flow`, `list_flow_modules`, `add_flow_module`, `add_flow_case`, `change_flow_case`,
+`compare_flow_cases`, `delete_flow_case`, `apply_flow_case`). Registered as experimental (`run-flow`) in
 `backend/data/config/experimental.json`.
 
 - Persists the project's Flow definition (process groups, `↻ Loop` containers,
@@ -2661,6 +2664,9 @@ into `backend/app/main.py` and the plugin/module install routers:
   in `project.db` `_app_state` (`ragnarok:flow:definition`).
 - `GET /api/flow`, `PUT /api/flow`, `POST /api/flow/plan`, `POST /api/flow/run`,
   `GET /api/flow/export`, `POST /api/flow/import`.
-- `PUT /api/flow`, `POST /api/flow/run` and `POST /api/flow/import` answer 400 while `showExperimental` is off (`routes` of the register).
-- All 6 MCP tools are gated by `backend/mcp/experimental.py`: refused when
+- Modules and cases ([plan-flow-cases.md](./plan-flow-cases.md)): `GET`/`POST /api/flow/modules`, `POST /api/flow/cases/add`,
+  `/change`, `/delete`, `/compare`, `/apply`. With `flow` in the body they work on that Flow and save nothing. Only `/apply`
+  writes into the project.
+- `PUT /api/flow`, `POST /api/flow/run`, `POST /api/flow/import` and every change of modules and cases answer 400 while `showExperimental` is off (`routes` of the register).
+- All MCP tools of Flow are gated by `backend/mcp/experimental.py`: refused when
   `showExperimental` is off, and executed with an `experimentalWarning` when on.

@@ -44,6 +44,8 @@ Hook kinds, in the order a run reaches them:
     (:mod:`backend.app.retirement.parts`).
 ``expansion_part``
     The same for the one calculation of expansion (:mod:`backend.app.expansion.parts`).
+``flow_module``
+    Not a step of a run: ``fn() -> FlowModule``, what the module offers to Flow: its inputs, of which a Flow holds cases (:mod:`backend.run.flow.cases`).
 ``option_choices``
     ``fn() -> [row]``: options of a run as rows with ``path`` and, where only some words are allowed, ``allowed``; ``backend/app/required_inputs/choices.py`` refuses
     any other word.
@@ -91,7 +93,7 @@ _log = logging.getLogger(__name__)
 
 #: Where the engine asks the parts besides the kinds above: see :mod:`.engine_hooks`, which also runs them.
 ENGINE_KINDS = ("workbook_upgrade", "model_check", "horizon_step", "solve_loop", "after_solve", "time_axis", "stored_results")
-KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", "outage_part", "log_part", "option_choices", "health", *ENGINE_KINDS)
+KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", "outage_part", "log_part", "option_choices", "health", "flow_module", *ENGINE_KINDS)
 #: Kinds whose hooks return keys of the result.
 PAYLOAD_KINDS = ("study", "post_solve", "after_solve")
 
@@ -178,6 +180,33 @@ class RunContext:
             "contingency": self.contingency_enabled,
         }
         return [k for k, v in names.items() if v]
+
+
+Sheets = dict[str, list[dict[str, Any]]]
+
+
+@dataclass(frozen=True)
+class FlowModule:
+    """What a module offers to Flow (hook kind ``flow_module``): the inputs of which a Flow can hold cases, and what is solved below one."""
+
+    module_id: str
+    label: str
+    #: Its own sheets. *Show all* and *Keep the values of now* take them whole.
+    sheets: tuple[str, ...] = ()
+    #: Sheet -> the columns that together are the name of a row. A sheet that is not here has ``name``.
+    keys: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    #: Its settings, by their names in the run settings.
+    settings: tuple[str, ...] = ()
+    entry: str = ""  # its entry in the experimental register; empty = it is not experimental
+    #: What a solve box below it solves (the name of the run choice) and the block of options that ``enabled`` switches on. Empty: what the box says already.
+    solves: str = ""
+    option: str = ""
+    #: ``fn(model) -> sheet -> names``: its rows in the sheets that it shares with others.
+    rows: Callable[[Sheets], dict[str, set[str]]] | None = None
+    #: ``fn(sheet, rows) -> rows``: the same rows with the names that the user may leave blank filled in.
+    named: Callable[[str, list[dict[str, Any]]], list[dict[str, Any]]] | None = None
+    #: ``fn(model before, model after) -> what is wrong now and was not before``, one sentence each.
+    check: Callable[[Sheets, Sheets], list[str]] | None = None
 
 
 @dataclass(frozen=True)

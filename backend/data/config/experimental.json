@@ -345,6 +345,11 @@
       "routes": [
         "PUT /api/flow",
         "POST /api/flow/run",
+        "POST /api/flow/modules",
+        "POST /api/flow/cases/add",
+        "POST /api/flow/cases/change",
+        "POST /api/flow/cases/delete",
+        "POST /api/flow/cases/apply",
         "POST /api/flow/import"
       ],
       "mcp_tools": [
@@ -353,7 +358,14 @@
         "plan_flow",
         "run_flow",
         "export_flow",
-        "import_flow"
+        "import_flow",
+        "list_flow_modules",
+        "add_flow_module",
+        "add_flow_case",
+        "change_flow_case",
+        "compare_flow_cases",
+        "delete_flow_case",
+        "apply_flow_case"
       ]
     },
     {

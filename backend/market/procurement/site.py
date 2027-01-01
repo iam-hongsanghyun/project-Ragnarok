@@ -207,6 +207,13 @@ def take_out(model: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     return out, notes
 
 
+def own_rows(model: dict[str, Any]) -> dict[str, set[str]]:
+    """What belongs to the sites in the sheets of the model: their buses and what stands on them, by sheet."""
+    sites = read(model).sites
+    buses = {b for s in sites for b in s.named} | set(came_along(model, sites))
+    return {"buses": buses, **{sheet: {text(r.get("name")) for r in rows_of(model, sheet) if set(ends_of(r)) & buses} for sheet in components(model)}}
+
+
 # ── a site from a few inputs ─────────────────────────────────────────────────
 
 def step_hours(model: dict[str, Any]) -> np.ndarray:

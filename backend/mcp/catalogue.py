@@ -611,6 +611,18 @@ AREAS: dict[str, Area] = {
                     ),
                 ),
                 (
+                    "compare several variants of one module, such as PPA prices in procurement, without a change of the project (cases in Flow, experimental)",
+                    (
+                        "list_flow_modules",
+                        "add_flow_module(module=procurement)",
+                        "add_flow_case",
+                        "change_flow_case",
+                        "compare_flow_cases",
+                        "run_flow(confirm=true)",
+                        "compare_procurement_cases",
+                    ),
+                ),
+                (
                     "build, branch, run and export a multi-stage project Flow (experimental)",
                     (
                         "get_flow",
