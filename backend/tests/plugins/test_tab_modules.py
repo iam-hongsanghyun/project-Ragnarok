@@ -93,10 +93,10 @@ def test_every_builtin_tab_of_the_screen_is_reserved() -> None:
     known = re.search(r"type KnownWorkspaceTab = ([^;]+);", (src / "app" / "types" / "index.ts").read_text(encoding="utf-8"))
     assert known
     tabs = set(re.findall(r"'([^']+)'", known[1]))
-    # The menus that shell/tabs/registry.ts lists; a function page has the tab `part/function`, which no module id can be.
-    registry = (src / "app" / "shell" / "tabs" / "registry.ts").read_text(encoding="utf-8")
+    # The menus of the register that the screen writes from its folders; a function page has the tab `part/function`, which no module id can be.
+    registry = (src / "app" / "register" / "generated.ts").read_text(encoding="utf-8")
     menus = [(src / f"{path}.tsx").read_text(encoding="utf-8") for path in re.findall(r"from '([\w/]+/menu)'", registry)]
-    views = {tab for text in menus for tab in re.findall(r"\btab: '([^']+)'", text)}
+    views = {tab for text in menus for tab in re.findall(r"\btab: '([^'.]+)'", text)}  # `page.tab` is a tab inside a page
     assert "MarketSim" in views and "Welcome" in tabs
     assert tabs | views <= tab_modules.RESERVED_IDS
 
