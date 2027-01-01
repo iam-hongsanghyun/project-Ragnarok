@@ -29,20 +29,18 @@ def option_problems(options: dict[str, Any], model: dict[str, Any] | None = None
                 raw = row.get(key) if isinstance(row, dict) else None
                 if (raw is None or raw == "") and not needed:
                     continue
-                if number(raw, None) is None:
+                if number(raw, None) is None and (raw is None or raw == ""):  # a text is refused with the other unreadable values
                     problems.append(f"Investment periods, row {i + 1}: {key} {raw!r} is not a number.")
         rate = pathway.get("socialDiscountRate")
         if rate is not None and rate != "" and (number(rate, None) is None or number(rate) <= -1):
             problems.append(f"Investment periods: socialDiscountRate {rate!r} is not a number above -1 (0.03 is 3 %; at -100 % a later year has no finite weight).")
-    sampling = options.get("samplingConfig") or {}
-    if sampling.get("enabled"):
-        for key, least in (("blockSize", 1), ("blockCount", 1), ("gapSnapshots", 0)):
-            raw = sampling.get(key)
-            if raw is None or raw == "":
-                continue
-            value = number(raw, None)
-            if value is None or value < least or value != int(value):
-                problems.append(f"Sampled blocks: {key} {raw!r} is not a whole number of at least {least}.")
+    stochastic = options.get("stochasticConfig") or {}
+    if stochastic.get("enabled"):
+        names = [str(s.get("name") or "").strip() for s in stochastic.get("scenarios") or [] if isinstance(s, dict)]
+        if len(names) < 2:
+            problems.append(f"Stochastic scenarios: a run needs at least two, and {len(names)} is given. Enter them in Market > Horizon > Stochastic (stochasticConfig.scenarios).")
+        if twice := sorted({n for n in names if n and names.count(n) > 1}):
+            problems.append(f"Stochastic scenarios: {', '.join(twice)} is there more than once. Give each scenario a name of its own (stochasticConfig.scenarios).")
     return [*missing_inputs(options, model, scenario), *problems]
 
 

@@ -690,12 +690,23 @@ class RagnarokClient:
         ]
         return await self.patch_sheet(sheet, ops)
 
+    async def component_names(self, sheet: str) -> list[str]:
+        """The names in a sheet; a sheet that the model does not have holds none."""
+        try:
+            page = await self.get_sheet_page(sheet, offset=0, limit=10_000_000)
+        except RagnarokAPIError as exc:
+            if exc.status != 404:
+                raise
+            return []
+        return [str(r.get("name")) for r in (page or {}).get("rows", [])]
+
     async def delete_components(self, sheet: str, names: list[str]) -> Any:
-        idxs = await self._row_indices(sheet, names)
-        if not idxs:
-            return {"deleted": 0}
-        await self.patch_sheet(sheet, [{"op": "deleteRows", "rows": idxs}])
-        return {"deleted": len(idxs)}
+        there = [str(r.get("name")) for r in ((await self.get_sheet_page(sheet, offset=0, limit=10_000_000)) or {}).get("rows", [])]
+        idxs = [i for i, n in enumerate(there) if n in {str(x) for x in names}]
+        absent = [n for n in names if str(n) not in there]
+        if idxs:
+            await self.patch_sheet(sheet, [{"op": "deleteRows", "rows": idxs}])
+        return {"deleted": len(idxs), **({"notFound": absent} if absent else {})}
 
     async def transform_series(self, sheet: str, op: str, **params: Any) -> Any:
         body = self._sid_body({"op": op})

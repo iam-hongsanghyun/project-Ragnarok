@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from .choices import documented, stated
+from .choices import _value_fault, documented, stated
 from .message import is_given
 
 _CHECKED_WITH_THEIR_ROWS = ("options.carbonPriceSchedule[]", "options.pathwayConfig.", "options.samplingConfig.")
@@ -79,10 +79,8 @@ def _fault(row: dict[str, Any], label: str, value: Any) -> str:
         bad = next((v for v in value if _as_number(v) is None), None) if isinstance(value, list) else value
         return f"{what} holds {bad!r}, which is no number. Correct it{where}." if bad is not None or not isinstance(value, list) else ""
     found = _as_number(value)
-    if found is None:
-        return f"{what} is {value!r}, which is no number. Correct it{where}."
-    if kind == "integer" and field.count(".") > 1 and found != int(found):
-        return f"{what} is {value!r}, which is no whole number. Correct it{where}."
+    if found is None:  # a text and a part of a whole number: said by choices.py, which reads the type of every option
+        return "" if _value_fault(kind, value) else f"{what} is {value!r}, which is no number that can be calculated with. Correct it{where}."
     if (limit := RANGES.get(field.split(".", 1)[1])) and not limit[1](found):
         return f"{what} is {value!r}: it must be {limit[0]}. Correct it{where}."
     return ""

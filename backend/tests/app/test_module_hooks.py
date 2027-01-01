@@ -51,7 +51,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
 }
 
 #: pinned sha256 of ``json.dumps(module_hooks.registered(), sort_keys=True)``: the registered-surface anchor.
-REGISTERED_SURFACE_ANCHOR = "18695ba6228c95158c4e2d551d0244fcca95b897c19ab076891ab67c7827de70"
+REGISTERED_SURFACE_ANCHOR = "2dafbccb088d17eecf47619d3354afc2232902596e1574217de8bde3e4488606"
 
 
 def _anchor() -> str:
@@ -156,7 +156,7 @@ def test_discovery_loads_every_module_without_a_hardcoded_list() -> None:
     assert {name for _, name in mh.hook_modules()} == expected  # discovery finds exactly the hooks files
     registered_modules = {h["module"] for hooks in mh.registered().values() for h in hooks}
     # every directory that ships a hooks.py contributed at least one hook (module ids are the declared names)
-    assert len(registered_modules) >= len(expected) - 6  # bidding, contracts, prices and rules are "market-studies"; policy/constraints and policy/limits are "constraints"; storage/plants registers a plant type and market/companies/build_limits a reader, tools/data/databases/openmeteo_renewable its operations on the log, and no hook
+    assert len(registered_modules) >= len(expected) - 7  # bidding, contracts, prices and rules are "market-studies"; policy/constraints and policy/limits are "constraints"; storage/plants registers a plant type and market/companies/build_limits a reader, tools/data/databases/openmeteo_renewable and tools/forge their operations on the log, and no hook
     assert {"reserves", "stochastic", "market-studies", "company", "adequacy", "constraints"} <= registered_modules
 
 

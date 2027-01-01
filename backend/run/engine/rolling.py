@@ -70,6 +70,10 @@ def parse_rolling_config(raw: dict[str, Any] | None) -> RollingHorizonConfig:
     if o_hours is not None and (o_hours < 0 or (h_hours is not None and o_hours >= h_hours)):
         raise HTTPException(status_code=400, detail="rollingConfig.overlapHours must satisfy 0 <= overlap < horizon.")
     settings = from_table("project_settings.run_settings").reader().BY_KEY  # a run that states no window takes the defaults of the Settings
+    if h_hours is None and o_hours is not None and raw.get("horizonSnapshots") in (None, ""):  # a stated overlap is in hours, so the window is too
+        h_hours = float(settings["rollingWindowHours"].default)
+        if o_hours >= h_hours:
+            raise HTTPException(status_code=400, detail=f"rollingConfig.overlapHours is {o_hours:g} and the window has {h_hours:g} h, as no horizonHours is given: the overlap must be shorter than the window.")
     horizon = max(1, int(number(raw.get("horizonSnapshots"), settings["rollingWindowHours"].default)))
     overlap = max(0, int(number(raw.get("overlapSnapshots"), settings["rollingOverlapHours"].default)))
     if h_hours is not None:  # provisional counts at a 1 h step; resolve_rolling redoes them with the run's weights

@@ -7,6 +7,9 @@ endpoints with confidence. Also covers the new ``distinct_values``.
 """
 from __future__ import annotations
 
+import threading
+import time
+
 import pytest
 
 from backend.app.session import session_store as legacy
@@ -356,3 +359,22 @@ def test_upgrade_version_1_file(_dir) -> None:
     assert "_kv" not in tables_now and not any(t.startswith("sheet_") for t in tables_now)
     assert sq.read_kv(db, "example") == {"label": "E"} and sq.read_kv(db, "controls") is None
     assert sq.get_meta("old")["filename"] == "f.xlsx"
+
+
+def test_a_model_is_stored_while_another_request_reads_the_project(_dir) -> None:
+    """Windows does not replace a file that is open: the store waits for the reader and does not answer with an error."""
+    sq.save_model("busy", _model())
+    opened = threading.Event()
+
+    def read() -> None:
+        with sq._connect("busy") as conn:
+            conn.execute("SELECT name FROM _sheets").fetchall()
+            opened.set()
+            time.sleep(0.3)
+
+    reader = threading.Thread(target=read)
+    reader.start()
+    opened.wait()
+    sq.save_model("busy", {**_model(), "buses": [{"name": "new"}]})
+    reader.join()
+    assert sq.load_full_model("busy")["buses"] == [{"name": "new"}]

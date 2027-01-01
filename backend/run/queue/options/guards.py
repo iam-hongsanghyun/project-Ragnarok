@@ -58,9 +58,12 @@ def apply_model_dsl_fallback(model: dict[str, Any] | None, scenario: dict[str, A
     return out
 
 
-def window_problem(options: dict[str, Any] | None) -> str | None:
-    """The run window the solver will use is empty or inverted (``App.tsx`` first guard)."""
+def window_problem(options: dict[str, Any] | None, model: dict[str, Any] | None = None) -> str | None:
+    """The run window the solver will use is empty or inverted (``App.tsx`` first guard), or begins after the last snapshot."""
     opts = options or {}
+    rows = len((model or {}).get("snapshots") or [])
+    if rows and _num(opts.get("snapshotStart"), 0.0) >= rows:
+        return f"the snapshot window begins at row {opts['snapshotStart']} (snapshotStart, counted from 0), and the model has {rows} snapshots. Set the window in Market > Horizon > Window."
     start, end, count = opts.get("snapshotStart"), opts.get("snapshotEnd"), opts.get("snapshotCount")
     # Same precedence as network.build_network: snapshotCount wins, else end - start.
     if count in (None, ""):
@@ -137,6 +140,11 @@ def missing_problems(model: dict[str, Any] | None, scenario: dict[str, Any] | No
     return list(use("required_inputs.missing_inputs")(filled, model, scenario))
 
 
+def option_name_problem(options: dict[str, Any] | None) -> list[str]:
+    """Names of options that do not exist: what they state would be passed over."""
+    return use("options.validate_options_patch")(options or {})
+
+
 def outage_problem(model: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:
     """Generators without an outage rate or repair time in a study that draws outages."""
     try:
@@ -182,12 +190,18 @@ def start_problems(model: dict[str, Any] | None, scenario: dict[str, Any] | None
     extras = attempt(use("engine.parse_optimise_options"), options)
     if modes is not None:  # without the modes a module cannot tell whether it is in use
         attempt(use("engine.refuse_mode_combinations"), modes)
+        if modes.mga_enabled and (options.get("mgaConfig") or {}).get("slack") not in (None, ""):  # without one: a missing input
+            attempt(use("engine.mga_slack"), options["mgaConfig"])
+        if extras is not None and extras.risk_alpha is not None and not modes.stochastic.enabled:
+            problems.append("riskPreference (Risk, CVaR) weighs the scenarios of a stochastic run, and stochasticConfig is off. Turn it on in Market > Horizon > Stochastic or leave riskPreference out.")
         attempt(module_hooks.run_guards, module_hooks.RunContext(
             model=model or {}, scenario=scenario, options=options, oo=extras, pathway=modes.pathway, rolling=modes.rolling,
             stochastic=modes.stochastic, sampling=modes.sampling, sclopf_enabled=modes.sclopf_enabled, pf_enabled=modes.pf_enabled,
             contingency_enabled=modes.contingency_enabled, mga_enabled=modes.mga_enabled,
         ))
     attempt(use("network_engine.refuse_unreadable_curves"), model or {})
+    if model:
+        attempt(use("network_engine.time_units").refuse_absent, model)
     attempt(use("network_engine.cost_basis").refuse_overnight_without_rate, model or {})
     return problems
 
@@ -202,7 +216,8 @@ def run_input_problems(
     """
     problems: list[str] = []
     checks: tuple[Callable[[], str | list[str] | None], ...] = (
-        lambda: use("options.validate_options_patch")(options), lambda: use("engines.engine_problem")(options), lambda: window_problem(options), lambda: dsl_problem(scenario),
+        lambda: use("engines.engine_problem")(options), lambda: window_problem(options, model), lambda: option_name_problem(options),
+        lambda: use("scenarios.override_problems")(model or {}, (options or {}).get("modelOverrides")), lambda: dsl_problem(scenario),
         lambda: carrier_problem(model, scenario), lambda: value_problem(scenario), lambda: ramp_problem(model, options),
         lambda: missing_problems(model, scenario, options), lambda: outage_problem(model, options), lambda: start_problems(model, scenario, options),
     )

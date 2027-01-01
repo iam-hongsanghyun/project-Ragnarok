@@ -1,10 +1,13 @@
-"""The words an option may hold: a word that is none of them is refused, never replaced by another choice.
+"""The words and the numbers an option may hold: a word that is none of them, a text where a number stands and a number outside its range are refused,
+never replaced by another choice, by zero or by the nearest number.
 
 The words are ``allowed`` of the rows that the modules hand over as hooks of the kind ``option_choices``; the queue hands over the whole reference of the
-run options, so an option that is documented is checked, and a new one needs no line here.
+run options, so an option that is documented is checked, and a new one needs no line here. The type of a row says whether it holds a number, a whole number
+or a switch; ``least``, ``above`` and ``most`` are the range outside which the reader could not use the number as it is stated.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator
 from typing import Any
 
@@ -62,6 +65,42 @@ def choice_refusal(field: str, label: str, value: Any, allowed: list[Any]) -> st
     return f"{what} is {value!r}, which is not one of {', '.join(map(str, allowed))}. Choose one{where}."
 
 
+def _value_fault(kind: str, value: Any) -> str | None:
+    """Why ``value`` cannot be read as an option of the type ``kind``; ``None`` when it can, or when the type is not one of a single value."""
+    kind = kind.removesuffix(" | null")
+    if kind == "boolean":
+        return None if isinstance(value, bool) or (isinstance(value, int) and value in (0, 1)) else "is neither true nor false"
+    if kind not in ("number", "integer"):
+        return None
+    try:
+        read = math.nan if isinstance(value, bool) else float(value)
+    except (TypeError, ValueError):
+        read = math.nan
+    if math.isnan(read):
+        return "is no number"
+    return "is no whole number" if kind == "integer" and not read.is_integer() else None
+
+
+def _range_fault(row: dict[str, Any], value: Any) -> str | None:
+    """The range of ``row`` that the number ``value`` is not in."""
+    least, above, most = row.get("least"), row.get("above"), row.get("most")
+    read = float(value) if least is not None or above is not None or most is not None else 0.0
+    if least is not None and read < least:
+        return f"is below {least:g}, the least it can be"
+    if above is not None and read <= above:
+        return f"is not above {above:g}"
+    return f"is above {most:g}, the most it can be" if most is not None and read > most else None
+
+
+def value_refusal(field: str, label: str, value: Any, fault: str) -> str:
+    """The sentence that refuses a value which is no choice of words (see :func:`choice_refusal`)."""
+    from .inputs import input_at
+
+    about = input_at(field.removeprefix("options."))
+    what, where = (about.what, about.where) if about else (label, label)
+    return f"{what} is {value!r}, which {fault}. Correct it in {where}."
+
+
 def stated(root: str, at: dict[str, Any], below: str = "", rows: list[dict[str, Any]] | None = None) -> Iterator[tuple[dict[str, Any], str, Any]]:
     """``(documented option, label, value)`` of every cell in ``at`` that holds a value and is read. ``at`` is ``root`` (``options`` or ``scenario``) or, with
     ``below``, that block of it."""
@@ -80,11 +119,15 @@ def stated(root: str, at: dict[str, Any], below: str = "", rows: list[dict[str, 
 
 
 def _problems(root: str, at: dict[str, Any], below: str = "") -> list[str]:
-    """The unknown words in ``at`` (see :func:`stated`)."""
+    """What is wrong with the words, the numbers and the switches in ``at`` (see :func:`stated`)."""
     out = []
     for row, label, value in stated(root, at, below):
         field, allowed = row["path"], row.get("allowed")
-        if not allowed or field in ELSEWHERE:
+        if field in ELSEWHERE:
+            continue
+        if not allowed:
+            if fault := _value_fault(str(row.get("type")), value) or _range_fault(row, value):
+                out.append(value_refusal(field, label, value, fault))
             continue
         word = str(value).strip().lower() if field in ANY_CASE else str(value)
         if word not in (*allowed, *ALSO.get(field, ())):
@@ -93,7 +136,8 @@ def _problems(root: str, at: dict[str, Any], below: str = "") -> list[str]:
 
 
 def unknown_choices(options: dict[str, Any] | None, scenario: dict[str, Any] | None = None) -> list[str]:
-    """One sentence for each word in a run's options and scenario that is none of the allowed ones; a block that is switched off is not read."""
+    """One sentence for each word in a run's options and scenario that is none of the allowed ones, and for each value that cannot be read or used as
+    stated; a block that is switched off is not read."""
     return [*_problems("options", options or {}), *_problems("scenario", scenario or {})]
 
 

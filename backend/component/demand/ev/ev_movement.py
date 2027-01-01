@@ -23,6 +23,7 @@ Pure over the ``loads-p_set`` row shape; unit-tested analytically.
 from __future__ import annotations
 
 import functools
+import math
 from typing import Any
 
 import numpy as np
@@ -54,6 +55,13 @@ def check_inputs(fleet_size: float, kwh_per_vehicle_day: float | None, home_char
         if missing:
             raise ValueError(f"EV charging load: {what}. Enter it with the fleet in the EV demand tool.")
 
+    def within(value: Any, high: float, what: str) -> None:
+        if value is not None and not 0 <= value <= high:
+            raise ValueError(f"EV charging load: {what} must be {'from 0 to 1' if high == 1 else '0 or more'}, got {value:g}.")
+
+    within(fleet_size, math.inf, "fleetSize")
+    within(kwh_per_vehicle_day, math.inf, "kwhPerVehicleDay")
+    within(home_charging_share, 1, "homeChargingShare (share of the energy charged at home)")
     if not fleet_size > 0:
         return
     need(kwh_per_vehicle_day is None, "kwhPerVehicleDay (charging energy of a vehicle in a day, kWh) is required")
@@ -102,7 +110,7 @@ def ev_demand_adjustment(
     if fleet_size > 0:
         check_stamps(r.get(index_col, "") for r in rows)
     h_share, w_share = charging_shares(rows, cols, home_shares, work_shares, electric)
-    alpha = min(1.0, max(0.0, home_charging_share or 0.0))
+    alpha = home_charging_share or 0.0
     window_days = len(rows) * max(snapshot_weight, 1e-9) / HOURS_PER_DAY
     night, day, energy_mwh = charging_mw(tuple(str(r.get(index_col, "")) for r in rows), fleet_size, kwh_per_vehicle_day or 0.0, alpha, snapshot_weight,
                                          weights(home_profile, 24, "home_profile"), weights(work_profile, 24, "work_profile"))
@@ -136,7 +144,11 @@ def charging_shares(
     def shares(given: dict[str, float] | None) -> dict[str, float]:
         if not given:
             return energy_shares(rows, cols, electric)
-        picked = {c: max(0.0, float(given.get(c, 0.0))) for c in cols}
+        if below := [c for c, v in given.items() if float(v) < 0]:
+            raise ValueError(f"EV charging load: the share of {', '.join(below)} is below 0.")
+        if stray := [c for c in given if c not in cols]:
+            raise ValueError(f"EV charging load: no demand series is called {', '.join(stray)}.")
+        picked = {c: float(given.get(c, 0.0)) for c in cols}
         total = sum(picked.values())
         return {c: v / total if total > 0 else float(c in taking) / max(1, len(taking)) for c, v in picked.items()}
 

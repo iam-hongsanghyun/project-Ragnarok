@@ -33,7 +33,10 @@ def merge_network(req: MergeRequest) -> dict[str, Any]:
             raise HTTPException(status_code=404, detail=f"Run {req.otherRun!r} not found.")
         other = run.get("model") or {}
     else:
-        other = loaded_model(req.otherSessionId or "")
+        try:
+            other = loaded_model(req.otherSessionId or "")
+        except HTTPException as exc:
+            raise HTTPException(status_code=exc.status_code, detail=f"The other project (otherSessionId {req.otherSessionId!r}) holds no model.") from exc
     return merge_models(
         loaded_model(req.sessionId), other, scenario=req.scenario, options=req.options,
         components_to_skip=req.componentsToSkip, with_time=req.withTime,

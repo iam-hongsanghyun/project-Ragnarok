@@ -82,6 +82,8 @@ def set_rfnbo_config(session_id: str, cfg: dict[str, Any]) -> dict[str, Any]:
 
     if not _SAFE.match(session_id or ""):
         raise ValueError(f"Unsafe session id {session_id!r}.")
+    if unknown := rf.unknown_fields(cfg):
+        raise ValueError(f"rfnboConfig has no field {', '.join(unknown)}; it takes {', '.join(rf.normalise_config(None))}.")
     norm = rf.normalise_config(cfg)
     if model_store.set_app_state(session_id, {APP_STATE_KEY: json.dumps(norm)}, replace=False) is None:
         raise ValueError("No project is loaded in this session; load or build a model first.")

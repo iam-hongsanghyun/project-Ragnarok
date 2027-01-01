@@ -4,6 +4,8 @@ importer writes is what the solve uses. An importer is asked with a small made-u
 """
 from __future__ import annotations
 
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -296,3 +298,13 @@ def test_the_core_solves_what_a_tool_wrote_with_no_module_loaded(project: Projec
     done = post(project, "/api/transform/temporal", method="resample", offset="2h")["model"]
     with mh.isolated(empty=True):
         assert_allclose(cost(done), TOTAL, rtol=1e-6)
+
+
+def test_4_a_run_reads_the_log_of_forge_without_the_routes() -> None:
+    """A worker loads the hooks of the parts, not the routes. Without the operations of Forge there, no run after a capacity target could be stored."""
+    code = (
+        "from backend.app.hook_registry import module_hooks as mh; mh.load_modules(); from backend.app.log import kinds; "
+        "import sys; assert 'backend.app.main' not in sys.modules; [kinds.of(k) for k in ('capacity_target', 'capacity_extendable', 'round')]"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr[-800:]

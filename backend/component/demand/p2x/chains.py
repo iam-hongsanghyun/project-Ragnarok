@@ -54,6 +54,7 @@ REGISTRY_SHEET = "RAGNAROK_P2X"
 load_system_defaults = use("project_settings.load_system_defaults")
 is_electricity = use("results_engine.is_electricity")
 flags_of = use("results_engine.flags_of")
+yes_no = use("utils.yes_no")
 HOURS_PER_YEAR = float(load_system_defaults().get("simulation", {}).get("hours_in_year", 8760.0))
 
 #: Per derivative product: technology key, bus / carrier names, the other input and storage tech.
@@ -180,6 +181,17 @@ def _unit_row(role: str, label: str, sheet: str, row: Row, **extra: Any) -> dict
     return {"role": role, "label": label, "sheet": sheet, **{k: row[k] for k in keys if k in row}, **extra}
 
 
+def _unknown_keys(known: dict[str, Any], given: dict[str, Any], at: str = "") -> list[str]:
+    """The keys of ``given`` that the chain does not read. ``params`` is checked by its own table."""
+    out: list[str] = []
+    for key, value in given.items():
+        if key not in known:
+            out.append(f"{at}{key}")
+        elif isinstance(value, dict) and isinstance(known[key], dict) and known[key]:
+            out += _unknown_keys(known[key], value, f"{at}{key}.")
+    return out
+
+
 def build_chain(spec_in: dict[str, Any] | None, model: Model, *, project_rate: float | None = None) -> dict[str, Any]:
     """Build a P2X chain.
 
@@ -195,6 +207,9 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model, *, project_rate: f
     Raises:
         ValueError: a bad spec (unknown product, missing bus, name collision, bad profile ...), or a value the chain needs and the spec does not state.
     """
+    offtakes = {p: dict.fromkeys(("mode", "tonnesPerYear", "mw", "profile")) for p in ALL_PRODUCTS}
+    if unknown := _unknown_keys({**default_spec(), "offtake": offtakes}, {k: v for k, v in (spec_in or {}).items() if k != "currencyPerEur"}):
+        raise ValueError(f"The chain has no key {', '.join(unknown)}; get_p2x_chain_defaults (GET /api/p2x/chain/defaults) lists them.")
     spec = _merge(default_spec(), spec_in)
     if spec.pop("currencyPerEur", None) not in (None, ""):
         raise ValueError("currencyPerEur is no key of a chain: every value of params is in the currency of the project.")
@@ -335,7 +350,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model, *, project_rate: f
     water_m3_per_mwh = pe["water_use"] / 1000.0                                       # m3/MWh_el (1 m3 = 1000 kg)
     water_price = tech.need(P, "water", "supply_cost", "the electrolyser uses water") if water_m3_per_mwh else P["water"]["supply_cost"] or 0.0
     water_cost = water_m3_per_mwh * water_price                                       # currency/MWh_el
-    ely_ext = bool(el.get("extendable"))
+    ely_ext = yes_no(el.get("extendable"), "electrolyser.extendable")
     ely_capex = capex(ely_key, "capex", 1000.0, ely_ext, "the electrolyser")
     ely_name = nm("electrolyser")
     carrier("electrolysis")
@@ -356,10 +371,10 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model, *, project_rate: f
             ely["p_nom_max"] = _opt(el.get("pNomMax"))
     else:
         ely["p_nom"] = _fixed_size(el, "pNom", "the electrolyser", "MW of electricity")
-        if el.get("enforceMinLoad"):
+        if yes_no(el.get("enforceMinLoad"), "electrolyser.enforceMinLoad"):
             ely["committable"] = True
             ely["p_min_pu"] = round(tech.need(P, ely_key, "min_load", "enforceMinLoad is on") / 100.0, 6)
-    if el.get("enforceMinLoad") and ely_ext:
+    if yes_no(el.get("enforceMinLoad"), "electrolyser.enforceMinLoad") and ely_ext:
         warnings.append("Minimum load needs a fixed electrolyser size (committable and extendable are mutually exclusive): "
                         "the minimum load is NOT enforced; set extendable=false and pNom to enforce it (MIP).")
     sheets["links"].append(ely)
@@ -368,7 +383,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model, *, project_rate: f
     # ── H2 compression and storage ─────────────────────────────────────────────
     h2_store_bus = bus_names["h2"]
     if st["type"] != "none":
-        use_comp = bool(st.get("compressor"))
+        use_comp = yes_no(st.get("compressor"), "storage.compressor")
         store_tech = {"tank": "h2_storage_tank_bare" if use_comp else "h2_storage_tank", "cavern": "h2_storage_cavern"}[st["type"]]
         ps = P[store_tech]
         if use_comp:
@@ -391,7 +406,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model, *, project_rate: f
             components["h2_discharge"] = {"sheet": "links", "name": dis["name"]}
             summary.append(_unit_row("h2_discharge", "H2 store discharge", "links", dis))
         carrier("H2 store")
-        store_ext = bool(st.get("extendable"))
+        store_ext = yes_no(st.get("extendable"), "storage.extendable")
         store_capex = capex(store_tech, "capex", 1000.0, store_ext, "the H2 store")
         store: Row = {
             "name": nm("h2_store"), "bus": h2_store_bus, "carrier": "H2 store", "e_cyclic": True,
@@ -458,7 +473,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model, *, project_rate: f
         carrier(meta["link_carrier"])
         eta1 = 1.0 / h
         sy = spec["synthesis"].get(prod) or {}
-        syn_ext = bool(sy.get("extendable"))
+        syn_ext = yes_no(sy.get("extendable"), "synthesis.extendable")
         syn_capex = capex(meta["tech"], "capex", 1000.0 * eta1, syn_ext, f"the {prod} synthesis")
         size: dict[str, Any] = {"p_nom_extendable": True, "p_nom": 0.0}
         if syn_ext:
@@ -474,9 +489,9 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model, *, project_rate: f
         sheets[syn_sheet].append(synth)
         register(f"synth_{prod}", f"{meta['label']} synthesis", syn_sheet, synth, syn_capex, meta["tech"], "currency/MW_H2")
         ps_cfg = spec["productStorage"].get(prod) or {}
-        if ps_cfg.get("enabled"):
+        if yes_no(ps_cfg.get("enabled"), "productStorage.enabled"):
             pst = P[meta["storage"]]
-            tank_ext = bool(ps_cfg.get("extendable"))
+            tank_ext = yes_no(ps_cfg.get("extendable"), "productStorage.extendable")
             cost_name = "capex" if "capex" in pst else "capex_per_m3"
             per_mwh = capex(meta["storage"], cost_name, 1.0, tank_ext, f"the {prod} tank")
             if per_mwh is not None and cost_name == "capex_per_m3":   # liquid tank priced per m3 -> per MWh_LHV

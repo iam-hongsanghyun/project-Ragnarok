@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
@@ -11,6 +12,18 @@ build_plain = use("network_engine.build_plain")
 counts = use("network_engine.counts")
 to_workbook = use("network_engine.to_workbook")
 read_time = use("utils.read_time")
+
+
+def _position(snaps: pd.Index, bound: int | str, which: str) -> int:
+    """The position of ``start`` or ``end`` in the snapshots, ``end`` as the first one left out. Refuses a bound outside the model."""
+    if isinstance(bound, int):
+        if not 0 <= bound <= len(snaps):
+            raise HTTPException(status_code=400, detail=f"{which} {bound} is not a position in the model: it has {len(snaps)} snapshots, so 0 to {len(snaps)}.")
+        return bound
+    try:
+        return int(snaps.get_loc(read_time(bound, which))) + (which == "end")
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=f"{which} {bound!r} is not one of the model's snapshots ({snaps[0]} to {snaps[-1]}).") from exc
 
 
 def slice_model(
@@ -31,20 +44,15 @@ def slice_model(
     network = build_plain(model, scenario, options)
     before = counts(network)
     snaps = network.snapshots
+    if unknown := [b for b in buses or [] if str(b) not in network.buses.index]:
+        raise HTTPException(status_code=400, detail=f"The model has no bus {', '.join(map(repr, unknown))}.")
     sns: slice | None = None
     if start is not None or end is not None:
-        if isinstance(start, int) or isinstance(end, int) or (start is None and end is None):
-            sns = slice(start if isinstance(start, int) else None, end if isinstance(end, int) else None)
-        else:
-            try:
-                lo = snaps.get_loc(read_time(start, "start")) if start is not None else 0
-                hi = snaps.get_loc(read_time(end, "end")) + 1 if end is not None else len(snaps)
-            except (KeyError, ValueError) as exc:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Window end is not one of the model's snapshots ({snaps[0]} to {snaps[-1]}): {exc}",
-                ) from exc
-            sns = slice(lo, hi)
+        lo = 0 if start is None else _position(snaps, start, "start")
+        hi = len(snaps) if end is None else _position(snaps, end, "end")
+        if lo >= hi:
+            raise HTTPException(status_code=400, detail=f"The window is empty: start {start!r} is not before end {end!r}.")
+        sns = slice(lo, hi)
     try:
         sliced = network.slice_network(buses=buses or None, snapshots=sns)
     except Exception as exc:  # noqa: BLE001

@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from backend.app.utils.coerce import yes_no
+
 from .registry import Ctx, PlantError
 
 _AC = {"", "ac", "dc", "electricity", "elec", "power"}
@@ -115,6 +117,30 @@ def choice(spec: dict[str, Any], key: str, options: tuple[Any, ...] | list[Any],
     if value not in options:
         raise PlantError(f"{key} must be one of {list(options)}, got {value!r}.")
     return value
+
+
+def read_fields(spec: dict[str, Any], fields: list[dict[str, Any]]) -> None:
+    """Read the stated numbers, yes/no values and choices of ``spec`` as their field says, in place; a blank stays blank.
+
+    Raises:
+        PlantError: a text where a number belongs, a number below the minimum of its field, a word that is neither yes nor no, or an unknown option.
+    """
+    for f in fields:
+        key, value = f["key"], spec.get(f["key"])
+        if not stated(value):
+            continue
+        if f["kind"] == "bool":
+            try:
+                spec[key] = yes_no(value, key)
+            except ValueError as exc:
+                raise PlantError(str(exc)) from exc
+        elif f["kind"] == "select":
+            choice(spec, key, f["options"], f["label"])
+        elif f["kind"] == "number":
+            if isinstance(value, bool) or num(value, math.nan) != num(value, math.nan):
+                raise PlantError(f"{key} ({f['label']}) must be a number, got {value!r}.")
+            if f.get("min") is not None and num(value) < f["min"]:
+                raise PlantError(f"{key} ({f['label']}) must be {f['min']:g} or more, got {num(value):g}.")
 
 
 def rate(r: float | None) -> float:

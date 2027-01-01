@@ -368,3 +368,104 @@ def test_4_a_flow_solves_the_changed_model_with_the_settings_of_the_project(desk
     assert desk.post("/api/flow/run").status_code == 200
     sent = desk.sent[-1]
     assert_allclose(cost(run_pypsa(sent.model, sent.scenario or {}, sent.options or {})), 25 * (ENERGY - 240) + 700 * 240, rtol=1e-9)
+
+
+# ── a wrong run option is refused, the same by a dry run and a submission ────
+
+
+def _refused(desk: Desk, options: dict[str, Any], *words: str) -> None:
+    dry, run = desk.dry_run(options), desk.submit(options)
+    assert dry.status_code == run.status_code == 400 and not desk.sent, (dry.text[:300], run.text[:300])
+    for said in (dry.json()["detail"], run.json()["detail"]):
+        assert all(w in str(said) for w in words), said
+
+
+def test_2_a_text_for_a_number_is_refused(desk: Desk) -> None:
+    desk.store(one_day())
+    _refused(desk, {"rollingConfig": {"enabled": True, "horizonHours": 12, "overlapHours": "abc"}}, "overlapHours", "'abc'", "not a number")
+
+
+def test_2_an_option_that_does_not_exist_is_refused(desk: Desk) -> None:
+    desk.store(one_day())
+    _refused(desk, {"snapshotStrat": 3}, "snapshotStrat")
+
+
+def test_2_a_window_after_the_last_snapshot_is_refused(desk: Desk) -> None:
+    desk.store(one_day())
+    _refused(desk, {"snapshotStart": 30, "snapshotEnd": 40}, "snapshotStart", "24 snapshots")
+
+
+def test_5_a_window_that_runs_past_the_model_says_so(desk: Desk) -> None:
+    desk.store(one_day())
+    assert any("asked for 400 snapshots" in n for n in desk.solve({"snapshotStart": 0, "snapshotEnd": 400})["narrative"])
+
+
+def test_2_an_overlap_as_long_as_the_window_of_settings_is_refused(desk: Desk) -> None:
+    """An overlap alone takes the window of Settings; it was ignored before."""
+    desk.store(one_day())
+    _refused(desk, {"rollingConfig": {"enabled": True, "overlapHours": 200}}, "overlap")
+
+
+def test_2_a_scenario_override_of_a_column_that_does_not_exist_is_refused(desk: Desk) -> None:
+    desk.store(one_day())
+    _refused(desk, {"modelOverrides": [{"sheet": "generators", "name": "g", "column": "marginal_cst", "value": 5}]}, "modelOverrides[0]", "marginal_cst")
+
+
+def test_2_a_scenario_override_with_a_text_for_a_number_is_refused(desk: Desk) -> None:
+    desk.store(one_day())
+    _refused(desk, {"modelOverrides": [{"sheet": "generators", "name": "g", "column": "marginal_cost", "value": "abc"}]}, "g.marginal_cost", "'abc'")
+
+
+def test_2_a_stochastic_run_with_one_name_twice_is_refused(desk: Desk) -> None:
+    desk.store(one_day())
+    _refused(desk, {"stochasticConfig": {"enabled": True, "scenarios": [{"name": "a", "weight": 0.5}, {"name": "a", "weight": 0.5}]}}, "a is there more than once")
+
+
+def test_2_a_solver_option_that_the_solver_does_not_take_is_refused(desk: Desk) -> None:
+    desk.store(one_day())
+    _refused(desk, {"solverOptions": {"no_such_option": 1, "mip_rel_gap": "abc"}}, "no_such_option", "mip_rel_gap does not take 'abc'")
+
+
+def test_2_solver_options_that_are_a_list_are_refused(desk: Desk) -> None:
+    desk.store(one_day())
+    _refused(desk, {"solverOptions": [1]}, "solverOptions")
+
+
+def test_3_a_blank_lost_load_value_is_that_of_settings(desk: Desk) -> None:
+    desk.store(one_day(generator={"p_nom": 60}), {"loadSheddingCost": 700})
+    assert_allclose(cost(desk.solve({"enableLoadShedding": True, "loadSheddingCost": ""})), COST * (ENERGY - 240) + 700 * 240, rtol=1e-9)
+
+
+def test_2_losses_with_a_field_of_the_other_mode_are_refused(desk: Desk) -> None:
+    desk.store(one_day())
+    _refused(desk, {"transmissionLosses": {"mode": "secants", "segments": 3}}, "transmissionLosses.segments", "secants")
+
+
+def test_2_a_text_in_a_number_cell_of_the_model_is_refused(desk: Desk) -> None:
+    """The run took PyPSA's default, 0 MW, for it."""
+    desk.store(one_day(generator={"p_nom": "12,5"}))
+    _refused(desk, {}, "generators.p_nom", "'12,5'", "not a number")
+    day = one_day(generator={"p_nom": "1_000"})  # float() reads it, pandas does not
+    day["loads-p_set"][3]["l"] = "\u00a05"
+    desk.store(day)
+    _refused(desk, {}, "generators.p_nom", "'1_000'", "loads-p_set")
+
+
+def test_2_a_blank_hour_of_demand_is_refused_before_the_queue(desk: Desk) -> None:
+    day = one_day()
+    day["loads-p_set"][3]["l"] = ""
+    desk.store(day)
+    _refused(desk, {}, "loads-p_set", "1 of 24 snapshots")
+
+
+def test_2_a_time_limit_of_a_unit_that_is_not_there_is_refused_before_the_queue(desk: Desk) -> None:
+    desk.store(one_day() | {"RAGNAROK_TimeUnits": [{"component": "generators", "name": "zz", "attribute": "min_up_time", "value": 2, "unit": "hours"}]})
+    said = desk.submit()
+    assert said.status_code == 400 and "generators.zz" in said.json()["detail"], said.text
+
+
+def test_4_time_steps_that_are_no_dates_keep_their_labels() -> None:
+    model = one_day() | {"snapshots": [{"snapshot": "0"}, {"snapshot": "first"}]}
+    model.pop("loads-p_set", None)
+    model["loads"][0]["p_set"] = 1.0
+    assert [row["timestamp"] for row in run_pypsa(model, {}, {})["dispatchSeries"]] == ["0", "first"]

@@ -64,7 +64,7 @@ def add_load(book: Book, sheet: str, *, fleet_size: float, kwh_per_vehicle_day: 
     values = book.before(LOAD, sheet, "", names, mode)
     base = [{n: values[n][i] for n in names} for i in range(len(book.rows(sheet) or []))]
     home, work = ev_movement.charging_shares(base, names, home_shares, work_shares, electric(base))
-    alpha = min(1.0, max(0.0, home_charging_share or 0.0))
+    alpha = home_charging_share or 0.0
     default = ev_movement.charging_shares(base, names, None, None, electric(base))[0]
     parameters = {
         "fleet_size": fleet_size, "kwh_per_vehicle_day": kwh_per_vehicle_day, "home_charging_share": alpha, "step_hours": step_hours,

@@ -273,6 +273,8 @@ def sample_model(model: dict[str, Any], options: dict[str, Any] | None = None) -
     cfg = parse_sampling_config(options.get("samplingConfig"))
     if not cfg.enabled:
         raise ValueError("samplingConfig.enabled must be true to sample a workbook.")
+    if wrong := use("required_inputs.unknown_in")("samplingConfig", options["samplingConfig"]):
+        raise ValueError(" ".join(wrong))
     network, _notes = build_components(model, options)
     if isinstance(network.snapshots, __import__("pandas").MultiIndex):
         raise ValueError("Sampling is not available for a multi-period (pathway) workbook.")

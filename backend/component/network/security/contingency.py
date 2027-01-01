@@ -37,6 +37,46 @@ def refuse_unrated(model: dict[str, list[dict[str, Any]]]) -> None:
         raise ValueError(f"N-1 contingency analysis: {NO_RATING}. Enter s_nom on the lines and transformers sheet.")
 
 
+def refuse_unusable(config: dict[str, Any], model: dict[str, list[dict[str, Any]]], options: dict[str, Any]) -> None:
+    """Refuse, before the model is built, a study without a branch to take out, or whose rating, branches or snapshot the model does not have."""
+    _rating_factor(config)
+    refuse_no_branch("N-1 contingency analysis", config.get("branchOutages"), model)
+    if config.get("snapshot") not in (None, "", "peak"):
+        try:
+            times = use("network_engine.run_times")(model, options)
+        except ValueError:
+            return  # snapshots without dates: the run looks the position up itself
+        _snapshot(config["snapshot"], times)
+
+
+def refuse_no_branch(what: str, outages: Any, model: dict[str, list[dict[str, Any]]]) -> None:
+    """Refuse ``what`` on a model without a line or transformer to take out, or with ``outages`` that the model does not have."""
+    branches = {(cls, str(r["name"])) for cls, sheet in (("Line", "lines"), ("Transformer", "transformers")) for r in model.get(sheet) or [] if r.get("name")}
+    if not branches:
+        raise HTTPException(status_code=400, detail=f"{what}: the model has no line or transformer, so there is nothing to take out. Add one in the lines or transformers sheet.")
+    if outages:
+        use("engine.refuse_unknown_branches")(use("engine.parse_branch_outages")(outages) or (), branches)
+
+
+def _rating_factor(config: dict[str, Any]) -> float:
+    factor = 1.0 if config.get("ratingFactor") in (None, "") else number(config["ratingFactor"], None)
+    if factor is None or factor <= 0:
+        raise HTTPException(status_code=400, detail=f"contingencyConfig.ratingFactor {config['ratingFactor']!r} is not a number above 0 (1.2 = 120 % of s_nom).")
+    return factor
+
+
+def _snapshot(requested: Any, snapshots: pd.Index) -> Any:
+    """The snapshot that ``contingencyConfig.snapshot`` names, by its position in the window or by its date."""
+    if isinstance(requested, int) or (isinstance(requested, str) and requested.isdigit()):
+        if not 0 <= int(requested) < len(snapshots):
+            raise HTTPException(status_code=400, detail=f"contingencyConfig.snapshot is {requested}, and the run has the positions 0 to {len(snapshots) - 1}.")
+        return snapshots[int(requested)]
+    found = read_time(requested, "contingencyConfig.snapshot")
+    if found not in snapshots:
+        raise HTTPException(status_code=400, detail=f"contingencyConfig.snapshot {requested!r} is not a snapshot.")
+    return found
+
+
 def _above_zero(value: Any) -> bool:
     try:
         return float(value) > 0
@@ -64,9 +104,7 @@ def run_contingency(
     rating); a branch is overloaded above it. Loading stays in per cent of ``s_nom``.
     """
     config = config or {}
-    factor = 1.0 if config.get("ratingFactor") in (None, "") else number(config["ratingFactor"], None)
-    if factor is None or factor <= 0:
-        raise HTTPException(status_code=400, detail=f"contingencyConfig.ratingFactor {config['ratingFactor']!r} is not a number above 0 (1.2 = 120 % of s_nom).")
+    factor = _rating_factor(config)
     if factor != 1.0:
         notes.append(f"N-1: a branch counts as overloaded above {factor * 100:g} % of its s_nom.")
     rating = {(comp, name): mva for comp, frame in (("Line", network.lines), ("Transformer", network.transformers)) for name, mva in ratings(frame).dropna().items()}
@@ -83,14 +121,7 @@ def run_contingency(
         refuse_unknown_branches(outage_subset or (), set(network.passive_branches().index))
     # Evaluate at peak demand — the snapshot most likely to expose an overload.
     if requested not in (None, "", "peak"):
-        if isinstance(requested, int) or (isinstance(requested, str) and requested.isdigit()):
-            peak_snap = network.snapshots[int(requested)]
-        else:
-            peak_snap = read_time(requested, "contingencyConfig.snapshot")
-            if peak_snap not in network.snapshots:
-                raise HTTPException(
-                    status_code=400, detail=f"contingencyConfig.snapshot {requested!r} is not a snapshot."
-                )
+        peak_snap = _snapshot(requested, network.snapshots)
     elif len(network.loads):
         load_dense = network.get_switchable_as_dense("Load", "p_set")
         peak_snap = (

@@ -43,6 +43,7 @@ from backend.app.composites.registry import Ctx
 from backend.app.hook_registry.table import use
 
 PlantError = use("composites.registry_PlantError")
+yes_no = use("utils.yes_no")
 
 TYPE_ID = "hydro_cascade"
 WATER_CARRIER = "water"
@@ -179,7 +180,10 @@ def _parse_dam(row: dict[str, Any], names: list[str], default_bus: str, buses: s
     if travel != int(travel):
         raise PlantError(f"Dam {name!r}: travel time must be a whole number of hours (PyPSA's Link delay is an integer), got {travel:g}.")
     reservoir = _number(row, "reservoirM3", "reservoir volume") or 0.0
-    cyclic = bool(row.get("cyclicLevel"))
+    try:
+        cyclic = yes_no(row.get("cyclicLevel"), f"Dam {name!r}: cyclicLevel")
+    except ValueError as exc:
+        raise PlantError(str(exc)) from exc
     start, end = _number(row, "startVolumeM3", "start volume"), _number(row, "endVolumeM3", "end volume")
     for label, level in (("start", start), ("end", end)):
         if level is not None and level > reservoir:

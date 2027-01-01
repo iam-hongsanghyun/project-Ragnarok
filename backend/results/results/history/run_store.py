@@ -305,6 +305,15 @@ def _duration_seconds(started_at: Any, finished_at: Any) -> float | None:
     return round(seconds, 1) if seconds >= 0 else None
 
 
+def _log_points(model: dict[str, Any]) -> dict[str, Any]:
+    """The point of the log each part stood at. A log that cannot be read leaves them out: it must not cost the solved result."""
+    try:
+        return use("log_app.points_of")(model)
+    except Exception:  # noqa: BLE001
+        logger.exception("The run is stored without its points of the log, which cannot be read")
+        return {}
+
+
 def build_run_meta(name: str, bundle: dict[str, Any], size_bytes: int = 0) -> dict[str, Any]:
     """Compute the lightweight meta sidecar from a run bundle.
 
@@ -390,7 +399,7 @@ def build_run_meta(name: str, bundle: dict[str, Any], size_bytes: int = 0) -> di
         "totalDemandMwh": _run_demand_mwh(result, model),
         "tags": _nonstandard_tags(scenario, options, result),
         # The state of each part that the run was made with, as a point of the log (File > Log). Read from the model of the run, so every kind of run has it.
-        **({"logPoints": points} if (points := use("log_app.points_of")(model)) else {}),
+        **({"logPoints": points} if (points := _log_points(model)) else {}),
         # An MT run of the Chain module: it carries the plans a rolling run can follow.
         **({"chainStage": options["chainStage"].get("kind")} if isinstance(options.get("chainStage"), dict) else {}),
         **_chain_link(options),

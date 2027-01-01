@@ -241,6 +241,8 @@ def _turbine_params(spec: dict[str, Any], kind: str, warnings: list[str]) -> dic
     for name in ("min_load", "min_up_time", "min_down_time", "start_up_cost", "ramp_rate"):
         if out[name] is not None and out[name] < 0:
             raise PlantError(f"{kind}.{name} must be 0 or more, got {out[name]:g}.")
+    if out["min_load"] is not None and out["min_load"] > 1.0:
+        raise PlantError(f"{kind}.min_load is a share of the capacity (0.4 = 40 %) and cannot be above 1, got {out['min_load']:g}.")
     return out
 
 

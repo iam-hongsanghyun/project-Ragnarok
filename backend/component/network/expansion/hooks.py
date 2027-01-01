@@ -7,6 +7,7 @@ from typing import Any
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 from backend.component.network.expansion.iterative_expansion import (
+    refuse_unusable_links,
     run_iterative_expansion,
 )
 
@@ -15,6 +16,11 @@ between_electric = use("expansion_app.between_electric")
 register = use("expansion_app.register")
 
 MODULE = "line-expansion"
+
+
+def _guard(ctx: mh.RunContext) -> None:
+    if ctx.model and ctx.oo is not None and ctx.oo.iterative_expansion:
+        refuse_unusable_links(ctx.oo.iterative_expansion, ctx.model.get("links") or [])
 
 
 def _rounds(ctx: mh.RunContext, solve_kwargs: dict[str, Any]) -> tuple[str, str, str] | None:
@@ -31,4 +37,5 @@ register(Part(
     id="network", label="Network", components={"lines": "s_nom", "transformers": "s_nom", "links": "p_nom"}, owns=_owns, electric=lambda _component, _row, _grid: None,
     order=4, carriers="lines, transformers and links between two electric buses",
 ))
+mh.register("guard", "iterative-expansion-links", _guard, module=MODULE, order=62)
 mh.register("solve_loop", "iterative-expansion", _rounds, module=MODULE, order=10)

@@ -226,6 +226,17 @@ def _as_bool(value: Any) -> bool:
     return value is True or (isinstance(value, str) and value.strip().lower() in ("1", "true", "yes", "on"))
 
 
+def _loss_number(raw: dict[str, Any], key: str, read: type) -> Any:
+    """The number ``transmissionLosses.key``, above 0."""
+    try:
+        value = read(raw[key])
+    except (TypeError, ValueError):
+        value = None
+    if value is None or not value > 0:
+        raise HTTPException(status_code=400, detail=f"transmissionLosses.{key} is {raw[key]!r}, which is not a {'whole ' if read is int else ''}number above 0.")
+    return value
+
+
 def _parse_losses(raw: Any) -> bool | dict[str, Any]:
     if raw in (None, False, 0, "", "off", "none"):
         return False
@@ -233,6 +244,8 @@ def _parse_losses(raw: Any) -> bool | dict[str, Any]:
         return True
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         # PyPSA deprecates the bare int; translate it to the equivalent tangents dict.
+        if raw != int(raw) or raw < 1:
+            raise HTTPException(status_code=400, detail=f"transmissionLosses is {raw!r}, which is not a whole number of segments above 0.")
         return {"mode": "tangents", "segments": int(raw)}
     if isinstance(raw, dict):
         mode = str(raw.get("mode", "secants")).lower()
@@ -242,19 +255,23 @@ def _parse_losses(raw: Any) -> bool | dict[str, Any]:
                 detail=f"transmissionLosses.mode must be 'secants' or 'tangents', got {mode!r}.",
             )
         out: dict[str, Any] = {"mode": mode}
+        other = ("atol", "rtol", "max_segments", "maxSegments") if mode == "tangents" else ("segments",)
+        if unused := [k for k in other if raw.get(k) is not None]:
+            raise HTTPException(status_code=400, detail=f"transmissionLosses.{', '.join(unused)} belongs to the mode {'secants' if mode == 'tangents' else 'tangents'}, and the mode is {mode}.")
         if mode == "tangents":
-            seg = raw.get("segments")
-            if seg is None or int(seg) < 1:
+            if raw.get("segments") is None:
                 raise HTTPException(
                     status_code=400, detail="transmissionLosses tangents mode needs segments >= 1."
                 )
-            out["segments"] = int(seg)
+            out["segments"] = _loss_number(raw, "segments", int)
         else:
             for key in ("atol", "rtol"):
                 if raw.get(key) is not None:
-                    out[key] = float(raw[key])
-            if raw.get("max_segments", raw.get("maxSegments")) is not None:
-                out["max_segments"] = int(raw.get("max_segments", raw.get("maxSegments")))
+                    out[key] = _loss_number(raw, key, float)
+            for key in ("max_segments", "maxSegments"):
+                if raw.get(key) is not None:
+                    out["max_segments"] = _loss_number(raw, key, int)
+                    break
         return out
     raise HTTPException(status_code=400, detail="transmissionLosses must be a bool or a config object.")
 
@@ -278,6 +295,29 @@ def parse_branch_outages(raw: Any) -> tuple[tuple[str, str], ...] | None:
         if name.strip():
             out.append((comp, name.strip()))
     return tuple(dict.fromkeys(out)) or None
+
+
+def _refuse_unknown_highs_options(stated: dict[str, Any]) -> None:
+    """Refuse a raw option that HiGHS itself does not take: it answers such a name or value with an error that nobody reads, and solves without it (HTTP 400)."""
+    if not stated:
+        return
+    import highspy
+
+    highs = highspy.Highs()
+    highs.setOptionValue("output_flag", False)
+    bad = []
+    for name, value in stated.items():
+        if highs.getOptionValue(name)[0] != highspy.HighsStatus.kOk:
+            bad.append(f"{name} is no option of HiGHS")
+            continue
+        try:
+            taken = highs.setOptionValue(name, value) == highspy.HighsStatus.kOk
+        except TypeError:
+            taken = False
+        if not taken:
+            bad.append(f"{name} does not take {value!r}")
+    if bad:
+        raise HTTPException(status_code=400, detail=f"solverOptions: {'; '.join(bad)}. Correct it or leave it out.")
 
 
 #: ``options.crossover`` -> HiGHS ``run_crossover``.
@@ -365,6 +405,13 @@ def parse_optimise_options(options: dict[str, Any] | None, *, require_installed:
         if not big_m > 0:
             raise HTTPException(status_code=400, detail="committableBigM must be > 0.")
     thresholds = options.get("meshedThresholds")
+    try:
+        meshed = tuple(int(t) for t in thresholds) if thresholds else None
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail=f"meshedThresholds is {thresholds!r}, which is not a list of whole numbers.") from None
+    for key in ("solverOptions", "modelKwargs"):
+        if options.get(key) and not isinstance(options[key], dict):
+            raise HTTPException(status_code=400, detail=f"{key} is {options[key]!r}, which is not an object of names and values.")
     risk = options.get("riskPreference") or {}
     alpha = omega = None
     if risk:
@@ -381,6 +428,8 @@ def parse_optimise_options(options: dict[str, Any] | None, *, require_installed:
     nlpf = options.get("nonLinearPowerFlowAfterOptimise") or {}
     sclopf = options.get("securityConstrainedConfig") or {}
     two_stage = options.get("twoStage") or {}
+    if require_installed and solver == "highs" and not use_tz_highs:
+        _refuse_unknown_highs_options(options.get("solverOptions") or {})
     return OptimiseOptions(
         solver_name=solver,
         use_tz_highs=use_tz_highs,
@@ -390,7 +439,7 @@ def parse_optimise_options(options: dict[str, Any] | None, *, require_installed:
         linearized_unit_commitment=_as_bool(options.get("linearizedUnitCommitment")) or _as_bool(options.get("forceLp")),
         committable_big_m=big_m,
         cycle_basis_method=cycle or None,
-        meshed_thresholds=tuple(int(t) for t in thresholds) if thresholds else None,
+        meshed_thresholds=meshed,
         compute_infeasibilities=_as_bool(options.get("computeInfeasibilities")),
         model_kwargs=dict(options.get("modelKwargs") or {}),
         log_to_console=None if options.get("logToConsole") is None else _as_bool(options["logToConsole"]),

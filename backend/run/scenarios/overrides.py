@@ -13,7 +13,36 @@ Pure + no I/O so it is unit-tested directly.
 
 from __future__ import annotations
 
+import re
 from typing import Any
+
+from backend.app.hook_registry.table import use
+
+
+def override_problems(model: dict[str, list[dict[str, Any]]], overrides: Any) -> list[str]:
+    """One sentence for each override that has no cell in ``model`` or gives a text for a number: a run is refused for it, not solved without the change."""
+    schema = use("engine.component_schema")
+    number = use("utils.number")
+    out = []
+    for i, ov in enumerate(overrides if isinstance(overrides, list) else []):
+        given = ov if isinstance(ov, dict) else {}
+        where, (sheet, name, column) = f"modelOverrides[{i}]", (str(given.get(k) if given.get(k) is not None else "").strip() for k in ("sheet", "name", "column"))
+        if lacking := [k for k, v in (("sheet", sheet), ("name", name), ("column", column)) if not v]:
+            out.append(f"{where}: {', '.join(lacking)} is not given. A cell of a scenario needs its sheet, name and column.")
+            continue
+        rows = [r for r in model.get(sheet) or [] if isinstance(r, dict)]
+        row = next((r for r in rows if str(r.get("name")) == name), None)
+        if row is None:
+            out.append(f"{where}: the model has no {sheet} row named {name!r}, so there is no cell to change." if rows else f"{where}: the model has no sheet {sheet!r} with rows.")
+            continue
+        attributes = {a["attribute"]: a for a in (schema(sheet) or {}).get("attributes", [])}
+        if attributes and column not in attributes and not any(column in r for r in rows):
+            out.append(f"{where}: {sheet} has no column {column!r}.")
+            continue
+        kind, value = str((attributes.get(column) or {}).get("type") or ""), given.get("value")
+        if re.search(r"float|int|static|series", kind) and value not in (None, "") and number(value, None) is None and str(value).strip().lower() not in ("inf", "-inf", "infinity", "-infinity"):
+            out.append(f"{where}: {sheet} {name}.{column} is {value!r}, which is not a number.")
+    return out
 
 
 def apply_model_overrides(
@@ -23,8 +52,8 @@ def apply_model_overrides(
 
     Each override is ``{sheet, name, column, value}`` and patches the row whose
     ``name`` matches, on the named sheet. Overrides that reference a missing sheet
-    or component name are skipped (an override only edits an existing component —
-    it never invents rows). Only the touched sheets are copied; others are shared.
+    or component name change nothing (an override only edits an existing component —
+    it never invents rows), and the run is refused for them (:func:`override_problems`). Only the touched sheets are copied; others are shared.
     """
     if not overrides:
         return model

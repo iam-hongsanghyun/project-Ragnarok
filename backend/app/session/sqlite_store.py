@@ -40,6 +40,7 @@ import re
 import shutil
 import sqlite3
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -62,6 +63,9 @@ _SAFE_COL = re.compile(r"^[A-Za-z0-9_]+$")
 
 #: ``_project`` key holding the cost-basis migration report of a session (see :mod:`..pypsa.network.cost_basis`).
 MIGRATION_KV_KEY = "cost_basis_migration"
+
+#: How long a write waits for another request on the same project.
+BUSY_SECONDS = 5
 
 #: The template's instructions sheet: read by people, never stored as a model sheet.
 TEMPLATE_README_SHEET = "README"
@@ -118,7 +122,7 @@ def _connect(session_id: str, path: Path | None = None) -> Iterator[sqlite3.Conn
         # plugin storing the model while the UI persists controls). Without a
         # busy timeout a second writer fails instantly with "database is
         # locked" instead of waiting for the first to finish.
-        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute(f"PRAGMA busy_timeout={BUSY_SECONDS * 1000}")
         yield conn
         conn.commit()
     except Exception:
@@ -427,25 +431,39 @@ def save_model(
         own = app_state_mod.name_controls(app_state_mod.from_rows(model[app_state_mod.SHEET]), filename)
         model = {**model, app_state_mod.SHEET: app_state_mod.to_rows(own)}
     building = final.with_name(final.name + ".building")
-    _discard_db_files(building)
-    try:
-        meta = _build_db(
-            session_id, model, filename=filename, scenario_name=scenario_name, db_path=building,
-            migration_report=report,
-        )
-    except BaseException:
+    with _migration_lock(session_id):  # one writer at a time: they share the name of the file that is being built
         _discard_db_files(building)
-        raise
-    for sidecar in (final.with_name(final.name + "-wal"), final.with_name(final.name + "-shm")):
-        sidecar.unlink(missing_ok=True)
-    os.replace(building, final)
-    _discard_db_files(building)  # stray -wal/-shm of the temp name, if any
+        try:
+            meta = _build_db(
+                session_id, model, filename=filename, scenario_name=scenario_name, db_path=building,
+                migration_report=report,
+            )
+        except BaseException:
+            _discard_db_files(building)
+            raise
+        _swap_in(building, final)
+        _discard_db_files(building)  # stray -wal/-shm of the temp name, if any
     for path in _legacy_artifacts(session_id):
         if path.is_dir():
             shutil.rmtree(path, ignore_errors=True)
         else:
             path.unlink(missing_ok=True)
     return meta
+
+
+def _swap_in(ready: Path, final: Path) -> None:
+    """Put the finished db in the place of ``final``. Windows refuses this while another request reads the old one, which is over in a moment: wait for it as long as a writer does."""
+    until = time.monotonic() + BUSY_SECONDS
+    while True:
+        try:
+            for sidecar in (final.with_name(final.name + "-wal"), final.with_name(final.name + "-shm")):
+                sidecar.unlink(missing_ok=True)
+            os.replace(ready, final)
+            return
+        except PermissionError:
+            if time.monotonic() >= until:
+                raise
+            time.sleep(0.02)
 
 
 def _discard_db_files(db_path: Path) -> None:
@@ -1135,9 +1153,7 @@ def import_file(session_id: str, src: Path, filename: str = "") -> dict[str, Any
     except BaseException:
         _discard_db_files(staged)
         raise
-    for sidecar in (final.with_name(final.name + "-wal"), final.with_name(final.name + "-shm")):
-        sidecar.unlink(missing_ok=True)
-    os.replace(staged, final)
+    _swap_in(staged, final)
     _discard_db_files(staged)
     for path in _legacy_artifacts(session_id):
         if path.is_dir():

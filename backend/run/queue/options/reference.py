@@ -48,10 +48,24 @@ class RunOption:
     source: str = "ui"
     group: str = ""
     required: bool = False
+    #: The range outside which the reader could not use the number as stated; a run refuses it (``required_inputs/choices.py``).
+    least: float | None = None
+    above: float | None = None
+    most: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {k: v for k, v in asdict(self).items() if v not in (None, "", False) or k == "default"}
+        return {k: v for k, v in asdict(self).items() if v not in (None, "", False) or k == "default" or (k in ("least", "above", "most") and v is not None)}
 
+
+#: path below ``options.`` -> the range of the number, where the reader has one.
+_RANGES: dict[str, dict[str, float]] = {
+    "snapshotStart": {"least": 0}, "snapshotEnd": {"least": 0}, "snapshotWeight": {"least": 1}, "solverThreads": {"least": 0},
+    "rollingConfig.horizonSnapshots": {"least": 1}, "rollingConfig.overlapSnapshots": {"least": 0}, "rollingConfig.terminalSocPenalty": {"least": 0},
+    "samplingConfig.blockSize": {"least": 1}, "samplingConfig.blockCount": {"least": 1}, "samplingConfig.gapSnapshots": {"least": 0},
+    "mgaConfig.maxParallel": {"least": 1}, "powerFlowConfig.xTol": {"above": 0},
+    "iterativeExpansion.msqThreshold": {"least": 0}, "iterativeExpansion.minIterations": {"least": 0}, "iterativeExpansion.maxIterations": {"least": 1},
+    "iterativeExpansion.lineUnitSize": {"above": 0}, "iterativeExpansion.lineThreshold": {"least": 0, "most": 1},
+}
 
 #: Entries added by other modules (PyPSA-1.4 options, plugins). See :func:`register_options`.
 EXTRA_OPTIONS: list[RunOption] = []
@@ -107,7 +121,7 @@ _SCALARS: list[RunOption] = [
     RunOption("options.carbonPriceSchedule[].year", "integer", "Calendar year the price starts to apply.", None, "year", reader="run/engine/emission_charges/price.py"),
     RunOption("options.carbonPriceSchedule[].month", "integer", "Month of that year the price starts in (1 to 12): a fiscal year, a price by quarter or by month. Optional; absent = 1.", None, "month", reader="run/engine/emission_charges/price.py"),
     RunOption("options.carbonPriceSchedule[].price", "number", "Carbon price in that year.", None, "currency/tCO2", reader="run/engine/emission_charges/price.py"),
-    RunOption("options.modelOverrides[]", "object[]", "Per-run model cell patches applied to the run's model snapshot at submit time (never to the session). Each sets sheet[name].column = value on an EXISTING row; unknown sheet/name rows are skipped.", None, reader="backend/run/scenarios/overrides.py"),
+    RunOption("options.modelOverrides[]", "object[]", "Per-run model cell patches applied to the run's model snapshot at submit time (never to the session). Each sets sheet[name].column = value on an EXISTING row; a sheet, name or column the model does not have refuses the run.", None, reader="backend/run/scenarios/overrides.py"),
     RunOption("options.modelOverrides[].sheet", "string", "Sheet name, e.g. generators.", None, reader="backend/run/scenarios/overrides.py"),
     RunOption("options.modelOverrides[].name", "string", "Row 'name' to patch.", None, reader="backend/run/scenarios/overrides.py"),
     RunOption("options.modelOverrides[].column", "string", "Column (PyPSA attribute) to set, e.g. p_nom.", None, reader="backend/run/scenarios/overrides.py"),
@@ -596,6 +610,9 @@ def _all_entries() -> list[RunOption]:
         e.group = e.path.split(".")[1]
         entries.append(e)
     entries.extend(EXTRA_OPTIONS)
+    for e in entries:
+        for bound, value in _RANGES.get(e.path.removeprefix("options."), {}).items():
+            setattr(e, bound, value)
     return entries
 
 

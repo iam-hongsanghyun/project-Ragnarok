@@ -696,16 +696,17 @@ def complete(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """``(scenario, options)`` of a run: what the submitter states, and the project's own settings for the rest.
 
-    The currency is the project's; a submitter that states another one is refused.
+    The currency is the project's; a submitter that states another one is refused. A blank (``""``) is a value that is not stated, and so is a
+    lost load of ``null``.
 
     ``snapshotCount`` wins over ``snapshotEnd`` in a run, so the project's count is not added to a stated window.
     """
-    stated = options or {}
+    stated = {k: v for k, v in (options or {}).items() if v != "" and not (v is None and k in ("enableLoadShedding", "loadSheddingCost"))}
     sc_defaults, opt_defaults = payload_defaults(state)
     merged = project_currency.into_options({**opt_defaults, **stated}, project_currency.of_state(state))
     if "snapshotCount" not in stated and any(stated.get(k) is not None for k in ("snapshotStart", "snapshotEnd")):
         merged.pop("snapshotCount", None)
-    return {**sc_defaults, **(scenario or {})}, merged
+    return {**sc_defaults, **{k: v for k, v in (scenario or {}).items() if v != ""}}, merged
 
 
 def payload_defaults(state: dict[str, str] | None) -> tuple[dict[str, Any], dict[str, Any]]:

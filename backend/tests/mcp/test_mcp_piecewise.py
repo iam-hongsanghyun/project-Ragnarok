@@ -46,6 +46,7 @@ def test_tools_are_registered() -> None:
 
 def test_set_get_clear_round_trip(wired: RagnarokClient) -> None:
     async def go() -> None:
+        await wired.add_row("generators", {"name": "g1"})
         ref = await tp.describe_piecewise()
         assert ref["optionKey"] == "options.piecewiseOptions"
         assert any(c["sheet"] == SHEET for c in ref["curves"])
@@ -78,6 +79,9 @@ def test_set_get_clear_round_trip(wired: RagnarokClient) -> None:
 
 def test_invalid_input_is_reported_not_written(wired: RagnarokClient) -> None:
     async def go() -> None:
+        await wired.add_row("generators", {"name": "g1"})
+        zz = await tp.set_piecewise_curve("Generator", "zz", "marginal_cost", [[0, 0], [1, 1]], confirm=True)
+        assert "no row 'zz'" in zz["error"]
         assert "error" in await tp.set_piecewise_curve("Bus", "b", "marginal_cost", [[0, 0], [1, 1]], confirm=True)
         assert "error" in await tp.set_piecewise_curve("Generator", "g1", "p_nom", [[0, 0], [1, 1]], confirm=True)
         dup = await tp.set_piecewise_curve("Generator", "g1", "marginal_cost", [[0, 0], [0, 5], [1, 9]], confirm=True)

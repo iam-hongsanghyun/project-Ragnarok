@@ -41,6 +41,7 @@ from .components import (
     refuse_unknown_buses,
 )
 from .cost_basis import horizon_years, overnight_without_rate, schema_version
+from .force_lp import maintenance_under_force_lp
 from .legacy_window import apply_legacy_window
 from .load_shedding import add_load_shedding
 from .network_sheet import _apply_network_sheet, _peak_load_per_bus
@@ -78,8 +79,8 @@ fixed_cost = use("retirement_app.fixed_cost")
 
 __all__ = ["build_components", "build_network", "build_stored_network", "validate_model"]
 
-_TRUE_TOKENS = frozenset({"true", "1", "yes", "y", "t", "on"})
-_FALSE_TOKENS = frozenset({"false", "0", "no", "n", "f", "off"})
+_TRUE_TOKENS = frozenset({"true", "1", "1.0", "yes", "y", "t", "on"})
+_FALSE_TOKENS = frozenset({"false", "0", "0.0", "no", "n", "f", "off"})
 
 
 def _as_bool(value: Any, default: bool) -> bool:
@@ -482,6 +483,8 @@ def build_network(
                 if len(windowed) != len(full):
                     network.set_snapshots(windowed)
                 notes.append(f"Modelled {len(windowed)} snapshots (rows {start} → {stop} of {len(full)}).")
+                if raw_count not in (None, "") and start + count > len(full):
+                    notes.append(f"Warning: the window asked for {count} snapshots from row {start}, and the model ends after {len(full)}; the run models the {stop - start} there are.")
         _normalize_dynamic_snapshot_index_names(network)
 
     # A time-series sheet that skips snapshots the run actually models leaves NaN
@@ -575,12 +578,7 @@ def build_network(
         if maint:
             raise HTTPException(
                 status_code=400,
-                detail=(
-                    "Force-LP cannot relax scheduled maintenance: PyPSA has no switch for the maintainable binaries "
-                    f"({', '.join(maint[:4])}{'...' if len(maint) > 4 else ''}). Give them fixed dates (Chain -> Place maintenance), or run the visible workbook step "
-                    "'Relax maintenance' (Forge -> Operations; POST /api/model/relax-maintenance) to write maintainable = False, "
-                    "or turn Force-LP off."
-                ),
+                detail=maintenance_under_force_lp(maint),
             )
         notes.append(
             "Force-LP: committable binaries relaxed by PyPSA (linearized_unit_commitment); status, start-up and the "

@@ -31,6 +31,8 @@ from .shift import apply_demand_response, apply_price_elastic
 
 Model = dict[str, Any]
 
+yes_no = use("utils.yes_no")
+
 BUS_PREFIX = LOAD_BUS
 LINK_PREFIX = LOAD_LINK
 STORE_PREFIX = LOAD_STORE
@@ -40,15 +42,16 @@ ELASTIC_PREFIX = UNSERVED
 SHEETS = ("buses", "carriers", "loads", "links", "stores", "generators")
 
 
-def _given(config: dict[str, Any], key: str) -> float | None:
+def _given(config: dict[str, Any], key: str) -> Any:
+    """The value as entered, ``None`` for a blank; :mod:`.shift` checks that it is a number in its range."""
     value = config.get(key)
-    return None if value in (None, "") else float(value)
+    return None if value in (None, "") else value
 
 
 def shift_kwargs(config: dict[str, Any]) -> dict[str, Any]:
     """``options.demandResponseConfig`` -> :func:`.shift.apply_demand_response` keyword arguments."""
     return {
-        "enabled": bool(config.get("enabled")),
+        "enabled": yes_no(config.get("enabled"), "demandResponseConfig.enabled"),
         "loads": config.get("loads") or None,
         "shift_fraction": _given(config, "shiftFraction"),
         "max_shift_hours": _given(config, "maxShiftHours"),
@@ -63,11 +66,11 @@ def elastic_kwargs(config: dict[str, Any]) -> dict[str, Any]:
         config = {**config, **filled["demandResponseConfig"]}
     tiers = _given(config, "elasticTiers")
     return {
-        "enabled": bool(config.get("elasticEnabled")),
+        "enabled": yes_no(config.get("elasticEnabled"), "demandResponseConfig.elasticEnabled"),
         "loads": config.get("loads") or None,
         "fraction": _given(config, "elasticFraction"),
         "wtp_max": _given(config, "wtpMax"),
-        "tiers": None if tiers is None else int(tiers),
+        "tiers": tiers,
     }
 
 

@@ -414,3 +414,42 @@ def test_5_a_conversion_burns_the_gas_the_model_already_has(desk: Desk) -> None:
     assert said.status_code == 200, said.text
     assert len(desk.model()["generators"]) == 2
     assert_allclose(cost(desk.solve()), 30 * ENERGY, rtol=1e-6)
+
+
+def test_2_the_time_and_series_tools_name_what_they_cannot_use(desk: Desk) -> None:
+    desk.store(one_day())
+    series = "/api/session/series/loads-p_set/transform"
+    for path, body, word in (
+        ("/api/session/snapshots/retarget", {"start": "2030-06-03", "end": "2030-06-04", "stepHours": 0, "fill": "tile"}, "stepHours"),
+        ("/api/transform/sample", {"options": {"samplingConfig": {"enabled": True, "mode": "foo", "blockSize": 1, "blockCount": 2}}}, "samplingConfig.mode is 'foo'"),
+        (series, {"op": "scale", "factor": 2, "columns": ["zz"]}, "no column 'zz'"),
+        (series, {"op": "clip", "minValue": 5, "maxValue": 1}, "above the upper bound"),
+    ):
+        said = desk.post(path, **body)
+        assert said.status_code == 400 and word in said.json()["detail"], said.text
+
+
+def test_2_maintenance_that_cannot_be_placed_is_refused_at_submission(desk: Desk) -> None:
+    for need, options, word in (
+        ({}, {}, "maintenance_duration"),
+        ({"maintenance_duration": 2, "maintenance_events": 1, "maintenance_pu": -0.5}, {}, "maintenance_pu"),
+        ({"maintenance_duration": 2, "maintenance_events": 1, "maintenance_pu": 1}, {"forceLp": True}, "Force-LP cannot relax"),
+    ):
+        model = one_day()
+        model["generators"][0].update(maintainable=True, **need)
+        desk.store(model)
+        for said in (desk.submit(options), desk.dry_run(options)):
+            assert said.status_code == 400 and word in said.json()["detail"], said.text
+
+
+def test_2_a_conversion_refuses_a_size_below_zero_and_a_fuel_price_it_has_no_use_for(desk: Desk) -> None:
+    desk.store(one_day())
+    for body, word in (({"pNom": -1, "values": {"efficiency": 3}}, "pNom"), ({"pNom": 1, "values": {"efficiency": 3, "fuelCost": 2}}, "no fuelCost")):
+        said = desk.post("/api/build/conversion", templateId="heat_pump", **body)
+        assert said.status_code == 400 and word in said.json()["detail"], said.text
+
+
+def test_2_an_adjustment_says_which_line_had_nothing_to_act_on(desk: Desk) -> None:
+    desk.store(one_day())
+    line = {"sheet": "generators", "attribute": "p_nom", "action": "multiply", "amount": 100, "filters": [{"column": "name", "value": "zz"}]}
+    assert "no row of generators matches" in desk.post("/api/forge/adjust", adjustments=[line], apply=True).json()["notes"][0]

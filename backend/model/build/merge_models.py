@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 import pandas as pd
+import pypsa
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
@@ -34,6 +35,20 @@ def _leave_shared_carriers(base: Any, extra: Any) -> None:
     extra.remove("Carrier", shared)
 
 
+def _refuse_clashes(base: pypsa.Network, extra: pypsa.Network, skipped: list[str]) -> None:
+    """Refuse a component class to skip that does not exist, and name the components that both models have."""
+    known = {c.name: c for c in extra.components}
+    if unknown := [c for c in skipped if c not in known]:
+        raise HTTPException(status_code=400, detail=f"componentsToSkip has no component {', '.join(map(repr, unknown))}; it takes {', '.join(sorted(known))}.")
+    both = {
+        name: sorted(map(str, c.static.index.intersection(base.components[name].static.index)))
+        for name, c in known.items() if name not in (*skipped, "Carrier", "LineType", "TransformerType", "SubNetwork")
+    }
+    if both := {name: shared for name, shared in both.items() if shared}:
+        said = "; ".join(f"{name} {', '.join(shared)}" for name, shared in both.items())
+        raise HTTPException(status_code=400, detail=f"Both models have: {said}. Rename them in one of the models, or skip the component in the merge (componentsToSkip).")
+
+
 def merge_models(
     model: dict[str, list[dict[str, Any]]],
     other: dict[str, list[dict[str, Any]]],
@@ -51,6 +66,7 @@ def merge_models(
     base = build_plain(model, scenario, options)
     extra = build_plain(other, scenario, options)
     before = counts(base)
+    _refuse_clashes(base, extra, components_to_skip or [])
     if "Carrier" not in (components_to_skip or []):
         _leave_shared_carriers(base, extra)
     try:

@@ -3,12 +3,18 @@ from __future__ import annotations
 
 from typing import Any
 
+from fastapi import HTTPException
+
+from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 from backend.app.outages import parts
 
 from . import on_log as _on_log  # noqa: F401 - registers its operation
 
 is_variable_renewable = use("utils.is_variable_renewable")
+maintenance = use("outages_app.maintenance")
+view = use("outages_app.view")
+need_refusal = use("network_engine.maintenance_under_force_lp")
 WATER_BUS_UNIT = use("plants_generation.WATER_BUS_UNIT")
 
 
@@ -32,3 +38,27 @@ parts.register(parts.Part(
     note="In a chain a generator or a link only fails when it states forced_outage_rate and mean_time_to_repair (or a partial outage); without them it has no outage. A "
          "process never fails. The reliability studies after a solve need a rate and a repair time for every generator: its own, or the one of the study (outageMcConfig, elccConfig, convergenceConfig).",
 ))
+
+
+def _guard(ctx: mh.RunContext) -> None:
+    """Before the run: the maintenance that the solve is to place must be readable and possible, and Force-LP cannot place any."""
+    waiting = {*maintenance.needs(ctx.model or {})}
+    try:
+        for sheet in ("generators", "links", "processes"):
+            for row in (ctx.model or {}).get(sheet) or []:
+                at = (sheet, str(row.get("name")))
+                if " ".join(at) not in waiting:
+                    continue
+                stated = {c: view.planned(at, c, row.get(c)) for c in ("maintenance_duration", "maintenance_events", "maintenance_pu")}
+                if not stated["maintenance_duration"]:
+                    raise ValueError(
+                        f"{' '.join(at)}: maintainable is on and maintenance_duration (hours of one outage, above 0) is not given. "
+                        "Enter it in Model > Outages, or turn maintainable off."
+                    )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if waiting and ctx.options.get("forceLp"):
+        raise HTTPException(status_code=400, detail=need_refusal(sorted(waiting)))
+
+
+mh.register("guard", "maintenance-guard", _guard, module="generation/outages", order=34)

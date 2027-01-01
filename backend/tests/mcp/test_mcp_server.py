@@ -46,6 +46,9 @@ class FakeClient:
         self.calls.append(("get_meta",))
         return {"buses": 3, "carriers": ["wind", "solar"], "snapshots": 24}
 
+    async def get_config(self) -> dict:
+        return {"schema": {"components": {}}}
+
     async def run_setting_problems(self) -> list[dict]:
         return []
 

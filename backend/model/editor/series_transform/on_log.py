@@ -79,8 +79,11 @@ def transform(book: Book, sheet: str, op: str, body: dict[str, Any], columns: li
     Args:
         op: a name of :data:`OPS`.
         body: the fields of the request, which hold the amounts.
-        columns: only these assets; a name the sheet does not have is left out. ``None`` or empty: all.
+        columns: only these assets. ``None`` or empty: all.
         mode: ``replace`` takes the place of an earlier entry of the same kind on an asset, ``add`` acts on top of it.
+
+    Raises:
+        ValueError: a column that the sheet does not have, or a lower bound above the upper one.
     """
     kind, field = OPS[op]
     amount = 0.0 if field is None else float(body[field])
@@ -91,7 +94,11 @@ def transform(book: Book, sheet: str, op: str, body: dict[str, Any], columns: li
         parameters["wrap"] = bool(body["wrap"])
     if op == "clip":
         parameters |= {"min": body["minValue"], "max": body["maxValue"]}
+        if body["minValue"] is not None and body["maxValue"] is not None and body["minValue"] > body["maxValue"]:
+            raise ValueError(f"Transform clip: the lower bound (minValue {body['minValue']:g}) is above the upper bound (maxValue {body['maxValue']:g}).")
     wanted = set(columns or ())
+    if absent := sorted(wanted - set(book.names(sheet))):
+        raise ValueError(f"The sheet {sheet} has no column {', '.join(map(repr, absent))}.")
     names = [n for n in book.names(sheet) if n != "period" and (not wanted or n in wanted)]
     component = component_of(sheet)
     # The assets of a sheet such as RAGNAROK_FuelPrices are its own columns; they have no row.

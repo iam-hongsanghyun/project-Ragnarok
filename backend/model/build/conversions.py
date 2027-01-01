@@ -108,6 +108,8 @@ def with_values(template: dict[str, Any], values: dict[str, Any] | None) -> dict
             raise ValueError(f"values.{key} {value!r} is not a number.")
     if "efficiency2" in stated and not template.get("output2"):
         raise ValueError(f"{template['id']} has one output, so it has no efficiency2.")
+    if not template["input"].get("fuel") and (idle := [k for k in ("fuelCost", "co2") if k in stated]):
+        raise ValueError(f"{template['id']} burns no fuel, so it has no {' and no '.join(idle)}. The price of its input comes from what supplies its input bus.")
     if not stated.get("efficiency", 1.0) > 0 and template["capacityBasis"] == "electricity":
         raise ValueError("values.efficiency must be above 0: the size and the cost are per MW of electricity and are divided by it.")
     return {**template, "efficiency": 1.0, **stated}
@@ -167,6 +169,8 @@ def build_conversion_fragment(
         asked["capitalCost"] = f"the capital cost (currency per MW of {template['capacityBasis']})"
     elif p_nom is None:
         raise ValueError(f"{template['label']}: enter the capacity (pNom, MW of {template['capacityBasis']}) in Build > Add conversion technology, or let the solver size it.")
+    elif p_nom < 0:
+        raise ValueError(f"{template['label']}: the capacity (pNom, MW of {template['capacityBasis']}) cannot be below 0, got {p_nom:g}.")
     _needed(template, asked)
     buses = model.get("buses") or []
     anchor = next((b for b in buses if cell_text(b.get("name")) == anchor_bus), None)
