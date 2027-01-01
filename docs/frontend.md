@@ -871,14 +871,16 @@ Displays the four sub-tab labels with optional issue or validation badges.
 
 The run box, drawn from `useRunBox`. It returns `null` while the box is closed; a click on the backdrop is *Cancel*.
 
-- **Page 1, `ChoicePage`**: what to solve (one), how, and what to add. `useRunBox.openBox()` pushes the model and the settings, reads
-  `GET /api/session/run-choices`, and chooses the row of the open page if it can run, else the grid. Each press asks the list again. Rows are
+- **Page 1, `ChoicePage`**: the one thing the run solves, a radio list. `useRunBox.openBox()` pushes the model and the settings, reads
+  `GET /api/session/run-choices`, and chooses the row of the open page if it can run, else the grid; with two things to solve on in the project
+  (`several`) it chooses none. Each press asks the list again. Rows are
   `chosen`, `possible` or `off` (`data-state`); an `off` row shows its reasons and a link to its page.
-- **Page 2**: the conditions, with the choice as title. An action the choice does not have is absent and named with the reason (`row.without`).
+- **Page 2**: the conditions, with the choice as title. `ConditionRows` shows the rows that the choice takes (`accepted`) and any that is on and not
+  taken, which holds the run back. `FlowConditions` shows the name of the Flow and the number of solves to be made. An action the choice does not have is absent and named with the reason (`row.without`).
 
 Everything in the box is a draft. `start` (`RunStart`: the choice, its way, the option blocks it changes, `forceLp`, `dryRun`) is handed to
 `useRunSubmit` or `useScenarios`; `useRunControls.captureChoice` puts it over the live settings for the body of the run, and `applyChoice` stores it in
-the settings of the pages. The way is `queue`, `chain` (`/api/queue` with `chainRun: true`) or `companies` (`/api/market/runs`).
+the settings of the pages. The way is `queue`, `chain` (`/api/queue` with `chainRun: true`), `companies` (`/api/market/runs`) or `flow` (`/api/flow/run`, then the page of Flow opens).
 
 #### `RunningMenu`
 

@@ -212,7 +212,7 @@ deploying the backend on a server requires no plugin changes.
 
 3. RUN
    Run button → RunDialog (modal)
-   → first what to solve, how, and what to add (GET /api/session/run-choices), then the conditions
+   → first the one thing to solve (GET /api/session/run-choices), then the conditions it takes
    → user picks snapshotStart/End, snapshotWeight, carbonPrice, dryRun
 
    POST /api/session/model/static   the GUI syncs its workbook into the session
@@ -476,7 +476,7 @@ internal sub-modules are not imported directly from outside `network/`.
    config objects.
 2. **Create the network.** `pypsa.Network()` is instantiated. `_apply_network_sheet`
    applies the `network` sheet (name, CRS) from a runtime-import allow-list.
-3. **Build the snapshot index.** `_snapshots_index` reads the `snapshots` sheet. For
+3. **Build the snapshot index.** `snapshots_index` reads the `snapshots` sheet. For
    pathway mode with `explicit_period_column`, it constructs a
    `pd.MultiIndex(["period", "timestep"])`. For single-period mode it deduplicates
    labels and calls `pd.to_datetime`. `_apply_pathway_config` calls

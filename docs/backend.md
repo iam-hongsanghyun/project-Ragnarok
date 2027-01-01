@@ -149,7 +149,7 @@ backend/
         __init__.py      build_network, re-exports validate_model
         components.py    Bulk-add helpers (_ordered_component_sheets, _apply_ts_sheet, …)
         network_sheet.py _apply_network_sheet, _peak_load_per_bus
-        snapshots.py     _snapshots_index, _apply_pathway_config
+        snapshots.py     snapshots_index, _apply_pathway_config
         load_shedding.py add_load_shedding
         validators.py    validate_model
       results/
@@ -472,7 +472,7 @@ Helper functions called by `build_network` during bulk component import.
 
 | Function | Description |
 |---|---|
-| `_snapshots_index(model, pathway)` | Builds snapshot index from the `snapshots` workbook sheet. Returns `DatetimeIndex` (single-period) or `MultiIndex` with levels `["period", "timestep"]` (pathway). Returns empty `pd.Index` when no rows are present. |
+| `snapshots_index(model, pathway)` | Builds snapshot index from the `snapshots` workbook sheet. Returns `DatetimeIndex` (single-period) or `MultiIndex` with levels `["period", "timestep"]` (pathway). Returns empty `pd.Index` when no rows are present. |
 | `_apply_pathway_config(network, pathway, notes)` | Calls `network.set_investment_periods(periods)` and sets `investment_period_weightings`. No-op when `pathway.enabled` is False. |
 | `_normalize_dynamic_snapshot_index_names(network)` | Sets `df.index.name = "snapshot"` on every component's dynamic frames. Called after any operation that may reset the index name. |
 
@@ -964,7 +964,7 @@ a custom constraint with an unknown metric, an unreadable `RAGNAROK_PLANTS` or `
 | `stored_results` | `fn(ctx) -> {key: value}` | a run imported with its solved series is read | `fuel_costs` (note on contracts, order 10), `emissions` (`pollutants`, order 20) |
 | `study` | `fn(ctx) -> {key: value}` | after the core has read the network | `network_security` (`phaseShifters`), `fuel_costs` (`fuelCosts`), `market_studies`, `company`, `adequacy`, `reserves`, `emissions`, `demand_response` |
 | `submit_check` | `fn(data) -> [options] \| None` | the list of run choices, before the other checks | `structure/stages/chain` (`runner.run_check`): what the chain refuses, and the options its stages are solved with |
-| `run_choice` | `fn() -> [RunChoice]` | the list of run choices (`run/scenarios/run_choices.py`) | every part with something a run can solve, a way to solve it, an addition, or a part of the model that is in every run |
+| `run_choice` | `fn() -> [RunChoice]` | the list of run choices (`run/scenarios/run_choices.py`) | every part with something a run can solve, a condition of such a solve (way of solving, addition), or a part of the model that is in every run |
 | `health` | `fn() -> (name, block, is_problem)` | `GET /api/health`, no step of a run | `results/history` (`runs`, order 10), `run/queue` (`queue`, order 20), `plugins` (order 30) |
 
 The engine imports no part (`test_engine_imports_no_part.py`); the kinds from `workbook_upgrade` to `stored_results` are where it asks instead, and `app/hook_registry/engine_hooks.py` runs them.
@@ -1297,7 +1297,7 @@ Items in `raw["periods"]` with unparseable `period` values are silently skipped.
 Returns a disabled config with no periods when `raw` is `None` or empty.
 
 When pathway is enabled:
-- `_snapshots_index` builds a `MultiIndex` with levels `["period", "timestep"]` using the `period` column in the `snapshots` sheet.
+- `snapshots_index` builds a `MultiIndex` with levels `["period", "timestep"]` using the `period` column in the `snapshots` sheet.
 - `_apply_pathway_config` calls `network.set_investment_periods(periods)` and sets `investment_period_weightings`.
 - `network.optimize` receives `multi_investment_periods=True`.
 - Snapshot windowing ignores `snapshotStart`/`snapshotCount` (pathway workbooks include all periods).

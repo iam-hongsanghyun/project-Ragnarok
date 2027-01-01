@@ -378,7 +378,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `policy/support` | `market/companies`, `market/contracts` | the finance of a project under each choice of policies, the MW left of it, and its PPA partners |
 | `policy/support` | `structure/stages` | its routes read the settings of a market run |
 | `renewables/siting` | `results/history`, `run/scenarios` | screening takes the price of a stored run as a reference; siting reads the run settings |
-| `results/history` | `file/files`, `run/scenarios` | export of a run; what a run solved, by the list of run choices |
+| `results/history` | `file/files` | export of a run |
 | `run/queue` | `structure/stages` | the solve worker runs the chain |
 | `run/queue` | `results/history` | a finished run is stored; the time estimate reads past runs |
 | `results/reporting` | `procurement` | the cases of a buyer side by side |
@@ -779,7 +779,7 @@ There are 274 routes. `main.py` holds 38 of them. Every address stays the same.
 | `model/model_check` | **Done.** `/api/validate`, `/api/model-check` |
 | `run/queue` | `/api/queue` (get, post), `/api/queue/concurrency`, `/api/queue/{item_id}` (delete) and its `cancel`, `rerun`, `import` |
 | `run/scenarios` (choices) | `/api/session/run-choices` (get): `run_choices.py`, what a run can solve, with the reasons of the run. Each part registers its rows (hook kind `run_choice`) |
-| `run/queue` (screen) | `RunDialog.tsx` (the run box), `ChoicePage.tsx` (its first page), `useRunBox.ts` (the draft), `RunningMenu.tsx` (the Running chip of the top bar), `logic/runChoice.ts`, `api/runChoices.ts` |
+| `run/queue` (screen) | `RunDialog.tsx` (the run box), `ChoicePage.tsx` (its first page, the one thing to solve), `ConditionRows.tsx` and `FlowConditions.tsx` (second page), `useRunBox.ts` (the draft), `RunningMenu.tsx` (the Running chip of the top bar), `logic/runChoice.ts`, `api/runChoices.ts` |
 | `run/queue` (code) | **Done.** `files.py`: what is on disk (names, payload, outcome), shared by the queue and the worker. `queue.py`: queue items, pump, orphan watch. `worker.py`: `_solve_worker`, `log_to_terminal`. `submit.py`: `_resolve_payload_model`, `_refuse_invalid_model`, `_model_with_session_series`, `_session_series_only`, `app_state_sheet_missing` |
 | `run/store` | **Done**, with `export_jobs.py`, `import_results.py` (an imported result becomes a run) and `media_types.py`. `/api/runs`, `/api/runs/{name}` (get, delete) and its `rename`, `promote`, `series`, `model/sheet`, `xlsx`, `package`; `/api/exports` (post), `/api/exports/{job_id}`, its `download`, and the export jobs; `/api/import/result` |
 | `results/stored_run` | **Done.** `/api/runs/{name}/analytics`, `/api/runs/{name}/derived/{metric}` |

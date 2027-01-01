@@ -1163,23 +1163,25 @@ Click the **Run** button in the top bar. The Run dialog opens.
 
 ### First page: what to run
 
-- **What to solve**: exactly one. Grid optimisation, stages in order (LT-PASA-MT-ST), simulation of companies, market clearing, procurement of a site, or a grid check (power flow, N-1 contingency).
+A run solves exactly one thing.
+
+- **What to solve**: grid optimisation, stages in order (LT-PASA-MT-ST), simulation of companies, market clearing, procurement of a site, a grid check (power flow, N-1 contingency), or the Flow of the project.
   The function of the open page is already chosen: from *Market → Procurement* it is the site. If that function cannot run, the grid optimisation is chosen.
-- **How to solve it** and **What to add**: as many as go together, for example *Rolling horizon* or *Operating reserve*.
-- A grey row cannot be chosen now. It says why, and a link opens the page where the missing value is entered. A choice turns grey what does not go with it; take it back and the other is free again.
-- **In the run as part of the model** lists fuel prices, carbon price, policies and constraints. They are in every run and are no choice.
+- **Flow** solves several things in order, as its boxes say. Build it in *Run → Flow*. It can be chosen once it has a box that solves and no box lacks anything.
+- A grey row cannot be chosen now. It says why, and a link opens the page where the missing value is entered.
+- If two things to solve are switched on in the project, the page says so and chooses none. Pick one; starting it switches the others off.
 
 Experimental functions are in the list only while *Settings → Project defaults → Experimental functions* is on.
 
 **Cancel** closes the dialog on both pages, starts nothing and changes no setting. What you choose is saved only when you start, queue or store the run, in the same switches that the pages show. **Next** leads to the conditions, **Back** returns.
 
-실행 창의 **첫 화면**에서 무엇을 실행할지 고릅니다.
+실행 창의 **첫 화면**에서 무엇을 실행할지 고릅니다. 한 번의 실행은 한 가지만 풉니다.
 
-- **What to solve** (무엇을 풀지): 하나만 고릅니다. 전력망 최적화, 단계별 실행(LT-PASA-MT-ST), 여러 해에 걸친 기업 시뮬레이션, 시장 청산, 사업장의 조달, 전력망 점검(조류 계산, N-1 상정고장) 가운데 하나입니다.
+- **What to solve** (무엇을 풀지): 전력망 최적화, 단계별 실행(LT-PASA-MT-ST), 여러 해에 걸친 기업 시뮬레이션, 시장 청산, 사업장의 조달, 전력망 점검(조류 계산, N-1 상정고장), 프로젝트의 Flow 가운데 하나입니다.
   지금 열어 둔 화면의 기능이 미리 골라져 있고, 그 기능을 실행할 수 없으면 전력망 최적화가 골라집니다.
-- **How to solve it** (어떻게 풀지)와 **What to add** (무엇을 더할지): 함께 쓸 수 있는 것은 여러 개 고를 수 있습니다.
-- 회색 항목은 지금 고를 수 없습니다. 이유가 적혀 있고, 링크를 누르면 빠진 값을 넣는 화면이 열립니다. 어떤 항목을 고르면 함께 쓸 수 없는 항목이 회색이 되고, 선택을 풀면 다시 고를 수 있습니다.
-- **In the run as part of the model**: 연료 가격, 탄소 가격, 정책, 제약은 모든 실행에 들어가므로 고르는 항목이 아닙니다. 무엇이 들어 있는지만 보여 줍니다.
+- **Flow**: 여러 가지를 순서대로 풉니다. *Run → Flow*에서 만들며, 풀이 상자가 있고 빠진 값이 없을 때 고를 수 있습니다.
+- 회색 항목은 지금 고를 수 없습니다. 이유가 적혀 있고, 링크를 누르면 빠진 값을 넣는 화면이 열립니다.
+- 프로젝트에 풀 것이 두 가지 켜져 있으면 그 사실을 알리고 아무것도 미리 고르지 않습니다. 하나를 고르고 실행하면 나머지는 꺼집니다.
 
 실험 기능은 *Settings → Project defaults → Experimental functions*가 켜져 있을 때만 목록에 나옵니다.
 **Cancel**은 두 화면 모두에서 창을 닫으며, 실행도 설정 변경도 하지 않습니다. 고른 내용은 실행하거나, 대기열에 넣거나, 시나리오로 저장할 때만 각 화면의 스위치에 저장됩니다. **Next**를 누르면 조건 화면으로 가고, **Back**을 누르면 돌아옵니다.
@@ -1188,7 +1190,20 @@ Experimental functions are in the list only while *Settings → Project defaults
 
 The title names the choice. What the choice does not have is absent, and *Not with this choice* says why: a power flow has no LP file, for example.
 
+**Way of solving** and **Also decided or studied in this solve** hold the conditions that the choice takes, for example *Rolling horizon* or *Operating reserve*: as many as go together. One that does not go with
+another is grey and says why; take the other back and it is free again. One that is on in the project but not taken by the choice is red: take it back, then the run can start.
+
+**In the run as part of the model** lists fuel prices, carbon price, policies and constraints. They are in every run and are no choice.
+
+For a **Flow** the page shows its name and how many solves are to be made. **Run Flow** starts what is not solved yet and opens *Run → Flow*. A box that waits for the result of another is solved when you run the Flow again
+after that result is there.
+
 제목에 고른 내용이 나옵니다. 그 선택에 없는 기능은 보이지 않고, *Not with this choice*에 이유가 적힙니다.
+
+- **Way of solving** (푸는 방법)과 **Also decided or studied in this solve** (함께 결정하거나 분석할 것): 고른 풀이가 받아들이는 조건만 나오며, 함께 쓸 수 있는 것은 여러 개 켤 수 있습니다. 함께 쓸 수 없는 조건은 회색이 되고 이유가 적힙니다.
+  프로젝트에 켜져 있지만 고른 풀이가 받아들이지 않는 조건은 빨간색입니다. 끄면 실행할 수 있습니다.
+- **In the run as part of the model**: 연료 가격, 탄소 가격, 정책, 제약은 모든 실행에 들어가므로 고르는 항목이 아닙니다.
+- **Flow**를 고르면 이름과 풀어야 할 풀이 수가 나옵니다. **Run Flow**를 누르면 아직 풀지 않은 것을 실행하고 *Run → Flow*를 엽니다. 다른 결과를 기다리는 상자는 그 결과가 나온 뒤 Flow를 다시 실행하면 풀립니다.
 
 **Planning summary** (read-only) — shows:
 
