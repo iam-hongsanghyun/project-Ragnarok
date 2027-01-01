@@ -1,7 +1,9 @@
 """What the simulation of companies declares (see :mod:`backend.app.hook_registry.module_hooks`): that it is one of the things Run can start."""
 from __future__ import annotations
 
-from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
+
+mh = use("hook_registry.module_hooks")
 
 MODULE = "market_clock"
 

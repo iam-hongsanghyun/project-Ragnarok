@@ -108,7 +108,7 @@ The top bar runs the full width of the window.
 - Snapshot count and status message. The status reads "Ready. Open a workbook or import a project." when no model
   is loaded.
 - **Training**, **Plugins**, **Settings**: one view each.
-- **Run**: opens the Run dialog. While runs are queued or running, a button beside the file name opens the queue.
+- **Run**: opens the Run dialog. While runs wait or run, a button **Running (n)** beside the file name lists them by name; each can be cancelled there.
 
 ### The menus
 
@@ -1131,7 +1131,34 @@ Large values take longer and use more memory: a sweep solves once per step, and 
 
 Click the **Run** button in the top bar. The Run dialog opens.
 
-### Run dialog contents
+### First page: what to run
+
+- **What to solve**: exactly one. Grid optimisation, stages in order (LT-PASA-MT-ST), simulation of companies, market clearing, procurement of a site, or a grid check (power flow, N-1 contingency).
+  The function of the open page is already chosen: from *Market → Procurement* it is the site. If that function cannot run, the grid optimisation is chosen.
+- **How to solve it** and **What to add**: as many as go together, for example *Rolling horizon* or *Operating reserve*.
+- A grey row cannot be chosen now. It says why, and a link opens the page where the missing value is entered. A choice turns grey what does not go with it; take it back and the other is free again.
+- **In the run as part of the model** lists fuel prices, carbon price, policies and constraints. They are in every run and are no choice.
+
+Experimental functions are in the list only while *Settings → Project defaults → Experimental functions* is on.
+
+**Cancel** closes the dialog on both pages, starts nothing and changes no setting. What you choose is saved only when you start, queue or store the run, in the same switches that the pages show. **Next** leads to the conditions, **Back** returns.
+
+실행 창의 **첫 화면**에서 무엇을 실행할지 고릅니다.
+
+- **What to solve** (무엇을 풀지): 하나만 고릅니다. 전력망 최적화, 단계별 실행(LT-PASA-MT-ST), 여러 해에 걸친 기업 시뮬레이션, 시장 청산, 사업장의 조달, 전력망 점검(조류 계산, N-1 상정고장) 가운데 하나입니다.
+  지금 열어 둔 화면의 기능이 미리 골라져 있고, 그 기능을 실행할 수 없으면 전력망 최적화가 골라집니다.
+- **How to solve it** (어떻게 풀지)와 **What to add** (무엇을 더할지): 함께 쓸 수 있는 것은 여러 개 고를 수 있습니다.
+- 회색 항목은 지금 고를 수 없습니다. 이유가 적혀 있고, 링크를 누르면 빠진 값을 넣는 화면이 열립니다. 어떤 항목을 고르면 함께 쓸 수 없는 항목이 회색이 되고, 선택을 풀면 다시 고를 수 있습니다.
+- **In the run as part of the model**: 연료 가격, 탄소 가격, 정책, 제약은 모든 실행에 들어가므로 고르는 항목이 아닙니다. 무엇이 들어 있는지만 보여 줍니다.
+
+실험 기능은 *Settings → Project defaults → Experimental functions*가 켜져 있을 때만 목록에 나옵니다.
+**Cancel**은 두 화면 모두에서 창을 닫으며, 실행도 설정 변경도 하지 않습니다. 고른 내용은 실행하거나, 대기열에 넣거나, 시나리오로 저장할 때만 각 화면의 스위치에 저장됩니다. **Next**를 누르면 조건 화면으로 가고, **Back**을 누르면 돌아옵니다.
+
+### Second page: the conditions
+
+The title names the choice. What the choice does not have is absent, and *Not with this choice* says why: a power flow has no LP file, for example.
+
+제목에 고른 내용이 나옵니다. 그 선택에 없는 기능은 보이지 않고, *Not with this choice*에 이유가 적힙니다.
 
 **Planning summary** (read-only) — shows:
 
@@ -1152,16 +1179,25 @@ Click the **Run** button in the top bar. The Run dialog opens.
   Clicking it sends the model to the backend's validation endpoint instead of
   the solver. Results appear in the Analytics view under the Validation sub-tab.
 
-**Action buttons** — **Cancel** closes the dialog without running. **Run model**
-(or **Validate** in dry-run mode) submits the job.
+**Action buttons**: **Run model** (or **Validate** in dry-run mode) submits the job. **Queue next Run** stores it in the queue without starting it,
+**Add as Scenario** keeps it as a named scenario, and **Export LP** writes the problem to a file without solving it.
+
+The **Resolution** buttons change the workbook at once, not only this run, and *Cancel* does not undo that.
 
 ### Monitoring a run
 
-While a solve is in progress, the top bar shows an elapsed timer (minutes and
-seconds) and a **Cancel** button. The backend job runs independently; a brief
-network interruption retries polling silently and does not kill the solve. If the
-backend restarts during a solve, Ragnarok reports "Run disconnected — server
-restarted" and you must run again.
+While a run waits or is solved, the top bar shows **Running (n)**. Click it to see the runs by name. **Cancel** beside a run asks once: a run that is
+going stops and keeps nothing, a run that waits leaves the queue. A simulation of companies is in the list too; its finished steps stay, and it can go on later in *Structure → Stages → Actor market*.
+
+실행 중이거나 기다리는 실행이 있으면 위쪽 막대에 **Running (n)**이 나옵니다. 누르면 실행이 이름으로 나오고, 옆의 **Cancel**을 누르면 한 번 확인한 뒤 취소합니다. 진행 중인 실행은 멈추고 결과를 남기지 않으며, 기다리던 실행은 대기열에서 빠집니다.
+기업 시뮬레이션도 여기에서 멈출 수 있습니다. 끝난 단계는 남고, 나중에 *Structure → Stages → Actor market*에서 이어서 할 수 있습니다.
+
+The backend job runs independently; a brief network interruption retries polling silently and does not kill the solve. If the backend restarts during a
+solve, Ragnarok reports "Run disconnected — server restarted" and you must run again.
+
+The queue, History and the header of an opened result name what the run solved. A run from before this was recorded shows nothing there.
+
+대기열, History, 열어 둔 결과의 머리줄에 그 실행이 무엇을 풀었는지 나옵니다. 이 기록이 생기기 전의 실행에는 표시가 없습니다.
 
 ### Managing the Run Queue (`Run > Queue`)
 
@@ -1202,7 +1238,7 @@ Click any issue row to navigate directly to the relevant sheet and row in the
 Model view.
 
 You can trigger validation without running the full solver by opening the Run
-dialog, enabling **Dry run**, and clicking **Validate**. The Validation sub-tab
+dialog, pressing **Next**, enabling **Dry run**, and clicking **Validate**. The Validation sub-tab
 button shows a badge with the total error count when issues are present, and an
 "ok" badge when validation passed cleanly.
 

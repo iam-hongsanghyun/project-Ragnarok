@@ -777,6 +777,8 @@ There are 274 routes. `main.py` holds 38 of them. Every address stays the same.
 | nowhere: delete | `GET /api/backends`. This one never runs, see section 4 |
 | `model/model_check` | **Done.** `/api/validate`, `/api/model-check` |
 | `run/queue` | `/api/queue` (get, post), `/api/queue/concurrency`, `/api/queue/{item_id}` (delete) and its `cancel`, `rerun`, `import` |
+| `run/scenarios` (choices) | `/api/session/run-choices` (get): `run_choices.py`, what a run can solve, with the reasons of the run. Each part registers its rows (hook kind `run_choice`) |
+| `run/queue` (screen) | `RunDialog.tsx` (the run box), `ChoicePage.tsx` (its first page), `useRunBox.ts` (the draft), `RunningMenu.tsx` (the Running chip of the top bar), `logic/runChoice.ts`, `api/runChoices.ts` |
 | `run/queue` (code) | **Done.** `files.py`: what is on disk (names, payload, outcome), shared by the queue and the worker. `queue.py`: queue items, pump, orphan watch. `worker.py`: `_solve_worker`, `log_to_terminal`. `submit.py`: `_resolve_payload_model`, `_refuse_invalid_model`, `_model_with_session_series`, `_session_series_only`, `app_state_sheet_missing` |
 | `run/store` | **Done**, with `export_jobs.py`, `import_results.py` (an imported result becomes a run) and `media_types.py`. `/api/runs`, `/api/runs/{name}` (get, delete) and its `rename`, `promote`, `series`, `model/sheet`, `xlsx`, `package`; `/api/exports` (post), `/api/exports/{job_id}`, its `download`, and the export jobs; `/api/import/result` |
 | `results/stored_run` | **Done.** `/api/runs/{name}/analytics`, `/api/runs/{name}/derived/{metric}` |
@@ -819,7 +821,7 @@ Targets are under `backend/mcp/tools/`. Done in steps 3.5 and 3.6. The second co
 | `modules/control_panel` | | `get_control_switches`, `preview_control_switches`, `get_column_values`, `set_control_switches` |
 | `run/queue` | `submit_solve`, `get_queue`, `cancel_solve`, `rerun_queue_item`, `delete_queue_item`, `load_queue_item`, `set_queue_concurrency` | |
 | `run/options` | `describe_run_options` | `describe_optimise_options`, `export_lp` |
-| `run/scenarios` | | `list_scenarios`, `describe_scenario`, `submit_scenario`, `submit_scenarios`, `save_scenario`, `set_active_scenario`, `delete_scenario` |
+| `run/scenarios` | | `list_run_choices`, `list_scenarios`, `describe_scenario`, `submit_scenario`, `submit_scenarios`, `save_scenario`, `set_active_scenario`, `delete_scenario` |
 | `run/chain` | | all 24 in `tools_chain.py`: `get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`, `build_chain_paths`, `get_built_chain_paths`, `apply_chain_paths`, `get_chain_definition`, `set_chain_definition`, `preview_chain`, `submit_chain`, `list_chain_runs`, `get_chain_run`, `rerun_chain_st`, `apply_chain_capacities`, `get_maintenance_plan`, `get_pasa_regions`, `place_maintenance`, `set_maintenance_schedule`, `get_partial_outages`, `set_partial_outages`, `get_inflow_scenarios`, `set_inflow_scenarios`, `get_water_values` |
 | `run/store` | `list_runs`, `rename_run`, `delete_run`, `promote_run`, `export_run`, `import_result`, `get_run_series`, `get_run_model_sheet` | |
 | `results` (one file, `results/results.py`) | `get_analytics`, `get_derived`, `describe_analytics` | `compare_runs`, `get_kpis`, `get_asset_details`, `get_statistics`, `compare_run_statistics`, `get_metric_options`, `get_run_pivot`, `get_period_results`, `get_run_analysis`, `get_run_totals`, `describe_studies`, `get_study_result` |

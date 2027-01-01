@@ -284,6 +284,7 @@ value leaves a setting as it is; `reset` lists settings to put back to their def
 | `carbonPrice` | currency/tCO2 | Carbon price |
 | `discountRate` | fraction | Annualises overnight cost |
 | `loadShedding`, `loadSheddingCost` | true/false, currency/MWh | Unserved load and its value |
+| `runChoice` (option of one run, not stored) | `{"solve": name, "with": [names]}` | What the run solves, by the names of `GET /api/session/run-choices`. It switches the options of the other rows off and its own on. A switch stated against it, or an unknown name, is a 400. Without it the switches decide. The queue and History keep `solved` = `{id, label, with}` |
 | `forceLp`, `dryRun` | true/false | LP relaxation of unit commitment; build and check without solving: `POST /api/queue` then queues nothing and answers `status: "checked"` with what was built, or 400 with the reason the run would fail |
 | `rolling`, `rollingWindowHours`, `rollingOverlapHours`, `rollingTerminalSoc` | true/false, h, h, true/false | Rolling horizon. With `rolling` on the window and the overlap (0 = none) are needed: there is no default |
 | `solverName` | highs, tz-highs or another installed solver | Solver |

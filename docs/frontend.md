@@ -186,7 +186,7 @@ hooks it needs, and passes the values to the views as props.
 | `forceLp` | `boolean` | Force LP relaxation flag |
 | `analyticsFocus` | `AnalyticsFocus` | Currently focused asset in Analytics |
 | `chartSections` | `ChartSectionConfig[]` | Analytics dashboard card layout |
-| `runDialogOpen` | `boolean` | Whether the Run dialog is open |
+| `runBox` | `RunBox` | The run box (`useRunBox`): open or not, its page, and the draft of the choice |
 | `dryRun` | `boolean` | Whether the next run is a dry-run validation |
 | `validateResult` | `ValidationResult \| null` | Backend dry-run result |
 | `fileHandle` | `BrowserFileHandle \| null` | File System Access API handle for in-place saves |
@@ -869,29 +869,20 @@ Displays the four sub-tab labels with optional issue or validation badges.
 
 #### `RunDialog`
 
-Modal dialog for configuring and triggering a solve. Returns `null` when
-`open` is false. Clicking the backdrop calls `onClose`.
+The run box, drawn from `useRunBox`. It returns `null` while the box is closed; a click on the backdrop is *Cancel*.
 
-**Key props:**
+- **Page 1, `ChoicePage`**: what to solve (one), how, and what to add. `useRunBox.openBox()` pushes the model and the settings, reads
+  `GET /api/session/run-choices`, and chooses the row of the open page if it can run, else the grid. Each press asks the list again. Rows are
+  `chosen`, `possible` or `off` (`data-state`); an `off` row shows its reasons and a link to its page.
+- **Page 2**: the conditions, with the choice as title. An action the choice does not have is absent and named with the reason (`row.without`).
 
-| Prop | Type | Meaning |
-|---|---|---|
-| `open` | `boolean` | Whether the dialog is visible |
-| `onClose` | `() => void` | Backdrop click or Cancel |
-| `forceLp` | `boolean` | Current Force LP toggle state |
-| `dryRun` | `boolean` | Current Dry Run toggle state |
-| `activeScenarioLabel` | `string \| null` | Label shown in Planning summary |
-| `activeConstraintCount` | `number` | Count of enabled constraints |
-| `snapshotStart` | `number` | Snapshot window start index |
-| `snapshotEnd` | `number` | Snapshot window end index |
-| `snapshotWeight` | `number` | Snapshot weight (hours per snapshot) |
-| `pathwayConfig` | `PathwayConfig` | Used to show "N pathway periods" |
-| `rollingConfig` | `RollingHorizonConfig` | Used to show rolling horizon summary |
-| `onForceLpChange` | `(v: boolean) => void` | Toggle Force LP |
-| `onDryRunChange` | `(v: boolean) => void` | Toggle Dry Run |
-| `onRun` | `() => void` | "Run model" or "Validate" button |
+Everything in the box is a draft. `start` (`RunStart`: the choice, its way, the option blocks it changes, `forceLp`, `dryRun`) is handed to
+`useRunSubmit` or `useScenarios`; `useRunControls.captureChoice` puts it over the live settings for the body of the run, and `applyChoice` stores it in
+the settings of the pages. The way is `queue`, `chain` (`/api/queue` with `chainRun: true`) or `companies` (`/api/market/runs`).
 
-The primary button label switches to `'Validate'` when `dryRun` is true.
+#### `RunningMenu`
+
+The *Running (n)* chip of the top bar: runs of the queue that wait or run and running simulations of companies, by name, each with *Cancel* after one question.
 
 #### `QueueView`
 

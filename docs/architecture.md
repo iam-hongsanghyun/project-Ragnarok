@@ -212,6 +212,7 @@ deploying the backend on a server requires no plugin changes.
 
 3. RUN
    Run button → RunDialog (modal)
+   → first what to solve, how, and what to add (GET /api/session/run-choices), then the conditions
    → user picks snapshotStart/End, snapshotWeight, carbonPrice, dryRun
 
    POST /api/session/model/static   the GUI syncs its workbook into the session
@@ -394,7 +395,7 @@ re-render loops.
 
 ### 7.3 Validation (dry run)
 
-1. The user opens `RunDialog`, toggles "Dry run", and clicks "Validate".
+1. The user opens `RunDialog`, chooses what to solve, toggles "Dry run" on the second page, and clicks "Validate".
 2. `handleRunModel` deep-clones the model and ISO-normalises timestamps via
    `prepareModelForBackend`, then posts `{ model, scenario, options }` to
    `POST /api/validate`.
