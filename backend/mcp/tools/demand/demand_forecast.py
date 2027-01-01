@@ -16,12 +16,12 @@ from backend.mcp.server import _needs_confirm, _preview, get_client, mcp
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Forecast demand growth to a future year (load projection). method: cagr|linear (apply growth_pct) or regression|arima|prophet (fit trend, needs ≥3y history). arima_order = [p, d, q] is required for arima. grow_sheets defaults to demand; a load without a series, with one number in the loads sheet, grows by the same factor. Computed from the original demand: mode 'replace' (default) takes the place of the forecast that is applied already, also one of the other forecast tool, 'add' goes on from it. The answer names the year it started from, the factor and the log entry; remove_log_entry or go_back_in_log takes it back.",
+    description="Forecast demand growth to a future year (load projection). method: cagr|linear (apply growth_pct, % per year, which they need) or regression|arima|prophet (fit trend, needs ≥3y history). arima_order = [p, d, q] is required for arima. grow_sheets defaults to demand; a load without a series, with one number in the loads sheet, grows by the same factor. Computed from the original demand: mode 'replace' (default) takes the place of the forecast that is applied already, also one of the other forecast tool, 'add' goes on from it. The answer names the year it started from, the factor and the log entry; remove_log_entry or go_back_in_log takes it back.",
 )
 async def forecast_demand(
     from_year: int,
     to_year: int,
-    growth_pct: float = 0.0,
+    growth_pct: float | None = None,
     method: str = "cagr",
     grow_sheets: list[str] | None = None,
     confirm: bool = False,

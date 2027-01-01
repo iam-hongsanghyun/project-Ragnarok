@@ -20,6 +20,7 @@ from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
 
 from . import helpers as fh
+from . import names as fn
 from . import resolver as fr
 from .carrier_capacity import nominal_of, scale_carrier_capacity
 
@@ -77,18 +78,8 @@ def _matched(book: Book, adj: dict[str, Any]) -> list[tuple[str, dict[str, Any]]
 
 
 def _idle(book: Book, adj: dict[str, Any], line: int) -> str | None:
-    """Why an adjustment can change nothing, or ``None``."""
-    sheet, column = adj.get("sheet") or "", adj.get("attribute") or ""
-    rows = book.rows(sheet)
-    if not rows:
-        return f"Line {line}: the model has no rows in the sheet {sheet!r}."
-    matched = _matched(book, adj)
-    if not matched:
-        absent = [str(f["column"]) for f in adj.get("filters") or [] if f.get("column") and not any(f["column"] in r for r in rows)]
-        return f"Line {line}: " + (f"the sheet {sheet} has no column {', '.join(absent)}." if absent else f"no row of {sheet} matches the filters.")
-    if adj.get("action", "set") != "set" and not any(fh.has_number(r, column) for _, r in matched):
-        return f"Line {line}: no matching row of {sheet} has a number in {column!r}."
-    return None
+    """Why an adjustment whose sheet and columns are in the model changes nothing, or ``None``."""
+    return None if _matched(book, adj) else f"Line {line}: no row of {adj['sheet']} matches the filters."
 
 
 def adjust(book: Book, adjustments: list[dict[str, Any]], baseline: dict[str, Any], mode: str) -> dict[str, Any]:
@@ -100,6 +91,7 @@ def adjust(book: Book, adjustments: list[dict[str, Any]], baseline: dict[str, An
     found, per_adjustment, ids = dict(baseline), [], []
     touched: list[str] = []
     for adj in adjustments:
+        fn.check_adjustment(adj, book.rows(str(adj.get("sheet") or "")))
         kind, sheet, column = adj.get("action", "set"), adj.get("sheet") or "", adj.get("attribute") or ""
         amount = float(adj.get("amount", 0)) / (100 if kind == "multiply" else 1)
         cells = [(name, row) for name, row in _matched(book, adj) if kind == "set" or fh.has_number(row, column)]
@@ -149,6 +141,7 @@ def _words(query: fr.Query) -> str:
 
 def _plan(book: Book, query: fr.Query, mode: str) -> Plan:
     """The rows by their present values, and the sheet with the values that the operation starts from: without the entries it replaces."""
+    fn.check_query(query, book.rows)
     sheet = fr.series_sheet_name(query.target, query.attribute) if query.temporal else query.target
     now = {s: rows for s in [query.target, sheet, *(f.join.component for f in query.filters if f.join), *([SNAPSHOTS] if query.temporal else [])] if (rows := book.rows(s)) is not None}
     matched = fr.match_target_names(now, query.target, query.filters)
@@ -197,7 +190,7 @@ def apply(book: Book, query: fr.Query, mode: str) -> dict[str, Any]:
         derived = edit.op == "derive"
         parameters = {"source_attr": edit.source_attr, "coefficient": edit.coefficient, "constant": edit.constant} if derived else {"amount": tidy(float(edit.amount))}
         amounts = {at[op["row"]]: float(op["value"] if derived else edit.amount) for op in ops}
-        answer = {"matched": len(plan.matched), "temporal": False, "sheet": query.target, "changed": len(ops)}
+        answer = {"matched": len(plan.matched), "temporal": False, "sheet": query.target, "changed": len(ops), "warnings": fr.without_source(plan.base, query.target, plan.matched, edit)}
     ids, _changed = _file(book, edit.op, plan.sheet, plan.column, amounts, parameters, _words(query), mode, [])
     return {**answer, "log": book.view(ids=ids)}
 

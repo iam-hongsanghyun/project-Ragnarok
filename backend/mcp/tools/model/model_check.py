@@ -108,7 +108,7 @@ async def validate_model(
         "Use it after building or changing a model and BEFORE reporting results — and "
         "quote the back-brief to the user rather than your own account of what you did, "
         "because the whole value is that this can disagree with your intent. Findings are "
-        "observations, not errors: several are legitimate when deliberate."
+        "observations, not errors: several are legitimate when deliberate. errors are what validate_model names: a run is refused for them."
     ),
 )
 async def check_model() -> Any:

@@ -251,7 +251,9 @@ def apply_edit(current: float | None, row: dict[str, Any], edit: Edit) -> float:
     if edit.op == "derive":
         if not edit.source_attr:
             raise ForgeQueryError("Derive needs a source attribute.")
-        src = _to_float(row.get(edit.source_attr)) or 0.0
+        src = _to_float(row.get(edit.source_attr))
+        if src is None:
+            raise ForgeQueryError(f"No number in {edit.source_attr!r} to derive from.")
         return edit.coefficient * src + edit.constant
     raise ForgeQueryError(f"Unknown edit op {edit.op!r}.")
 
@@ -261,8 +263,8 @@ def resolve_static_ops(
 ) -> list[dict[str, Any]]:
     """``patch_sheet`` set-ops for a static attribute over the matched names.
 
-    ``multiply``/``add`` skip a row whose attribute isn't a finite number (a blank
-    stays blank rather than becoming a spurious 0); ``set``/``derive`` always write.
+    ``multiply``/``add`` skip a row whose attribute isn't a finite number, and ``derive`` one whose
+    source isn't (a blank is not a 0); ``set`` always writes.
     """
     check_edit(edit, temporal=False)
     idx = name_to_index(model, target)
@@ -274,10 +276,19 @@ def resolve_static_ops(
             continue
         row = rows[i]
         current = _to_float(row.get(attribute))
-        if edit.op in ("multiply", "add") and current is None:
+        if (edit.op in ("multiply", "add") and current is None) or (edit.op == "derive" and _to_float(row.get(edit.source_attr)) is None):
             continue
         ops.append({"op": "set", "row": i, "column": attribute, "value": apply_edit(current, row, edit)})
     return ops
+
+
+def without_source(model: dict[str, list[dict]], target: str, names: list[str], edit: Edit) -> list[str]:
+    """Which of the matched rows a derive leaves as they are, in words: those without a number in the source column."""
+    if edit.op != "derive":
+        return []
+    idx, rows = name_to_index(model, target), model.get(target) or []
+    left = [n for n in names if n in idx and _to_float(rows[idx[n]].get(edit.source_attr)) is None]
+    return [f"{len(left)} row(s) have no number in '{edit.source_attr}' and stay as they are: {', '.join(left[:_SAMPLE])}{', ...' if len(left) > _SAMPLE else ''}."] if left else []
 
 
 def series_sheet_name(target: str, attribute: str) -> str:
@@ -654,7 +665,7 @@ def preview(
         i = idx.get(n)
         row = rows[i] if i is not None else {}
         before = _to_float(row.get(query.attribute))
-        if query.edit.op in ("multiply", "add") and before is None:
+        if (query.edit.op in ("multiply", "add") and before is None) or (query.edit.op == "derive" and _to_float(row.get(query.edit.source_attr)) is None):
             after: float | None = None
         else:
             after = apply_edit(before, row, query.edit)
@@ -669,5 +680,5 @@ def preview(
         "sampleKind": "value",
         "energyBeforeMwh": None,
         "energyAfterMwh": None,
-        "warnings": warnings,
+        "warnings": without_source(model, query.target, names, query.edit),
     }

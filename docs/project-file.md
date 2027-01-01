@@ -388,3 +388,12 @@ sheets and `RAGNAROK_PeriodBudgets`. `RAGNAROK_RunSettings` lists the run settin
 Settings, `RAGNAROK_Schema` the format, and `README` says what each sheet is for. Enter the data and settings, then
 **Import Project** and **Run**: the run uses exactly what the file states. `format=db` gives the same empty project
 as a project file.
+
+## 10. Other file formats
+
+Only the project file holds everything. What another format leaves out is said, on the screen and over MCP:
+
+- **netCDF, HDF5, PyPSA Excel, PyPSA CSV** (export): no settings, no `RAGNAROK_*` sheets, no sheet or column PyPSA does not know. The
+  answer names what this project has of them in the header `X-Ragnarok-Left-Out` (percent-encoded, parts split by `; `); over MCP `leftOut`.
+- **Workbook** (import): a sheet that no sheet of a model is named like is not read into the model; `notes` of the answer names it.
+- **MATPOWER** (import): generator costs, minimum output and the state out of service are not taken over; `notes` says which the case has.

@@ -139,7 +139,6 @@ export function MasterModelDialog({ open, onClose, onDerived, showToast }: Maste
       showToast('Not given: what happens to excluded components. Choose deactivate or remove.', 'error');
       return;
     }
-    const activeFilters = filters.filter((f) => f.sheet && f.column && f.values.length > 0);
     const ok = await confirm(
       `Deriving replaces the current working model with the filtered result (excluded components are ${mode === 'remove' ? 'removed' : 'kept but marked active = false'}). The master itself is untouched, so you can re-derive with different filters at any time.`,
       { title: 'Replace working model?', confirmText: 'Derive & replace', danger: true },
@@ -150,7 +149,7 @@ export function MasterModelDialog({ open, onClose, onDerived, showToast }: Maste
       const { report } = await deriveFromMaster({
         // Sending no years keeps every year (masters without parseable dates).
         years: allYears.length > 0 ? years : undefined,
-        filters: activeFilters.map(({ sheet, column, values }) => ({ sheet, column, values })),
+        filters: filters.map(({ sheet, column, values }) => ({ sheet, column, values })),
         mode,
         firstMonth,
       });
@@ -211,7 +210,7 @@ export function MasterModelDialog({ open, onClose, onDerived, showToast }: Maste
             <input
               ref={fileInputRef}
               type="file"
-              accept=".zip,application/zip,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+              accept=".db,.zip,application/zip,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
               hidden
               onChange={(e) => {
                 const file = e.target.files?.[0];

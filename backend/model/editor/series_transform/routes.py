@@ -47,6 +47,8 @@ def transform_series(name: str, payload: SeriesTransform) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"{name!r} belongs to the log and cannot be transformed.")
     if not model_store.is_series_sheet(name) or model_store.get_sheet_page(payload.sessionId, name, 0, 1) is None:
         raise HTTPException(status_code=404, detail=f"Time-series sheet {name!r} not found in session.")
+    if (field := on_log.OPS[payload.op][1]) and field not in payload.model_fields_set:
+        raise HTTPException(status_code=400, detail=f"Transform of a series: {payload.op} needs {field}. Enter it in Model > Tables, Transform (over MCP: transform_series).")
     some = f" on {len(payload.columns)} column(s)" if payload.columns else ""
     try:
         return store.change(

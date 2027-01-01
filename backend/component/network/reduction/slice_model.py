@@ -46,6 +46,10 @@ def slice_model(
     snaps = network.snapshots
     if unknown := [b for b in buses or [] if str(b) not in network.buses.index]:
         raise HTTPException(status_code=400, detail=f"The model has no bus {', '.join(map(repr, unknown))}.")
+    if start is None and end is None and not buses:
+        raise HTTPException(status_code=400, detail="Nothing to cut: give the snapshots to keep (start, end), the buses to keep, or both.")
+    if len({isinstance(v, int) for v in (start, end) if v is not None}) > 1:
+        raise HTTPException(status_code=400, detail="Give start and end both as positions or both as times of snapshots.")
     sns: slice | None = None
     if start is not None or end is not None:
         lo = 0 if start is None else _position(snaps, start, "start")

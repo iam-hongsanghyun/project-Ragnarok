@@ -15,7 +15,7 @@ from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
 
 from . import helpers as fh
-from . import on_log
+from . import names, on_log
 
 store = use("log_app.store")
 
@@ -55,7 +55,10 @@ def _run(req: AdjustRequest, what: str, on_session: Callable[[Book], dict[str, A
     if req.model is not None:
         if req.apply:
             raise HTTPException(status_code=400, detail="`apply` works on the session model, not an inline one.")
-        return {**on_model(req.model), "applied": False}
+        try:
+            return {**on_model(req.model), "applied": False}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     try:
         result = store.change(req.sessionId, what, on_session) if req.apply else on_session(store.opened(req.sessionId))
     except ValueError as exc:
@@ -72,7 +75,13 @@ def adjust(req: AdjustRequest) -> dict[str, Any]:
     ``/api/forge/adjust/revert`` to restore the originals.
     """
     lines = _adjustments(req)
-    return _run(req, "Forge: adjust values", lambda book: on_log.adjust(book, lines, req.baseline, req.mode), lambda model: fh.apply_adjustments(model, lines, req.baseline))
+
+    def on_model(model: dict[str, Any]) -> dict[str, Any]:
+        for line in lines:
+            names.check_adjustment(line, model.get(line["sheet"]))
+        return fh.apply_adjustments(model, lines, req.baseline)
+
+    return _run(req, "Forge: adjust values", lambda book: on_log.adjust(book, lines, req.baseline, req.mode), on_model)
 
 
 @router.post("/api/forge/adjust/revert")

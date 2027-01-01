@@ -84,7 +84,11 @@ export function usePypsaFiles({
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast(`Exported ${filenameOut}`, 'success');
+      // A PyPSA file cannot hold everything of a project: the server says what is not in it.
+      const leftOut = decodeURIComponent(resp.headers.get('X-Ragnarok-Left-Out') ?? '');
+      const said = leftOut ? `Exported ${filenameOut}. Not in this file: ${leftOut}. Save Project File keeps everything.` : `Exported ${filenameOut}`;
+      setStatus(said);
+      showToast(said, leftOut ? 'info' : 'success');
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Export failed.';
       setStatus(msg);

@@ -8,12 +8,14 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
 
 fixed_cost = use("retirement_app.fixed_cost")
 submit = use("queue.submit")
+SCHEMA_SHEET = use("network_engine.cost_basis").SCHEMA_SHEET  # the stamp of the workbook, nothing that a user entered
 _content_hash = use("history._content_hash")
 _store_bundle_as_run = use("history._store_bundle_as_run")
 
@@ -33,10 +35,45 @@ def _model_payload_to_network(payload: RunPayload):
     """
     build_components = use("network_engine.build_components")
 
-    model = submit._session_series_only(payload.model, payload.sessionId)  # a PyPSA file carries no app settings
+    model = submit.model_to_export(submit._session_series_only(payload.model, payload.sessionId))  # a PyPSA file carries no app settings
     network, _notes = build_components(model, payload.options or {})
     fixed_cost.to_run(network)
     return network
+
+
+def left_out(payload: RunPayload, network: Any) -> list[str]:
+    """What the project holds that the PyPSA file of ``network`` does not: settings, Ragnarok sheets, other sheets and other columns."""
+    ps = use("engine.pypsa_schema")
+    model_store = use("session.model_store")
+    model = submit._session_series_only(payload.model, payload.sessionId)
+    meta = (model_store.get_meta(payload.sessionId) or {}) if payload.sessionId else {}
+    held = list(dict.fromkeys([*(str(s["name"]) for s in meta.get("sheets", []) if s.get("rowCount")), *(name for name, rows in model.items() if rows)]))
+    built = {c.list_name: c for c in network.components}
+    out = []
+    if payload.sessionId and model_store.get_app_state(payload.sessionId):
+        out.append("the settings of the project")
+    other = []
+    for name in held:
+        component, _, series = name.partition("-")
+        if name == SCHEMA_SHEET or name in ps.non_component_sheets() or (not series and ps.component_schema(name) is not None):
+            continue
+        if not series or component not in built or series not in built[component].dynamic:
+            other.append(name)
+    if other:
+        out.append(f"the sheets {', '.join(sorted(other))}")
+    for name, rows in model.items():
+        if ps.component_schema(name) is None or name not in built:
+            continue
+        kept = {"name", *built[name].static.columns}
+        if columns := [c for c in dict.fromkeys(c for row in rows for c, v in row.items() if v not in (None, "")) if c not in kept]:
+            out.append(f"the columns {', '.join(map(str, columns))} of {name}")
+    return out
+
+
+def file_headers(filename: str, missing: list[str]) -> dict[str, str]:
+    """Headers of an exported file. ``X-Ragnarok-Left-Out`` (percent-encoded) says what of the project is not in it."""
+    said = {"X-Ragnarok-Left-Out": quote("; ".join(missing))} if missing else {}
+    return {"Content-Disposition": f'attachment; filename="{filename}"', **said}
 
 
 def _read_network_file(raw: bytes, filename: str) -> Any:

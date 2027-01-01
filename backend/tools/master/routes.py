@@ -19,6 +19,8 @@ next to the session's own). Filtering itself is pure —
 from __future__ import annotations
 
 import asyncio
+import tempfile
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, UploadFile
@@ -28,6 +30,7 @@ from backend.app.hook_registry.table import use
 
 from . import derive as model_derive
 
+sqlite_store = use("session.sqlite_store")
 model_store = use("session.model_store")
 dates = use("project_settings.dates")
 
@@ -53,7 +56,7 @@ def _master_summary(session_id: str, first_month: int = 1) -> dict[str, Any]:
 
 @router.post("/import")
 async def import_master(file: UploadFile, session_id: str = Query("default", alias="session_id")) -> dict:
-    """Parse an uploaded project (.zip / .xlsx) and store it as the master.
+    """Parse an uploaded project (.db / .zip / .xlsx) and store it as the master.
 
     The working model is NOT touched — importing a master only fills the slot
     the derive step reads from. Replaces any previous master.
@@ -64,8 +67,13 @@ async def import_master(file: UploadFile, session_id: str = Query("default", ali
     filename = file.filename or "master.xlsx"
 
     def _parse_and_store() -> dict[str, Any]:
-        bundle = project_workbook.import_bundle_from_upload(raw, filename)
-        model = bundle.get("model") or {}
+        if raw.startswith(b"SQLite format 3\x00"):
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "master.db"
+                path.write_bytes(raw)
+                model = sqlite_store.read_file(path)
+        else:
+            model = project_workbook.import_bundle_from_upload(raw, filename).get("model") or {}
         if not model_derive.component_sheets(model):
             raise ValueError(
                 f"{filename}: no component sheets found. Expected sheets like "
@@ -101,6 +109,8 @@ def get_master_distinct(
     values = model_store.distinct_values(master_id(session_id), sheet, column)
     if values is None:
         raise HTTPException(status_code=404, detail=f"Sheet {sheet!r} not found in the master model.")
+    if not values and column not in next((s["columns"] for s in (model_store.get_meta(master_id(session_id)) or {}).get("sheets", []) if s["name"] == sheet), []):
+        raise HTTPException(status_code=404, detail=f"Sheet {sheet!r} of the master model has no column {column!r}.")
     return {"sheet": sheet, "column": column, "values": values}
 
 

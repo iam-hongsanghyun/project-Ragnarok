@@ -218,7 +218,36 @@ def network_from_matpower(
         ppc = load_matpower_mat(data)
     else:
         ppc = parse_matpower_m(data.decode("utf-8", errors="replace"))
-    return network_from_ppc(ppc, overwrite_zero_s_nom=overwrite_zero_s_nom)
+    for field, needed in (("bus", 13), ("gen", 10), ("branch", 13)):
+        if (has := ppc[field].shape[1]) < needed:
+            raise ValueError(f"mpc.{field} has {has} columns, and a MATPOWER case has at least {needed}.")
+    gen = ppc["gen"]
+    if gen.shape[1] < _GEN_COLUMNS:  # the last ones may be left out of a case, and are then 0 (MATPOWER, caseformat)
+        ppc["gen"] = np.hstack([gen, np.zeros((len(gen), _GEN_COLUMNS - gen.shape[1]))])
+    n = network_from_ppc(ppc, overwrite_zero_s_nom=overwrite_zero_s_nom)
+    if notes := _matpower_notes(ppc, overwrite_zero_s_nom):
+        n.meta = {**(n.meta or {}), "ragnarok_import_notes": notes}
+    return n
+
+
+#: Columns of ``mpc.gen`` that PyPSA's importer reads by position.
+_GEN_COLUMNS = 21
+
+
+def _matpower_notes(ppc: dict[str, Any], overwrite_zero_s_nom: float | None) -> list[str]:
+    """What PyPSA's importer does not take over from this case."""
+    notes = []
+    if "gencost" in ppc:
+        notes.append("The generator costs (mpc.gencost) are not read: enter marginal_cost of the generators.")
+    if ppc["gen"][:, 9].any():
+        notes.append("The minimum output of the generators (Pmin) is not read: enter p_min_pu.")
+    if off := [f"G{i}" for i, row in enumerate(ppc["gen"]) if row[7] <= 0]:
+        notes.append(f"Generators out of service in the case are in service here: {', '.join(off)}.")
+    if off := [f"{int(row[0])}-{int(row[1])}" for row in ppc["branch"] if row[10] == 0]:
+        notes.append(f"Branches out of service in the case are in service here: {', '.join(off)}.")
+    if overwrite_zero_s_nom is None and (zero := [f"{int(row[0])}-{int(row[1])}" for row in ppc["branch"] if row[5] == 0]):
+        notes.append(f"A rating of 0 is no limit in MATPOWER and no capacity in PyPSA: {', '.join(zero)}. Import again with a value for 'Overwrite zero s_nom', or enter s_nom.")
+    return notes
 
 
 _DUMP_SCRIPT = BACKEND_DIR / "scripts" / "pandapower_dump.py"

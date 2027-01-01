@@ -85,6 +85,14 @@ def transform(book: Book, sheet: str, op: str, body: dict[str, Any], columns: li
     Raises:
         ValueError: a column that the sheet does not have, or a lower bound above the upper one.
     """
+    if unknown := [c for c in columns or () if c == "period" or c not in book.names(sheet)]:
+        raise ValueError(f"{sheet} has no column {', '.join(map(repr, unknown))}.")
+    if op == "clip":
+        low, high = body["minValue"], body["maxValue"]
+        if low is None and high is None:
+            raise ValueError("Clip needs a lower bound (minValue), an upper bound (maxValue), or both.")
+        if low is not None and high is not None and low > high:
+            raise ValueError(f"Clip: the lower bound {low:g} is above the upper bound {high:g}.")
     kind, field = OPS[op]
     amount = 0.0 if field is None else float(body[field])
     parameters: dict[str, Any] = {"series": True}
@@ -94,11 +102,7 @@ def transform(book: Book, sheet: str, op: str, body: dict[str, Any], columns: li
         parameters["wrap"] = bool(body["wrap"])
     if op == "clip":
         parameters |= {"min": body["minValue"], "max": body["maxValue"]}
-        if body["minValue"] is not None and body["maxValue"] is not None and body["minValue"] > body["maxValue"]:
-            raise ValueError(f"Transform clip: the lower bound (minValue {body['minValue']:g}) is above the upper bound (maxValue {body['maxValue']:g}).")
     wanted = set(columns or ())
-    if absent := sorted(wanted - set(book.names(sheet))):
-        raise ValueError(f"The sheet {sheet} has no column {', '.join(map(repr, absent))}.")
     names = [n for n in book.names(sheet) if n != "period" and (not wanted or n in wanted)]
     component = component_of(sheet)
     # The assets of a sheet such as RAGNAROK_FuelPrices are its own columns; they have no row.

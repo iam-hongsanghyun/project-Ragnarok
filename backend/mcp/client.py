@@ -26,7 +26,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import httpx
 
@@ -926,6 +926,7 @@ class RagnarokClient:
             raise RagnarokAPIError(
                 resp.status_code, _error_detail(resp), method=method, path=path
             )
+        self.last_left_out = [part for part in unquote(resp.headers.get("x-ragnarok-left-out") or "").split("; ") if part]
         return resp.content, _filename_from_disposition(
             resp.headers.get("content-disposition")
         )

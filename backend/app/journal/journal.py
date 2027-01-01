@@ -499,6 +499,8 @@ def _tracked(session_id: str, summary: str, sheets: list[str], write: Callable[[
 
 def _journaled_patch_sheet(session_id: str, sheet: str, ops: list[dict[str, Any]]):
     with _lock(session_id):
+        if not model_store.has_model(session_id):
+            return None
         try:
             before = _sheet_rows(session_id, sheet)
         except Exception:  # noqa: BLE001
@@ -965,6 +967,8 @@ def revert_to(session_id: str, to_version: int) -> dict[str, Any]:
     """Undo every entry newer than ``to_version`` (newest first)."""
     with _lock(session_id):
         entries = _read_entries(session_id)
+        if to_version > (now := current_version(session_id)) or to_version < 0:
+            raise ValueError(f"there is no version {to_version}: the versions go from 0 to {now}.")
         pending = [e for e in entries if e["id"] > to_version]
         if not pending:
             return {"version": current_version(session_id), "undone": []}

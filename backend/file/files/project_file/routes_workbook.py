@@ -44,7 +44,7 @@ def export_project(payload: ExportProjectPayload) -> Response:
 
     try:
         bundle = {
-            "model": submit._model_with_session_series(payload.model, payload.sessionId),
+            "model": submit.model_to_export(submit._model_with_session_series(payload.model, payload.sessionId)),
             "scenario": payload.scenario or {},
             "options": _with_currency(payload),
             "result": payload.result or {},
@@ -76,7 +76,7 @@ def export_workbook(payload: ExportProjectPayload) -> Response:
 
     try:
         bundle = {
-            "model": submit._model_with_session_series(payload.model, payload.sessionId),
+            "model": submit.model_to_export(submit._model_with_session_series(payload.model, payload.sessionId)),
             "scenario": payload.scenario or {},
             "options": _with_currency(payload),
             "result": {},
@@ -111,7 +111,7 @@ async def import_project_load(file: UploadFile) -> dict[str, Any]:
     An inputs-only file stores nothing (``runName`` is ``null``, ``result`` is ``{}``).
     Accepts a Ragnarok Project ``.zip`` (canonical JSON + readable xlsx) or a bare
     ``.xlsx``; returns ``{model, scenario, options, result, runName, conversation,
-    filename}``. ``result`` is ``{}`` whenever ``runName`` is set (read the run).
+    filename, notes}``. ``notes`` names the sheets that were not read into the model. ``result`` is ``{}`` whenever ``runName`` is set (read the run).
     """
     from . import workbook as project_workbook
 
@@ -120,6 +120,8 @@ async def import_project_load(file: UploadFile) -> dict[str, Any]:
 
     def _parse_and_store() -> tuple[dict[str, Any], dict[str, Any] | None]:
         bundle = project_workbook.import_bundle_from_upload(raw, filename)
+        if not any(rows for name, rows in (bundle.get("model") or {}).items() if name not in ("snapshots", "network")):
+            raise ValueError(" ".join([f"{filename} holds no component rows.", *(bundle.get("notes") or [])]))
         meta = (
             _store_bundle_as_run(bundle, filename, content_hash=_content_hash(raw))
             if _bundle_has_results(bundle) else None
@@ -167,6 +169,7 @@ async def import_project_load(file: UploadFile) -> dict[str, Any]:
         # The package's Bifrost chat sidecar (``<stem>.conversation.json``), or None.
         "conversation": bundle.get("conversation"),
         "filename": filename,
+        "notes": bundle.get("notes") or [],
     }
 
 
@@ -189,23 +192,24 @@ async def import_project(file: UploadFile) -> dict[str, Any]:
     raw = await file.read()
     filename = file.filename or "imported_project.zip"
 
-    def _parse_and_store() -> dict[str, Any] | None:
+    def _parse_and_store() -> tuple[dict[str, Any] | None, list[str]]:
         bundle = project_workbook.import_bundle_from_upload(raw, filename)
         return run_store.store_run(
             bundle.get("model") or {},
             bundle.get("scenario") or {},
             bundle.get("options") or {},
             bundle.get("result") or {},
-        )
+            origin="xlsx_import",
+        ), bundle.get("notes") or []
 
     # Parsing the workbook and (re)building the stored xlsx are heavy, synchronous
     # CPU work. Run them in a worker thread so they never block the event loop —
     # otherwise a large import freezes EVERY request, including the boot screen's
     # /api/status poll (which is why a mid-import browser reload hung on startup).
     try:
-        meta = await asyncio.to_thread(_parse_and_store)
+        meta, notes = await asyncio.to_thread(_parse_and_store)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=400, detail=f"Project import failed: {exc}") from exc
     if meta is None:
         raise HTTPException(status_code=500, detail="Imported project could not be stored.")
-    return {"meta": meta, "name": meta.get("name")}
+    return {"meta": meta, "name": meta.get("name"), "notes": notes}

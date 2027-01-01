@@ -208,9 +208,25 @@ def _alloc_table(name: str, tables: dict[str, str]) -> str:
     return f"{prefix}_{n}"
 
 
+def _count_model(conn: sqlite3.Connection, meta: dict[str, Any], tables: dict[str, str]) -> None:
+    """Bring the facts of ``meta`` that follow from the sheets (the time axis, the number of components) up to date with them."""
+    counts = {str(s.get("name")): int(s.get("rowCount") or 0) for s in meta.get("sheets", []) if isinstance(s, dict)}
+    ends: list[str] = []
+    table = tables.get("snapshots")
+    if counts.get("snapshots") and table is not None:
+        for way in ("ASC", "DESC"):
+            row = conn.execute(f"SELECT d FROM {table} ORDER BY __row {way} LIMIT 1").fetchone()
+            ends += ss._snapshot_labels({"snapshots": [json.loads(row[0])]}) if row else []
+    meta.update(
+        snapshotCount=counts.get("snapshots", 0), snapshotStart=ends[0] if ends else None, snapshotEnd=ends[-1] if ends else None,
+        scenarioYear=ss._scenario_year_from_labels(ends), componentCounts={s: counts[s] for s in ss._COMPONENT_SHEETS if s in counts},
+    )
+
+
 def _save_meta(conn: sqlite3.Connection, meta: dict[str, Any], tables: dict[str, str]) -> None:
     """Write the meta facts into ``_project`` and rewrite the ``_sheets`` catalog from ``meta['sheets']``."""
     _create_layout(conn)
+    _count_model(conn, meta, tables)
     _kv_set(conn, "format_version", FORMAT_VERSION)
     for key in _META_KEYS:
         if key in meta:
@@ -746,8 +762,6 @@ def merge_static_model(session_id: str, model: dict[str, list[dict[str, Any]]]) 
             else:
                 entry["rowCount"] = len(rows)
                 entry["columns"] = columns
-        if isinstance(model.get("snapshots"), list):
-            meta["snapshotCount"] = len(model["snapshots"])
         _save_meta(conn, meta, tables)
         conn.commit()
     return meta
@@ -1011,8 +1025,6 @@ def patch_sheet(session_id: str, sheet: str, ops: list[dict[str, Any]]) -> dict[
         columns = ss.columns_of_rows(rows) if rows else list(entry.get("columns", []))
         entry["rowCount"] = len(rows)
         entry["columns"] = columns
-        if sheet == "snapshots":
-            meta["snapshotCount"] = len(rows)
         _save_meta(conn, meta, tables)
         conn.commit()
     return {"name": sheet, "kind": entry.get("kind"), "total": len(rows), "columns": columns}
@@ -1117,19 +1129,39 @@ def export_file(session_id: str, dest: Path) -> dict[str, Any] | None:
 
 def validate_file(path: Path) -> dict[str, Any]:
     """Upgrade ``path`` in place to the current layout and return its meta. Raises ``ValueError`` when it is not
-    a Ragnarok project file (not SQLite, or no project in it)."""
+    a Ragnarok project file (not SQLite, or no project in it), is incomplete, or was written by a newer Ragnarok."""
     try:
         upgrade_file(path)
         conn = sqlite3.connect(str(path))
         try:
             meta = _load_meta(conn)
+            version = _kv_get(conn, "format_version")
+            gone = [name for name, table in _tables(conn).items() if not _has_table(conn, table)]
         finally:
             conn.close()
     except sqlite3.DatabaseError as exc:
         raise ValueError(f"not a Ragnarok project file (SQLite): {exc}") from exc
     if meta is None or not meta.get("sheets"):
         raise ValueError("not a Ragnarok project file: it holds no _project/_sheets (see docs/project-file.md)")
+    if isinstance(version, (int, float)) and version > FORMAT_VERSION:
+        raise ValueError(
+            f"this project file has format version {version}; this Ragnarok reads up to version {FORMAT_VERSION}. Open it with the Ragnarok that wrote it, or a newer one."
+        )
+    if gone:
+        raise ValueError(f"this project file is incomplete: the rows of {', '.join(gone)} are not in it. Use another copy of the file.")
     return meta
+
+
+def read_file(path: Path) -> dict[str, list[dict[str, Any]]]:
+    """The sheets of the project file ``path`` (validated and upgraded in place first), without its settings."""
+    meta = validate_file(path)
+    conn = sqlite3.connect(str(path))
+    try:
+        tables = _tables(conn)
+        return {name: [json.loads(r[0]) for r in conn.execute(f"SELECT d FROM {tables[name]} ORDER BY __row")]
+                for name in (str(s["name"]) for s in meta["sheets"])}
+    finally:
+        conn.close()
 
 
 def import_file(session_id: str, src: Path, filename: str = "") -> dict[str, Any]:
@@ -1163,11 +1195,12 @@ def import_file(session_id: str, src: Path, filename: str = "") -> dict[str, Any
     meta = _raw_meta(session_id)
     if meta is None:
         raise ValueError("the project file could not be opened")
-    if filename and not meta.get("filename"):
-        meta["filename"] = filename
-        with _connect(session_id) as conn:
-            _save_meta(conn, meta, _tables(conn))
-            conn.commit()
+    named = bool(filename) and not meta.get("filename")
+    meta = {**meta, "sessionId": session_id, **({"filename": filename} if named else {})}  # the file carries the id of the session it was saved from
+    with _connect(session_id) as conn:
+        _save_meta(conn, meta, _tables(conn))
+        conn.commit()
+    if named:
         set_app_state(session_id, app_state_mod.name_controls(get_app_state(session_id) or {}, filename))
     return meta
 

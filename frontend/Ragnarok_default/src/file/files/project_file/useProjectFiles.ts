@@ -1,5 +1,6 @@
 import { ChangeEvent, useCallback, useRef } from 'react';
 import { DEFAULT_SESSION_ID, getSessionFullModel, getSessionMeta, putStaticModel } from 'app/session/api/session';
+import { flushAppState } from 'app/project_settings/logic/appState';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { AppSettings } from 'app/project_settings/logic/types';
@@ -90,14 +91,15 @@ export function useProjectFiles({
         throw new Error((await resp.text()) || `Import failed (HTTP ${resp.status})`);
       }
       const bundle = (await resp.json()) as ProjectLoadResponse;
+      const unread = bundle.notes ?? [];
       // A file that carries solved results is stored as a run by the server (`runName`):
       // open it exactly like History's "Import project" (model into the editor, results
       // read from the run routes), so the browser never derives a metric from the upload.
       if (bundle.runName) {
         await refreshBackendRuns();
         await handleOpenBackendRun(bundle.runName, { asProject: true, restoreConstraints: true });
-        setStatus(`Imported project: ${file.name} — model loaded into the editor, results stored in History.`);
-        showToast(`Project loaded (${file.name})`, 'success');
+        setStatus([`Imported project: ${file.name} — model loaded into the editor, results stored in History.`, ...unread].join(' '));
+        showToast([`Project loaded (${file.name})`, ...unread].join('. '), unread.length ? 'info' : 'success');
         return;
       }
       const importedModel = bundle.model;
@@ -136,8 +138,8 @@ export function useProjectFiles({
       if (Array.isArray(importedConstraints)) {
         setConstraints(importedConstraints);
       }
-      setStatus(`Imported project: ${file.name} — loaded into the editor.`);
-      showToast(`Project loaded (${file.name})`, 'success');
+      setStatus([`Imported project: ${file.name} — loaded into the editor.`, ...unread].join(' '));
+      showToast([`Project loaded (${file.name})`, ...unread].join('. '), unread.length ? 'info' : 'success');
       // An old project's overnight capital_cost was moved to overnight_cost by the server: say what changed.
       void presentCostBasisMigration(bundle.costBasisMigration ?? undefined);
     } catch (error) {
@@ -154,6 +156,7 @@ export function useProjectFiles({
     try {
       // The editor's unsynced static edits go in first, so the file is what the screen shows.
       await putStaticModel(prepareModelForBackend(model));
+      await flushAppState();
       const resp = await fetch(`${API_BASE}/api/project-file?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`);
       if (!resp.ok) throw new Error((await resp.text()) || `Save failed (HTTP ${resp.status})`);
       const blob = await resp.blob();
@@ -182,7 +185,7 @@ export function useProjectFiles({
     // never-run model falls back to POSTing the live {model, result}.
     if (activeRunName) {
       window.open(`${API_BASE}/api/runs/${encodeURIComponent(activeRunName)}/package`, '_blank');
-      showToast('Project exported (.zip from stored run)', 'success');
+      showToast('Project exported as it was solved (.zip of the run shown). Edits since that run are not in it: Save Project File has them.', 'success');
       return;
     }
     const out = `${projectBaseName(filename)}_project.zip`;

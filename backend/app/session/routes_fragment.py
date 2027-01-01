@@ -34,6 +34,9 @@ def merge_fragment_endpoint(req: MergeFragmentRequest) -> dict[str, Any]:
     """
     if req.model is not None and req.apply:
         raise HTTPException(status_code=400, detail="`apply` works on the session model, not an inline one.")
+    sheets = req.fragment.get("sheets")
+    if not (isinstance(sheets, dict) and all(isinstance(rows, list) and all(isinstance(r, dict) for r in rows) for rows in sheets.values())) and not (sheets is None and req.fragment.get("snapshots")):
+        raise HTTPException(status_code=400, detail="A fragment is {sheets: {sheet: [rows]}, snapshots: [labels]}: this one has no sheets of rows, so nothing was merged.")
     # An empty session is a valid target (first import into a fresh working model).
     base = req.model if req.model is not None else (model_store.load_full_model(req.sessionId) or {})
     base = dates.with_t(base)

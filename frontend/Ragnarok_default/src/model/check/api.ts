@@ -29,6 +29,8 @@ export interface ModelCheckResult {
   warnCount: number;
   noteCount: number;
   verdict: string;
+  /** What a run is refused for, in the words of the check before a run. */
+  errors?: string[];
 }
 
 export async function runModelCheck(): Promise<ModelCheckResult> {

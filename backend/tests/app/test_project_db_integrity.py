@@ -361,6 +361,7 @@ def test_full_roundtrip_and_flow_assumption_cache_invalidation(
     plan_cached = flow_engine.plan_flow(
         flow_store.load_flow("reopened"),
         assumptions=flow_engine.load_session_assumptions("reopened"),
+        session_id="reopened",
     )
     assert next(s for s in plan_cached["steps"] if s["nodeId"] == "n-solve")["status"] == "cached"
 
@@ -371,7 +372,7 @@ def test_full_roundtrip_and_flow_assumption_cache_invalidation(
         [{"op": "set", "row": 1, "column": "value", "value": 140.0}],
     )
     updated_assumptions = flow_engine.load_session_assumptions("reopened")
-    plan_stale = flow_engine.plan_flow(flow_store.load_flow("reopened"), assumptions=updated_assumptions)
+    plan_stale = flow_engine.plan_flow(flow_store.load_flow("reopened"), assumptions=updated_assumptions, session_id="reopened")
     solve_step2 = next(s for s in plan_stale["steps"] if s["nodeId"] == "n-solve")
     assert solve_step2["status"] == "stale"
     assert solve_step2["inputHash"] != solve_step1["inputHash"]

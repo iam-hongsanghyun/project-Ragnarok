@@ -36,6 +36,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import zipfile
 from io import BytesIO
 from typing import Any
 
@@ -770,7 +771,8 @@ def workbook_to_bundle(data: bytes, filename: str = "") -> dict[str, Any]:
                 result.setdefault("rawSheets", {})[sheet] = rows
 
     options.setdefault("filename", filename)
-    return {"model": model, "scenario": scenario, "options": options, "result": result}
+    notes = [f"Not in the model: {', '.join(raw)}. No sheet of a model has {'this name' if len(raw) == 1 else 'these names'} (names are as in PyPSA, in small letters)."] if (raw := result.get("rawSheets")) else []
+    return {"model": model, "scenario": scenario, "options": options, "result": result, "notes": notes}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -904,6 +906,8 @@ def import_bundle_from_upload(data: bytes, filename: str) -> dict[str, Any]:
     server-side before returning (X1); failures fall back to client derivation.
     """
     name = filename.lower()
+    if not zipfile.is_zipfile(BytesIO(data)) and not data.startswith(b"\xd0\xcf\x11\xe0"):  # the second is a workbook of old Excel (.xls)
+        raise ValueError(f"{filename} is not a project: give a project file (.db), a package (.zip) or a workbook (.xlsx).")
     if name.endswith(".zip"):
         return _fill_derived_analytics(package_to_bundle(data, filename))
     if name.endswith((".xlsx", ".xls")):

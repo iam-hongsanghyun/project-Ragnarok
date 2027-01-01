@@ -61,7 +61,11 @@ def retarget_snapshots(payload: SnapshotRetarget) -> dict:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=f"{sheet}: {exc}") from exc
         retargeted.append(sheet)
+    gone = list(dict.fromkeys(c for row in model.get("snapshots") or [] for c in row if c not in ("snapshot", "name", "datetime", "timestep", "index")))
     model["snapshots"] = [{"snapshot": s} for s in new_snaps]
+    notes = [f"The snapshots had {', '.join(gone)}, which belonged to the old window and were taken out."] if gone else []
+    if gone or payload.stepHours != 1:
+        notes.append("Each snapshot counts as 1 h until its weight is set: Model > Check, Set weightings from timestamp spacing (over MCP: set_weightings_from_spacing).")
 
     model_store.resave_model(payload.sessionId, model)
-    return {"snapshots": len(new_snaps), "retargeted": retargeted}
+    return {"snapshots": len(new_snaps), "retargeted": retargeted, "notes": notes}

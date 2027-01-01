@@ -9,11 +9,14 @@ import pandas as pd
 from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
 
+from .components import _is_extra_port_attr
 from .references import missing_references
+from .serialize import ANNOTATION_COLUMNS
 
 parse_pathway_config = use("engine.parse_pathway_config")
 component_schema = use("engine.component_schema")
 component_sheets = use("engine.component_sheets")
+input_static_attributes = use("engine.input_static_attributes")
 input_temporal_attributes = use("engine.input_temporal_attributes")
 output_attributes = use("engine.output_attributes")
 required_input_static_attributes = use("engine.required_input_static_attributes")
@@ -245,6 +248,14 @@ def _check_numeric_sanity(sheet: str, rows: list[dict[str, Any]], warnings: list
                 warnings.append(
                     f"{sheet}: row '{name}' has co2_emissions={value} — expected tCO₂/MWh (likely needs ÷1000 if entered as kg/MWh)."
                 )
+
+
+#: What a cell of a true-or-false column may say.
+def _check_unknown_columns(sheet: str, rows: list[dict[str, Any]], notes: list[str]) -> None:
+    known = {"name", *ANNOTATION_COLUMNS} | input_static_attributes(sheet) | output_attributes(sheet)
+    other = [c for c in dict.fromkeys(str(c) for row in rows for c in row) if c not in known and not _is_extra_port_attr(sheet, c)]
+    if other:
+        notes.append(f"{sheet}: columns that are not PyPSA inputs, so the solve does not use them (a Ragnarok function that reads one by its name still does): {', '.join(other)}.")
 
 
 def _check_output_columns(sheet: str, rows: list[dict[str, Any]], notes: list[str]) -> None:
@@ -513,6 +524,7 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
         _check_required_fields(sheet, rows, errors)
         _check_readable(sheet, rows, errors)
         _check_numeric_sanity(sheet, rows, warnings, errors, notes)
+        _check_unknown_columns(sheet, rows, notes)
         _check_output_columns(sheet, rows, notes)
 
     _check_readable("snapshots", snapshot_rows, errors)

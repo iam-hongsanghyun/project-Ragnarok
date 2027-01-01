@@ -42,7 +42,7 @@ async def derive_from_master(
 
 @mcp.tool(
     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False),
-    description="Store a multi-year project (.zip/.xlsx on disk) as the MASTER model — the source derive_from_master filters into the working model. The working model is untouched; replaces any previous master. Re-call with confirm=true to apply.",
+    description="Store a multi-year project (.db/.zip/.xlsx on disk) as the MASTER model — the source derive_from_master filters into the working model. The working model is untouched; replaces any previous master. Re-call with confirm=true to apply.",
 )
 async def import_master(path: str, confirm: bool = False) -> Any:
     src = _resolve_in(path)

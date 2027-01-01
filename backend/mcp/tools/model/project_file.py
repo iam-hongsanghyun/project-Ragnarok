@@ -30,9 +30,19 @@ def has_components(model: dict[str, Any]) -> bool:
     return any(rows for name, rows in model.items() if name not in ("snapshots", "network") and not name.startswith("RAGNAROK_"))
 
 
+def _notes(out: dict[str, Any]) -> dict[str, list[str]]:
+    """What the reader of an imported file has to tell, for the answer of the tool."""
+    return {"notes": notes} if (notes := out.get("notes")) else {}
+
+
+def _left_out(client: Any) -> dict[str, list[str]]:
+    """What the last exported file does not hold of the project, for the answer of the tool."""
+    return {"leftOut": missing} if (missing := getattr(client, "last_left_out", None)) else {}
+
+
 @mcp.tool(
     annotations=_EXPORT_ANN,
-    description="Export the CURRENT working model to a file: format ∈ netcdf | hdf5 | project. netcdf/hdf5 write a PyPSA-native binary (shareable with any PyPSA tooling); project writes a re-importable Ragnarok Project .zip (pass the solved 'result' bundle to embed outputs, else inputs only). 'dest' overrides the path. netcdf/hdf5 hold the model as the workbook does: costs are not recalculated and the run settings are not in the file; 'options' takes exportStandardTypes, netcdfCompression and netcdfFloat32 (pypsa_io_capabilities). A project file also states a discount rate, carbon price and constraints: the project's own, unless discount_rate or carbon_price is given. Returns the written path and byte size. Does not change the model.",
+    description="Export the CURRENT working model to a file: format ∈ netcdf | hdf5 | project. netcdf/hdf5 write a PyPSA-native binary (shareable with any PyPSA tooling); project writes a re-importable Ragnarok Project .zip (pass the solved 'result' bundle to embed outputs, else inputs only). 'dest' overrides the path. netcdf/hdf5 hold the model as the workbook does: costs are not recalculated and the run settings are not in the file; 'options' takes exportStandardTypes, netcdfCompression and netcdfFloat32 (pypsa_io_capabilities). A project file also states a discount rate, carbon price and constraints: the project's own, unless discount_rate or carbon_price is given. Returns the written path and byte size, and leftOut: what of the project a netcdf/hdf5 file cannot hold (settings, Ragnarok sheets, columns PyPSA does not know). Does not change the model.",
 )
 async def export_model(
     format: str = "netcdf",
@@ -55,9 +65,8 @@ async def export_model(
         stated = {"discountRate": discount_rate, "carbonPrice": carbon_price, "constraints": None}
         scenario = {key: await project_setting(key) if value is None else value for key, value in stated.items()}
         scenario = {key: value for key, value in scenario.items() if value is not None}
-    data, suggested = await get_client().export_model_file(
-        fmt, result=result, scenario=scenario, options=options
-    )
+    client = get_client()
+    data, suggested = await client.export_model_file(fmt, result=result, scenario=scenario, options=options)
     default = {
         "netcdf": "ragnarok_network.nc",
         "hdf5": "ragnarok_network.h5",
@@ -65,12 +74,12 @@ async def export_model(
     }[fmt]
     out = _resolve_out(dest, suggested or default)
     out.write_bytes(data)
-    return {"status": "exported", "path": str(out), "bytes": len(data), "format": fmt}
+    return {"status": "exported", "path": str(out), "bytes": len(data), "format": fmt, **_left_out(client)}
 
 
 @mcp.tool(
     annotations=_MUT,
-    description="Import a Ragnarok project from disk: a project file .db (model + every app setting; opens as the working project), a Project .zip or a workbook .xlsx. persist=false loads it as the working model (like File→Open: overwrites the current model, and the run controls the file states become the live ones); when the file holds results they are also stored as a History run, named in `run`. costBasisMigration tells what was converted in a file with overnight costs of the older kind. persist=true stores it as a History run instead (leaves the working model untouched, openable with full analytics). Gates like a model swap — re-call with confirm=true to apply.",
+    description="Import a Ragnarok project from disk: a project file .db (model + every app setting; opens as the working project), a Project .zip or a workbook .xlsx. persist=false loads it as the working model (like File→Open: overwrites the current model, and the run controls the file states become the live ones); when the file holds results they are also stored as a History run, named in `run`. notes names the sheets that were not read because no sheet of a model has that name. costBasisMigration tells what was converted in a file with overnight costs of the older kind. persist=true stores it as a History run instead (leaves the working model untouched, openable with full analytics). Gates like a model swap — re-call with confirm=true to apply.",
 )
 async def import_project(path: str, persist: bool = False, confirm: bool = False) -> Any:
     src = _resolve_in(path)
@@ -95,12 +104,12 @@ async def import_project(path: str, persist: bool = False, confirm: bool = False
         }
     out = await client.import_project_file(src.read_bytes(), src.name, persist=persist)
     if persist:
-        return {"status": "stored", "run": out.get("name"), "meta": out.get("meta")}
+        return {"status": "stored", "run": out.get("name"), "meta": out.get("meta"), **_notes(out)}
     model = out.get("model") or {}
-    if not has_components(model):
+    if not has_components(model) and not any(name.startswith("RAGNAROK_") for name in model):
         return {"error": f"{src.name} holds no component rows, so the working model was not replaced.", "sheets": sorted(model), "run": out.get("runName")}
     await client.save_model(model, filename=str(out.get("filename") or src.name))
-    result = {"status": "loaded", "sheets": sorted(model), "filename": out.get("filename"), "run": out.get("runName")}
+    result = {"status": "loaded", "sheets": sorted(model), "filename": out.get("filename"), "run": out.get("runName"), **_notes(out)}
     if out.get("costBasisMigration"):
         result["costBasisMigration"] = out["costBasisMigration"]
     # A file with its own settings sheet has them applied by the server on save.
