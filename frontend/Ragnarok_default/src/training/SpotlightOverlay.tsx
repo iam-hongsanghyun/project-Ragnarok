@@ -18,6 +18,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { Spotlight } from 'training/logic/types';
 import { findTarget, usePointAtView } from 'app/shell/pointedView';
+import { inClosedTab, revealSectionTab } from 'app/components/primitives';
 
 interface Props {
   stops: Spotlight[];
@@ -55,11 +56,17 @@ export function SpotlightOverlay({ stops, index, onIndexChange, onClose, onCompl
     if (!stop) return undefined;
     let raf = 0;
     let firstScrollDone = false;
+    let revealed = false;
 
     const measure = () => {
       const el = findTarget(stop.selector);
       if (!el) {
         setMissing(true);
+        if (rectRef.current !== null) { rectRef.current = null; setRect(null); }
+      } else if (inClosedTab(el)) {
+        // Open the sub-tab of the target once; a tab the user opens after that stays open.
+        setMissing(false);
+        if (!revealed) { revealed = true; revealSectionTab(el); }
         if (rectRef.current !== null) { rectRef.current = null; setRect(null); }
       } else {
         setMissing(false);

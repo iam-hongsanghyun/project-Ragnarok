@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 import type { TourStep } from './engine';
 import { placeCard, type Box } from './placement';
 import { findTarget, usePointAtView } from 'app/shell/pointedView';
+import { inClosedTab, revealSectionTab } from 'app/components/primitives';
 
 interface Props {
   step: TourStep;
@@ -59,10 +60,15 @@ export function TourOverlay({ step, seq, progress, canGoBack, isLast, satisfied,
   useLayoutEffect(() => {
     let raf = 0;
     let scrolledFor: Element | null = null;
+    let revealed = false;
     const measure = () => {
       const el = step.target ? findTarget(`[data-tour="${step.target}"]`) : null;
       if (!el) {
         scrolledFor = null;
+        if (boxRef.current !== null) { boxRef.current = null; setBox(null); }
+      } else if (inClosedTab(el)) {
+        // Open the sub-tab of the target once; a tab the user opens after that stays open.
+        if (!revealed) { revealed = true; revealSectionTab(el); }
         if (boxRef.current !== null) { boxRef.current = null; setBox(null); }
       } else {
         let r = el.getBoundingClientRect();

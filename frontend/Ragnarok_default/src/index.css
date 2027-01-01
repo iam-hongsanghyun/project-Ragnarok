@@ -5289,6 +5289,13 @@ th:hover .col-delete-btn {
 .subnav-btn--active.subnav-btn--error { color: var(--danger); }
 .subnav-btn--active.subnav-btn--warn  { color: var(--warn); }
 
+/* Sub-tabs of one rail item (SectionTabs): the strip wraps on a narrow pane, one group is shown at a time. */
+.section-tabs { flex-wrap: wrap; align-self: flex-start; max-width: 100%; }
+.section-tabs .subnav-btn { padding: 6px 14px; }
+.section-tab-mark { font-weight: 700; }
+.section-tab { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.section-tab[hidden] { display: none; }
+
 /* ── Tab badge (used inside tab-button and subnav-btn) ───────────────────── */
 .tab-badge--ok    { background: var(--brand-tint); color: var(--brand-strong); }
 .tab-badge--error { background: var(--danger-soft); color: var(--danger-strong); }
