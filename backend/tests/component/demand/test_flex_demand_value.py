@@ -31,8 +31,8 @@ def _run(model: dict[str, Any], **options: Any) -> dict[str, Any]:
     return {"model": model, "scenario": SCENARIO, "options": options, "result": run_pypsa(model, SCENARIO, options)}
 
 
-def _case(out: dict[str, Any], price: str = "lmp", form: str = "spot") -> dict[str, Any]:
-    return next(c for c in out["cases"] if (c["price"], c["form"]) == (price, form))
+def _case(out: dict[str, Any], price: str = "lmp") -> dict[str, Any]:
+    return next(c for c in out["cases"] if c["price"] == price)
 
 
 def _reference(*resources: dict[str, Any], **sheets: Any) -> flex_alone.Schedule:
@@ -90,9 +90,8 @@ def test_the_value_of_each_kind_by_hand() -> None:
     [{**CUT, "p_max_mw": 0}],
 ])
 def test_no_flexibility_has_a_value_of_zero_in_every_case(still: list[dict[str, Any]]) -> None:
-    contract = study.Contract(strike=45, mw=60, excess_share=0.5, unmatched_price=8)
-    out = study.value_of_flexibility(_run(_model(*still)), loads=["L", *(r["name"] for r in still if r["kind"] == "serve")], contract=contract)
-    assert len(out["cases"]) == 6
+    out = study.value_of_flexibility(_run(_model(*still)), loads=["L", *(r["name"] for r in still if r["kind"] == "serve")])
+    assert len(out["cases"]) == 2
     for c in out["cases"]:
         assert c["value"] == 0 and c["without"]["totalCost"] == pytest.approx(c["with"]["totalCost"], abs=1e-4)
     assert out["cases"][0]["valueAtLmp"] == 0
@@ -119,31 +118,6 @@ def test_a_schedule_for_one_price_can_cost_more_where_it_draws() -> None:
     assert one["valueAtLmp"] == pytest.approx(10 * 10 + 5 * 60 - 15 * 90)
 
 
-def test_a_contract_that_pays_the_full_price_for_excess_changes_no_schedule() -> None:
-    bundle = _run(_model(JOB))
-    flat = study.value_of_flexibility(bundle, contract=study.Contract(strike=45, mw=15, excess_share=1))
-    spot, ppa = _case(flat), _case(flat, form="ppa")
-    assert ppa["value"] == pytest.approx(spot["value"])
-    assert ppa["without"]["contractCost"] == pytest.approx(15 * sum(45 - p for p in PRICES))
-    assert ppa["without"]["matchedByHour"] == pytest.approx((15 + 15 + 10) / 50) and ppa["without"]["matchedOverRun"] == 1
-
-
-def test_excess_without_pay_and_unmatched_energy_pull_the_work_to_the_plant() -> None:
-    """The plant makes 20 MW in hours 1 and 2 only. A covered MWh there is free of the price of the hour (0 for excess), so the work fills both hours;
-    the last 10 MWh go to hour 3 (40), not covered."""
-    model = _model({**JOB, "p_min_mw": 0})
-    model["generators"].append({"name": "sun", "bus": "b", "carrier": "gas", "p_nom": 0.0})
-    model["generators-p_max_pu"] = [{"snapshot": s, "sun": v} for s, v in zip(SNAPS, [0, 0, 1, 0])]
-    contract = study.Contract(strike=30, mw=20, generator="sun", excess_share=0.0, unmatched_price=5)
-    out = study.value_of_flexibility(_run(model), contract=contract)
-    spot, ppa, matched = _case(out), _case(out, form="ppa"), _case(out, form="matched")
-    draws = {k: [r[f"lmp:{k}"] for r in out["series"]] for k in ("spot", "ppa", "matched")}
-    assert draws["spot"] == pytest.approx([0, 20, 10, 20]) and draws["ppa"] == pytest.approx([0, 10, 20, 20]) and draws["matched"] == pytest.approx([0, 10, 20, 20])
-    assert ppa["with"]["totalCost"] == pytest.approx(10 * 60 + 20 * 40 + 20 * 30)  # hour 2 is covered: it costs the contract only
-    assert matched["with"]["totalCost"] == pytest.approx(ppa["with"]["totalCost"] + 5 * 30) and matched["with"]["matchedByHour"] == pytest.approx(0.4)
-    assert ppa["without"]["totalCost"] == pytest.approx(20 * 60 + 10 * 40 + 600) and spot["value"] > ppa["value"] == pytest.approx(200)
-
-
 def test_calls_are_kept_and_what_cannot_be_priced_is_refused() -> None:
     calls = {**CUT, "p_min_mw": 10, "max_calls": 1, "max_call_h": 1}
     bundle = _run(_model(calls), flexDemandFixed=True)
@@ -151,11 +125,8 @@ def test_calls_are_kept_and_what_cannot_be_priced_is_refused() -> None:
     assert c["value"] == pytest.approx(30 * 40) and c["with"]["notServedMWh"] == pytest.approx(30)
     with pytest.raises(ValueError, match="no prices"):
         study.value_of_flexibility(_run(_model(calls)))
-    for bad, why in (({"loads": ["X"]}, "'X'"), ({"contract": study.Contract(strike=1, mw=1, excess_share=1, generator="X")}, "'X'"), ({"contract": study.Contract(strike=1, mw=1, excess_share=2)}, "0 to 1"),
-                     ({"contract": study.Contract(mw=1, excess_share=1)}, "strike .* is required"), ({"contract": study.Contract(strike=1, mw=1)}, "excessShare .* is required"),
-                     ({"contract": study.Contract(strike=1)}, "mw .* is required")):
-        with pytest.raises(ValueError, match=why):
-            study.value_of_flexibility(bundle, **bad)
+    with pytest.raises(ValueError, match="'X'"):
+        study.value_of_flexibility(bundle, loads=["X"])
     with pytest.raises(ValueError, match="no flexible demand"):
         study.value_of_flexibility(_run(_model()))
 
@@ -232,9 +203,10 @@ def test_the_route_and_the_tool_give_the_same_answer(monkeypatch: pytest.MonkeyP
             return client.post("/api/procurement/flexibility", json=req).json()
 
     monkeypatch.setattr(tools, "get_client", Client)
-    out = asyncio.run(tools.value_flexible_demand("still", compare_run="used", ppa={"strike": 50, "mw": 5, "excessShare": 1}, unmatched_price=3))
+    out = asyncio.run(tools.value_flexible_demand("still", compare_run="used"))
     assert out["system"]["value"] == pytest.approx(500) and _case(out)["value"] == pytest.approx(500) and "series" not in out
-    assert {c["form"] for c in out["cases"]} == {"spot", "ppa", "matched"}
-    assert "no field size" in asyncio.run(tools.value_flexible_demand("still", ppa={"size": 5}))["error"]
+    assert [c["price"] for c in out["cases"]] == ["single", "lmp"]
+    old = client.post("/api/procurement/flexibility", json={"run": "still", "contract": {"strike": 50, "mw": None, "generator": ""}})  # what the former screen sent
+    assert old.status_code == 422 and "contract (strike) is not used here any more" in old.json()["detail"]
     bad = client.post("/api/procurement/flexibility", json={"run": "used", "compareRun": "used"})
     assert bad.status_code == 422 and "Both have it off" in bad.json()["detail"]

@@ -1,38 +1,23 @@
 r"""What flexible demand is worth to the one who buys its power, and to the system.
 
-The buyer takes the prices of a stored run as they are and buys for a set of loads and ``serve`` resources. Each form of purchase is priced twice:
-with the reference schedule, which uses no flexibility, and with the schedule of least cost. Both come from
-:mod:`backend.component.demand.flexible.flex_alone`, so they keep the same limits. The value is the difference.
+The buyer takes the prices of a stored run as they are and buys for a set of loads and ``serve`` resources. The purchase is priced twice: with the
+reference schedule, which uses no flexibility, and with the schedule of least cost. Both come from :mod:`backend.component.demand.flexible.flex_alone`,
+so they keep the same limits. The value is the difference. What contracts make of it is the work of :mod:`backend.market.procurement`.
 
 Prices: ``lmp``, each bus its own price; ``single``, one price in all places. The single price is the mean of the bus prices weighted by the loads
 of the run in that hour, so all loads together pay the same as with ``lmp``.
 
-Forms: ``spot``, everything at the price of the hour; ``ppa``, with a contract for the output of a plant; ``matched``, with a price on every MWh
-that own clean energy does not cover in the same hour.
-
 Algorithm:
-    $$ \text{cost} = \sum_t w_t \Big( \sum_b P_{b,t}\, d_{b,t} + K C_t - P^c_t\, o_t - R_t (C_t - o_t) + \nu\,(D_t - o_t) \Big) + c $$
-    $$ D_t = \sum_b d_{b,t}, \quad o_t = \min(D_t, C_t), \quad R_t = \sigma \max(P^c_t, 0) + \min(P^c_t, 0), \quad V = \text{cost}_{ref} - \text{cost}_{flex} $$
-    ASCII: cost = sum_t w[t]*(sum_b P[b,t]*d[b,t] + K*C[t] - Pc[t]*o[t] - R[t]*(C[t]-o[t]) + nu*(D[t]-o[t])) + c;
-           o[t] = min(D[t], C[t]);  R[t] = sigma*max(Pc[t],0) + min(Pc[t],0);  V = cost_ref - cost_flex
+    $$ \text{cost} = \sum_t w_t \sum_b P_{b,t}\, d_{b,t} + c, \qquad V = \text{cost}_{ref} - \text{cost}_{flex} $$
+    ASCII: cost = sum_t w[t]*sum_b P[b,t]*d[b,t] + c;  V = cost_ref - cost_flex
 
-    P: price (currency/MWh), d: draw (MW), D: draw at all buses (MW), C: output of the contract (MW), K: its price (currency/MWh), Pc: price where it
-    feeds in (currency/MWh), o: output used in the hour it is made (MW), sigma: share of the price paid for output beyond the own use, nu: price of a
-    MWh that is not matched (currency/MWh), c: costs the resources state (currency), w: hours, V: value of the flexibility (currency).
-
-    A covered MWh is worth :math:`\rho_t = P^c_t - R_t + \nu = (1 - \sigma)\max(P^c_t, 0) + \nu \ge 0` more than one that is not. With sigma = 1 and
-    nu = 0 it is 0: the contract is then a purely financial one and changes no schedule, so its value of flexibility is that of ``spot``.
-
-    Matching: by the hour :math:`\sum w_t o_t / \sum w_t D_t`, over the whole run :math:`\min(1, \sum w_t C_t / \sum w_t D_t)`.
-    ASCII: hourly = sum(w*o)/sum(w*D);  over the run = min(1, sum(w*C)/sum(w*D))
+    P: price (currency/MWh), d: draw (MW), c: costs the resources state (currency), w: hours, V: value of the flexibility (currency).
 
 To the system the value is the difference of total cost between a run whose flexible demand stands still (``options.flexDemandFixed``) and one with it.
 """
 from __future__ import annotations
 
 import logging
-import math
-from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -54,22 +39,6 @@ _NOTHING = 1e-9
 #: Run options that belong to the solve or to other studies: the network is built only for its loads and its time axis.
 _NOT_BUILT = ("mgaConfig", "merchantConfig", "bidStrategyConfig", "assetSwapConfig", "essConfig", "marketSimConfig", "powerFlowConfig", "contingencyConfig",
               "rollingConfig", "securityConstrainedConfig", "demandResponseConfig", "flexDemandFixed")
-
-
-@dataclass(frozen=True)
-class Contract:
-    """A purchase contract for the output of a plant, and the price of what stays unmatched."""
-
-    #: Price per MWh; needed for a contract of more than 0 MW.
-    strike: float | None = None
-    #: Size; ``None``: no contract.
-    mw: float | None = None
-    #: Generator of the run whose available output the contract follows; blank for the same output in every hour.
-    generator: str = ""
-    #: Share of the price paid for output beyond the own use (0 to 1); needed for a contract of more than 0 MW.
-    excess_share: float | None = None
-    #: Price of a MWh not covered by own output in its hour; ``None``: no matching.
-    unmatched_price: float | None = None
 
 
 def _run_network(bundle: dict[str, Any]) -> tuple[pypsa.Network, list[flex.FlexResource]]:
@@ -100,41 +69,13 @@ def _prices(network: pypsa.Network) -> tuple[dict[str, np.ndarray], np.ndarray]:
     return {str(b): lmp[b].to_numpy(float) for b in lmp.columns}, single
 
 
-def _output(network: pypsa.Network, contract: Contract) -> tuple[np.ndarray, str]:
-    """The contract's output by hour (MW) and the bus it feeds in at ("" for none)."""
-    if not contract.generator:
-        return np.full(len(network.snapshots), contract.mw), ""
-    if contract.generator not in network.generators.index:
-        raise ValueError(f"The run has no generator {contract.generator!r} for the contract to follow.")
-    available = network.get_switchable_as_dense("Generator", "p_max_pu")[contract.generator].reindex(network.snapshots).to_numpy(float)
-    return contract.mw * available, str(network.generators.at[contract.generator, "bus"])
-
-
-class _Buyer:
-    """The bill of a schedule for one set of prices and one form of purchase."""
-
-    def __init__(self, hours: np.ndarray, prices: dict[str, np.ndarray], own_mw: np.ndarray, own_price: np.ndarray, strike: float, share: float, unmatched: float) -> None:
-        self.hours, self.prices, self.own, self.own_price = hours, prices, own_mw, own_price
-        self.strike, self.unmatched = strike, unmatched
-        self.excess = share * np.clip(own_price, 0, None) + np.clip(own_price, None, 0)
-
-    @property
-    def worth(self) -> np.ndarray:
-        return self.own_price - self.excess + self.unmatched
-
-    def bill(self, s: flex_alone.Schedule) -> dict[str, Any]:
-        w, drawn = self.hours, s.total()
-        used = np.minimum(drawn, self.own)
-        energy = float(sum((self.prices[bus] * mw) @ w for bus, mw in s.by_bus().items()))
-        contract = float((self.strike * self.own - self.own_price * used - self.excess * (self.own - used)) @ w)
-        unmatched = self.unmatched * float((drawn - used) @ w)
-        mwh, made = float(drawn @ w), float(self.own @ w)
-        total = energy + contract + unmatched + s.own_cost
-        return {
-            "energyMWh": mwh, "energyCost": energy, "contractCost": contract, "unmatchedCost": unmatched, "flexibilityCost": s.own_cost, "totalCost": total,
-            "averageCost": total / mwh if mwh > 0 else None, "peakMW": float(drawn.max()), "notServedMWh": s.given_up_mwh, "movedMWh": s.moved_mwh,
-            **({"matchedByHour": float(used @ w) / mwh, "matchedOverRun": min(1.0, made / mwh)} if made > 0 and mwh > 0 else {}),
-        }
+def _bill(hours: np.ndarray, prices: dict[str, np.ndarray], s: flex_alone.Schedule) -> dict[str, Any]:
+    """The bill of a schedule at the prices of the buses."""
+    drawn = s.total()
+    energy, mwh = float(sum((prices[bus] * mw) @ hours for bus, mw in s.by_bus().items())), float(drawn @ hours)
+    total = energy + s.own_cost
+    return {"energyMWh": mwh, "energyCost": energy, "flexibilityCost": s.own_cost, "totalCost": total, "averageCost": total / mwh if mwh > 0 else None,
+            "peakMW": float(drawn.max()), "notServedMWh": s.given_up_mwh, "movedMWh": s.moved_mwh}
 
 
 def _tidy(value: Any) -> Any:
@@ -144,28 +85,15 @@ def _tidy(value: Any) -> Any:
     return round(value, 4) + 0.0 if isinstance(value, float) else value
 
 
-def _stated(contract: Contract) -> Contract:
-    """The contract with 0 for the terms that no output makes use of. Raises ``ValueError`` for one that is needed and missing."""
-    def need(missing: bool, what: str) -> None:
-        if missing:
-            raise ValueError(f"Value of flexible demand: {what}. Enter it with the PPA.")
-
-    need(contract.mw is None and (contract.strike is not None or bool(contract.generator)), "mw (the size of the contract, MW) is required")
-    need(bool(contract.mw) and contract.strike is None, "strike (the price of the contract per MWh) is required")
-    need(bool(contract.mw) and contract.excess_share is None, "excessShare (share of the price paid for output beyond the own use, 0 to 1) is required")
-    return replace(contract, mw=contract.mw or 0.0, strike=contract.strike or 0.0, excess_share=contract.excess_share or 0.0)
-
-
-def value_of_flexibility(bundle: dict[str, Any], *, loads: list[str] | None = None, contract: Contract | None = None) -> dict[str, Any]:
-    """The bill of the buyer with and without flexibility, by price and form of purchase.
+def value_of_flexibility(bundle: dict[str, Any], *, loads: list[str] | None = None) -> dict[str, Any]:
+    """The bill of the buyer with and without flexibility, at one price and at the price of each bus.
 
     Args:
         bundle: a stored run with its model, options and outputs.
         loads: loads and ``serve`` resources the buyer pays for. Blank: every one that a flexible demand resource belongs to.
-        contract: ``None`` or an output of 0 MW without a price for unmatched energy leaves only ``spot``.
 
     Raises:
-        ValueError: a name that does not exist, a run without prices or with several periods or scenarios, a contract that cannot be read.
+        ValueError: a name that does not exist, a run without prices or with several periods or scenarios.
     """
     network, everything = _run_network(bundle)
     lmp, single = _prices(network)
@@ -178,44 +106,27 @@ def value_of_flexibility(bundle: dict[str, Any], *, loads: list[str] | None = No
         raise ValueError(f"The run has no flexible demand ({flex.SHEET} is empty). Name the loads to buy for, or add resources.")
     resources = [r for r in everything if (r.load or r.name) in names]
     plain = [n for n in names if n not in serves]
-    contract = _stated(contract or Contract())
-    for value, what in ((contract.strike, "price"), (contract.mw, "size"), (contract.excess_share, "share for excess output"), (contract.unmatched_price or 0.0, "price of unmatched energy")):
-        if not math.isfinite(value):
-            raise ValueError(f"The {what} of the contract is not a number.")
-    if contract.mw < 0 or (contract.unmatched_price or 0.0) < 0 or not 0 <= contract.excess_share <= 1:
-        raise ValueError("The contract needs a size and a price of unmatched energy of 0 or more, and a share for excess output from 0 to 1.")
     hours = objective_weights(network, network.snapshots)
-    made, feeds_in = _output(network, contract)
-    nothing = np.zeros(len(hours))
-    forms: list[tuple[str, np.ndarray, float]] = [("spot", nothing, 0.0)]
-    if contract.mw > 0:
-        forms.append(("ppa", made, 0.0))
-    if contract.unmatched_price is not None:
-        forms.append(("matched", made, contract.unmatched_price))
-
     base = flex_alone.reference(network, resources, loads=plain)
     cases, series = [], []
     for price in (SINGLE, LMP):
         at = lmp if price == LMP else dict.fromkeys(lmp, single)
-        for form, own, unmatched in forms:
-            buyer = _Buyer(hours, at, own, at[feeds_in] if feeds_in else single, contract.strike, contract.excess_share, unmatched)
-            best = flex_alone.against_prices(network, resources, at, loads=plain, own_mw=own, own_worth=buyer.worth) if resources else base
-            without, with_ = buyer.bill(base), buyer.bill(best)
-            if without["totalCost"] - with_["totalCost"] <= _NOTHING * max(1.0, abs(without["energyCost"])):  # nobody moves for nothing: equal prices leave the reference
-                best, with_ = base, without
-            value = without["totalCost"] - with_["totalCost"]
-            case = {"price": price, "form": form, "without": without, "with": with_, "value": value, "valuePct": 100 * value / abs(without["totalCost"]) if abs(without["totalCost"]) > 1e-9 else None}
-            if price == SINGLE and form == "spot":  # what this schedule saves where it draws
-                nodal = _Buyer(hours, lmp, nothing, single, 0.0, 1.0, 0.0)
-                case["valueAtLmp"] = nodal.bill(base)["totalCost"] - nodal.bill(best)["totalCost"]
-            cases.append(_tidy(case))
-            series.append((f"{price}:{form}", best.total()))
+        best = flex_alone.against_prices(network, resources, at, loads=plain) if resources else base
+        without, with_ = _bill(hours, at, base), _bill(hours, at, best)
+        if without["totalCost"] - with_["totalCost"] <= _NOTHING * max(1.0, abs(without["energyCost"])):  # nobody moves for nothing: equal prices leave the reference
+            best, with_ = base, without
+        value = without["totalCost"] - with_["totalCost"]
+        case = {"price": price, "without": without, "with": with_, "value": value, "valuePct": 100 * value / abs(without["totalCost"]) if abs(without["totalCost"]) > 1e-9 else None}
+        if price == SINGLE:  # what this schedule saves where it draws
+            case["valueAtLmp"] = _bill(hours, lmp, base)["totalCost"] - _bill(hours, lmp, best)["totalCost"]
+        cases.append(_tidy(case))
+        series.append((price, best.total()))
     drawn = {"without": base.total(), **dict(series)}
     _log.info("value of flexibility: %d resource(s), %d case(s), %d snapshots", len(resources), len(cases), len(hours))
     return {
         "buys": names, "resources": [{"name": r.name, "kind": r.kind} for r in resources], "hours": float(hours.sum()), "cases": cases,
         "series": [
-            {"snapshot": str(t), "singlePrice": round(float(single[i]), 4), "contractMW": round(float(made[i]), 4), **{k: round(float(v[i]), 4) for k, v in drawn.items()}}
+            {"snapshot": str(t), "singlePrice": round(float(single[i]), 4), **{k: round(float(v[i]), 4) for k, v in drawn.items()}}
             for i, t in enumerate(network.snapshots)
         ],
         "notes": _notes(bundle, everything, int((network.buses_t.marginal_price == 0).all(axis=1).sum())),

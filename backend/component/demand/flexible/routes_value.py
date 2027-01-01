@@ -18,18 +18,10 @@ stored_run = use("stored_run.stored_run")
 router = APIRouter(prefix="/api/procurement", tags=["procurement"])
 
 
-class FlexContract(BaseModel):
-    strike: float | None = Field(None, description="Price of the contract, currency/MWh; required for a size above 0.")
-    mw: float | None = Field(None, description="Its size, MW; null or 0 = no contract.")
-    generator: str = Field("", description="Generator of the run whose available output it follows; blank = the same output in every hour.")
-    excessShare: float | None = Field(None, description="Share of the price paid for output beyond the own use, 0 to 1; required for a size above 0.")
-    unmatchedPrice: float | None = Field(None, description="Price of each MWh that own output does not cover in its hour, currency/MWh; null = no matching.")
-
-
 class FlexibilityRequest(BaseModel):
     run: str = Field(..., description="Stored run that gives the prices, the loads and the flexible demand resources.")
     loads: list[str] = Field([], description="Loads and serve resources the buyer pays for; empty = those with flexible demand.")
-    contract: FlexContract = FlexContract()
+    contract: dict[str, Any] | None = Field(None, description="Not used any more: a contract is an offer of the purchases of a site (Market > Procurement). Anything in it is refused.")
     compareRun: str = Field("", description="The same run with the other choice of flexDemandFixed. With it the answer also has the value to the system.")
     includeSeries: bool = True
 
@@ -38,12 +30,13 @@ class FlexibilityRequest(BaseModel):
 def flexibility_value(req: FlexibilityRequest) -> dict[str, Any]:
     """What the flexible demand of a run saves its buyer, at one price and at the price of each bus, and the system."""
     bundle = stored_run._bundle(req.run)
-    c = req.contract
+    if given := [k for k, v in (req.contract or {}).items() if v not in (None, "")]:
+        raise HTTPException(422, f"contract ({', '.join(given)}) is not used here any more. Enter the contract as an offer of a site in Market > Procurement (sheet RAGNAROK_BuyOffers), "
+                                 "and its hourly matching as a target of the site (RAGNAROK_BuyTargets).")
     try:
         other = stored_run._bundle(req.compareRun) if req.compareRun else None
         system = flexibility.system_value(bundle, other) if other else None
-        out = flexibility.value_of_flexibility(bundle, loads=req.loads, contract=flexibility.Contract(
-            strike=c.strike, mw=c.mw, generator=c.generator, excess_share=c.excessShare, unmatched_price=c.unmatchedPrice))
+        out = flexibility.value_of_flexibility(bundle, loads=req.loads)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     if other:

@@ -18,12 +18,11 @@ Algorithm:
     sites with the own bus first, f_i: MWh drawn per MWh served there, w: hours, t: number of the snapshot, T: snapshots. The K have no unit and only
     set the order.
 
-    Against prices, with :math:`P_{b,t}` the price at bus :math:`b` (currency/MWh), :math:`d_{b,t}` the draw there (MW), :math:`c` the costs of the
-    resources themselves, :math:`o_t` the draw covered by own energy :math:`C_t` (MW) and :math:`\rho_t \ge 0` what a covered MWh is worth more
-    than one that is not:
+    Against prices, with :math:`P_{b,t}` the price at bus :math:`b` (currency/MWh), :math:`d_{b,t}` the draw there (MW) and :math:`c` the costs of the
+    resources themselves:
 
-    $$ \min \sum_t w_t \Big( \sum_b P_{b,t}\, d_{b,t} - \rho_t\, o_t \Big) + c, \qquad 0 \le o_t \le C_t, \quad o_t \le \sum_b d_{b,t} $$
-    ASCII: min sum_t w[t]*(sum_b P[b,t]*d[b,t] - rho[t]*o[t]) + c;  0 <= o[t] <= C[t];  o[t] <= sum_b d[b,t]
+    $$ \min \sum_t w_t \sum_b P_{b,t}\, d_{b,t} + c $$
+    ASCII: min sum_t w[t]*sum_b P[b,t]*d[b,t] + c
 
 The whole run is solved at once: the schedule against prices knows all prices of the run.
 """
@@ -37,7 +36,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pypsa
-import xarray as xr
 
 from backend.app.hook_registry.table import use as from_table
 
@@ -111,12 +109,10 @@ def _alone(network: pypsa.Network, resources: list[FlexResource], loads: Iterabl
     return m
 
 
-def _solve(m: pypsa.Network, moves: list[flex_windows.Move], more: Any = None) -> None:
+def _solve(m: pypsa.Network, moves: list[flex_windows.Move]) -> None:
     def rows(n: pypsa.Network, snapshots: pd.Index) -> None:
         if moves:
             flex_windows.contribute(n, snapshots, moves)
-        if more is not None:
-            more(n, snapshots)
 
     if not any((m.components[c].static["marginal_cost"] != 0).any() or (m.components[c].dynamic["marginal_cost"] != 0).any(axis=None) for c in ("generators", "links")):
         m.generators["marginal_cost"] = 1e-9  # PyPSA refuses a problem without any cost
@@ -187,32 +183,14 @@ def reference(network: pypsa.Network, resources: list[FlexResource], *, loads: I
     return out
 
 
-def against_prices(network: pypsa.Network, resources: list[FlexResource], prices: dict[str, np.ndarray], *, loads: Iterable[str] = (),
-                   own_mw: np.ndarray | None = None, own_worth: np.ndarray | None = None) -> Schedule:
-    """The schedule of least cost at ``prices`` (bus -> currency/MWh by snapshot).
-
-    ``own_mw``: energy of its own the buyer can cover its draw with (MW); ``own_worth``: what a covered MWh is worth more than one that is not
-    (currency/MWh, not below 0).
-    """
+def against_prices(network: pypsa.Network, resources: list[FlexResource], prices: dict[str, np.ndarray], *, loads: Iterable[str] = ()) -> Schedule:
+    """The schedule of least cost at ``prices`` (bus -> currency/MWh by snapshot)."""
     m = _alone(network, resources, loads)
     moves = flex_network.apply(m, resources, [])
     for bus in [g.removeprefix(MARKET) for g in m.generators.index if g.startswith(MARKET)]:
         m.generators_t.marginal_cost[MARKET + bus] = pd.Series(np.asarray(prices[bus], dtype=float), index=m.snapshots)
 
-    def cover(n: pypsa.Network, snapshots: pd.Index) -> None:
-        bought = n.model["Generator-p"].sel(name=[g for g in n.generators.index if g.startswith(MARKET)]).sum("name")
-        time = n.model["Generator-p"].indexes["snapshot"]
-
-        def along(values: np.ndarray) -> xr.DataArray:
-            return xr.DataArray(np.asarray(values, dtype=float), coords={"snapshot": time}, dims=["snapshot"])
-
-        own = n.model.add_variables(lower=0, upper=along(own_mw), name="flex-own_use")
-        n.model.add_constraints(own - bought <= 0, name="flex-own_use_most")
-        worth = along(np.asarray(own_worth) * flex_windows.objective_weights(n, snapshots))
-        n.model.objective.expression = n.model.objective.expression - (own * worth).sum()
-
-    use = own_mw is not None and own_worth is not None and bool(np.any(np.asarray(own_worth) > 0))
-    _solve(m, moves, cover if use else None)
+    _solve(m, moves)
     return _read(m, resources, moves)
 
 
