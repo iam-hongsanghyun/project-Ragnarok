@@ -26,9 +26,9 @@ def one_hour(*offers: dict[str, Any], site: dict[str, Any] | None = None, tariff
     }
 
 
-def solve(model: dict[str, Any], **options: Any) -> dict[str, Any]:
+def solve(model: dict[str, Any], scenario: dict[str, Any] | None = None, **options: Any) -> dict[str, Any]:
     """Submission, guard and run, as the queue does them."""
-    data = mh.run_submit({"model": model, "scenario": {"carbonPrice": 0.0}, "options": {"enableLoadShedding": False, "procurementConfig": {"enabled": True}, **options}})
+    data = mh.run_submit({"model": model, "scenario": scenario or {"carbonPrice": 0.0}, "options": {"enableLoadShedding": False, "procurementConfig": {"enabled": True}, **options}})
     mh.run_guards(mh.RunContext(model=data["model"], options=data["options"]))
     return run_pypsa(data["model"], data["scenario"], data["options"])
 

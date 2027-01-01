@@ -32,7 +32,7 @@ merge_rows = use("session.merge_rows")
 refuse_unknown = use("session.refuse_unknown")
 snapshot_labels = use("session.snapshot_labels")
 
-_SHORT = {"sites": "RAGNAROK_BuySites", "offers": "RAGNAROK_BuyOffers", "tariffs": "RAGNAROK_BuyTariffs", "targets": "RAGNAROK_BuyTargets"}
+_SHORT = {"sites": "RAGNAROK_BuySites", "offers": "RAGNAROK_BuyOffers", "tariffs": "RAGNAROK_BuyTariffs", "targets": "RAGNAROK_BuyTargets", "programs": "RAGNAROK_BuyPrograms"}
 
 
 def sheet_of(table: str) -> str:

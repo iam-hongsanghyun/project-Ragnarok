@@ -70,6 +70,10 @@ class TariffRun:
     #: The constraints of the problem that hold a peak of all power through the meter, and the snapshots of each.
     peaks: list[tuple[str, np.ndarray]] = field(default_factory=list)
 
+    @property
+    def energy(self) -> str:
+        return self.lines[0].energy
+
     def part(self, part: str) -> list[Line]:
         return [x for x in self.lines if x.part == part]
 
@@ -162,7 +166,7 @@ class TariffRun:
 
         def add(line: Line, quantity: float | None, unit: str, cost: float, note: str = "") -> None:
             costs[line.name] = cost
-            out.append({"source": "tariff", "name": self.name, "line": line.name, "part": line.part, "quantity": quantity, "unit": unit, "cost": cost, "note": note})
+            out.append({"source": "tariff", "energy": self.energy, "name": self.name, "line": line.name, "part": line.part, "quantity": quantity, "unit": unit, "cost": cost, "note": note})
 
         tiers, paid = self.tier_quantities(drawn, hours), self.tier_quantities(drawn, cost_hours)
         for x in self.lines:

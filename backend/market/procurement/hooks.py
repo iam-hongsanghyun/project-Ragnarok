@@ -10,7 +10,7 @@ from backend.app.hook_registry.table import use
 
 from . import bill, choice, resolve, site, solve
 from .series import realign
-from .tables import OPTION, SERIES, SITES, has_rows, rows_of
+from .tables import ENERGIES, OPTION, SERIES, SITES, has_rows, rows_of
 
 mh = use("hook_registry.module_hooks")
 
@@ -87,12 +87,13 @@ def _constraints(ctx: mh.RunContext) -> Any:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     if _chooses(run) and (ctx.oo.iterative_expansion or ctx.oo.two_stage):
-        raise HTTPException(status_code=400, detail="Procurement: the choice between tariffs solves the site once with each, and cannot be combined with line expansion in rounds or a run in two stages. Switch that off.")
+        raise HTTPException(status_code=400, detail="Procurement: the choice between tariffs, and the comparison of a site with gas with its present equipment, solve the site more than once, and cannot be combined with line expansion in rounds or a run in two stages. Switch that off.")
     return run.contribute
 
 
 def _chooses(run: solve.ProcurementRun) -> bool:
-    return any(len(s.tariffs) > 1 for s in run.sites)
+    """Whether the site is solved more than once."""
+    return any(len(s.sold(e)) > 1 for s in run.sites for e in ENERGIES) or choice.compares_today(run)
 
 
 def _hint(ctx: mh.RunContext) -> str:

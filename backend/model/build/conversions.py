@@ -138,7 +138,7 @@ def _composite_plant(template: dict[str, Any], *, anchor_bus: str, p_nom: float,
 
 def build_conversion_fragment(
     template: dict[str, Any], *, anchor_bus: str, p_nom: float | None, extendable: bool,
-    name: str | None, model: Model, discount_rate: float | None = None, warnings: list[str] | None = None, carrier_buses: dict[str, str] | None = None,
+    name: str | None, model: Model, discount_rate: float | None = None, warnings: list[str] | None = None, carrier_buses: dict[str, str] | None = None, fuel_supply: bool = True,
 ) -> dict[str, Any]:
     """Fragment (``{"sheets": ...}``) adding one conversion technology to ``model``.
 
@@ -151,7 +151,8 @@ def build_conversion_fragment(
 
     ``p_nom`` and the template's cost are per MW of the template's ``capacityBasis``. A template with a ``plantType`` becomes a composite plant with its
     register rows; what the builder has to say about it is added to ``warnings``. ``carrier_buses``: ``{carrier: bus}``, the bus to use for a carrier of the
-    template (gas, hydrogen, heat); without one it is the first bus of that carrier, or a new one.
+    template (gas, hydrogen, heat); without one it is the first bus of that carrier, or a new one. ``fuel_supply`` false: the fuel comes from somewhere else, so no supply
+    of it is added and no fuel price is asked for.
 
     Algorithm:
         For a basis of electricity, with $P$ the electric size (MW), $K$ the cost (currency per MW of electricity) and $\\eta$ the electric efficiency,
@@ -184,7 +185,11 @@ def build_conversion_fragment(
             raise ValueError(f"{template['id']} has no {carrier} side; its carriers are {', '.join(sorted(ends)) or 'none'}.")
         if bus not in known:
             raise ValueError(f"The bus {bus!r} for {carrier} is not in the model.")
+    if not fuel_supply and not template["input"].get("fuel"):
+        raise ValueError(f"{template['id']} burns no fuel, so fuelSupply does not apply to it.")
     if template.get("plantType"):
+        if not fuel_supply:
+            raise ValueError(f"{template['label']} is built as a composite plant, which has a fuel price of its own; fuelSupply works for the other conversions.")
         _needed(template, {"capitalCost": "the capital cost (currency per MW of electricity)", "fuelCost": "the fuel price (currency per MWh of fuel)"})
         built = _composite_plant(template, anchor_bus=anchor_bus, p_nom=p_nom, extendable=extendable, name=name, model=model, discount_rate=discount_rate,
                                  gas_bus=carrier_buses.get("gas"))
@@ -238,7 +243,7 @@ def build_conversion_fragment(
     gens = model.get("generators") or []
     taken_gen = {cell_text(g.get("name")) for g in gens}
     new_gens: list[Row] = []
-    if template["input"].get("fuel"):
+    if template["input"].get("fuel") and fuel_supply:
         fuel_carrier = template["input"]["carrier"]
         has_supply = any(
             cell_text(g.get("bus")) == bus0 and _norm(g.get("carrier")) == _norm(fuel_carrier) for g in gens

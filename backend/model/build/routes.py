@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
+
 from . import conversions
 from . import snap as snapping
 
@@ -101,6 +102,7 @@ class ConversionRequest(BaseModel):
     discountRate: float | None = Field(None, description="Written to the new row as discount_rate (PyPSA annuitises overnight_cost with it). Needed when extendable. Blank = the discount rate of the project (Settings -> Discount rate).")
     values: dict[str, float | None] = Field({}, description="Numbers of the technology: efficiency (blank = 1), efficiency2, capitalCost, lifetime (blank = without end), fuelCost, co2, marginalCost, fomPct (blank = 0). One that is needed and left out is refused by name.")
     carrierBuses: dict[str, str] = Field({}, description="Bus to use for a carrier of the template (gas, hydrogen, heat). Blank = the first bus of that carrier, or a new one.")
+    fuelSupply: bool = Field(True, description="False: the fuel comes from somewhere else, such as gas that a site buys under a tariff, so no supply of it is added and no fuel price is needed.")
     model: dict[str, list[dict[str, Any]]] | None = None
     apply: bool = Field(False, description="Merge the fragment into the session model.")
 
@@ -129,7 +131,7 @@ def build_conversion(req: ConversionRequest) -> dict[str, Any]:
     warnings: list[str] = []
     try:
         fragment = conversions.build_conversion_fragment(
-            conversions.with_values(template, req.values), anchor_bus=anchor, carrier_buses=req.carrierBuses, p_nom=req.pNom, extendable=req.extendable, name=req.name, model=model,
+            conversions.with_values(template, req.values), anchor_bus=anchor, carrier_buses=req.carrierBuses, fuel_supply=req.fuelSupply, p_nom=req.pNom, extendable=req.extendable, name=req.name, model=model,
             discount_rate=_project_rate(req.sessionId) if req.discountRate is None else req.discountRate, warnings=warnings,
         )
     except ValueError as exc:

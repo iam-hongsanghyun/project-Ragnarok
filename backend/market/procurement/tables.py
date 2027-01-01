@@ -25,7 +25,7 @@ from itertools import pairwise
 from typing import Any
 
 SITES, OFFERS, TARIFFS, SERIES = "RAGNAROK_BuySites", "RAGNAROK_BuyOffers", "RAGNAROK_BuyTariffs", "RAGNAROK_BuySeries"
-TARGETS = "RAGNAROK_BuyTargets"
+TARGETS, PROGRAMS = "RAGNAROK_BuyTargets", "RAGNAROK_BuyPrograms"
 INDEX = "snapshot"
 #: Run option: solve the sites only.
 OPTION = "procurementConfig"
@@ -44,6 +44,10 @@ YEAR, HOUR = "year", "hour"
 MATCHING = (YEAR, MONTH, HOUR)
 COUNT_OFFERS, COUNT_OWN, CERTIFICATES, COUNT_SOLD = "offers", "own", "certificates", "sold"
 COUNTS = (COUNT_OFFERS, COUNT_OWN, CERTIFICATES, COUNT_SOLD)
+PER_HOUR, PER_MONTH, PER_YEAR = "hour", "month", "year"
+AVAILABLE_PER = (PER_HOUR, PER_MONTH, PER_YEAR)
+POWER, GAS = "power", "gas"
+ENERGIES = (POWER, GAS)
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 #: Column -> what it means (unit in brackets). The screen, the MCP tools and the manual say the same.
@@ -54,12 +58,14 @@ SITE_COLUMNS = {
     "price_run": "instead of market_price: a stored run whose price is taken",
     "price_bus": "the bus of that run",
     "export_price": "price of sold surplus of own output [currency/MWh]: a number or a series; blank = nothing is sold",
+    "gas_bus": "the bus of its gas, for a boiler or a CHP; gas offers and tariffs are bought there; blank = no gas",
+    "gas_market_price": "market price of gas [currency/MWh]: a number or the name of a series, for gas offers that follow it",
     "resampled": "yes = the hours of the model were averaged or thinned out in Model > Time, which writes it; a demand charge is refused then",
 }
 OFFER_COLUMNS = {
     "offer": "name",
     "site": "site; blank = the only one",
-    "energy": "power; blank = power",
+    "energy": "power or gas (MWh of gas on the basis of the efficiencies of boiler and CHP); blank = power",
     "kind": "delivered (energy arrives), settled (money only) or certificate (proof of renewable energy, no energy)",
     "seller": "text",
     "choose_one": "group of offers of which at most one is signed; blank = no group",
@@ -85,7 +91,7 @@ TARIFF_COLUMNS = {
     "line": "name of the line; blank = its part and number",
     "site": "site; blank = the only one",
     "choose_one": "group of tariffs of which exactly one is taken; blank = no group",
-    "energy": "power; blank = power",
+    "energy": "power or gas, the same for all lines of a tariff; blank = power",
     "part": "energy (price per MWh), demand (price per MW of the highest power and month), fixed (price per month) or levy (share of other lines)",
     "months": "months it holds in, such as 1-3, 11; blank = all",
     "days": "days it holds on, such as mon-fri; blank = all",
@@ -109,6 +115,23 @@ TARGET_COLUMNS = {
     "shortfall_price": "price of each MWh that is missing [currency/MWh]; blank = the target must be met",
     "year": "the year of the run; blank = every run",
 }
+PROGRAM_COLUMNS = {
+    "program": "name",
+    "site": "site; blank = the only one",
+    "available_price": "payment for power that is kept ready [currency/MW for each available_per]; blank = 0",
+    "available_per": "what available_price is for: hour (each hour in which it can be called), month (each month in which it can be called) or year",
+    "delivered_price": "payment for energy delivered in a call [currency/MWh]; blank = 0",
+    "max_mw": "most power that can be promised [MW]; blank = what the equipment can give",
+    "months": "months it can be called in, such as 6-9; blank = all",
+    "days": "days it can be called on, such as mon-fri; blank = all",
+    "hours": "hours it can be called in, counted by their start, such as 17-20; blank = all",
+    "call_hours": "longest call [h]; storage holds the energy for it",
+    "calls": "the calls: a series with the share of the promised power that is called in each hour [0 to 1]; blank = no call is in the plan, the power is only kept ready",
+    "most_calls": "most calls in the run; after them nothing is kept ready; blank = no limit",
+    "rest_hours": "hours after a call in which it is not called again [h]; blank = 0",
+    "penalty": "for energy that is called and not delivered [currency/MWh]; blank = every call must be met",
+    "equipment": "names of the own equipment that may take part, separated by a comma; blank = all that makes or stores power",
+}
 #: The columns of a tariff line that only some parts use.
 PART_USES = {
     ENERGY_PART: ("months", "days", "hours", "from_mwh", "to_mwh"), DEMAND_PART: ("months", "days", "hours", "demand_basis", "demand_of", "look_back_months", "floor_share", "earlier_peaks"),
@@ -124,16 +147,13 @@ LATER: dict[str, dict[str, str]] = {
     TARIFFS: {
         "from_year": "several years", "to_year": "several years", "change": "several years",
     },
-    SITES: {}, TARGETS: {},
+    SITES: {}, TARGETS: {}, PROGRAMS: {},
 }
 #: Later columns whose 0 says the same as a blank.
 _ZERO_IS_NONE = ("indexation", "change")
-_LATER_WORDS = {
-    "energy": {"gas": "heat and gas"},
-}
-COLUMNS = {SITES: SITE_COLUMNS, OFFERS: OFFER_COLUMNS, TARIFFS: TARIFF_COLUMNS, TARGETS: TARGET_COLUMNS}
-KEY = {SITES: ("site",), OFFERS: ("offer",), TARIFFS: ("tariff", "line"), TARGETS: ("target",)}
-NAMES = {SITES: "site", OFFERS: "offer", TARIFFS: "tariff", TARGETS: "target"}
+COLUMNS = {SITES: SITE_COLUMNS, OFFERS: OFFER_COLUMNS, TARIFFS: TARIFF_COLUMNS, TARGETS: TARGET_COLUMNS, PROGRAMS: PROGRAM_COLUMNS}
+KEY = {SITES: ("site",), OFFERS: ("offer",), TARIFFS: ("tariff", "line"), TARGETS: ("target",), PROGRAMS: ("program",)}
+NAMES = {SITES: "site", OFFERS: "offer", TARIFFS: "tariff", TARGETS: "target", PROGRAMS: "program"}
 
 _USES = {FIXED: ("price",), FOLLOWS: ("margin",), FLOOR: ("price", "premium"), CAP: ("cap_price", "premium"), COLLAR: ("price", "cap_price", "premium")}
 _NEEDS = {FIXED: ("price",), FOLLOWS: (), FLOOR: ("price",), CAP: ("cap_price",), COLLAR: ("price", "cap_price")}
@@ -162,6 +182,20 @@ class Site:
     price_run: str = ""
     price_bus: str = ""
     resampled: bool = False
+    gas_bus: str = ""
+    gas_market_price: float | str | None = None
+
+    @property
+    def named(self) -> tuple[str, ...]:
+        """Every bus the row names."""
+        return (*self.buses, self.gas_bus) if self.gas_bus else self.buses
+
+    def bus(self, energy: str) -> str:
+        """The bus on which an energy is bought."""
+        return self.gas_bus if energy == GAS else self.meter
+
+    def has_price(self, energy: str) -> bool:
+        return self.gas_market_price is not None if energy == GAS else self.has_market_price
 
     @property
     def meter(self) -> str:
@@ -196,6 +230,7 @@ class Offer:
     fixed_cost: float = 0.0
     renewable: bool = False
     choose_one: str = ""
+    energy: str = POWER
     max_mwh: float | None = None  # certificates of a year; None = no limit
 
     @property
@@ -236,6 +271,7 @@ class Line:
     floor_share: float = 0.0
     earlier_peaks: tuple[float, ...] = ()
     levy_on: tuple[str, ...] = ()
+    energy: str = POWER
 
     @property
     def tier(self) -> bool:
@@ -259,12 +295,38 @@ class Target:
     year: int | None = None
 
 
+@dataclass(frozen=True)
+class Program:
+    """A program that pays own equipment. Prices as in :data:`PROGRAM_COLUMNS`; ``penalty`` ``None`` = every call must be met."""
+
+    name: str
+    site: str
+    call_hours: float
+    available_price: float = 0.0
+    available_per: str = PER_YEAR
+    delivered_price: float = 0.0
+    max_mw: float | None = None
+    months: frozenset[int] = frozenset(range(1, 13))
+    days: frozenset[int] = frozenset(range(7))
+    hours: frozenset[int] = frozenset(range(24))
+    calls: str = ""
+    most_calls: float | None = None
+    rest_hours: float = 0.0
+    penalty: float | None = None
+    equipment: tuple[str, ...] = ()
+
+    @property
+    def always(self) -> bool:
+        return len(self.months) == 12 and len(self.days) == 7 and len(self.hours) == 24
+
+
 @dataclass
 class Tables:
     sites: list[Site] = field(default_factory=list)
     offers: list[Offer] = field(default_factory=list)
     lines: list[Line] = field(default_factory=list)
     targets: list[Target] = field(default_factory=list)
+    programs: list[Program] = field(default_factory=list)
     problems: list[Problem] = field(default_factory=list)
 
 
@@ -373,8 +435,7 @@ class _Row:
             return default or ""
         if found in allowed:
             return found
-        later = _LATER_WORDS.get(column, {}).get(found)
-        self.wrong(f"{column} is {found!r}: {later} is not available yet." if later else f"{column} is {found!r}, which is not one of {', '.join(allowed)}.")
+        self.wrong(f"{column} is {found!r}, which is not one of {', '.join(allowed)}.")
         return ""
 
     def yes(self, column: str) -> bool:
@@ -413,7 +474,7 @@ def offer_needs(kind: str, structure: str) -> tuple[str, ...]:
 
 def _offer(row: dict[str, Any], number: int) -> tuple[Offer | None, list[Problem]]:
     r = _Row(OFFERS, row, number)
-    r.word("energy", ("power",), "power")
+    energy = r.word("energy", ENERGIES, POWER)
     kind = r.word("kind", KINDS)
     structure = r.word("structure", STRUCTURES, FIXED if kind == CERTIFICATE else None)
     if kind == CERTIFICATE:
@@ -444,7 +505,7 @@ def _offer(row: dict[str, Any], number: int) -> tuple[Offer | None, list[Problem
     if r.problems:
         return None, r.problems
     return Offer(name=text(row["offer"]), site=text(row.get("site")), kind=kind, structure=structure, seller=text(row.get("seller")), signed=signed,
-                 renewable=renewable, profile=text(row.get("profile")), choose_one=text(row.get("choose_one")), **values), []
+                 renewable=renewable, profile=text(row.get("profile")), choose_one=text(row.get("choose_one")), energy=energy, **values), []
 
 
 def _certificate(r: _Row, row: dict[str, Any], structure: str) -> tuple[Offer | None, list[Problem]]:
@@ -453,6 +514,8 @@ def _certificate(r: _Row, row: dict[str, Any], structure: str) -> tuple[Offer | 
     for column in _NO_CERTIFICATE:
         if not blank(row.get(column)):
             r.wrong(f"{column} is entered, and a certificate is no power and does not use it. Clear it{'; its most is max_mwh' if column == 'max_mw' else ''}.")
+    if r.word("energy", ENERGIES, POWER) == GAS:
+        r.wrong("energy is gas, and a certificate counts in a target for power. Leave energy blank.")
     price, signed = r.number("price", needed=True, least=0.0), r.yes("signed")
     most = None if blank(row.get("max_mwh")) else r.number("max_mwh", above=0.0)
     if signed and most is None:
@@ -482,18 +545,13 @@ def _target(row: dict[str, Any], number: int) -> tuple[Target | None, list[Probl
 
 def _line(row: dict[str, Any], number: int, name: str) -> tuple[Line | None, list[Problem]]:
     r = _Row(TARIFFS, row, number)
-    r.word("energy", ("power",), "power")
+    energy = r.word("energy", ENERGIES, POWER)
     part = r.word("part", PARTS)
     price = r.number("price", needed=True, least=0.0 if part == DEMAND_PART else None, above=-1.0 if part == LEVY_PART else None)
     for column in dict.fromkeys(c for columns in PART_USES.values() for c in columns):
         if part and column not in PART_USES[part] and not blank(row.get(column)):
             r.wrong(f"{column} is entered, and the part {part} does not use it. Clear it.")
-    when: dict[str, frozenset[int]] = {}
-    for column, low, high, words, like in (("months", 1, 12, (), "1-3, 11"), ("days", 0, 6, DAYS, "mon-fri, sun"), ("hours", 0, 23, (), "9-17 or 22-6")):
-        try:
-            when[column] = _numbers_in(row.get(column), low, high, words)
-        except ValueError:
-            r.wrong(f"{column} is {row.get(column)!r}, which cannot be read. Write it like {like}.")
+    when = _when(r)
     more: dict[str, Any] = {}
     if part == ENERGY_PART:
         start, end = r.number("from_mwh", least=0.0), None if blank(row.get("to_mwh")) else r.number("to_mwh")
@@ -506,7 +564,35 @@ def _line(row: dict[str, Any], number: int, name: str) -> tuple[Line | None, lis
         more = {"levy_on": names_in(row.get("levy_on"))}
     if r.problems:
         return None, r.problems
-    return Line(tariff=text(row["tariff"]), name=name, site=text(row.get("site")), part=part, price=price, choose_one=text(row.get("choose_one")), **when, **more), []
+    return Line(tariff=text(row["tariff"]), name=name, site=text(row.get("site")), part=part, price=price, choose_one=text(row.get("choose_one")), energy=energy, **when, **more), []
+
+
+def _when(r: _Row) -> dict[str, frozenset[int]]:
+    """The months, days and hours a row holds in."""
+    when: dict[str, frozenset[int]] = {}
+    for column, low, high, words, like in (("months", 1, 12, (), "1-3, 11"), ("days", 0, 6, DAYS, "mon-fri, sun"), ("hours", 0, 23, (), "9-17 or 22-6")):
+        try:
+            when[column] = _numbers_in(r.row.get(column), low, high, words)
+        except ValueError:
+            r.wrong(f"{column} is {r.row.get(column)!r}, which cannot be read. Write it like {like}.")
+    return when
+
+
+def _program(row: dict[str, Any], number: int) -> tuple[Program | None, list[Problem]]:
+    r = _Row(PROGRAMS, row, number)
+    when, paid = _when(r), not blank(row.get("available_price"))
+    if not paid and blank(row.get("delivered_price")):
+        r.missing("available_price or delivered_price", "what the program pays")
+    per = r.word("available_per", AVAILABLE_PER, None if paid else PER_YEAR)
+    if not paid and not blank(row.get("available_per")):
+        r.wrong("available_per is entered without available_price. Enter the price, or clear it.")
+    most, calls, penalty = (None if blank(row.get(c)) else r.number(c, least=0.0) for c in ("max_mw", "most_calls", "penalty"))
+    values = {"call_hours": r.number("call_hours", needed=True, above=0.0), "rest_hours": r.number("rest_hours", least=0.0),
+              "available_price": r.number("available_price", least=0.0), "delivered_price": r.number("delivered_price")}
+    if r.problems:
+        return None, r.problems
+    return Program(name=text(row["program"]), site=text(row.get("site")), available_per=per, max_mw=most, most_calls=calls, penalty=penalty, calls=text(row.get("calls")),
+                   equipment=names_in(row.get("equipment")), **when, **values), []
 
 
 def _demand(r: _Row) -> dict[str, Any]:
@@ -546,7 +632,8 @@ def _site(row: dict[str, Any], number: int, buses: Iterable[str]) -> tuple[Site 
     resampled = r.yes("resampled")
     if r.problems:
         return None, r.problems
-    return Site(text(row["site"]), found, number_or_series(row.get("market_price")), number_or_series(row.get("export_price")), run, bus, resampled), []
+    return Site(text(row["site"]), found, number_or_series(row.get("market_price")), number_or_series(row.get("export_price")), run, bus, resampled,
+                text(row.get("gas_bus")), number_or_series(row.get("gas_market_price"))), []
 
 
 def line_names(rows: list[dict[str, Any]]) -> list[str]:
@@ -609,28 +696,45 @@ def read(model: dict[str, Any] | None) -> Tables:
         out.problems += problems
         targets += [target] if target else []
     out.problems += _twice([t.name for t in targets], TARGETS, "target")
+    programs: list[Program] = []
+    for i, row in enumerate(rows_of(model, PROGRAMS), start=1):
+        program, problems = _program(row, i)
+        out.problems += problems
+        programs += [program] if program else []
+    out.problems += _twice([p.name for p in programs], PROGRAMS, "program")
     out.problems += [Problem(f"{TARIFFS}, tariff {t!r}: the line {n!r} is there twice. Give each line a name of its own.")
                      for t, n in dict.fromkeys(k for k in [(x.tariff, x.name) for x in lines] if [(x.tariff, x.name) for x in lines].count(k) > 1)]
     names = list(dict.fromkeys(text(r.get("site")) for r in site_rows if text(r.get("site"))))
     out.offers, wrong_offers = _placed(offers, OFFERS, names, bool(site_rows))
     out.lines, wrong_lines = _placed(lines, TARIFFS, names, bool(site_rows))
     out.targets, wrong_targets = _placed(targets, TARGETS, names, bool(site_rows))
-    out.problems += [*wrong_offers, *dict.fromkeys(wrong_lines), *wrong_targets]
+    out.programs, wrong_programs = _placed(programs, PROGRAMS, names, bool(site_rows))
+    out.problems += [*wrong_offers, *dict.fromkeys(wrong_lines), *wrong_targets, *wrong_programs]
     owner: dict[str, str] = {}
     for site in out.sites:
-        for bus in site.buses:
+        if site.gas_bus in site.buses:
+            out.problems.append(Problem(f"{SITES}, site {site.name!r}: gas_bus {site.gas_bus!r} is also one of its buses. Gas needs a bus of its own."))
+        for bus in dict.fromkeys(site.named):
             if owner.setdefault(bus, site.name) != site.name:
                 out.problems.append(Problem(f"{SITES}: the bus {bus!r} is in two sites, {owner[bus]!r} and {site.name!r}."))
     for group in dict.fromkeys(o.choose_one for o in out.offers if o.choose_one):
         if len(signed := [o.name for o in out.offers if o.choose_one == group and o.signed]) > 1:
             out.problems.append(Problem(f"{OFFERS}: {', '.join(signed)} are signed, and at most one offer of the group {group!r} (choose_one) can be."))
     for name in names:
-        out.problems += _tariffs_of([x for x in out.lines if x.site == name], name)
+        of_site = [x for x in out.lines if x.site == name]
+        for tariff in dict.fromkeys(x.tariff for x in of_site):
+            if len({x.energy for x in of_site if x.tariff == tariff}) > 1:
+                out.problems.append(Problem(f"{TARIFFS}, tariff {tariff!r}: some lines are for power and some for gas. Enter the same energy for all, and a tariff of its own for the other."))
+        for energy in ENERGIES:
+            out.problems += _tariffs_of([x for x in of_site if x.energy == energy], name, energy)
+    for site in (s for s in out.sites if not s.gas_bus):
+        if rows := [f"tariff {t!r}" for t in dict.fromkeys(x.tariff for x in out.lines if x.site == site.name and x.energy == GAS)] + [f"offer {o.name!r}" for o in out.offers if o.site == site.name and o.energy == GAS]:
+            out.problems.append(Problem(f"{SITES}, site {site.name!r}: gas_bus is missing, and {', '.join(rows)} sell{'s' if len(rows) == 1 else ''} gas.", missing=True))
     return out
 
 
-def _tariffs_of(lines: list[Line], site: str) -> list[Problem]:
-    """What is wrong between the lines of the tariffs of one site."""
+def _tariffs_of(lines: list[Line], site: str, energy: str) -> list[Problem]:
+    """What is wrong between the lines of the tariffs of one site for one energy."""
     out: list[Problem] = []
     tariffs: dict[str, list[Line]] = {}
     for x in lines:
@@ -638,7 +742,7 @@ def _tariffs_of(lines: list[Line], site: str) -> list[Problem]:
     groups = {t: list(dict.fromkeys(x.choose_one for x in of if x.choose_one)) for t, of in tariffs.items()}
     out += [Problem(f"{TARIFFS}, tariff {t!r}: its lines are in several groups ({', '.join(g)}). Enter one choose_one.") for t, g in groups.items() if len(g) > 1]
     if len(tariffs) > 1 and ([] in groups.values() or len({g[0] for g in groups.values()}) > 1):
-        out.append(Problem(f"{TARIFFS}: the site {site!r} has {len(tariffs)} tariffs ({', '.join(tariffs)}), and only one can be in force. "
+        out.append(Problem(f"{TARIFFS}: the site {site!r} has {len(tariffs)} tariffs for {energy} ({', '.join(tariffs)}), and only one can be in force. "
                            "Enter the same choose_one for all of them, and the run takes the cheapest; or keep one.", missing=True))
     for tariff, of in tariffs.items():
         out += _levies(tariff, of) + _tiers(tariff, of)

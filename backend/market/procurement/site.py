@@ -12,11 +12,12 @@ import numpy as np
 
 from backend.app.hook_registry.table import use
 
-from .flows import side_buses
-from .resolve import Series, axis
+from .resolve import Series, axis, came_along, components, ends_of
 from .tables import (
+    GAS,
     INDEX,
     OFFERS,
+    PROGRAMS,
     SERIES,
     SITES,
     TARGETS,
@@ -33,14 +34,11 @@ from .tables import (
 run_store = use("history.run_store")
 snapshot_labels = use("session.snapshot_labels")
 series_index_col = use("session.series_index_col")
-is_series_sheet_name = use("session.is_series_sheet_name")
 
 PRICES_OF_RUN = "buses-marginal_price"
-#: Sheets that hold no component of the network.
-_NO_COMPONENT = ("buses", "carriers", "snapshots", "global_constraints", "shapes", "investment_periods")
 #: Columns in which a sheet of a module names a component.
 _NAMING = ("name", "bus", "bus0", "bus1", "unit", "asset", "component_name", "generator", "link", "line", "load", "storage_unit")
-_KEPT_SHEETS = (SITES, OFFERS, TARIFFS, TARGETS, SERIES, "RAGNAROK_AppState", "RAGNAROK_Schema", "RAGNAROK_Log")
+_KEPT_SHEETS = (SITES, OFFERS, TARIFFS, TARGETS, PROGRAMS, SERIES, "RAGNAROK_AppState", "RAGNAROK_Schema", "RAGNAROK_Log")
 
 
 def set_series(model: dict[str, Any], name: str, values: list[float], sheet: str = SERIES) -> list[dict[str, Any]]:
@@ -95,28 +93,6 @@ def _freeze(model: dict[str, Any], sites: list[Site], gone: set[str]) -> tuple[d
 
 # ── the site out of a model ──────────────────────────────────────────────────
 
-def _ends(row: dict[str, Any]) -> list[str]:
-    """The buses a component stands on."""
-    return [text(v) for k, v in row.items() if (k == "bus" or (k.startswith("bus") and k[3:].isdigit())) and not blank(v)]
-
-
-def _carrier(row: dict[str, Any]) -> str:
-    return text(row.get("carrier")) or "AC"
-
-
-def _buses(model: dict[str, Any], sites: list[Site]) -> tuple[set[str], list[str]]:
-    """``(all buses of the sites, those that came along)``."""
-    keep = {b for s in sites for b in s.buses}
-    carriers = {text(r.get("name")): _carrier(r) for r in rows_of(model, "buses")}
-    power = {carriers[s.meter] for s in sites if s.meter in carriers}
-    came = side_buses(keep, carriers, power, (_ends(row) for sheet in _components(model) for row in rows_of(model, sheet)))
-    return keep | set(came), came
-
-
-def _components(model: dict[str, Any]) -> list[str]:
-    return [s for s, rows in model.items() if isinstance(rows, list) and not s.startswith("RAGNAROK_") and s not in _NO_COMPONENT and not is_series_sheet_name(s) and "-" not in s]
-
-
 def _named(names: list[str]) -> str:
     return f"{', '.join(names[:5])}{f' and {len(names) - 5} more' if len(names) > 5 else ''}"
 
@@ -132,10 +108,11 @@ def take_out(model: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """
     sites = read(model).sites
     known = [text(r.get("name")) for r in rows_of(model, "buses")]
-    if not sites or any(b not in known for s in sites for b in s.buses):
+    if not sites or any(b not in known for s in sites for b in s.named):
         return model, []  # the reading of the tables says what is wrong
-    keep, came = _buses(model, sites)
-    parts = {s: [(r, _ends(r)) for r in rows_of(model, s)] for s in _components(model)}
+    came = came_along(model, sites)
+    keep = {b for s in sites for b in s.named} | set(came)
+    parts = {s: [(r, ends_of(r)) for r in rows_of(model, s)] for s in components(model)}
     dropped = {s: {text(r.get("name")) for r, ends in rows if ends and not set(ends) <= keep} for s, rows in parts.items()}
     cut = len(keep) < len(known) or any(dropped.values())
     model, notes = _freeze(model, sites, dropped.get("generators", set()))
@@ -184,7 +161,8 @@ def step_hours(model: dict[str, Any]) -> np.ndarray:
     return np.full(len(rows), use("session.step_hours_of")(model))
 
 
-def _load(model: dict[str, Any], *, mw: float | None, series: list[float] | None, yearly_mwh: float | None, shape: str, hours_in_year: float) -> float | list[float]:
+def _load(model: dict[str, Any], *, mw: float | None, series: list[float] | None, yearly_mwh: float | None, shape: str, hours_in_year: float,
+          names: tuple[str, str, str, str] = ("load_mw", "load_series", "yearly_mwh", "load_shape")) -> float | list[float]:
     """The load of a new site: one number [MW] or one for each snapshot.
 
     Algorithm:
@@ -194,19 +172,19 @@ def _load(model: dict[str, Any], *, mw: float | None, series: list[float] | None
         d: load [MW]; E: energy of a year [MWh]; g: shape; w: hours of a snapshot [h].
     """
     labels = snapshot_labels(model)
-    given = [n for n, v in (("load_mw", mw), ("load_series", series), ("yearly_mwh", yearly_mwh)) if v is not None]
+    given = [n for n, v in zip(names, (mw, series, yearly_mwh), strict=False) if v is not None]
     if len(given) != 1:
-        raise ValueError(f"Give the load of the site once: load_mw, load_series or yearly_mwh{f' (given: {chr(44).join(given)})' if given else ''}.")
+        raise ValueError(f"Give the load of the site once: {names[0]}, {names[1]} or {names[2]}{f' (given: {chr(44).join(given)})' if given else ''}.")
     if mw is not None:
         return float(mw)
     if series is not None:
         if len(series) != len(labels):
-            raise ValueError(f"load_series has {len(series)} values, and the model has {len(labels)} snapshots. Give one value [MW] for each.")
+            raise ValueError(f"{names[1]} has {len(series)} values, and the model has {len(labels)} snapshots. Give one value [MW] for each.")
         return [float(v) for v in series]
-    factors, hours = Series(model, axis(labels)).profile(shape, "load_shape"), step_hours(model)
+    factors, hours = Series(model, axis(labels)).profile(shape, names[3]), step_hours(model)
     energy = float(hours @ factors)
     if energy <= 0:
-        raise ValueError("load_shape is 0 in every snapshot, so the yearly energy cannot be spread over it.")
+        raise ValueError(f"{names[3]} is 0 in every snapshot, so the yearly energy cannot be spread over it.")
     return (float(yearly_mwh or 0.0) * float(hours.sum()) / hours_in_year * factors / energy).tolist()
 
 
@@ -250,3 +228,63 @@ def make(model: dict[str, Any], *, site: str, buses: str = "", load_mw: float | 
             moving["loads-p_set"] = set_series(model, name, load, "loads-p_set")
     static[SITES] = [*rows_of(model, SITES), {"site": site, "buses": ", ".join(chosen or (site,)), **{k: v for k, v in cells.items() if not blank(v)}}]
     return static, moving
+
+
+# ── heat and gas of a site ───────────────────────────────────────────────────
+
+HEAT = "heat"
+
+
+def add_heat(model: dict[str, Any], *, site: str, use: str = HEAT, mw: float | None = None, series: list[float] | None = None, yearly_mwh: float | None = None, shape: str = "",
+             boiler_efficiency: float | None = None, boiler_mw: float | None = None, hours_in_year: float = 8760.0) -> tuple[dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
+    """The rows that give a site its heat demand and its present boiler: a heat bus with a load, a gas bus and a link between them.
+
+    Algorithm:
+        $$ h_t = \\eta\\,g_t, \\qquad \\bar p = \\bar h / \\eta $$
+        ASCII: h = eta*g;  p_nom = boiler_mw/eta
+
+        h: heat [MW]; g: gas that is used today [MW]; eta: efficiency of the boiler [-]; p_nom: most gas the boiler takes [MW].
+
+    Args:
+        use: what is stated: ``heat`` (the heat demand) or ``gas`` (the gas the boiler uses today, which needs ``boiler_efficiency``).
+        mw / series / yearly_mwh: it, once; ``shape`` spreads the yearly energy.
+        boiler_efficiency: heat for each MWh of gas; blank = there is no boiler.
+        boiler_mw: most heat of the boiler [MW]; blank = the highest heat demand of the model, which it serves today.
+
+    Returns:
+        ``(static sheets, series sheets)`` to write, each whole.
+    """
+    sites = rows_of(model, SITES)
+    row = next((r for r in sites if text(r.get("site")) == text(site)), None)
+    if row is None:
+        raise ValueError(f"There is no site {site!r}. Sites: {', '.join(text(r.get('site')) for r in sites) or 'none; make one first'}.")
+    if use not in (HEAT, GAS):
+        raise ValueError(f"use is {use!r}; it must be {HEAT} (the heat demand is stated) or {GAS} (the gas the boiler uses is stated).")
+    if boiler_efficiency is None and (use == GAS or boiler_mw is not None):
+        raise ValueError("boiler_efficiency is missing: heat for each MWh of gas.")
+    for name, value in (("boiler_efficiency", boiler_efficiency), ("boiler_mw", boiler_mw)):
+        if value is not None and not value > 0:
+            raise ValueError(f"{name} is {value:g}; it must be above 0.")
+    name, known = text(site), {text(r.get("name")) for r in rows_of(model, "buses")}
+    heat, load_name, boiler = f"{name} heat", f"{name} heat load", f"{name} boiler"
+    for sheet, taken in (("buses", heat), ("loads", load_name), *((("links", boiler),) if boiler_efficiency else ())):
+        if taken in {text(r.get("name")) for r in rows_of(model, sheet)}:
+            raise ValueError(f"There is {taken!r} in {sheet} already. Change it in Model > Editor.")
+    demand = _load(model, mw=mw, series=series, yearly_mwh=yearly_mwh, shape=text(shape), hours_in_year=hours_in_year, names=("mw", "series", "yearly_mwh", "shape"))
+    if use == GAS:
+        demand = [v * boiler_efficiency for v in demand] if isinstance(demand, list) else demand * boiler_efficiency
+    carriers = {text(r.get("name")) for r in rows_of(model, "carriers")}
+    buses, added, gas = [{"name": heat, "carrier": HEAT}], [HEAT], text(row.get("gas_bus"))
+    static: dict[str, list[dict[str, Any]]] = {"loads": [*(model.get("loads") or []), {"name": load_name, "bus": heat, "carrier": HEAT, **({} if isinstance(demand, list) else {"p_set": demand})}]}
+    if boiler_efficiency:
+        gas = gas or f"{name} gas"
+        if gas not in known:
+            buses.append({"name": gas, "carrier": GAS})
+            added.append(GAS)
+        most = boiler_mw if boiler_mw is not None else max(demand) if isinstance(demand, list) else demand
+        static["links"] = [*(model.get("links") or []), {"name": boiler, "bus0": gas, "bus1": heat, "carrier": "gas boiler", "efficiency": boiler_efficiency, "p_nom": most / boiler_efficiency}]
+        added.append("gas boiler")
+        static[SITES] = [{**r, "gas_bus": gas} if r is row else r for r in sites]
+    static["buses"] = [*(model.get("buses") or []), *buses]
+    static["carriers"] = [*(model.get("carriers") or []), *({"name": c} for c in added if c not in carriers)]
+    return static, {"loads-p_set": set_series(model, load_name, demand, "loads-p_set")} if isinstance(demand, list) else {}

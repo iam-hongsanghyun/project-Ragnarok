@@ -1,7 +1,8 @@
 """Procurement: the tables of a buyer.
 
-* ``GET  /api/procurement/tables`` - sites, offers, targets, tariffs (with the price by hour) and series, and what is wrong; ``check=true`` also reads them on the snapshots of a run
+* ``GET  /api/procurement/tables`` - sites, offers, targets, programs, tariffs (with the price by hour) and series, and what is wrong; ``check=true`` also reads them on the snapshots of a run
 * ``POST /api/procurement/site`` - make a site: its bus, its load and its row
+* ``POST /api/procurement/heat`` - give a site its heat demand and its present boiler
 * ``POST /api/procurement/rows`` - set or delete rows of a table
 * ``POST /api/procurement/series`` - set or delete a series of prices or output
 
@@ -9,6 +10,7 @@ A run with ``options.procurementConfig.enabled`` solves the site; its result is 
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -18,7 +20,7 @@ from backend.app.hook_registry.table import use
 
 from . import edit, resolve, site
 from .hooks import is_on
-from .tables import COLUMNS, OFFERS, SERIES, SITES, TARGETS, TARIFFS
+from .tables import COLUMNS, OFFERS, PROGRAMS, SERIES, SITES, TARGETS, TARIFFS
 
 model_store = use("session.model_store")
 load_system_defaults = use("project_settings.load_system_defaults")
@@ -46,7 +48,7 @@ def procurement_tables(session_id: str = "default", check: bool = False) -> dict
     """The tables and their problems. ``check``: as a run would read them, with the site taken out of the model and the window of the project's run."""
     model = _model(session_id, whole=check)
     _, options = run_settings.complete(model_store.get_app_state(session_id), None, None)
-    out = {**edit.summary(model), "enabled": is_on(options), "columns": {"sites": COLUMNS[SITES], "offers": COLUMNS[OFFERS], "tariffs": COLUMNS[TARIFFS], "targets": COLUMNS[TARGETS]}}
+    out = {**edit.summary(model), "enabled": is_on(options), "columns": {"sites": COLUMNS[SITES], "offers": COLUMNS[OFFERS], "tariffs": COLUMNS[TARIFFS], "targets": COLUMNS[TARGETS], "programs": COLUMNS[PROGRAMS]}}
     if check:
         out["check"] = {"ready": True, "problems": [], "notes": []}
         try:
@@ -72,14 +74,40 @@ class NewSite(BaseModel):
     price_run: str | None = None
     price_bus: str | None = None
     export_price: float | str | None = None
+    gas_bus: str | None = None
+    gas_market_price: float | str | None = None
 
 
 @router.post("/api/procurement/site")
 def procurement_site(body: NewSite) -> dict[str, Any]:
+    return _made(body, site.make)
+
+
+class NewHeat(BaseModel):
+    """Heat of a site. Give it once: ``mw``, ``series`` or ``yearly_mwh``, as ``use`` says."""
+
+    sessionId: str = "default"
+    site: str
+    use: str = site.HEAT  # heat | gas
+    mw: float | None = None
+    series: list[float] | None = None
+    yearly_mwh: float | None = None
+    shape: str = ""
+    boiler_efficiency: float | None = None
+    boiler_mw: float | None = None
+
+
+@router.post("/api/procurement/heat")
+def procurement_heat(body: NewHeat) -> dict[str, Any]:
+    return _made(body, site.add_heat)
+
+
+def _made(body: NewSite | NewHeat, make: Callable[..., Any]) -> dict[str, Any]:
+    """Write the rows that ``make`` gives for a body."""
     model = _model(body.sessionId, whole=True)
     hours = float(load_system_defaults().get("simulation", {}).get("hours_in_year", 8760.0))
     try:
-        static, moving = site.make(model, hours_in_year=hours, **body.model_dump(exclude={"sessionId"}))
+        static, moving = make(model, hours_in_year=hours, **body.model_dump(exclude={"sessionId"}))
         problems = [p.text for p in resolve.read({**model, **static}).problems]
     except ValueError as exc:
         raise _bad(exc) from exc
@@ -91,7 +119,7 @@ def procurement_site(body: NewSite) -> dict[str, Any]:
 
 class Rows(BaseModel):
     sessionId: str = "default"
-    table: str  # sites | offers | tariffs | targets
+    table: str  # sites | offers | tariffs | targets | programs
     rows: list[dict[str, Any]]
     #: The given rows are the whole table.
     replace: bool = False

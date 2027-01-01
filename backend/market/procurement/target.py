@@ -27,7 +27,7 @@ import pandas as pd
 from .flows import EXPORT, OFFER, RESALE, Problem, Term, load, makers, total, used
 from .months import Month, months_of
 from .resolve import OfferRun, SiteRun
-from .tables import CERTIFICATES, COUNT_OFFERS, COUNT_OWN, COUNT_SOLD, HOUR, MONTH, Target
+from .tables import CERTIFICATES, COUNT_OFFERS, COUNT_OWN, COUNT_SOLD, HOUR, MONTH, POWER, Target
 
 PREFIX = "procurement_target"
 
@@ -65,9 +65,9 @@ class Targets:
     def _renewable(self, t: TargetRun) -> list[Term]:
         n, run, out = self.run.n, t.site, []
         if COUNT_OFFERS in t.target.counts:
-            out += [Term("Generator-p", OFFER + x.offer.name) for x in run.offers if x.offer.delivered and x.offer.renewable]
+            out += [Term("Generator-p", OFFER + x.offer.name) for x in run.offers if x.offer.delivered and x.offer.energy == POWER and x.offer.renewable]
             if COUNT_SOLD in t.target.counts:
-                out += [Term(f"{RESALE}_{i}", "") for i, x in enumerate(self.run.offers(resale=True)) if x in run.offers and x.offer.renewable]
+                out += [Term(f"{RESALE}_{i}", "") for i, x in enumerate(self.run.offers(resale=True)) if any(x is y for y in run.offers) and x.offer.energy == POWER and x.offer.renewable]
         if COUNT_OWN in t.target.counts:
             power = self.run.power_buses(run)
             own = [Term("Generator-p", g) for g in self.run.own_generators(run) if n.generators.at[g, "bus"] in power and run.renewable.get(("generators", g))]
@@ -75,8 +75,9 @@ class Targets:
             out += own
             stores = any(np.any(np.asarray(x.factor) < 0) for x in used(n, power))
             # where all own output is from plants that are not renewable, what is sold is theirs
-            if COUNT_SOLD not in t.target.counts and run.export is not None and (own or stores):
-                out.append(Term("Generator-p", EXPORT + run.site.name))  # power that leaves: the variable is below 0
+            if COUNT_SOLD not in t.target.counts and (own or stores):
+                out += [Term("Generator-p", EXPORT + run.site.name)] if run.export is not None else []  # power that leaves: the variables are below 0
+                out += self.run.programs.sold(run)
         return out
 
     def _certificates(self, t: TargetRun) -> list[OfferRun]:
@@ -106,7 +107,7 @@ class Targets:
                 m.add_constraints(matched - (0 if counted is None else counted) <= 0, name=f"{PREFIX}_renewable_{i}")
                 m.add_constraints(matched - (0 if demand is None else demand) <= problem.over(load(problem.n, power)), name=f"{PREFIX}_used_{i}")
             for j, at in enumerate([x.at for x in self.months] if target.matching == MONTH else [np.ones(len(hours), dtype=bool)]):
-                short = m.add_variables(lower=0.0, upper=0.0 if target.shortfall_price is None else np.inf, name=f"{PREFIX}_short_{i}_{j}")
+                short = m.add_variables(lower=0.0, upper=0.0 if target.shortfall_price is None and not self.run.as_today else np.inf, name=f"{PREFIX}_short_{i}_{j}")
                 reached = 1.0 * short
                 part = counted if matched is None else 1.0 * matched
                 if part is not None:

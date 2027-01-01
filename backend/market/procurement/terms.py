@@ -19,7 +19,7 @@ import pandas as pd
 
 from backend.app.hook_registry.table import use
 
-from .tables import ENERGY_PART, FIXED, FOLLOWS, Line, Offer
+from .tables import ENERGY_PART, FIXED, FOLLOWS, Line, Offer, Program
 
 PpaTerms = use("contracts.PpaTerms")
 seller_payment = use("contracts.seller_payment")
@@ -39,12 +39,13 @@ def energy_price(offer: Offer, market: np.ndarray | None, count: int) -> np.ndar
     return market + (offer.margin if offer.structure == FOLLOWS else payment(offer, market))
 
 
-def holds(line: Line, index: pd.Index) -> np.ndarray:
-    """The snapshots in which an energy or demand line holds."""
+def holds(line: Line | Program, index: pd.Index) -> np.ndarray:
+    """The snapshots in which an energy or demand line, or a program, holds."""
     if line.always:
         return np.ones(len(index), dtype=bool)
     if not isinstance(index, pd.DatetimeIndex):
-        raise ValueError(f"tariff {line.tariff!r}, line {line.name!r}: months, days and hours need snapshots with a date and time.")
+        what = f"program {line.name!r}" if isinstance(line, Program) else f"tariff {line.tariff!r}, line {line.name!r}"
+        raise ValueError(f"{what}: months, days and hours need snapshots with a date and time.")
     return index.month.isin(line.months) & index.dayofweek.isin(line.days) & index.hour.isin(line.hours)
 
 
