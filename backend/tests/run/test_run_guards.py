@@ -95,7 +95,7 @@ def test_the_sheet_dsl_actually_binds_in_the_solve() -> None:
 def test_an_empty_window_refuses_the_run(options: dict[str, Any]) -> None:
     with pytest.raises(HTTPException) as exc:
         submit._refuse_invalid_model(_payload(_model(), options=options))
-    assert exc.value.status_code == 400 and "snapshot window is empty" in exc.value.detail
+    assert exc.value.status_code == 400 and "the snapshot window " in exc.value.detail  # is empty, or begins after the last snapshot
 
 
 @pytest.mark.parametrize(

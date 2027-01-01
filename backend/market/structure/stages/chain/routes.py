@@ -68,6 +68,20 @@ register_options = use("options.register_options")
 
 router = APIRouter(tags=["chain"])
 
+_READER = "backend/market/structure/stages/chain/"
+#: What the app itself writes into the option of a chain, for the run and for the results; a run does not state it.
+_WRITTEN = {
+    stages.OPTION_KEY: ("stepHours", "commitment", "minStorageHours", "windowHours", "runStart", "runEnd", "skipped", "said", "unusedLimit", "negativeWaterValues",
+                        "splitLimits", "cascades", "inflow", "sddp", "firm", "state", "chain", "period", "scenario"),
+    runner.OPTION_KEY: ("definition", "rolling", "id", "about", "mtRun", "plan", "planCuts", "capacities", "maintenance", "adequacy", "period", "periods", "plansLeftOut",
+                        "received", "retirement", "capacityMarket", "outages", "replaced", "replacedCuts"),
+}
+
+
+def _part(path: str, typ: str, meaning: str, source: str = "api") -> RunOption:
+    return RunOption(f"options.{path}", typ, meaning, None, None, None, _READER, source, "chain")
+
+
 register_options([
     RunOption(f"options.{chain_settings.OPTION_KEY}", "object", f"Chain-module settings for this run only, over the project's ({chain_settings.STATE_KEY}): "
               + "; ".join(f"{s.key} ({s.unit or ' | '.join(s.choices)}): {s.label}" for s in chain_settings.SPECS)
@@ -84,6 +98,22 @@ register_options([
     RunOption(f"options.{outage_samples.OPTION_KEY}", "number", f"The run obeys the forced outages of this sample in the sheet {outage_samples.SHEET} (0 = the rows with "
               "the average loss). Run chain sets it when the chain setting outages is not off. Without it the sheet does nothing.", None, None, None,
               "backend/app/outages/samples.py", "api", "chain"),
+    *(_part(f"{chain_settings.OPTION_KEY}.{s.key}", "string" if s.choices or s.text else "integer" if s.whole else "number", f"{s.label}. {s.meaning}") for s in chain_settings.SPECS),
+    *(_part(f"{chain_settings.OPTION_KEY}.{key}", "number", f"Gone: {why}.", "unread") for key, why in chain_settings.REMOVED.items()),
+    _part(f"{stages.OPTION_KEY}.kind", "string", "invest (LT) or dispatch (MT)."),
+    _part(f"{runner.OPTION_KEY}.version", "integer", "Version of the definition, 1."),
+    _part(f"{runner.OPTION_KEY}.stages[]", "object[]", "The stages in the order they run."),
+    _part(f"{runner.OPTION_KEY}.stages[].id", "string", "Name of the stage, each one its own."),
+    _part(f"{runner.OPTION_KEY}.stages[].kind", "string", "Kind of the stage (GET /api/chain lists them)."),
+    _part(f"{runner.OPTION_KEY}.stages[].settings", "object", "{setting: value} of this stage, over the chain settings; the definition checks the names."),
+    _part(f"{runner.OPTION_KEY}.links[]", "object[]", "What passes from one stage to another."),
+    _part(f"{runner.OPTION_KEY}.links[].from", "string", "Stage that gives it."),
+    _part(f"{runner.OPTION_KEY}.links[].to", "string", "Stage that takes it."),
+    _part(f"{runner.OPTION_KEY}.links[].quantity", "string", "What passes."),
+    _part(f"{runner.OPTION_KEY}.links[].method", "string", "How the stage follows it."),
+    _part(f"{runner.OPTION_KEY}.links[].band", "number", "Price band of this link (share of the price)."),
+    _part(f"{runner.OPTION_KEY}.loops[]", "object[]", "Not built; a definition that states any is refused."),
+    *(_part(f"{option}.{name}", "any", "Written by the app; do not send.", "unread") for option, names in _WRITTEN.items() for name in names),
 ])
 
 

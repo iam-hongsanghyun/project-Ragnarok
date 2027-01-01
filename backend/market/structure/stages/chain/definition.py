@@ -173,6 +173,8 @@ def examine(raw: Any) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
     if not isinstance(raw, dict) or raw.get("version", VERSION) != VERSION or not all(isinstance(raw.get(k), list) for k in ("stages", "links")):
         problem(f"needs version {VERSION}, stages and links.")
         return None, problems
+    for said in use("required_inputs.unknown_names_in")("chainRun", raw):
+        problem(said)
     if raw.get("loops"):
         problem(f"loops are not built. {NOT_BUILT['firm_capacity']}")
 

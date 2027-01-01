@@ -7,7 +7,7 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 
-from .choices import unknown_choices, unknown_in
+from .choices import unknown_choices, unknown_in, unknown_names_in
 from .message import is_given, missing, required
 from .numbers import wrong_numbers
 
@@ -269,8 +269,8 @@ def check(block: str, cfg: Block, model: dict[str, Any] | None = None) -> None:
 
 
 def refuse_unknown(block: str, cfg: Block) -> None:
-    """Refuse a block in use that holds an unknown choice, whatever else it lacks (``ValueError``)."""
-    if faults := unknown_in(block, cfg):
+    """Refuse a block in use that holds an unknown choice or a name it does not have, whatever else it lacks (``ValueError``)."""
+    if faults := [*unknown_names_in(block, cfg), *unknown_in(block, cfg)]:
         raise ValueError(" ".join(faults))
 
 

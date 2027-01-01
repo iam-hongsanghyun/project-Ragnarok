@@ -1643,6 +1643,12 @@ use (`module_hooks.guard_refusals`). All reasons are said at once, after the err
 model: a value that one module lacks does not hide what another lacks. A run, a dry run,
 `/api/validate` and the MCP tools `submit_solve` and `validate_model` give the same text.
 
+**Names.** A name that a block of `options` or `scenario` does not have is refused, in nested blocks and in the rows of lists too, and also where the
+block is switched off: `reserveConfig.products[0] has no field fracton. Its fields: ...` (`unknown_names` in `backend/app/required_inputs/choices.py`).
+The names are the paths of the run-options reference, so a new field is documented there (`reference.py` or `register_options`) before it can be sent. A
+block without documented fields has names of the user's own (a carrier, a unit, `solverOptions`, `modelKwargs`) and is not looked into. The chain checks its
+definition and `chainStage` by the same rule at submission.
+
 **A model without any cost.** PyPSA stops when every cost is 0. `backend/run/engine/costless.py`
 starts the objective at 0 instead, so that a carbon price or another charge of a module can be
 the only cost, and a run with no cost at all is solved at cost 0.

@@ -35,6 +35,12 @@ register_options([
               "(ragnarok:control-panel:rules). Each {id, component, attributes, column, values, on}; a rule with on=false sets "
               "the attributes of the matched rows to PyPSA's default, or to offValues {attribute: value}, in the run's copy of the model.", None, None, None,
               "backend/market/policy/constraints/control_panel/__init__.py", "api", "control-panel"),
+    *(RunOption(f"options.{cp.OPTION_KEY}[].{name}", typ, meaning, None, None, None, "backend/market/policy/constraints/control_panel/__init__.py", "api", "control-panel")
+      for name, typ, meaning in (
+          ("id", "string", "Name of the rule."), ("label", "string", "Words the screen shows it by."), ("component", "string", "Component sheet, e.g. generators."),
+          ("attributes[]", "string[]", "Attributes the rule switches."), ("column", "string", "Column that chooses the rows."),
+          ("values[]", "string[]", "Values of the column."), ("on", "boolean", "false = the attributes are switched off."),
+          ("offValues", "object", "{attribute: value} written instead of PyPSA's default."))),
     RunOption(f"options.{cp.APPLIED_KEY}", "array", "Written by the control-panel submit hook: what each switched-off rule "
               "changed (matched names, cells, series columns, time-unit rows). Kept with the run; read into its notes.",
               None, None, None, "backend/market/policy/constraints/control_panel/hooks.py", "api", "control-panel"),

@@ -216,8 +216,8 @@ def _factor(expected: float, rtol: float = 1e-4) -> Callable[[Desk, dict[str, An
 
 
 FORECASTS: dict[str, Step] = {
-    "growth a year": Step("/api/session/snapshots/forecast", TEN, {}, _loads(lambda h: LOAD[h] * 1.02**10), {"growthPct": 2}, previews=False),
-    "linear growth": Step("/api/session/snapshots/forecast", TEN, {}, _loads(lambda h: LOAD[h] * (1 + 0.02 * 10)), {"growthPct": 2, "method": "linear"}, previews=False),
+    "growth a year": Step("/api/session/snapshots/forecast", {**TEN, "growthPct": 2}, {"growthPct": ("growthPct",)}, _loads(lambda h: LOAD[h] * 1.02**10), {}, previews=False),
+    "linear growth": Step("/api/session/snapshots/forecast", {**TEN, "growthPct": 2}, {"growthPct": ("growthPct",)}, _loads(lambda h: LOAD[h] * (1 + 0.02 * 10)), {"method": "linear"}, previews=False),
     "trend": Step("/api/session/snapshots/forecast", {"fromYear": 2030, "toYear": 2032, "method": "regression"}, {}, _factor(1.1**2), {}, _three_years, previews=False),
     # a random walk goes on from the last year
     "arima": Step("/api/session/snapshots/forecast", {"fromYear": 2030, "toYear": 2032, "method": "arima", "arimaOrder": [0, 1, 0]}, {"arimaOrder": ("arimaOrder",)},

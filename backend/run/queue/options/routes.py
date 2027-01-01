@@ -65,6 +65,12 @@ register_options([
     _o("options.solverOptions", "object", "Raw solver options passed verbatim, merged over the HiGHS solverThreads/solverType/crossover translation (a run_crossover here wins over options.crossover).", {}),
     _o("options.crossover", "string", "HiGHS run_crossover after an interior-point solve (solverType ipm or hipo, solverName highs or tz-highs; no effect on simplex, PDLP or integer models). on: always, the solution is a vertex. off: skipped, faster on large models; dispatch and prices can be a mix between equally cheap optima, and a run note says so. auto (HiGHS 'choose'): only when interior point ends without proving optimality.", "on", allowed=["on", "off", "auto"], source="ui"),
     _o("options.transmissionLosses", "boolean | object", "Line/link losses: true = secants, or {mode: secants, atol, rtol, max_segments} / {mode: tangents, segments}. atol (MW) is how far a secant may lie above the true loss, 1 in PyPSA where blank: state less where lines lose less than that. An int is read as tangents segments.", False, source="ui"),
+    _o("options.transmissionLosses.mode", "string", "secants or tangents.", "secants", source="ui"),
+    _o("options.transmissionLosses.atol", "number", "Mode secants: how far a secant may lie above the true loss.", None, unit="MW", source="ui"),
+    _o("options.transmissionLosses.rtol", "number", "Mode secants: the same as a share of the loss.", None, unit="share", source="ui"),
+    _o("options.transmissionLosses.max_segments", "integer", "Mode secants: most segments of a line.", None, unit="segments", source="ui"),
+    _o("options.transmissionLosses.maxSegments", "integer", "Another spelling of max_segments.", None, unit="segments", source="alias"),
+    _o("options.transmissionLosses.segments", "integer", "Mode tangents: segments of a line, 1 or more; needed in this mode.", None, unit="segments", source="ui"),
     _o("options.linearizedUnitCommitment", "boolean", "Relax committable binaries (LP).", False, source="ui"),
     _o("options.committableBigM", "number", "Big-M for committable + extendable units.", None, unit="MW", source="ui"),
     _o("options.cycleBasisMethod", "string", "Cycle basis for Kirchhoff voltage law.", "bfs-refined", allowed=["bfs-refined", "paton"], source="ui"),
@@ -75,6 +81,9 @@ register_options([
     _o("options.logToConsole", "boolean", "Forward the solver log to the console.", None),
     _o("options.riskPreference", "object", "CVaR in stochastic mode: {alpha: 0<a<1, omega: 0..1} (n.set_risk_preference). 400 without stochasticConfig.", None, reader=_OO + ", " + _RES),
     _o("options.networkConfig", "object", "Numbers of the network calculations (Settings > Calculation): {xTol, slackWeights} for the power flow and the AC check where the run states none of its own, kmeansSeed for clustering.", None, source="ui", reader="backend/app/project_settings/module_configs.py"),
+    *(_o(f"options.networkConfig.{name}", "string" if field.choices else "integer" if field.whole else "number", f"{field.label}. {field.meaning}", field.default,
+         allowed=list(field.choices) or None, unit=field.unit or None, reader="backend/app/project_settings/module_configs.py", source="ui")
+      for name, field in use("project_settings.module_configs").MODULE_CONFIGS["networkConfig"][1].items()),
     _o("options.iterativeExpansion", "object", "Iterative transmission expansion: {enabled, msqThreshold=0.05, minIterations=1, maxIterations=10, lineUnitSize, lineThreshold, fractionalLastUnitSize, linkUnitSize{}, linkThreshold{}}.", None, reader="backend/component/network/expansion/iterative_expansion.py (run_iterative_expansion)"),
     _o("options.riskPreference.alpha", "number", "CVaR confidence level: the objective weighs the worst (1 - alpha) share of scenario probability. 0 < alpha < 1. Required with riskPreference.", None, unit="probability 0-1", reader=_OO + " (apply_risk_preference)"),
     _o("options.riskPreference.omega", "number", "Weight of the CVaR term against the expected cost: 0 = risk-neutral expected cost, 1 = pure CVaR. 0 <= omega <= 1. Required with riskPreference.", None, unit="weight 0-1", reader=_OO + " (apply_risk_preference)"),
@@ -90,6 +99,14 @@ register_options([
     _o("options.twoStage.enabled", "boolean", "Two-stage solve: size capacities on the LP relaxation, fix them, re-solve the dispatch.", False, reader="backend/run/engine/optimise_extras.py (run_two_stage)"),
     _o("options.twoStage", "object", "{enabled}: size capacities on the LP relaxation, fix_optimal_capacities, re-solve dispatch (restores extendable flags).", None, reader="backend/run/engine/optimise_extras.py (run_two_stage)"),
     _o("options.nonLinearPowerFlowAfterOptimise", "object", "{enabled, distributeSlack, slackWeights, xTol, useSeed, skipPre}: AC power flow on a copy of the solved dispatch; result in payload.acFeasibility.", None, reader="backend/component/network/security/ac_feasibility.py (run_ac_feasibility)"),
+    *(_o(f"options.nonLinearPowerFlowAfterOptimise.{name}", typ, meaning, default, allowed=allowed, reader="backend/component/network/security/ac_feasibility.py (run_ac_feasibility)")
+      for name, typ, meaning, default, allowed in (
+          ("enabled", "boolean", "Run the AC power flow after the solve.", False, None),
+          ("xTol", "number", "Newton-Raphson tolerance; absent = networkConfig.xTol.", None, None),
+          ("useSeed", "boolean", "Start each snapshot from the previous solution.", False, None),
+          ("distributeSlack", "boolean", "Distribute the slack over all generators.", False, None),
+          ("slackWeights", "string", "Slack distribution weights; absent = networkConfig.slackWeights.", None, ["p_set", "p_nom", "p_nom_opt"]),
+          ("skipPre", "boolean", "Skip topology determination.", False, None))),
     _o("options.securityConstrainedConfig.branchOutages", "string[]", "SCLOPF: secure only these passive branches ('L1', 'Transformer:T1'); empty = all. SCLOPF + pathway is allowed.", [], reader=_OO + " (parse_branch_outages)"),
     _o("options.mgaConfig.minMax", "boolean", "Run the per-carrier min/max pairs (default true).", True, reader="backend/run/engine/results/mga.py (build_mga)"),
     _o("options.mgaConfig.dimensions", "object", "MGA space: {name: {component, attribute?, carriers?}}; default one Generator p_nom dimension per extendable carrier.", None, reader="backend/run/engine/results/mga.py (_mga_dimensions)"),
@@ -103,6 +120,8 @@ register_options([
     _o("options.contingencyConfig.snapshot", "string | number", "N-1 snapshot: ISO label or position (default the peak-demand snapshot).", "peak", reader="backend/component/network/security/contingency.py"),
     _o("options.contingencyConfig.branchOutages", "string[]", "Test only these branch outages.", [], reader="backend/component/network/security/contingency.py"),
     _o("options.consistencyCheck", "boolean | object", "On /api/validate: also run n.consistency_check ({strict: [...], checkDtypes}). Separate tool: MCP consistency_check / POST /api/analysis/consistency.", False, reader="backend/run/engine/network/validators.py, constraint_checks.py"),
+    _o("options.consistencyCheck.strict", "string[]", "Names of PyPSA's checks that are errors; all = every one.", None, reader="backend/run/engine/network/validators.py"),
+    _o("options.consistencyCheck.checkDtypes", "boolean", "Check the types of the columns too.", False, reader="backend/run/engine/network/validators.py"),
 ])
 
 

@@ -51,7 +51,7 @@ def _is_type(value: Any, kind: str) -> bool:
 
 def _check_fields(key: str, block: dict[str, Any], *, unknown_too: bool = True, path: str = "", label: str = "") -> None:
     """Every field is one of the run-options reference and has its type (``null`` = not set). Without ``unknown_too`` a
-    field the reference does not know is passed over, as the run does (an older project may hold one). ``label``: how the block is named, else ``key``."""
+    field the reference does not know is left to the check before a run, which names it in every block. ``label``: how the block is named, else ``key``."""
     reference = use("options.reference")
 
     prefix = f"{path or f'options.{key}'}."
@@ -267,6 +267,7 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
     found += mode_conflicts(modes)
     if modes.mga_enabled:
         attempt(use("engine.mga_slack"), options["mgaConfig"])
+    found += guards.option_name_problem(options, scenario)
     found += use("required_inputs.missing_inputs")(options, model)
     attempt(refuse_stochastic_constraints, modes.stochastic, scenario)
     attempt(refuse_reserve, options.get("reserveConfig") or {}, modes.stochastic)

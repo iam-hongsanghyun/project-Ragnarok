@@ -33,6 +33,8 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
+from .reference import validate_options_patch
+
 generator_carriers = use("scenarios.generator_carriers")
 parse_constraint_dsl = use("scenarios.parse_constraint_dsl")
 read_custom_dsl = use("scenarios.read_custom_dsl")
@@ -140,9 +142,9 @@ def missing_problems(model: dict[str, Any] | None, scenario: dict[str, Any] | No
     return list(use("required_inputs.missing_inputs")(filled, model, scenario))
 
 
-def option_name_problem(options: dict[str, Any] | None) -> list[str]:
-    """Names of options that do not exist: what they state would be passed over."""
-    return use("options.validate_options_patch")(options or {})
+def option_name_problem(options: dict[str, Any] | None, scenario: dict[str, Any] | None = None) -> list[str]:
+    """Names that the options, the scenario or a block or row in them do not have: what they state would be passed over."""
+    return [*validate_options_patch(options or {}), *use("required_inputs.unknown_names")(options, scenario)]
 
 
 def outage_problem(model: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:
@@ -216,7 +218,7 @@ def run_input_problems(
     """
     problems: list[str] = []
     checks: tuple[Callable[[], str | list[str] | None], ...] = (
-        lambda: use("engines.engine_problem")(options), lambda: window_problem(options, model), lambda: option_name_problem(options),
+        lambda: use("engines.engine_problem")(options), lambda: window_problem(options, model), lambda: option_name_problem(options, scenario),
         lambda: use("scenarios.override_problems")(model or {}, (options or {}).get("modelOverrides")), lambda: dsl_problem(scenario),
         lambda: carrier_problem(model, scenario), lambda: value_problem(scenario), lambda: ramp_problem(model, options),
         lambda: missing_problems(model, scenario, options), lambda: outage_problem(model, options), lambda: start_problems(model, scenario, options),

@@ -262,6 +262,8 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         return data
     if not isinstance(raw, dict) or raw.get("kind") not in (KIND, INVEST):
         raise _bad(f"options.{OPTION_KEY}.kind must be {KIND!r} or {INVEST!r}.")
+    if strange := use("required_inputs.unknown_names_in")(OPTION_KEY, raw):  # this hook writes the option anew, so a wrong name would be gone
+        raise _bad(" ".join(strange))
     lt = raw["kind"] == INVEST
     if raw.get("stepHours"):  # already prepared: a stored run submitted again
         return data

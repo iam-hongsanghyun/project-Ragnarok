@@ -4,6 +4,8 @@ never replaced by another choice, by zero or by the nearest number.
 The words are ``allowed`` of the rows that the modules hand over as hooks of the kind ``option_choices``; the queue hands over the whole reference of the
 run options, so an option that is documented is checked, and a new one needs no line here. The type of a row says whether it holds a number, a whole number
 or a switch; ``least``, ``above`` and ``most`` are the range outside which the reader could not use the number as it is stated.
+
+The names are the paths of the same rows (:func:`unknown_names`): a name that a block does not have is refused, for nothing would read it.
 """
 from __future__ import annotations
 
@@ -136,6 +138,44 @@ def _problems(root: str, at: dict[str, Any], below: str = "", words_only: bool =
     return out
 
 
+def _names() -> dict[str, dict[str, bool]]:
+    """Path of a block, without the marks of its lists -> the names it has, each with whether it is one to enter (not an older spelling, nor one that
+    nothing reads)."""
+    out: dict[str, dict[str, bool]] = {}
+    for row in documented():
+        parts = row["path"].replace("[]", "").split(".")
+        for i in range(1, len(parts)):
+            names = out.setdefault(".".join(parts[:i]), {})
+            whole = i == len(parts) - 1
+            names[parts[i]] = names.get(parts[i], False) or not whole or row.get("source") not in ("unread", "alias")
+    return out
+
+
+def _unknown_below(at: Any, path: str, label: str, names: dict[str, dict[str, bool]]) -> Iterator[str]:
+    """One sentence for each block and row from ``at`` down that holds a name it does not have. A block whose names are not documented has names of the
+    user's own (a carrier, a unit, an option of the solver) and is not looked into."""
+    known = names.get(path)
+    if known is None:
+        return
+    if isinstance(at, list):
+        for i, row in enumerate(at):
+            yield from _unknown_below(row, path, f"{label}[{i}]", names)
+    elif isinstance(at, dict):
+        if strange := sorted(str(name) for name in at if name not in known):
+            yield f"{label} has no field {', '.join(strange)}. Its fields: {', '.join(sorted(name for name, entered in known.items() if entered))}."
+        for name, value in at.items():
+            yield from _unknown_below(value, f"{path}.{name}", f"{label}.{name}", names)
+
+
+def unknown_names(options: dict[str, Any] | None, scenario: dict[str, Any] | None = None) -> list[str]:
+    """One sentence for each block of a run's options, and of its scenario, that holds a name it does not have: nested blocks and the rows of lists too,
+    and also where the block is switched off, for the misspelt name can be the switch. The names of the options themselves are checked by the reference
+    (``options.validate_options_patch``). Only where the whole reference is loaded, which is before a run and not in its worker."""
+    names = _names()
+    out = [said for block, cfg in (options or {}).items() for said in _unknown_below(cfg, f"options.{block}", block, names)]
+    return [*out, *_unknown_below(scenario or {}, "scenario", "scenario", names)]
+
+
 def unknown_choices(options: dict[str, Any] | None, scenario: dict[str, Any] | None = None, words_only: bool = False) -> list[str]:
     """One sentence for each word in a run's options and scenario that is none of the allowed ones, and for each value that cannot be read or used as
     stated (``words_only``: for each word alone); a block that is switched off is not read."""
@@ -145,3 +185,8 @@ def unknown_choices(options: dict[str, Any] | None, scenario: dict[str, Any] | N
 def unknown_in(block: str, cfg: dict[str, Any]) -> list[str]:
     """The same for one block of the options, which the caller knows to be in use."""
     return _problems("options", cfg, block)
+
+
+def unknown_names_in(block: str, cfg: Any) -> list[str]:
+    """:func:`unknown_names` of one block of the options."""
+    return list(_unknown_below(cfg, f"options.{block}", block, _names()))

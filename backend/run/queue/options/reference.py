@@ -82,6 +82,20 @@ def register_options(entries: list[RunOption]) -> None:
 
 # ── scenario.* ───────────────────────────────────────────────────────────────
 
+#: A term of a structured constraint (``constraint_dsl._spec_to_parsed``).
+_TERM = (
+    ("coef", "number", "Factor of the term (default 1)."),
+    ("kind", "string", "What is counted: gen (MWh), cap (MW), cf, emissions, load_shed, of (component and attribute) or const."),
+    ("carrier", "string", "One carrier, the older form of values."),
+    ("column", "string", "Column whose values choose the units; absent with values = carrier."),
+    ("values[]", "string[]", "Values of the column, one or more."),
+    ("where[]", "object[]", "Further conditions, all of which hold."),
+    ("where[].column", "string", "Column of the condition."),
+    ("where[].values[]", "string[]", "Its values, one or more."),
+    ("component", "string", "With kind of: the component."),
+    ("attribute", "string", "With kind of: its attribute."),
+)
+
 _SCENARIO: list[RunOption] = [
     RunOption("scenario.carbonPrice", "number", "Flat carbon price, handled by the carbon-pricing module: PyPSA gets price x carriers.co2_emissions / efficiency x output as an extra term of the OBJECTIVE (marginal_cost is left as the workbook states it, so n.statistics.opex is the fuel cost and the carbon cost is that term). Ignored per snapshot when options.carbonPriceSchedule has a row for that snapshot's year.", 0, "currency/tCO2", reader="backend/market/policy/carbon/carbon_pricing (config_from_run, extra_functionality)", required=True),
     RunOption("scenario.discountRate", "number", "The project discount rate: used by the finance outputs (NPV/IRR) and written into the workbook by Forge -> Fill discount rate. It no longer converts any cost at run time: PyPSA annuitises each overnight_cost row with the row's own discount_rate.", 0.05, "fraction/year (0.05 = 5%)", reader="backend/results/analysis/company/finance.py; Forge fill_discount_rate"),
@@ -98,6 +112,7 @@ _SCENARIO: list[RunOption] = [
     RunOption("scenario.constraintSpecs[].sense", "string", "Comparator.", None, allowed=["<=", ">=", "=="], reader="constraint_dsl.py"),
     RunOption("scenario.constraintSpecs[].lhs[]", "object[]", "Left-hand terms. Fields: coef (number), kind (gen|cap|cf|emissions|load_shed|const), carrier (legacy single selector), column + values[] (generator column in the set; column omitted with values = the carrier column).", None, reader="constraint_dsl.py"),
     RunOption("scenario.constraintSpecs[].rhs[]", "object[]", "Right-hand terms, same shape as lhs[].", None, reader="constraint_dsl.py"),
+    *(RunOption(f"scenario.constraintSpecs[].{side}[].{name}", typ, meaning, None, reader="constraint_dsl.py") for side in ("lhs", "rhs") for name, typ, meaning in _TERM),
     RunOption("scenario.customDsl", "string", "Constraint DSL as text, one line per constraint, '#' comments (e.g. 'gen(coal) <= 1000', 'cap(solar & wind) >= 500'). Used when constraintSpecs is absent. If BOTH are absent the model's RAGNAROK_CustomDSL sheet text is used (precedence: constraintSpecs > customDsl > sheet). Lines that do not parse REFUSE the run.", None, reader="backend/market/policy/constraints/constraint_dsl.py (apply_dsl_constraints); precedence in backend/run/queue/options/guards.py", source="api"),
     RunOption("scenario.label", "string", "Fallback run label for the queue card when options.runLabel/scenarioLabel are absent.", None, source="api", reader="backend/run/queue/queue.py (_queue_label)"),
 ]
@@ -132,7 +147,11 @@ _SCALARS: list[RunOption] = [
     RunOption("options.dateFormat", "string", "Date format hint stored with the run for re-export.", "auto", allowed=["auto", "dmy", "mdy", "ymd"], reader="backend/file/files/project_file/workbook.py"),
     RunOption("options.currencySymbol", "string", "Symbol shown next to money in results and notes. Written by the server from the currency of the project (Settings); a run that states another one is refused.", None, source="api", reader="backend/app/project_settings/currency.py (into_options), backend/app/utils/currency.py (of_run)"),
     RunOption("options.limits", "object", "The user's limits on study size (Settings > Limits): limitEssSteps, limitBidSteps, limitFinanceYears, limitMgaCarriers, limitResultRows. An absent key = no limit; a limit that cuts a study is named in its notes.", None, reader="backend/app/project_settings/limits.py"),
+    *(RunOption(f"options.limits.{key}", "number | null", f"{label}. {meaning}", None, unit, reader="backend/app/project_settings/limits.py")
+      for key, (label, unit, meaning) in use("project_settings.LIMITS").items()),
     RunOption("options.thresholds", "object", "The thresholds of Settings > Thresholds: thresholdSupplyGapShare, thresholdSupplyGapMw, thresholdSocPenaltyFactor, thresholdSocPenaltyShedShare, thresholdSocPenaltyNoCost, thresholdCongestedPct, thresholdValueMax, thresholdValueMin. An absent key = the default of the setting.", None, reader="backend/app/setting_defaults/thresholds.py"),
+    *(RunOption(f"options.thresholds.{key}", "number | null", f"{label}. {meaning}", value, unit, reader="backend/app/setting_defaults/thresholds.py")
+      for key, (label, unit, value, meaning) in use("project_settings.THRESHOLDS").items()),
     RunOption("options.solverType", "string", "HiGHS LP method: auto lets HiGHS pick; hipo uses HiPO where the build has it, else ipm. Applies to solverName highs and tz-highs.", "auto", allowed=["auto", "simplex", "ipm", "pdlp", "hipo"], reader=_RESULTS + " (_build_solver_options)"),
     RunOption("options.solverThreads", "integer", "HiGHS threads. 0 = automatic: the queue splits the machine's cores between concurrent solves.", 0, "threads", reader=_RESULTS + " (_build_solver_options), run/queue/queue.py (_resolve_cores)"),
     RunOption("options.solveAcceptance", "string", "lenient also accepts a validated solve whose HiGHS condition is 'unknown' (interior point without crossover); strict needs condition 'optimal'.", "lenient", allowed=["lenient", "strict"], reader=_RESULTS),
@@ -304,6 +323,8 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "shortfallPrice": (_N, "currency per MW and hour", "Penalty for reserve that is missing, above 0. The reserve price then never goes above it, and the result states the shortfall. null = the requirement must hold, and a run that cannot hold it has no solution, also with load shedding. Below the cost of load shedding, reserve is given up before load is shed."),
         "windError": (_N, "share of available wind output", "Added to the requirement for the forecast error of wind, 0.1 = 10%. null or 0 = none."),
         "solarError": (_N, "share of available solar output", "Added to the requirement for the forecast error of solar. null or 0 = none."),
+        "carrierErrors": ("object", "share of available output", "Forecast error by carrier, as {carrier: share}: any carrier, whatever its name. It takes the place of windError or solarError for that carrier."),
+        "largestUnitCount": (_N, "times", "How often the largest unit counts: 2 = two units of that size lost at once. null = 1."),
         "responseMinutes": (_N, "minutes", "Response time, above 0: a generator holds at most what it can ramp in this time. The rate comes from RAGNAROK_TimeUnits, else from ramp_limit_up / ramp_limit_down. null = no ramp limit on the reserve."),
         "regionColumn": (_S, None, "Requirement by region: a column of the buses sheet whose values are the regions, e.g. region. Every region then has a requirement and a price of its own, from the load, the units and the wind and solar at its buses, held by the units, storage and flexible demand there. Blank = one requirement for the whole system. A MW held for this product counts for no other one, also not for one of the whole system. Not with the auction."),
         "regions[]": ("object[]", None, "With regionColumn: what differs by region, one row each. A null field has the value of this product; a region without a row has all of them."),
@@ -326,6 +347,8 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "products[].requirementMw": (_N, "MW", "As above."),
         "products[].windError": (_N, "share of available wind output", "As above."),
         "products[].solarError": (_N, "share of available solar output", "As above."),
+        "products[].carrierErrors": ("object", "share of available output", "As above."),
+        "products[].largestUnitCount": (_N, "times", "As above. Only for an upward product."),
         "products[].responseMinutes": (_N, "minutes", "As above. All products with this response time or a shorter one come out of one ramp."),
         "products[].includeFlexDemand": (_B, None, "Flexible demand holds it too. Down: it draws more now and less later. The same MW never serves two products."),
         "products[].flexDemandNames": (_S, None, "As above."),
@@ -409,6 +432,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "linear": (_B, None, "true = linear DC lpf(); false = AC Newton-Raphson pf()."),
     },
     "marketSimConfig": {
+        "busCarriers": ("string[]", None, "Only the buses of these carriers are in the market, e.g. AC; empty = all."),
         "enabled": (_B, None, "Run the market simulation."),
         "pricing": (_S, None, "Settlement: all dispatched units paid the clearing price, or their own bid.", ["uniform", "payAsBid"]),
         "voll": (_N, "currency/MWh", "Price applied to unserved energy."),
@@ -528,6 +552,8 @@ _API_ONLY: list[RunOption] = [
     RunOption("options.capacityMarketPeakMw", "number", "Filled in by the backend at submit time (highest load of the electric buses in the run window); do not send.", None, "MW", source="api", reader="backend/market/market/capacity/hooks.py"),
     RunOption("options.assetSwapConfig.removeCarrier", "string", "Legacy single-carrier spelling of removeFilters (kept as an alias).", None, source="alias", reader="backend/results/analysis/company/asset_swap.py"),
     RunOption("options.merchantConfig.ownerColumn", "string", "Legacy home of ownerColumn for scenarios saved before options.ownerColumn existed.", None, source="alias", reader=_RESULTS),
+    RunOption("options.financeConfig.enabled", "boolean", "Not needed: company finance is in the results of every run. false leaves this block out of the checks before a run.", None, source="api", reader="backend/app/required_inputs"),
+    RunOption("options.outageMcConfig.forRateUpliftNote", "string", "Filled in by the backend beside forRateUplift; do not send.", None, source="api", reader="backend/results/analysis/climate_risk/uplift.py"),
     RunOption("options.outageMcConfig.forRateUplift", "object", "Filled in by the backend from physicalRiskUplift at submit time; do not send.", None, source="api", reader="backend/results/analysis/climate_risk/uplift.py"),
 ]
 

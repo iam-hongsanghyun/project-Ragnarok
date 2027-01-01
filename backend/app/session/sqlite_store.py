@@ -64,6 +64,12 @@ _SAFE_COL = re.compile(r"^[A-Za-z0-9_]+$")
 #: ``_project`` key holding the cost-basis migration report of a session (see :mod:`..pypsa.network.cost_basis`).
 MIGRATION_KV_KEY = "cost_basis_migration"
 
+#: ``_project`` key: true once the option fields of older versions were looked for (see :func:`_ensure_no_old_names`).
+OLD_NAMES_KV_KEY = "old_option_names_dropped"
+
+#: Sheet of the saved scenarios (``run/scenarios/presets.py``).
+SCENARIO_SHEET = "RAGNAROK_Scenarios"
+
 #: How long a write waits for another request on the same project.
 BUSY_SECONDS = 5
 
@@ -396,6 +402,7 @@ def _raw_meta(session_id: str) -> dict[str, Any] | None:
         return None
     _ensure_layout(session_id)
     _ensure_cost_basis(session_id)
+    _ensure_no_old_names(session_id)
     try:
         with _connect(session_id) as conn:
             return _load_meta(conn)
@@ -686,6 +693,36 @@ def _ensure_cost_basis(session_id: str) -> None:
         )
 
 
+def _ensure_no_old_names(session_id: str) -> None:
+    """Drop from the project's settings and scenarios the option fields that older versions wrote and nothing reads (``app_state.OLD_NAMES``), once after
+    each time the settings or the whole model were written."""
+    db = _db_path(session_id)
+    if not db.exists():
+        return
+    try:
+        with _connect(session_id) as conn:
+            if _kv_get(conn, OLD_NAMES_KV_KEY) or not _has_table(conn, "_app_state"):
+                return
+            changed = []
+            for key, value in conn.execute("SELECT key, value FROM _app_state").fetchall():
+                if (kept := app_state_mod.without_old_names(value)) != value:
+                    conn.execute("UPDATE _app_state SET value = ? WHERE key = ?", (kept, key))
+                    changed.append(str(key))
+            meta = _load_meta(conn)
+            rows = _read_one_sheet(conn, meta, SCENARIO_SHEET).get(SCENARIO_SHEET) if isinstance(meta, dict) else None
+            kept_rows = [{**r, "json": app_state_mod.without_old_names(r["json"])} if isinstance(r, dict) and r.get("json") else r for r in rows or []]
+            if kept_rows != (rows or []):
+                _write_static_sheet(conn, meta, _tables(conn), SCENARIO_SHEET, kept_rows)
+                changed.append(SCENARIO_SHEET)
+            _kv_set(conn, OLD_NAMES_KV_KEY, True)
+            conn.commit()
+    except sqlite3.Error:
+        logger.exception("The old option names of session %s could not be looked for", session_id)
+        return
+    if changed:
+        logger.info("Session %s: fields that nothing reads any more were dropped from %s", session_id, ", ".join(changed))
+
+
 def get_cost_basis_migration(session_id: str, *, include_acknowledged: bool = False) -> dict[str, Any] | None:
     """The session's cost-basis migration report, ``None`` when there is none or it was acknowledged."""
     if not ss._is_safe_id(session_id) or not _db_path(session_id).exists():
@@ -762,6 +799,8 @@ def merge_static_model(session_id: str, model: dict[str, list[dict[str, Any]]]) 
             else:
                 entry["rowCount"] = len(rows)
                 entry["columns"] = columns
+        if SCENARIO_SHEET in model:
+            _kv_set(conn, OLD_NAMES_KV_KEY, False)
         _save_meta(conn, meta, tables)
         conn.commit()
     return meta
@@ -946,6 +985,7 @@ def _strip_forbidden_app_state_rows(conn: sqlite3.Connection) -> list[str]:
 
 def _write_app_state(conn: sqlite3.Connection, state: dict[str, str]) -> None:
     _create_layout(conn)
+    _kv_set(conn, OLD_NAMES_KV_KEY, False)
     clean, _ = app_state_mod.filter_forbidden(state)
     conn.execute("DELETE FROM _app_state")
     conn.executemany(

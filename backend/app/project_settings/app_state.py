@@ -42,6 +42,13 @@ FORBIDDEN_KEY_PREFIXES: tuple[str, ...] = (
     "ragnarok:tour:",
 )
 
+#: Fields that older versions wrote into a block of the run options and that nothing reads any more. A run refuses a name that a block does not have,
+#: so they are dropped when a project is opened (:func:`without_old_names`).
+OLD_NAMES: dict[str, frozenset[str]] = {
+    "pathwayConfig": frozenset({"overridePolicy"}),
+    "rollingConfig": frozenset({"stepPolicy", "preserveTerminalState", "selectedWindow"}),
+}
+
 #: Excel caps a cell at 32 767 characters; stay safely under it.
 _CHUNK = 30_000
 
@@ -65,6 +72,33 @@ def filter_forbidden(state: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         # Log key names only — never values (they may contain secrets).
         logger.warning("Stripped forbidden _app_state key(s): %s", sorted(dropped))
     return clean, dropped
+
+
+def without_old_names(text: str) -> str:
+    """The JSON ``text`` without the fields of :data:`OLD_NAMES`, wherever their block stands in it; the same text when it holds none or is no JSON."""
+    if not isinstance(text, str) or not any(name in text for names in OLD_NAMES.values() for name in names):
+        return text
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return text
+    found = False
+
+    def walk(at: Any) -> None:
+        nonlocal found
+        if isinstance(at, list):
+            for item in at:
+                walk(item)
+        elif isinstance(at, dict):
+            for key, item in at.items():
+                if isinstance(item, dict):
+                    for name in OLD_NAMES.get(key, frozenset()) & item.keys():
+                        del item[name]
+                        found = True
+                walk(item)
+
+    walk(value)
+    return json.dumps(value, ensure_ascii=False) if found else text
 
 
 def to_rows(state: dict[str, str]) -> list[dict[str, Any]]:

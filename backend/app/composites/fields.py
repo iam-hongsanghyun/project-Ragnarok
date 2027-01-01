@@ -5,9 +5,11 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from backend.app.utils.coerce import yes_no
+from backend.app.hook_registry.table import use
 
 from .registry import Ctx, PlantError
+
+yes_no = use("utils.yes_no")
 
 _AC = {"", "ac", "dc", "electricity", "elec", "power"}
 

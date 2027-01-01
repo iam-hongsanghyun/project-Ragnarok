@@ -46,9 +46,6 @@ ALWAYS_READ = frozenset(f"options.{path}" for path in (
     "outageMcConfig.hoursPerYear", "outageMcConfig.readoutMembers", "outageMcConfig.readoutVariability", "outageMcConfig.readoutAutocorrelation", "outageMcConfig.readoutSeed",
     "lmpDecompositionConfig.offBelowMw",
 ))
-#: The studies whose fields are all documented: another name in them is a misspelt one.
-CLOSED = tuple(dict.fromkeys([path.split(".")[0] for path in RANGES] + ["merchantConfig", "ppaConfig"]))
-_ADDED_BY_THE_APP = {"forRateUplift", "forRateUpliftNote"}
 
 
 def _name(field: str, label: str) -> tuple[str, str]:
@@ -87,8 +84,7 @@ def _fault(row: dict[str, Any], label: str, value: Any) -> str:
 
 
 def wrong_numbers(options: dict[str, Any], scenario: dict[str, Any] | None = None) -> list[str]:
-    """One sentence for each number of the options and the scenario that is none, or that nothing can be calculated with, and for each field that a study
-    has not got. A block that is switched off is not read, but for the fields that every run reads."""
+    """One sentence for each number of the options and the scenario that is none, or that nothing can be calculated with. A block that is switched off is not read, but for the fields that every run reads."""
     rows = documented()
     out = []
     for root, at in (("options", options), ("scenario", scenario or {})):
@@ -108,10 +104,4 @@ def wrong_numbers(options: dict[str, Any], scenario: dict[str, Any] | None = Non
             if low is not None and high is not None and low > high:
                 what, where = _name(f"options.{block}.{lower}", f"{block}.{lower}")
                 out.append(f"{what} is {low:g}, above {block}.{upper} ({high:g}). Correct one of them{where}.")
-    for block in CLOSED:
-        cfg = options.get(block)
-        if isinstance(cfg, dict) and cfg.get("enabled", block == "financeConfig"):
-            known = {row["path"].split(".")[2].removesuffix("[]") for row in rows if row["path"].startswith(f"options.{block}.")} | {"enabled"}
-            if strange := sorted(set(cfg) - known - _ADDED_BY_THE_APP):
-                out.append(f"{block} has no field {', '.join(strange)}. Its fields: {', '.join(sorted(known))}.")
     return list(dict.fromkeys(said for said in out if said))

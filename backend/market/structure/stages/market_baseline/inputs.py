@@ -6,9 +6,10 @@ import calendar
 from dataclasses import dataclass
 
 from backend.app.exchange import Tables
-from backend.app.exchange.lookups import ASSET_SHEETS, Cells
+from backend.app.exchange.lookups import Cells
 from backend.app.hook_registry.table import use
 
+ASSET_SHEETS = use("exchange.ASSET_SHEETS")
 ExchangeError = use("exchange.ExchangeError")
 check = use("exchange.check")
 is_blank = use("exchange.is_blank")

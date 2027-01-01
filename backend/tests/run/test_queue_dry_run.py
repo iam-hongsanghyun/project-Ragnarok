@@ -95,7 +95,7 @@ def test_a_dry_run_gives_the_reason_the_run_would_fail_for(client: TestClient) -
 
 def test_a_chain_builds_its_first_stage(client: TestClient) -> None:
     store({"dryRun": True})
-    got = submit(client, options={"chainRun": True, "enableLoadShedding": True})
+    got = submit(client, options={"chainRun": True, "enableLoadShedding": True, "rollingConfig": {"horizonHours": 2, "overlapHours": 0}})
     assert got.status_code == 200, got.text
     assert got.json()["built"]["variables"] > 0 and "first stage" in got.json()["message"]
 

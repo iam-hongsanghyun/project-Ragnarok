@@ -5,12 +5,12 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 from backend.app.outages import parts
 
 from . import on_log as _on_log  # noqa: F401 - registers its operation
 
+mh = use("hook_registry.module_hooks")
 is_variable_renewable = use("utils.is_variable_renewable")
 maintenance = use("outages_app.maintenance")
 view = use("outages_app.view")

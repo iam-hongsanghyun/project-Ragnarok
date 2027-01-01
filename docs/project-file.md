@@ -171,6 +171,10 @@ cannot reach one, lasts until the page is closed; the message says that too.
 
 Not carried (by design, and **enforced server-side** by `app_state.FORBIDDEN_KEY_PREFIXES` in `sqlite_store.build_file`, `import_file`, `set_app_state`, `_write_app_state`, and `save_model`): API keys (`ragnarok:secret:*`) — a security boundary; caches and build markers (`ragnarok:config:*`, `ragnarok:build-id`); which plugin code a browser may run (`ragnarok:fe-plugins:trusted`); files uploaded to a plugin (a config keeps the file name, the user re-picks the file); training and tour progress (`ragnarok:training:*`, `ragnarok:tour:*`, per learner). Any forbidden key submitted via API, `RAGNAROK_AppState`, or an imported `project.db` is stripped and logged (key name only, never its value). Data the server keeps per installation — uploaded Screening datasets and Siting potentials, physical-risk portfolios, the PyPSA-Earth folder, the run History — stays on that machine; the project keeps the reference (its id).
 
+A run refuses a field that a block of its options does not have. Four fields that older versions wrote and nothing reads are therefore dropped when a
+project is opened (`app_state.OLD_NAMES`, from `_app_state` and the sheet `RAGNAROK_Scenarios`): `pathwayConfig.overridePolicy` and
+`rollingConfig.stepPolicy`, `preserveTerminalState` and `selectedWindow`. Nothing else is dropped.
+
 Outside `project.db` the same pairs travel as a `RAGNAROK_AppState` sheet
 (`key`, `part`, `value`; a value longer than one Excel cell is split across
 `part` 0, 1, …): in an exported workbook or package, in a run's model snapshot,
