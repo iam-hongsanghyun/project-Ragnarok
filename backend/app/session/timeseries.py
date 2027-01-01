@@ -100,9 +100,10 @@ def generate_snapshots(start: str, end: str, step_hours: float) -> list[str]:
 
     Returns ``"YYYY-MM-DDTHH:MM:SS"`` strings (the app's canonical snapshot form).
     """
-    step = max(step_hours, 1e-6)
-    # pandas freq wants an integer-ish alias; minutes keep sub-hourly steps exact.
-    freq = f"{round(step * 60)}min"
+    seconds = round(step_hours * 3600)
+    if seconds < 1:
+        raise ValueError(f"the time step (stepHours) is {step_hours:g} h; enter a step above 0.")
+    freq = f"{seconds}s"  # whole seconds: a label has no more
     idx = pd.date_range(start=read_time(start, "start"), end=read_time(end, "end"), freq=freq)
     return [ts.strftime("%Y-%m-%dT%H:%M:%S") for ts in idx]
 

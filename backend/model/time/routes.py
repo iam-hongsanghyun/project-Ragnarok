@@ -96,6 +96,7 @@ def sample_workbook(body: SampleBody) -> dict[str, Any]:
     """Test-run sampling as a visible transform: returns the reduced workbook (the client applies it, like temporal)."""
     model = loaded_model(body.sessionId, name_session=True)
     try:
+        sampling_module.check_stated((body.options or {}).get("samplingConfig"))
         return sampling_module.sample_model(model, body.options)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -174,7 +174,7 @@ export function useForgeActions({
       const data = await resp.json();
       await reloadSessionModel();
       showToast(`Snapshots retargeted to ${data.snapshots} steps`, 'success');
-      return data as { snapshots: number; retargeted: string[] };
+      return data as { snapshots: number; retargeted: string[]; notes?: string[] };
     },
     [model, prepareModelForBackend, reloadSessionModel, showToast],
   );

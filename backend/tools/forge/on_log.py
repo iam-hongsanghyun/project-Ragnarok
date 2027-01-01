@@ -20,8 +20,8 @@ from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
 
 from . import helpers as fh
-from . import resolver as fr
 from . import names as fn
+from . import resolver as fr
 from .carrier_capacity import nominal_of, scale_carrier_capacity
 
 kinds = use("log_app.kinds")

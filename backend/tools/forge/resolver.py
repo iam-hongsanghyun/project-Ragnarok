@@ -276,7 +276,7 @@ def resolve_static_ops(
             continue
         row = rows[i]
         current = _to_float(row.get(attribute))
-        if edit.op in ("multiply", "add") and current is None or edit.op == "derive" and _to_float(row.get(edit.source_attr)) is None:
+        if (edit.op in ("multiply", "add") and current is None) or (edit.op == "derive" and _to_float(row.get(edit.source_attr)) is None):
             continue
         ops.append({"op": "set", "row": i, "column": attribute, "value": apply_edit(current, row, edit)})
     return ops
@@ -665,7 +665,7 @@ def preview(
         i = idx.get(n)
         row = rows[i] if i is not None else {}
         before = _to_float(row.get(query.attribute))
-        if query.edit.op in ("multiply", "add") and before is None or query.edit.op == "derive" and _to_float(row.get(query.edit.source_attr)) is None:
+        if (query.edit.op in ("multiply", "add") and before is None) or (query.edit.op == "derive" and _to_float(row.get(query.edit.source_attr)) is None):
             after: float | None = None
         else:
             after = apply_edit(before, row, query.edit)

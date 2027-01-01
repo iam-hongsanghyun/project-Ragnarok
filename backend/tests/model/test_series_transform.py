@@ -78,7 +78,7 @@ def lines(api: TestClient, function: str = "demand", session: str = S) -> list[d
 def test_what_each_transform_does(op: str, body: dict[str, Any], before: list[Any], after: list[Any]) -> None:
     sheets = {**copy.deepcopy(SHEETS), "loads-p_set": [{"snapshot": t, "town": v, "other": 3} for t, v in zip(TIMES, before)]}
     book = Book(sheets.get, sheets)
-    done = on_log.transform(book, "loads-p_set", op, BODY | body, ["town", "nobody"], "replace")
+    done = on_log.transform(book, "loads-p_set", op, BODY | body, ["town"], "replace")
     rows = book.rows("loads-p_set") or []
     assert [r.get("town") for r in rows] == [v if v is None else pytest.approx(v) for v in after]
     assert [r["other"] for r in rows] == [3] * 4 and [r["snapshot"] for r in rows] == list(TIMES)

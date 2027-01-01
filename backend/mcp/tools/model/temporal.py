@@ -91,7 +91,7 @@ async def make_noncyclic_for_rolling(confirm: bool = False) -> Any:
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Change the time step / resolution (e.g. hourly to 3-hourly) and the date window: regenerate the snapshot index over [start,end] at step_hours and reindex every temporal sheet onto it. start, end and step_hours are needed and have no default: one left out is refused, by the preview too, with the place to enter it. fill: 'tile' (cycle) or 'pad' (repeat last), needed only when the new window is longer than a series; without it that is an error. Dates like '2030-01-01'.",
+    description="Change the time step / resolution (e.g. hourly to 3-hourly) and the date window: regenerate the snapshot index over [start,end] at step_hours and reindex every temporal sheet onto it. start, end and step_hours are needed and have no default: one left out is refused, by the preview too, with the place to enter it. fill: 'tile' (cycle) or 'pad' (repeat last), needed only when the new window is longer than a series; without it that is an error. The weights and other columns of the old snapshots are taken out, which the answer says in notes. Dates like '2030-01-01'.",
 )
 async def retarget_snapshots(
     start: str | None = None,

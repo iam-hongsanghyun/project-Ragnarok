@@ -259,6 +259,27 @@ def apply_test_run_sampling(
     return {"blocks": blocks, "kept": len(windowed), "window": int(stop - start), "factor": factor, "averaged": averaged}
 
 
+def check_stated(raw: dict[str, Any] | None) -> None:
+    """Refuse a ``samplingConfig`` for the workbook that leaves out a value it needs, or has one that cannot be read.
+
+    Raises:
+        ValueError: with every problem named.
+    """
+    raw = raw or {}
+    mode = raw.get("mode")
+    where = "Enter it in Model > Time, Sampling (over MCP: sample_workbook, options.samplingConfig)."
+    if mode not in MODES:
+        raise ValueError(f"Sampled blocks: {'mode is not given' if mode in (None, '') else f'mode is {mode!r}'}. Choose one of {', '.join(MODES)}. {where}")
+    known = ("enabled", "mode", "blockSize", "blockCount", "gapSnapshots", "scaleStartUpCosts")
+    if unknown := [k for k in raw if k not in known]:
+        raise ValueError(f"Sampled blocks: unknown setting {', '.join(unknown)}. There are {', '.join(known)}.")
+    needed = ["blockSize", *(["blockCount"] if mode == "count" else ["gapSnapshots"] if mode == "gap" else [])]
+    if missing := [k for k in needed if raw.get(k) in (None, "")]:
+        raise ValueError(f"Sampled blocks: {', '.join(missing)} not given for mode {mode}. {where}")
+    if problems := [p for p in use("engine.option_problems")({"samplingConfig": raw}) if p.startswith("Sampled blocks")]:
+        raise ValueError(" ".join(problems))
+
+
 def sample_model(model: dict[str, Any], options: dict[str, Any] | None = None) -> dict[str, Any]:
     """The visible transform: the workbook with the sampled snapshots, weightings and (averaged) series written in.
 

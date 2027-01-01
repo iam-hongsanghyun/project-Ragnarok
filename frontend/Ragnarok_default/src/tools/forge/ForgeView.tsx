@@ -74,7 +74,7 @@ export interface ForgeViewProps extends NetworkToolProps {
   /** T1(a) — retarget the snapshot window + reindex all temporal sheets. */
   onRetargetSnapshots?: (opts: {
     start: string; end: string; stepHours: number; fill: string;
-  }) => Promise<{ snapshots: number; retargeted: string[] }>;
+  }) => Promise<{ snapshots: number; retargeted: string[]; notes?: string[] }>;
   /** T1(b) — project the series to a future year (grow demand, re-date). */
   onForecastSnapshots?: (opts: {
     fromYear: number; toYear: number; growthPct: number; method: string; mode: LogMode; arimaOrder?: number[];
@@ -382,7 +382,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
     setTempBusy(true); setTempError(null);
     try {
       const r = await onRetargetSnapshots({ start: tStart, end: tEnd, stepHours: tStep, fill: tFill });
-      setStatus(`Snapshots retargeted to ${r.snapshots} steps; ${r.retargeted.length} series reindexed.`);
+      setStatus(`Snapshots retargeted to ${r.snapshots} steps; ${r.retargeted.length} series reindexed.${(r.notes ?? []).map((n) => ` ${n}`).join('')}`);
     } catch (e) {
       setTempError(e instanceof Error ? e.message : 'Retarget failed.');
     } finally { setTempBusy(false); }

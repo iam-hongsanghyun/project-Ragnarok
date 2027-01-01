@@ -204,9 +204,24 @@ def _steady(book: Book, sheets: list[str], amount: float) -> dict[tuple[str, str
     return out
 
 
+def _check_sheets(book: Book, sheets: list[str]) -> None:
+    """Refuse a sheet to grow that the model has neither as a series nor as a column. ``loads-p_set`` is the default and may be absent."""
+    wrong = [s for s in sheets if s != "loads-p_set" and not (timeseries.is_series_sheet_name(s) and (book.rows(s) or _steady(book, [s], 0.0)))]
+    if wrong:
+        raise ValueError(f"Demand forecast: the model has no demand in {', '.join(map(repr, wrong))} (growSheets). Name sheets such as loads-p_set.")
+
+
+def _check_year(book: Book, from_year: int) -> None:
+    """Refuse a first year that is not the year of the snapshots: they are moved by the difference, and would end in another year than asked for."""
+    year = _year(book)
+    if year is not None and year != from_year:
+        raise ValueError(f"Demand forecast: the snapshots are of {year}, not of {from_year} (fromYear). Enter {year}, or move the snapshots first (Model > Time, retarget).")
+
+
 def grow(book: Book, *, from_year: int, to_year: int, growth_pct: float, method: str, sheets: list[str], mode: str,
          arima_order: list[int] | None = None) -> dict[str, Any]:
     """The demand of another year by a rate or by the trend of its history. Raises ``ValueError`` where a trend cannot be fitted."""
+    _check_sheets(book, sheets)
     from_year = start(book, from_year, mode)
     present = {s: rows for s in sheets if (rows := book.rows(s)) and timeseries.is_series_sheet_name(s)}
     parameters: dict[str, Any] = {"from": from_year, "to": to_year, "method": method, "growth_pct": growth_pct}
@@ -219,6 +234,7 @@ def grow(book: Book, *, from_year: int, to_year: int, growth_pct: float, method:
         parameters = {**parameters, "growth_pct": None, **known}
     else:
         factor = growth.growth_factor(growth_pct, to_year - from_year, method)
+    _check_year(book, from_year)
     parameters["factor"] = tidy(factor)
     grown = {**{(s, ""): dict.fromkeys(_loads(book, s), factor) for s in present}, **_steady(book, sheets, factor)}
     ids = _write(book, grown or {("loads-p_set", ""): {}}, parameters, cropped)
@@ -227,7 +243,9 @@ def grow(book: Book, *, from_year: int, to_year: int, growth_pct: float, method:
 
 def drive(book: Book, *, from_year: int, to_year: int, plan: dict[str, Any], sheets: list[str], mode: str, step_hours: float, electric: Any) -> dict[str, Any]:
     """The demand of another year by its drivers. ``plan``: the drivers as :func:`.drivers.driver_demand_forecast` takes them; ``electric``: ``rows -> columns``."""
+    _check_sheets(book, sheets)
     from_year = start(book, from_year, mode)
+    _check_year(book, from_year)
     present = {s: rows for s in sheets if (rows := book.rows(s)) and timeseries.is_series_sheet_name(s)}
     steady = _steady(book, sheets, 0.0)
     drivers.check_inputs(plan["gdp_growth_pct"], plan["gdp_elasticity"], plan["heat_added_gwh"], plan["ev_added_gwh"], drivers.shapes(plan))

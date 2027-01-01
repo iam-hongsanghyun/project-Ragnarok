@@ -580,8 +580,9 @@ export function TablesPane({
       await onSessionReload?.();
       setTsReloadKey((k) => k + 1); // re-fetch the transformed series
       setTxOpen(false);
-    } catch {
-      /* best-effort; leave the panel open so the user can retry */
+    } catch (err) {
+      // the panel stays open, to correct the entry
+      void alertDialog(err instanceof Error ? err.message : String(err), { title: 'Series not changed' });
     } finally {
       setTxBusy(false);
     }
