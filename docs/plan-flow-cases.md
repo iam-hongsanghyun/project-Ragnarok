@@ -1,6 +1,6 @@
 # Plan: modules and cases in Flow
 
-Status: **agreed with the owner 2027-01-02; step 1 is built (*As built* below).** It builds on [plan-flow.md](./plan-flow.md) (Flow as built) and [plan-run-choice.md](./plan-run-choice.md) (a Run solves one thing; several things are a Flow).
+Status: **agreed with the owner 2027-01-02; steps 1 and 2 are built (*As built* below); steps 3 to 5 are open.** It builds on [plan-flow.md](./plan-flow.md) (Flow as built) and [plan-run-choice.md](./plan-run-choice.md) (a Run solves one thing; several things are a Flow).
 
 ## The problem
 
@@ -66,6 +66,35 @@ Code: `backend/run/flow/cases.py` (what a case is: differences found, put on a m
 - The currency is that of the project; a case cannot state one.
 
 Limit: a case is compared with the project, not with the case above it. A row that only the upper case adds is not shown in the lower one; a change of it can be entered by its name and is stored as an added row, which the run writes over that of the upper case and says so.
+
+## As built: step 2
+
+Code: `src/run/flow/cases/` (`CaseWindow` the popup, `CompareTable`, `RowEditor`, `FlowDialogs`, `useFlowCases`), `src/run/flow/logic/cases.ts`, `src/app/place/` (where a page writes), and `backend/run/flow/place.py`.
+
+- **The Flow.** The module list stands above the groups at the left. A module is dragged onto a box, or added with *Add*. A case box has *Open*, *Copy*, *Under...* (with *Under all*), *Keep* / *Release*, *Apply to project* and delete; the band of the module has *+ Case*, *Compare* and *Results*. The number of solves, and of those still to run, stands beside *Run Flow*.
+- **The popup** edits a copy of the project with the case on it, a hidden session of its own on the server (`flowcase-...`). So the pages use their ordinary endpoints and the project cannot be reached from there. *Save* folds what was edited in the copy into the case; a second copy, as it was at the start, tells an edit from a change of the project in the meantime. The copies go when the popup closes; those left by a closed browser go after a day, when a case is next opened.
+- **Marks.** A field that differs shows the value of the project and *Take back*. With *Keep*, the mark is against the values that the case keeps.
+- **Compare** edits in the same draft as *Inputs*, and *Save* stores both.
+- **Results** uses the table of *Result > Comparison* for the last runs of the cases.
+
+What differs from the plan:
+
+- *Price loop* and *Result* of Procurement are not in the popup: they work on runs, not on inputs. *A run solves* is not shown either, because the solve box says it.
+- A battery of a case is a new row in the row editor of the popup. A composite plant cannot be built in a case yet; the page says so.
+
+### How a page finds its place to write (for steps 3 and 4)
+
+A page takes its model and settings from its props, as before. In a case the popup passes those of the copy. What a page has to do:
+
+1. Name `usePlace().sessionId` (`app/place/place.ts`) in every request that reads or writes a session. In the project it is the default session, so the page works as before. A request without it would reach the project, so let the functions that write take it as a required argument (`procurement/api.ts`): a page that leaves it out then does not compile.
+2. Report an edit that it holds until its own Save with `usePlaceDraft(changed, write)`. The popup writes it on *Save*, a change of page, view or case; the page hides its own Save while `usePlace().inCase` is set.
+3. Show marks with `TakeBack` and `inCase.base(sheet)`, the rows that the case is compared with.
+4. Use `usePersistedState` for what the screen remembers. In a case it is kept for the popup only and not written to the project.
+5. Hide, or explain, what only the project has (`inCase`).
+
+To take part, a module registers the hook `flow_module` in the backend and the field `flow` (`FlowPages`) in its `menu.tsx`: its input pages, the names of its sheets, where a series is edited, and its table of results.
+
+The popup answers a fixed set of the actions of `SectionProps`: the module's settings, reload, edit of a row, add on a bus, conversions and navigation. Any other `on...` action is refused with its name, so a page that needs more shows it at the first try instead of writing into the project. Those that steps 3 and 4 need have to be added in `CaseWindow`; the composite builder is the first.
 
 ## Steps
 

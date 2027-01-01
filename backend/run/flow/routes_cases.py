@@ -11,7 +11,7 @@ from fastapi import APIRouter, Query
 
 from backend.app.hook_registry.table import use
 
-from . import boxes, engine, schema, store
+from . import boxes, engine, place, schema, store
 from .bodies import Body, said
 
 model_store = use("session.model_store")
@@ -53,6 +53,15 @@ class ChangeCaseBody(OneCaseBody):
     changes: list[dict[str, Any]] | None = None
     settings: dict[str, Any] | None = None
     reset: list[str] | None = None
+
+
+class PlaceBody(OneCaseBody):
+    place: str
+    settings: dict[str, Any] | None = None
+
+
+class ClosePlaceBody(Body):
+    place: str
 
 
 class CompareBody(CaseBody):
@@ -117,6 +126,27 @@ def delete_case(body: OneCaseBody) -> dict[str, Any]:
 def compare_cases(body: CompareBody) -> dict[str, Any]:
     """The inputs of a module as rows, the project and each case beside each other: what differs, or with ``all`` everything the module has."""
     return boxes.compare(body.sessionId, _flow(body), body.groupId, everything=body.all)
+
+
+@router.post("/cases/place/open")
+@said()
+def open_place(body: OneCaseBody) -> dict[str, Any]:
+    """A copy of the project with the case on it, for the pages of the module to read and write (``place.py``)."""
+    return place.open_case(body.sessionId, _flow(body), body.groupId, body.caseId)
+
+
+@router.post("/cases/place/collect")
+@said()
+def collect_place(body: PlaceBody) -> dict[str, Any]:
+    """What was edited there goes into the case of the Flow."""
+    return _answer(body, place.collect(body.sessionId, _flow(body), body.groupId, body.caseId, body.place, body.settings))
+
+
+@router.post("/cases/place/close")
+def close_place(body: ClosePlaceBody) -> dict[str, Any]:
+    """Remove the copy."""
+    place.close(body.place)
+    return {"closed": True}
 
 
 @router.post("/cases/apply")

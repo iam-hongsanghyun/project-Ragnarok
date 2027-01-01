@@ -33,26 +33,26 @@ export function RiskSection(props: TableProps) {
       {row && fields && (
         <SectionTabs id="procurementRisk" label="Risk">
           <SectionTab id="measure" label="Measure">
-            <Fields row={row} onChange={set} fields={fields.measure} />
+            <Fields row={row} base={risk.base?.of[0]} onChange={set} fields={fields.measure} />
           </SectionTab>
           <SectionTab id="drawn" label="Drawn scenarios">
-            <Fields row={row} onChange={set} fields={fields.drawn} />
+            <Fields row={row} base={risk.base?.of[0]} onChange={set} fields={fields.drawn} />
           </SectionTab>
           <SectionTab id="stated" label="Own scenarios" problem={!drawn && cases.draft.length === 0 && 'Draw scenarios, or enter one.'}>
             <p className="sg-setting-hint">Each changes the expected prices by its numbers and counts as much as a drawn one.</p>
             <NameList
-              label="Scenario" names={cases.draft.map((r) => r.scenario ?? '')} open={open} onOpen={setAt}
+              label="Scenario" names={cases.draft.map((r) => r.scenario ?? '')} added={cases.added} open={open} onOpen={setAt}
               onAdd={() => { cases.change([...cases.draft, { scenario: freeName('Scenario', cases.names) }]); setAt(cases.draft.length); }}
               onRemove={() => { cases.change(cases.draft.filter((_, i) => i !== open)); setAt(Math.max(open - 1, 0)); }}
             />
-            {one && <Fields row={one} onChange={(key, value) => cases.change(cases.draft.map((r, i) => (i === open ? { ...r, [key]: value } : r)))} fields={SCENARIO_FIELDS} />}
+            {one && <Fields row={one} base={cases.base?.of[open]} onChange={(key, value) => cases.change(cases.draft.map((r, i) => (i === open ? { ...r, [key]: value } : r)))} fields={SCENARIO_FIELDS} />}
           </SectionTab>
         </SectionTabs>
       )}
-      {(row || both.changed) && (
+      {(row || both.changed || (risk.base?.removed.length ?? 0) > 0) && (
         <>
           <div className="forge-actions">{row && <button type="button" className="tb-btn tb-btn--muted" onClick={() => risk.change([])}>Remove risk</button>}</div>
-          <SaveBar table={both} about={[SHEETS.risk, SHEETS.scenarios]} />
+          <SaveBar table={both} more={[cases]} about={[SHEETS.risk, SHEETS.scenarios]} />
         </>
       )}
     </section>

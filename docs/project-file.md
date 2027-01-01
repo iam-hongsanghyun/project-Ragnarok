@@ -14,6 +14,10 @@ behave at run time is in [backend.md](./backend.md) §11–12.
 
 `backend/data` moves to `RAGNAROK_DATA_DIR` when that variable is set.
 
+The cases of a Flow are in the project too, as part of the Flow (`ragnarok:flow:definition`). While the popup of a case is open there are two more folders beside the project,
+`session/flowcase-<id>` and `session/flowcase-<id>-start`: working copies for the pages of the module. They are not projects, are in no list, and go when the popup closes (or after a day, if the
+browser was closed). Only *Save* keeps something of them, in the case.
+
 ## 1. What a project holds
 
 | In the project | Not in the project |

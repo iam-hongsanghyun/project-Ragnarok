@@ -203,8 +203,8 @@ def _blank_case(name: str) -> dict[str, Any]:
 def add_module(flow: Flow, module: Any, *, under: list[str] | str | None = None, name: str | None = None) -> tuple[Flow, dict[str, Any], dict[str, Any]]:
     """``(Flow, module box, its first case)``. The case follows the project. The Flow that a project begins with gives way: of it only the base box stays."""
     flow = copy.deepcopy(flow)
-    if _is_starter(flow):
-        base = next(n for n in flow["nodes"] if n["kind"] == "base")
+    base = next((n for n in flow["nodes"] if n["kind"] == "base"), None)
+    if _is_starter(flow) and under in (None, ALL, base["id"], [base["id"]]):  # a user who names another of its boxes wants to keep it
         flow |= {"groups": [g for g in flow["groups"] if g["id"] == base["groupId"]], "nodes": [base]}
     with_boxes = [g["id"] for g in flow["groups"] if _band(flow, g["id"])]
     parents = _under(flow, under, _band(flow, with_boxes[-1]) if with_boxes else [])
@@ -294,7 +294,8 @@ def without(flow: Flow, gone: set[str], cases: set[str] | None = None) -> Flow:
 
 # ── what a case holds ────────────────────────────────────────────────────────
 
-def _settings_now(state: dict[str, str] | None, labels: list[str]) -> dict[str, Any]:
+def settings_now(state: dict[str, str] | None, labels: list[str]) -> dict[str, Any]:
+    """Every run setting, as a saved app state holds it."""
     return run_settings.read(state, labels)
 
 
@@ -335,9 +336,9 @@ def folded(session_id: str, flow: Flow, box: dict[str, Any], case: dict[str, Any
     project, state = _project(session_id)
     labels = timeseries.snapshot_labels(project)
     kept = [s for s in case_of.setting_steps({**case, "settings": {}})]
-    base = _settings_now(put_settings(state, kept, project, who=case["name"]), labels)
+    base = settings_now(put_settings(state, kept, project, who=case["name"]), labels)
     keys = list(module.settings if module else ()) if keys is None else keys
-    before, after = ({k: v for k, v in _settings_now(s[1], labels).items() if k in keys} for s in (start, end))
+    before, after = ({k: v for k, v in settings_now(s[1], labels).items() if k in keys} for s in (start, end))
     settings = case_of.fold_settings(case, base, before, after)
     return _replaced(flow, box, {**case, "changes": case_of.fold(module, case, project, start[0], end[0]), "settings": settings})
 
@@ -367,7 +368,7 @@ def change_case(
         if keep and module is None:
             raise FlowValidationError(f"The module {box['module']!r} is not in this Ragnarok, so its values cannot be kept.")
         labels = timeseries.snapshot_labels(project)
-        case["kept"] = case_of.keep(module, project, _settings_now(state, labels), datetime.now(UTC).isoformat(timespec="seconds")) if keep else None
+        case["kept"] = case_of.keep(module, project, settings_now(state, labels), datetime.now(UTC).isoformat(timespec="seconds")) if keep else None
     flow = _replaced(flow, box, case)
     if not changes and not settings and not reset:
         return flow, box["id"], case["id"]
@@ -404,8 +405,8 @@ def compare(session_id: str, flow: Flow, box_id: str | None, *, everything: bool
     box = module_box(flow, box_id)
     project, state = _project(session_id)
     labels = timeseries.snapshot_labels(project)
-    settings = {c["id"]: _settings_now(put_settings(state, case_of.setting_steps(c), project, who=c["name"]), labels) for c in box["cases"]}
-    found = case_of.compare(registered().get(box["module"]), project, _settings_now(state, labels), box["cases"], settings, everything=everything)
+    settings = {c["id"]: settings_now(put_settings(state, case_of.setting_steps(c), project, who=c["name"]), labels) for c in box["cases"]}
+    found = case_of.compare(registered().get(box["module"]), project, settings_now(state, labels), box["cases"], settings, everything=everything)
     return {"groupId": box["id"], "module": box["module"], "name": box["name"], **found}
 
 

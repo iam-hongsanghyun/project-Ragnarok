@@ -51,6 +51,9 @@ EXCLUDED: dict[Op, str] = {
     ("GET", "/api/runs/{name}"): "the whole stored bundle (model + every output series), unbounded; get_analytics, get_run_series, get_study_result and export_run read it in parts",
     ("DELETE", "/api/log"): "empties the server's log buffer shown in the UI; get_server_log reads it and nothing needs it cleared",
     ("DELETE", "/api/session/journal"): "purges the journal that records the agent's own edits; an agent must not erase its audit trail (undo_journal_entry, revert_session cover recovery)",
+    ("POST", "/api/flow/cases/place/open"): "makes the working copy behind the window in which the screen edits a case; change_flow_case changes the case itself",
+    ("POST", "/api/flow/cases/place/collect"): "takes over what was edited in that window; change_flow_case",
+    ("POST", "/api/flow/cases/place/close"): "removes the working copy of that window; an agent has none",
     ("POST", "/api/session/migration/ack"): "dismisses the cost-basis migration banner for the human; the notice itself is in get_world_state",
 }
 

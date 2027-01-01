@@ -46,6 +46,7 @@ import { normalizeRollingConfig } from 'structure/horizon/logic/rolling';
 import { normalizeSamplingConfig } from 'structure/horizon/logic/sampling';
 import { useTimeAxisActions } from 'model/time/useTimeAxisActions';
 import { RunDialog } from 'run/queue/RunDialog';
+import { FUNCTIONS } from 'app/shell/tabs/registry';
 import { FlowView } from 'run/flow/FlowView';
 import { useFlowFile } from 'run/flow/useFlowFile';
 import { useRunQueue } from 'run/queue/useRunQueue';
@@ -680,6 +681,9 @@ function AppInner() {
             <FlowView
               onModelReload={reloadSessionModel}
               onQueueChanged={refreshQueue}
+              menus={FUNCTIONS}
+              sections={sections}
+              finishedJobs={queueJobs.filter((j) => j.finishedAt).length}
             />
           )}
 

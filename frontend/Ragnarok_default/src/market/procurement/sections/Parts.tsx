@@ -1,8 +1,10 @@
 /** What the pages of procurement share: the list of names, the fields of a row and the buttons below. */
 import React from 'react';
 import type { WorkbookModel } from 'app/types';
+import { usePlace } from 'app/place/place';
+import { TakeBack } from 'app/place/TakeBack';
 import type { SeriesSummary } from '../api';
-import type { Draft, Field } from '../logic/tables';
+import { sameCell, type Draft, type Field } from '../logic/tables';
 import type { Table } from '../useTable';
 
 export function Header({ title, children }: { title: string; children: React.ReactNode }) {
@@ -18,14 +20,21 @@ export function ModelledYears({ years }: { years: number[] }) {
   );
 }
 
-/** The names of a table; one is open at a time. */
-export function NameList({ label, names, open, onOpen, onAdd, onRemove }: {
-  label: string; names: string[]; open: number; onOpen: (at: number) => void; onAdd: () => void; onRemove: () => void;
+/** In a case: says that a cell differs from the project. `base`: the row of the project; null = it has none; undefined = this is the project. */
+export function CellMark({ field, label = field.label, row, base, onChange }: { field: Field; label?: string; row: Draft; base?: Draft | null; onChange: (value: string) => void }) {
+  if (!base || sameCell(base[field.key], row[field.key])) return null;
+  const was = base[field.key] ?? '';
+  return <TakeBack label={label} was={field.options?.find(([v]) => v === was)?.[1] ?? was} onBack={() => onChange(was)} />;
+}
+
+/** The names of a table; one is open at a time. `added`: those that only the case has. */
+export function NameList({ label, names, added = [], open, onOpen, onAdd, onRemove }: {
+  label: string; names: string[]; added?: string[]; open: number; onOpen: (at: number) => void; onAdd: () => void; onRemove: () => void;
 }) {
   return (
     <div className="forge-actions" role="group" aria-label={`${label}s`}>
       {names.map((n, i) => (
-        <button key={i} type="button" className={`tb-btn${i === open ? '' : ' tb-btn--muted'}`} aria-pressed={i === open} onClick={() => onOpen(i)}>{n || '(no name)'}</button>
+        <button key={i} type="button" className={`tb-btn${i === open ? '' : ' tb-btn--muted'}`} aria-pressed={i === open} title={added.includes(n) ? 'Only this case has it.' : undefined} onClick={() => onOpen(i)}>{n || '(no name)'}{added.includes(n) ? ' (new in the case)' : ''}</button>
       ))}
       <button type="button" className="tb-btn" onClick={onAdd}>Add {label.toLowerCase()}</button>
       {names.length > 0 && <button type="button" className="tb-btn tb-btn--muted" onClick={onRemove}>Remove {names[open] || 'it'}</button>}
@@ -64,7 +73,7 @@ export function Cell({ field, label, value, onChange }: { field: Field; label: s
   return <input type="text" className="sg-text-input" aria-label={label} placeholder={field.blank} title={field.hint} list={listId(field)} value={value} onChange={(e) => onChange(e.target.value)} />;
 }
 
-export function Fields({ fields, row, onChange }: { fields: Field[]; row: Draft; onChange: (key: string, value: string) => void }) {
+export function Fields({ fields, row, base, onChange }: { fields: Field[]; row: Draft; base?: Draft | null; onChange: (key: string, value: string) => void }) {
   return (
     <>
       {fields.map((f) => (
@@ -72,6 +81,7 @@ export function Fields({ fields, row, onChange }: { fields: Field[]; row: Draft;
           {f.many
             ? <div className="sg-setting-label">{f.label} <Cell field={f} label={f.label} value={row[f.key] ?? ''} onChange={(v) => onChange(f.key, v)} /></div>
             : <label className="sg-setting-label">{f.label} <Cell field={f} label={f.label} value={row[f.key] ?? ''} onChange={(v) => onChange(f.key, v)} /></label>}
+          <CellMark field={f} row={row} base={base} onChange={(v) => onChange(f.key, v)} />
           {f.hint && <p className="sg-setting-hint">{f.hint}</p>}
         </div>
       ))}
@@ -88,17 +98,34 @@ export function Suggestions({ model, series, runs = [], groups = [], equipment =
   return <>{lists.map(([id, all]) => <datalist key={id} id={`procurement-${id}`}>{Array.from(new Set(all)).map((n) => <option key={n} value={n} />)}</datalist>)}</>;
 }
 
-/** Save, and what the server said. `about`: the sheets whose open points are listed. */
-export function SaveBar({ table, about }: { table: Pick<Table, 'job' | 'changed' | 'stored' | 'save' | 'undo'>; about: string | string[] }) {
+/** What the case has removed of this table, each with the way back. */
+function Removed({ table }: { table: Pick<Table, 'base' | 'draft' | 'change' | 'nameOf'> }) {
+  if (!table.base || table.base.removed.length === 0) return null;
+  return (
+    <ul className="sg-setting-hint" aria-label="Removed in this case">
+      {table.base.removed.map((r, i) => (
+        <li key={i}>
+          Removed in this case: {table.nameOf(r)}{' '}
+          <button type="button" className="case-mark__back" aria-label={`Take back the removal of ${table.nameOf(r)}`} onClick={() => table.change([...table.draft, r])}>Take back</button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Save, and what the server said. In a case the window saves, so the buttons are not there. `about`: the sheets whose open points are listed. */
+export function SaveBar({ table, more = [], about }: { table: Table; more?: Table[]; about: string | string[] }) {
   const { job, changed } = table;
+  const { inCase } = usePlace();
   const open = (table.stored?.problems ?? []).filter((p) => [about].flat().some((sheet) => p.includes(sheet)));
   return (
     <>
-      <div className="forge-actions">
+      {[table, ...more].map((t, i) => <Removed key={i} table={t} />)}
+      {!inCase && <div className="forge-actions">
         <button type="button" className="run-button" disabled={job.busy || !changed} onClick={() => void table.save()}>{job.busy ? 'Saving...' : 'Save'}</button>
         {changed && <button type="button" className="tb-btn tb-btn--muted" disabled={job.busy} onClick={table.undo}>Undo changes</button>}
         {changed && <span className="sg-setting-hint">Not saved yet. A run uses what is saved.</span>}
-      </div>
+      </div>}
       {job.error && <p className="sg-setting-hint" role="alert">{job.error}</p>}
       {job.message && <p className="sg-setting-hint" role="status">{job.message}</p>}
       {!changed && open.length > 0 && <ul className="sg-setting-hint" aria-label="Open points">{open.map((p) => <li key={p}>{p}</li>)}</ul>}

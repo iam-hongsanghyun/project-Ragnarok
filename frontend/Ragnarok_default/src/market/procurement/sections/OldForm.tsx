@@ -1,5 +1,6 @@
 /** Offers the contracts of a form that is no longer there as rows, once: taken or not, its settings are gone after that. */
 import React from 'react';
+import { usePlace } from 'app/place/place';
 import { saveRows, saveSeries } from '../api';
 import { forgetOldForm, oldForm } from '../logic/oldForm';
 import { cellsOf, draftOf, NAME_OF, SHEETS, type TableId } from '../logic/tables';
@@ -8,15 +9,16 @@ import { useJob, type TableProps } from '../useTable';
 export function OldForm({ model, onSessionSync, onSessionReload }: TableProps) {
   const [gone, setGone] = React.useState(false);
   const job = useJob();
+  const { inCase, sessionId } = usePlace();
   const taken = Object.fromEntries((Object.keys(SHEETS) as TableId[]).map((t) => [t, (model[SHEETS[t]] ?? []).map((r) => String(r[NAME_OF[t]] ?? ''))]));
-  const found = gone ? null : oldForm(taken);
+  const found = gone || inCase ? null : oldForm(taken);
   if (!found) return job.message ? <p className="sg-setting-hint" role="status">{job.message}</p> : null;
   const tables = Object.entries(found.rows) as [TableId, NonNullable<(typeof found.rows)[TableId]>][];
   const take = () => job.run(async () => {
     await onSessionSync?.();
     const kept = found.prices.length > 0 && found.prices.length === (model.snapshots ?? []).length;
-    if (kept) await saveSeries('Earlier prices', found.prices);
-    for (const [table, rows] of tables) await saveRows(table, [...cellsOf(draftOf(model[SHEETS[table]])), ...rows]);
+    if (kept) await saveSeries('Earlier prices', found.prices, sessionId);
+    for (const [table, rows] of tables) await saveRows(table, [...cellsOf(draftOf(model[SHEETS[table]])), ...rows], sessionId);
     forgetOldForm();
     await onSessionReload?.();
     setGone(true);

@@ -1,6 +1,6 @@
 # Plan: Flow — graphical project process and layered scenario tree
 
-Status: **Phase 1 & Phase 2 built, on main (Experimental); Phase 3 (custom Python `.flow.zip` hooks) planned.**
+Status: **Phase 1 & Phase 2 built, on main (Experimental); modules with cases in [plan-flow-cases.md](./plan-flow-cases.md); Phase 3 (custom Python `.flow.zip` hooks) planned.**
 Registered as an **Experimental** function in `backend/data/config/experimental.json` (see [plan-experimental.md](./plan-experimental.md)) until confirmed by a user or project.
 
 ## Why
@@ -177,6 +177,8 @@ Left (user-defined directories & loops)    Right (aligned boxes & branches insid
     one Run goes as far as the results reach and names the boxes that wait (`waiting`); Run again goes on from there. A solve takes the project
     Settings for what no box states and is checked as any other run before the first one is queued. The function checks are in
     `backend/tests/run/test_flow_function_checks.py`.
+  - Modules with cases: the left pane also has a list of modules. A module dragged onto a box becomes a group with `module` and `cases`, and its boxes (kind `case`) are the cases. They are
+    edited on the real pages of the module in a popup. What a case stores and how it runs: [plan-flow-cases.md](./plan-flow-cases.md).
   - Stop rule of a convergence loop: `metric`, `tolerance` and `maxIterations` of the loop are the user's and required. After each pass
     `|m_t - m_(t-1)| / max(|m_t|, |m_(t-1)|)` of every solve box in the loop is compared with the tolerance; the pass in which all are within it is the
     last one. `loops` of the plan, of the run and of an evaluate box says how it ended; "not converged" when the highest number of passes came first.

@@ -64,12 +64,27 @@ import {
 } from './logic/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { FlowAssumptionsPanel } from './FlowAssumptionsPanel';
+import type { SectionProps } from 'app/shell/tabs/sectionProps';
+import type { FunctionMenu } from 'app/shell/tabs/types';
+import { ModuleList } from './cases/FlowDialogs';
+import { useFlowCases } from './cases/useFlowCases';
+import { caseOf, renameCase, withoutBranches } from './logic/cases';
 import { FlowNodeInspector } from './FlowNodeInspector';
 
 export interface FlowViewProps {
   onModelReload?: () => Promise<void>;
   onQueueChanged?: () => Promise<void>;
+  /** The menus of the app; the window of a case shows the pages of its module from them. */
+  menus?: readonly FunctionMenu[];
+  sections?: SectionProps;
+  /** How many jobs of the queue have ended. When one more has, the results of the boxes are read again. */
+  finishedJobs?: number;
 }
+
+const NO_MENUS: readonly FunctionMenu[] = [];
+
+/** How many solves a Flow makes, in words. */
+const solvesText = (plan: FlowPlan | null): string => (plan?.solves ? ` It makes ${plan.solves.total} solve(s), ${plan.solves.toRun} of them without a result.` : '');
 
 interface ConnectorLine {
   key: string;
@@ -80,7 +95,7 @@ interface ConnectorLine {
   ly?: number;
 }
 
-export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
+export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sections, finishedJobs = 0 }: FlowViewProps) {
   const [flow, setFlow] = useState<FlowDefinition>(createDefaultFlow);
   const [plan, setPlan] = useState<FlowPlan | null>(null);
   const [assumptions, setAssumptions] = useState<AssumptionRow[]>([]);
@@ -159,11 +174,22 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
     setFlow(next);
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
       void saveFlowRemote(next)
         .then((res) => setPlan(res.plan))
         .catch((err) => setNotice(`Save failed: ${err instanceof Error ? err.message : String(err)}`));
     }, 250);
   }, []);
+
+  // A result that came in belongs to its box. What is not saved yet goes first.
+  const seenJobs = useRef(finishedJobs);
+  useEffect(() => {
+    if (seenJobs.current === finishedJobs) return;
+    seenJobs.current = finishedJobs;
+    if (!saveTimerRef.current) void loadFromServer();
+  }, [finishedJobs, loadFromServer]);
+
+  const cases = useFlowCases({ flow, plan, menus, sections, commit: commitFlow, say: setNotice, show: setActiveGroupId });
 
   const loopGroups = useMemo(() => flow.groups.filter((g) => g.kind === 'loop'), [flow.groups]);
   const groupById = useMemo(() => new Map(flow.groups.map((g) => [g.id, g])), [flow.groups]);
@@ -451,7 +477,12 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
     if (childCount > 0 && !window.confirm(`Delete directory "${group.name}" and all ${childCount} box(es) inside it?`)) {
       return;
     }
-    commitFlow(deleteGroup(flow, group.id));
+    // what hangs below a case was solved with it, so it goes too
+    const held = flow.nodes.filter((n) => n.kind === 'case' && (n.groupId === group.id || flow.groups.some((g) => g.id === n.groupId && g.parentLoopId === group.id)));
+    const { flow: rest, removed } = withoutBranches(flow, held.map((n) => n.id));
+    const below = removed.filter((n) => n.groupId !== group.id).map((n) => n.name);
+    if (below.length > 0 && !window.confirm(`What hangs below its cases goes with them: ${below.join(', ')}. Delete all of it?`)) return;
+    commitFlow(deleteGroup(rest, group.id));
     if (selectedNode && selectedNode.groupId === group.id) setSelectedNodeId(null);
   };
 
@@ -495,7 +526,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
     try {
       const nextPlan = await planFlowRemote(flow);
       setPlan(nextPlan);
-      setNotice(`Plan: ${nextPlan.totalSteps} step(s) — ${nextPlan.cachedCount} cached, ${nextPlan.staleCount} stale.`);
+      setNotice(`Plan: ${nextPlan.totalSteps} step(s) — ${nextPlan.cachedCount} cached, ${nextPlan.staleCount} stale.${solvesText(nextPlan)}`);
     } catch (err) {
       setNotice(`Plan failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -623,6 +654,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
               </button>
             </span>
           )}
+          {plan?.solves && <span className="sg-setting-hint" title="How many solves this Flow makes, and how many have no result yet">{`${plan.solves.total} ${plan.solves.total === 1 ? 'solve' : 'solves'}, ${plan.solves.toRun} to run`}</span>}
           <button type="button" className="tb-btn tb-btn--muted" disabled={busy} onClick={() => { void handleRun(true); }}>
             Dry Run
           </button>
@@ -660,7 +692,8 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
               </div>
             </div>
 
-            <div className="flow-group-list">
+            <ModuleList modules={cases.modules} busy={busy || cases.busy} onAdd={cases.hangModule} />
+            <div className="flow-group-list" {...cases.dropOn()}>
               {flow.groups.map((group, idx) => {
                 const count = flow.nodes.filter((n) => n.groupId === group.id).length;
                 const nested = Boolean(group.parentLoopId);
@@ -873,7 +906,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
 
           {/* ── Right pane: Group-banded flowchart canvas + Inspector drawer ── */}
           <div className="flow-right-pane">
-            <div ref={canvasRef} className="flow-canvas" aria-label="Scenario tree canvas" onScroll={handleCanvasScroll}>
+            <div ref={canvasRef} className="flow-canvas" aria-label="Scenario tree canvas" onScroll={handleCanvasScroll} {...cases.dropOn()}>
               <div ref={canvasInnerRef} className="flow-canvas-inner">
                 {connectors.lines.length > 0 && (
                   <svg
@@ -1017,7 +1050,14 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                 Auto-layout
                               </button>
                             )}
-                            <button
+                            {group.module && (
+                              <>
+                                <button type="button" className="flow-tiny-btn" disabled={cases.busy} onClick={(e) => { e.stopPropagation(); cases.newCase(group.id); }}>+ Case</button>
+                                <button type="button" className="flow-tiny-btn" disabled={cases.busy} onClick={(e) => { e.stopPropagation(); cases.openCase(group.id, group.cases?.[0]?.id ?? '', 'compare'); }}>Compare</button>
+                                <button type="button" className="flow-tiny-btn" onClick={(e) => { e.stopPropagation(); cases.openResults(group.id); }}>Results</button>
+                              </>
+                            )}
+                            {!group.module && <button
                               type="button"
                               className="flow-tiny-btn"
                               data-flow-add-branch={group.id}
@@ -1033,7 +1073,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                               }}
                             >
                               + Branch
-                            </button>
+                            </button>}
                           </div>
                         )}
                       </header>
@@ -1058,11 +1098,14 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                 ?? stepStatusMap.get(`${node.id}:${activeIter}`)
                                 ?? 'stale';
                               const isSelected = node.id === selectedNodeId;
+                              const held = node.kind === 'case' ? caseOf(flow, node) : undefined;
+                              const report = plan?.cases?.find((c) => c.nodeId === node.id);
                               const isPasteTarget = pasteTargetIds.includes(node.id);
 
                               return (
                                 <div
                                   key={node.id}
+                                  {...(['base', 'edit', 'policy', 'case'].includes(node.kind) ? cases.dropOn([node.id]) : {})}
                                   data-flow-node={node.id}
                                   style={{ left: x, top: y }}
                                   onPointerDown={(e) => {
@@ -1106,7 +1149,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                       onKeyDown={(e) => {
                                         if (e.key === 'Enter' || e.key === 'Escape') setEditingNodeId(null);
                                       }}
-                                      onChange={(e) => commitFlow(renameNode(flow, node.id, e.target.value))}
+                                      onChange={(e) => commitFlow(held ? renameCase(flow, group.id, held.id, e.target.value) : renameNode(flow, node.id, e.target.value))}
                                     />
                                   ) : (
                                     <span
@@ -1129,7 +1172,16 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                   </span>
                                 ))}
 
-                                <div className="flow-box-deltas">
+                                {held && (
+                                  <div className="flow-box-deltas" data-flow-case={held.id}>
+                                    <span className="flow-delta-chip">{held.changes.length + Object.keys(held.settings).length === 0 ? 'As the project' : `${held.changes.length + Object.keys(held.settings).length} difference(s)`}</span>
+                                    {held.kept && <span className="flow-delta-chip" title={`The values of ${held.kept.at}`}>{`Keeps the values of ${held.kept.at.slice(0, 10)}`}</span>}
+                                  </div>
+                                )}
+                                {report?.problems.map((p) => <p key={p.text} className="sg-setting-hint" role="alert">{p.text}</p>)}
+                                {report?.notes.map((text) => <p key={text} className="sg-setting-hint">{text}</p>)}
+
+                                {!held && <div className="flow-box-deltas">
                                   {deltas.map((chip, cIdx) => (
                                     <button
                                       key={cIdx}
@@ -1144,9 +1196,18 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                       {chip}
                                     </button>
                                   ))}
-                                </div>
+                                </div>}
 
-                                <div className="flow-box-actions">
+                                {node.kind === 'case' ? (
+                                  <div className="flow-box-actions is-case" onClick={(e) => e.stopPropagation()}>
+                                    <button type="button" className="flow-icon-btn" disabled={cases.busy || !held} onClick={() => cases.openCase(group.id, held!.id)}>Open</button>
+                                    <button type="button" className="flow-icon-btn" disabled={cases.busy || !held} title="A new case with the same differences" onClick={() => cases.copyCase(node)}>Copy</button>
+                                    <button type="button" className="flow-icon-btn" disabled={cases.busy || !held} title="Hang this case under more boxes, or under all" onClick={() => cases.hangUnder(node)}>Under...</button>
+                                    <button type="button" className="flow-icon-btn" disabled={cases.busy || !held} title={held?.kept ? 'Follow the project again' : 'Keep the values of now when the project changes'} onClick={() => cases.keep(node)}>{held?.kept ? 'Release' : 'Keep'}</button>
+                                    <button type="button" className="flow-icon-btn" disabled={cases.busy || !held} title="Write what differs into the project" onClick={() => cases.apply(node)}>Apply to project</button>
+                                    <button type="button" className="flow-icon-btn is-danger" aria-label={`Delete ${node.name}`} title="Delete this case here, with what hangs below it" onClick={() => cases.remove(node)}>✕</button>
+                                  </div>
+                                ) : <div className="flow-box-actions">
                                   <button
                                     type="button"
                                     className="flow-icon-btn"
@@ -1254,7 +1315,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                   >
                                     ✕
                                   </button>
-                                </div>
+                                </div>}
                               </div>
                             );
                           })}
@@ -1333,11 +1394,12 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
               </div>
             </div>
 
-            {selectedNode && (
+            {selectedNode && selectedNode.kind !== 'case' && (
               <FlowNodeInspector
                 flow={flow}
                 node={selectedNode}
                 assumptions={assumptions}
+                modules={cases.modules}
                 onClose={() => setSelectedNodeId(null)}
                 onRename={(name) => commitFlow(renameNode(flow, selectedNode.id, name))}
                 onChangeKind={(kind) => commitFlow(updateNodeKind(flow, selectedNode.id, kind))}
@@ -1349,6 +1411,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
           </div>
         </ResizablePanels>
       </div>
+      {cases.windows}
     </ViewPanel>
   );
 }

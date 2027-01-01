@@ -1,6 +1,7 @@
 /** The heat of a site: its demand and its present boiler, made once from a form. Afterwards they are ordinary rows of the model. */
 import React, { useState } from 'react';
 import { Choice } from 'app/retirement/sections/Retirement';
+import { usePlace } from 'app/place/place';
 import { addHeat, type NewHeat } from '../api';
 import { numbersIn, type Draft, type Field } from '../logic/tables';
 import { useJob, type TableProps } from '../useTable';
@@ -47,12 +48,13 @@ export function HeatForm({ site, onMade, ...props }: TableProps & { site: string
   const [how, setHow] = useState<How>('flat');
   const [row, setRow] = useState<Draft>({});
   const job = useJob();
+  const { sessionId } = usePlace();
   const set = (key: string, value: string) => setRow({ ...row, [key]: value });
   const values = `${use === 'gas' ? 'Gas' : 'Heat'} (MW), one value for each snapshot`;
   const make = () => job.run(async () => {
     const heat = newHeatOf(site, use, how, row);
     await props.onSessionSync?.();
-    await addHeat(heat);
+    await addHeat(heat, sessionId);
     await props.onSessionReload?.();
     onMade();
   });

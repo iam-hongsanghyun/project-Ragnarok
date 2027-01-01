@@ -314,8 +314,10 @@ def diff_settings(before: dict[str, Any], after: dict[str, Any]) -> dict[str, An
     out: dict[str, Any] = {}
     for key in dict.fromkeys([*before, *after]):
         one, two = before.get(key), after.get(key)
-        if isinstance(one, dict) and isinstance(two, dict):
-            if fields := _differing(one, two):
+        if (isinstance(one, dict) and isinstance(two, dict | None)) or (one is None and isinstance(two, dict)):
+            one, two = one or {}, two or {}
+            off = {"enabled": False}  # a part that does not say it is on is off
+            if fields := _differing({**off, **one}, {**off, **two}) if "enabled" in one or "enabled" in two else _differing(one, two):
                 out[key] = fields
         elif not same(one, two):
             out[key] = two

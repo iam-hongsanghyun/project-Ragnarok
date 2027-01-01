@@ -11648,6 +11648,11 @@ section.data-import-filters__group {
   border-color: var(--brand, #2563eb);
 }
 
+.flow-run-btn:hover:not(:disabled) {
+  background: var(--brand, #2563eb);
+  filter: brightness(1.15);
+}
+
 .flow-title-input {
   width: 210px;
   padding: 4px 8px;
@@ -11725,6 +11730,180 @@ section.data-import-filters__group {
   display: flex;
   flex-wrap: nowrap;
   gap: 4px;
+}
+
+.flow-modules {
+  padding: 10px;
+  border-bottom: 1px solid var(--border, #d0d7de);
+}
+
+.flow-modules .sg-setting-hint {
+  margin: 4px 0 8px;
+}
+
+.flow-module {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border, #d0d7de);
+  border-radius: 6px;
+  background: var(--surface, #fff);
+  cursor: grab;
+}
+
+.flow-module > :first-child {
+  flex: 1 1 auto;
+}
+
+.flow-module + .flow-module {
+  margin-top: 6px;
+}
+
+.modal-card.flow-results-dialog {
+  width: min(1100px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+}
+
+/* The window of a case. It stays below the dialogs of the app (1000), which its pages open. */
+.case-window-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.38);
+}
+
+.case-window {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--bg, #fff);
+  box-shadow: 0 16px 48px rgba(15, 23, 42, 0.3);
+  outline: none;
+}
+
+.case-window__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border, #d0d7de);
+}
+
+.case-window__head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.case-window__space {
+  flex: 1 1 auto;
+}
+
+.case-window__ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.case-window__error {
+  margin: 0;
+  padding: 8px 16px 8px 32px;
+  border-bottom: 1px solid var(--border, #d0d7de);
+  font-size: 13px;
+}
+
+.case-window__body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.case-window__body > .settings-section-nav {
+  flex: 0 0 210px;
+}
+
+.case-window__body > .settings-section-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: auto;
+}
+
+.case-window__body--compare {
+  display: block;
+  padding: 12px 16px;
+  overflow: auto;
+}
+
+.case-window__over {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.38);
+}
+
+.case-row-editor__fields {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.case-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+  padding: 1px 6px;
+  border-left: 3px solid #7c3aed;
+  color: var(--muted, #64748b);
+  font-size: 12px;
+}
+
+.case-mark__back {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent, #2563eb);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.case-compare .rows-scroll {
+  max-height: none;
+}
+
+.case-compare__table {
+  width: auto;
+}
+
+.case-compare__table td {
+  min-width: 120px;
+  vertical-align: top;
+}
+
+.case-compare__table .flow-input {
+  width: 150px;
+}
+
+.case-compare__table .case-mark__back {
+  margin-left: 6px;
+}
+
+.case-compare__table .case-differs {
+  box-shadow: inset 3px 0 0 #7c3aed;
+}
+
+.case-compare__column {
+  padding-left: 20px;
 }
 
 .flow-group-list {

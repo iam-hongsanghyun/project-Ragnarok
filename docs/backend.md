@@ -2653,7 +2653,7 @@ into `backend/app/main.py` and the plugin/module install routers:
 
 **Modules:** `backend/run/flow/{schema,store,engine,routes}.py`, and for the cases of modules
 `cases.py` (the differences of a case: found, applied, compared), `boxes.py` (modules and cases as boxes of a
-Flow) and `routes_cases.py`; MCP wrappers in
+Flow), `place.py` (the working copy that the pages of a module edit) and `routes_cases.py`; MCP wrappers in
 `backend/mcp/tools/run/flow.py` (`get_flow`, `save_flow`, `plan_flow`, `run_flow`,
 `export_flow`, `import_flow`, `list_flow_modules`, `add_flow_module`, `add_flow_case`, `change_flow_case`,
 `compare_flow_cases`, `delete_flow_case`, `apply_flow_case`). Registered as experimental (`run-flow`) in
@@ -2667,6 +2667,8 @@ Flow) and `routes_cases.py`; MCP wrappers in
 - Modules and cases ([plan-flow-cases.md](./plan-flow-cases.md)): `GET`/`POST /api/flow/modules`, `POST /api/flow/cases/add`,
   `/change`, `/delete`, `/compare`, `/apply`. With `flow` in the body they work on that Flow and save nothing. Only `/apply`
   writes into the project.
+- `POST /api/flow/cases/place/open`, `/collect`, `/close`: the working copy behind the popup of a case, a hidden session `flowcase-...`. `collect` puts what was edited there into the case of the Flow
+  in the body and saves nothing. They have no MCP tool: a tool edits the case directly with `change_flow_case`.
 - `PUT /api/flow`, `POST /api/flow/run`, `POST /api/flow/import` and every change of modules and cases answer 400 while `showExperimental` is off (`routes` of the register).
 - All MCP tools of Flow are gated by `backend/mcp/experimental.py`: refused when
   `showExperimental` is off, and executed with an `experimentalWarning` when on.

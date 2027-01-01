@@ -192,6 +192,29 @@ def test_what_cannot_be_an_input_is_refused_by_name_and_a_draft_is_not_saved(flo
     assert draft["saved"] is False and draft["flow"] != saved and flow.client.get("/api/flow", params={"session_id": SID}).json()["flow"] == saved
 
 
+def test_the_pages_edit_a_case_in_a_copy_of_the_project(flow: Cases) -> None:
+    """What the page of Offers sends goes to the copy; only the edits come into the case, and a change of the project in the meantime is none."""
+    flow.begin()
+    flow.price("Case 1", 60)
+    before = flow.held()
+    saved = flow.client.get("/api/flow", params={"session_id": SID}).json()["flow"]
+    opened = flow.post("place/open", flow=saved, caseId="Case 1")
+    place = opened["place"]
+    assert opened["base"][OFFERS][0]["price"] == 70 and model_store.load_full_model(place)[OFFERS][0]["price"] == 60 and place not in json.dumps(model_store.list_sessions())
+    rows = [{**r, **({"max_mw": 8} if r["offer"] == "ppa" else {})} for r in model_store.load_full_model(place)[OFFERS]]
+    assert flow.client.post("/api/procurement/rows", json={"sessionId": place, "table": "offers", "rows": rows, "replace": True}).status_code == 200
+    assert flow.held() == before
+    flow.project("other", price=95)
+    draft = flow.post("place/collect", flow=saved, caseId="Case 1", place=place, settings={"procurementConfig": {"gridRun": "r"}})["flow"]
+    case = next(g for g in draft["groups"] if g.get("module"))["cases"][0]
+    assert [c["values"] for c in case["changes"]] == [{"price": 60, "max_mw": 8}] and case["settings"] == {"procurementConfig": {"gridRun": "r"}}
+    again = flow.post("place/collect", flow=draft, caseId="Case 1", place=place)["flow"]
+    assert again["groups"] == draft["groups"]
+    assert flow.client.post("/api/flow/cases/place/close", json={"place": place}).status_code == 200
+    assert not [p for p in model_store.session_root().iterdir() if p.name.startswith(model_store.PLACE_PREFIX)]
+    assert "not open on the server" in flow.post("place/collect", status=400, flow=draft, caseId="Case 1", place=SID)
+
+
 def test_an_experimental_module_needs_the_switch(flow: Cases) -> None:
     model_store.save_model(SID, one_hour(PPA), filename="off")
     assert flow.client.get("/api/flow/modules", params={"session_id": SID}).json() == {"modules": []}

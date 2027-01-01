@@ -24,7 +24,7 @@ export function OffersSection(props: TableProps) {
       </Header>
       <OldForm {...props} />
       <NameList
-        label="Offer" names={draft.map((r) => r.offer ?? '')} open={open} onOpen={setAt}
+        label="Offer" names={draft.map((r) => r.offer ?? '')} added={table.added} open={open} onOpen={setAt}
         onAdd={() => { change([...draft, { offer: freeName('Offer', table.names) }]); setAt(draft.length); }}
         onRemove={() => { change(draft.filter((_, i) => i !== open)); setAt(Math.max(open - 1, 0)); }}
       />
@@ -32,18 +32,18 @@ export function OffersSection(props: TableProps) {
       {row && fields && (
         <SectionTabs id="procurementOffers" label={`Offer ${row.offer ?? ''}`}>
           <SectionTab id="basics" label="Basics">
-            <Fields row={row} onChange={set} fields={[{ key: 'offer', label: 'Name', blank: 'needed' }, ...fields.basics, ...(sites.length > 1 || row.site ? [siteField] : [])]} />
+            <Fields row={row} base={table.base?.of[open]} onChange={set} fields={[{ key: 'offer', label: 'Name', blank: 'needed' }, ...fields.basics, ...(sites.length > 1 || row.site ? [siteField] : [])]} />
           </SectionTab>
           <SectionTab id="price" label="Price">
-            <Fields row={row} onChange={set} fields={row.kind === 'certificate' ? fields.price : [{ key: 'structure', label: 'Structure', blank: 'needed', options: STRUCTURES }, ...fields.price]} />
+            <Fields row={row} base={table.base?.of[open]} onChange={set} fields={row.kind === 'certificate' ? fields.price : [{ key: 'structure', label: 'Structure', blank: 'needed', options: STRUCTURES }, ...fields.price]} />
           </SectionTab>
           <SectionTab id="volume" label="Volume">
-            <Fields row={row} onChange={set} fields={fields.volume} />
+            <Fields row={row} base={table.base?.of[open]} onChange={set} fields={fields.volume} />
           </SectionTab>
           {showsYears(props.pathwayConfig, draft) && (
             <SectionTab id="years" label="Years and term">
               <ModelledYears years={yearsOf(props.pathwayConfig)} />
-              <Fields row={row} onChange={set} fields={offerYearFields(row)} />
+              <Fields row={row} base={table.base?.of[open]} onChange={set} fields={offerYearFields(row)} />
             </SectionTab>
           )}
         </SectionTabs>

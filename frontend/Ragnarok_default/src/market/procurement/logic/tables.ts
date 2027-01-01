@@ -329,6 +329,23 @@ export const cellsOf = (draft: readonly Draft[]): Cells[] => draft.map((r) => Ob
 ));
 
 /** `base`, `base 2`, `base 3`: the first name that is free. */
+/** The name of each row, as the server finds it again: of a tariff line its tariff and its own name, or its part and place where it has none. */
+export function rowNames(table: TableId, rows: readonly Draft[]): string[] {
+  if (table !== 'tariffs') return rows.map((r) => r[NAME_OF[table]] ?? '');
+  const count: Record<string, number> = {};
+  return rows.map((r) => {
+    const part = `${r.tariff ?? ''}\n${(r.part ?? '').toLowerCase() || 'line'}`;
+    count[part] = (count[part] ?? 0) + 1;
+    return `${r.tariff ?? ''}\n${r.line || `${part.split('\n')[1]} ${count[part]}`}`;
+  });
+}
+
+/** Whether two cells say the same: 60 and 60.0 do, and so do an empty and a missing one. */
+export function sameCell(a: string | undefined, b: string | undefined): boolean {
+  const [x, y] = [(a ?? '').trim(), (b ?? '').trim()];
+  return x === y || (x !== '' && y !== '' && Number(x) === Number(y));
+}
+
 export function freeName(base: string, taken: readonly string[]): string {
   for (let i = 1; ; i += 1) {
     const name = i === 1 ? base : `${base} ${i}`;

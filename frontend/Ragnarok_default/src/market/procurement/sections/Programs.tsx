@@ -23,7 +23,7 @@ export function ProgramsSection(props: TableProps) {
         Programs that pay own equipment to be ready and to deliver when it is called, such as demand response or a reserve. The run chooses how much power is promised. 1 MW is sold once in an hour: what is promised does not lower the bill in the same hour.
       </Header>
       <NameList
-        label="Program" names={draft.map((r) => r.program ?? '')} open={open} onOpen={setAt}
+        label="Program" names={draft.map((r) => r.program ?? '')} added={table.added} open={open} onOpen={setAt}
         onAdd={() => { change([...draft, { program: freeName('Program', table.names) }]); setAt(draft.length); }}
         onRemove={() => { change(draft.filter((_, i) => i !== open)); setAt(Math.max(open - 1, 0)); }}
       />
@@ -31,10 +31,10 @@ export function ProgramsSection(props: TableProps) {
       {row && fields && (
         <SectionTabs id="procurementPrograms" label={`Program ${row.program ?? ''}`}>
           <SectionTab id="basics" label="Basics">
-            <Fields row={row} onChange={set} fields={[...fields.basics, ...(sites.length > 1 || row.site ? [{ ...SITE_OF, blank: sites.length > 1 ? 'needed' : SITE_OF.blank, options: sites.map((s): [string, string] => [s, s]) }] : [])]} />
+            <Fields row={row} base={table.base?.of[open]} onChange={set} fields={[...fields.basics, ...(sites.length > 1 || row.site ? [{ ...SITE_OF, blank: sites.length > 1 ? 'needed' : SITE_OF.blank, options: sites.map((s): [string, string] => [s, s]) }] : [])]} />
           </SectionTab>
-          <SectionTab id="payment" label="Payment"><Fields row={row} onChange={set} fields={fields.payment} /></SectionTab>
-          <SectionTab id="calls" label="Calls"><Fields row={row} onChange={set} fields={fields.calls} /></SectionTab>
+          <SectionTab id="payment" label="Payment"><Fields row={row} base={table.base?.of[open]} onChange={set} fields={fields.payment} /></SectionTab>
+          <SectionTab id="calls" label="Calls"><Fields row={row} base={table.base?.of[open]} onChange={set} fields={fields.calls} /></SectionTab>
         </SectionTabs>
       )}
       <Suggestions model={props.model} series={table.stored?.series ?? []} equipment={own} />
