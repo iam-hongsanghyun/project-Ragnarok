@@ -353,5 +353,14 @@ def _put_in_list_order() -> None:
     tools.update(ordered)
 
 
+def _refuse_unknown_arguments() -> None:
+    """A tool refuses an argument it does not have. The MCP library leaves such a one out, so a misspelt name would act as if nothing was given."""
+    for tool in mcp._tool_manager._tools.values():
+        model = tool.fn_metadata.arg_model
+        model.model_config = {**model.model_config, "extra": "forbid"}
+        model.model_rebuild(force=True)
+
+
 _apply_experimental_guards()
+_refuse_unknown_arguments()
 _put_in_list_order()

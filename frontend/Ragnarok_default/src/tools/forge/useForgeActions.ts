@@ -181,7 +181,7 @@ export function useForgeActions({
 
   // Forge → T1(b) multi-year forecast (grow demand + re-date to a future year).
   const handleForecastSnapshots = useCallback(
-    async (opts: { fromYear: number; toYear: number; growthPct: number; method: string; mode: LogMode; arimaOrder?: number[] }) => {
+    async (opts: { fromYear: number; toYear: number; growthPct?: number; method: string; mode: LogMode; arimaOrder?: number[] }) => {
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/session/snapshots/forecast`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },

@@ -218,7 +218,7 @@ def _check_year(book: Book, from_year: int) -> None:
         raise ValueError(f"Demand forecast: the snapshots are of {year}, not of {from_year} (fromYear). Enter {year}, or move the snapshots first (Model > Time, retarget).")
 
 
-def grow(book: Book, *, from_year: int, to_year: int, growth_pct: float, method: str, sheets: list[str], mode: str,
+def grow(book: Book, *, from_year: int, to_year: int, growth_pct: float | None, method: str, sheets: list[str], mode: str,
          arima_order: list[int] | None = None) -> dict[str, Any]:
     """The demand of another year by a rate or by the trend of its history. Raises ``ValueError`` where a trend cannot be fitted."""
     _check_sheets(book, sheets)
@@ -233,6 +233,8 @@ def grow(book: Book, *, from_year: int, to_year: int, growth_pct: float, method:
         cropped, known = _keep_year(book, from_year)
         parameters = {**parameters, "growth_pct": None, **known}
     else:
+        if growth_pct is None:
+            raise ValueError("Demand forecast: the demand growth in % per year (growthPct) is not given. Enter it in Demand > Forecast (over MCP: forecast_demand, growth_pct).")
         factor = growth.growth_factor(growth_pct, to_year - from_year, method)
     _check_year(book, from_year)
     parameters["factor"] = tidy(factor)

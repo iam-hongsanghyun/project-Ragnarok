@@ -31,10 +31,20 @@ def slice_model(
     network = build_plain(model, scenario, options)
     before = counts(network)
     snaps = network.snapshots
+    if absent := [str(b) for b in buses or () if str(b) not in network.buses.index]:
+        raise HTTPException(status_code=400, detail=f"The model has no bus {', '.join(absent)}.")
+    if start is None and end is None and not buses:
+        raise HTTPException(status_code=400, detail="Nothing to cut: give the snapshots to keep (start, end), the buses to keep, or both.")
+    given = [v for v in (start, end) if v is not None]
+    if len({isinstance(v, int) for v in given}) > 1:
+        raise HTTPException(status_code=400, detail="Give start and end both as positions or both as times of snapshots.")
     sns: slice | None = None
     if start is not None or end is not None:
-        if isinstance(start, int) or isinstance(end, int) or (start is None and end is None):
-            sns = slice(start if isinstance(start, int) else None, end if isinstance(end, int) else None)
+        if isinstance(given[0], int):
+            low, high = 0 if start is None else start, len(snaps) if end is None else end
+            if not 0 <= low < high <= len(snaps):
+                raise HTTPException(status_code=400, detail=f"The window {low} to {high} is not in the model: its snapshots have the positions 0 to {len(snaps)} (the end is not kept).")
+            sns = slice(low, high)
         else:
             try:
                 lo = snaps.get_loc(read_time(start, "start")) if start is not None else 0

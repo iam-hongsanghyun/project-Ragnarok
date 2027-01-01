@@ -53,6 +53,7 @@ def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     client = TestClient(app)
     ok(client.post("/api/session/model", json={"model": sheets(), "sessionId": S}))
+    ok(client.put("/api/session/app-state", json={"sessionId": S, "state": {"project_ragnarok_settings": '{"showExperimental": true}'}}))  # the maintenance tool is experimental
     yield client
 
 

@@ -98,7 +98,7 @@ class SnapshotForecast(BaseModel):
 
     fromYear: int
     toYear: int
-    growthPct: float = 0.0
+    growthPct: float | None = None  # needed for cagr and linear
     method: Literal["cagr", "linear", "regression", "arima", "prophet"] = "cagr"
     arimaOrder: list[int] | None = Field(None, min_length=3, max_length=3)  # p, d, q; required for arima
     growSheets: list[str] | None = None  # default: demand (loads-p_set)

@@ -77,7 +77,7 @@ export interface ForgeViewProps extends NetworkToolProps {
   }) => Promise<{ snapshots: number; retargeted: string[]; notes?: string[] }>;
   /** T1(b) — project the series to a future year (grow demand, re-date). */
   onForecastSnapshots?: (opts: {
-    fromYear: number; toYear: number; growthPct: number; method: string; mode: LogMode; arimaOrder?: number[];
+    fromYear: number; toYear: number; growthPct?: number; method: string; mode: LogMode; arimaOrder?: number[];
   }) => Promise<{ fromYear: number; toYear: number; growthFactor: number; grown: string[]; note?: string }>;
   /** I3 — driver-based demand forecast (evolve the demand SHAPE from drivers). */
   onDriverForecast?: (opts: {
@@ -397,7 +397,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
     if (!onForecastSnapshots || fFrom === null || fTo === null) return;
     setTempBusy(true); setTempError(null);
     try {
-      const r = await onForecastSnapshots({ fromYear: fFrom, toYear: fTo, growthPct: fGrowth ?? 0, method: fMethod, mode: fMode, ...(fMethod === 'arima' && arimaOrder ? { arimaOrder } : {}) });
+      const r = await onForecastSnapshots({ fromYear: fFrom, toYear: fTo, ...(fGrowth === null ? {} : { growthPct: fGrowth }), method: fMethod, mode: fMode, ...(fMethod === 'arima' && arimaOrder ? { arimaOrder } : {}) });
       const how = r.note ? ` (${r.note})` : '';
       setStatus(`Projected from ${r.fromYear} to ${r.toYear}: demand ×${r.growthFactor} on ${r.grown.length} sheet(s)${how}.`);
     } catch (e) {

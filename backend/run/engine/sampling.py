@@ -266,6 +266,8 @@ def check_stated(raw: dict[str, Any] | None) -> None:
         ValueError: with every problem named.
     """
     raw = raw or {}
+    if not raw.get("enabled"):
+        raise ValueError("Sampled blocks: samplingConfig.enabled is not true, so there is nothing to sample.")
     mode = raw.get("mode")
     where = "Enter it in Model > Time, Sampling (over MCP: sample_workbook, options.samplingConfig)."
     if mode not in MODES:

@@ -185,7 +185,7 @@ export function useProjectFiles({
     // never-run model falls back to POSTing the live {model, result}.
     if (activeRunName) {
       window.open(`${API_BASE}/api/runs/${encodeURIComponent(activeRunName)}/package`, '_blank');
-      showToast('Project exported (.zip from stored run)', 'success');
+      showToast('Project exported as it was solved (.zip of the run shown). Edits since that run are not in it: Save Project File has them.', 'success');
       return;
     }
     const out = `${projectBaseName(filename)}_project.zip`;

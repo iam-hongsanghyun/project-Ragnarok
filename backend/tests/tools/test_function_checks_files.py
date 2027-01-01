@@ -1,6 +1,7 @@
 """The function checks of project files, sheet edits and the tools that change a model: what is asked for is done, and what cannot be done is said."""
 from __future__ import annotations
 
+import asyncio
 import io
 import sqlite3
 from pathlib import Path
@@ -193,3 +194,13 @@ def test_going_back_to_no_version_is_refused_and_the_model_check_names_what_a_ru
     project.open({**small(), "generators": [{**small()["generators"][0], "p_nom": "ten"}]})
     report = project.client.post("/api/model-check", json={"sessionId": SID}).json()
     assert any("p_nom" in message for message in report["errors"]) and "refused" in report["verdict"]
+
+
+def test_a_tool_of_mcp_refuses_a_name_it_does_not_have_and_a_forecast_needs_its_growth(project: Project) -> None:
+    from backend.mcp import server
+
+    with pytest.raises(Exception, match="(?s)cagr_pct.*not permitted"):
+        asyncio.run(server.mcp.call_tool("forecast_demand", {"from_year": 2030, "to_year": 2031, "cagr_pct": 10}))
+    refused(project.client.post("/api/session/snapshots/forecast", json={"sessionId": SID, "fromYear": 2030, "toYear": 2031}), "growthPct")
+    refused(project.client.post("/api/transform/slice", json={"sessionId": SID, "buses": ["nowhere"]}), "nowhere")
+    refused(project.client.post("/api/transform/slice", json={"sessionId": SID, "start": 0, "end": 9999}), "0 to 9999")
