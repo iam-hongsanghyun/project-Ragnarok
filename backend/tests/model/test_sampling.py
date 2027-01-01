@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 
 from backend.run.engine.network import build_network
-from backend.run.engine.sampling import SamplingConfig, parse_sampling_config, sample_block_indices
+from backend.run.engine.sampling import SamplingConfig, check_stated, parse_sampling_config, sample_block_indices
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 
@@ -104,12 +104,12 @@ def test_window_offset_respected() -> None:
     assert max(idx) < 17
 
 
-def test_parse_defaults_and_clamps() -> None:
+def test_parse_fills_in_nothing() -> None:
+    """What is not a mode or a length stays so; ``check_stated`` and the run refuse it by name."""
     cfg = parse_sampling_config({"enabled": True, "mode": "bogus", "blockSize": -3, "blockCount": 0, "gapSnapshots": -1})
-    assert cfg.mode == "count"
-    assert cfg.block_size == 1
-    assert cfg.block_count == 1
-    assert cfg.gap_snapshots == 0
+    assert (cfg.mode, cfg.block_size, cfg.block_count, cfg.gap_snapshots) == ("bogus", 0, 0, 0)
+    with pytest.raises(ValueError, match=r"samplingConfig\.mode"):
+        check_stated({"enabled": True})
     assert parse_sampling_config(None).enabled is False
 
 
@@ -205,12 +205,12 @@ def test_run_pypsa_sampled_run_meta_and_guards() -> None:
 
     with pytest.raises(HTTPException):
         run_pypsa(_model(48), SCENARIO, {
-            "samplingConfig": {"enabled": True},
+            "samplingConfig": {"enabled": True, "mode": "average", "blockSize": 12},
             "rollingConfig": {"enabled": True, "horizonSnapshots": 12, "overlapSnapshots": 0},
         })
     with pytest.raises(HTTPException):
         run_pypsa(_model(48), SCENARIO, {
-            "samplingConfig": {"enabled": True},
+            "samplingConfig": {"enabled": True, "mode": "average", "blockSize": 12},
             "pathwayConfig": {"enabled": True, "periods": [{"period": 2030}]},
         })
 
@@ -318,7 +318,7 @@ def test_average_mode_guards_and_no_seam_note() -> None:
 
     with pytest.raises(HTTPException):
         run_pypsa(_model(48), SCENARIO, {
-            "samplingConfig": {"enabled": True, "mode": "average"},
+            "samplingConfig": {"enabled": True, "mode": "average", "blockSize": 12},
             "rollingConfig": {"enabled": True, "horizonSnapshots": 12, "overlapSnapshots": 0},
         })
     # Committable + average: the block-seam UC note must NOT appear.

@@ -287,12 +287,13 @@ def test_a_file_replaces_the_settings_and_leaves_no_old_key(app: App) -> None:
     assert checks() == {"ui:check:stale": "9"}  # the import is one edit: its undo brings the settings before it back
 
 
-def test_rolling_without_a_length_takes_the_default_of_the_table(app: App) -> None:
+def test_rolling_without_a_length_is_refused_by_name(app: App) -> None:
     s = app.new()
     table = {r["setting"]: r["default"] for r in app.tool(s, "get_run_settings")["settings"]}
-    app.tool(s, "set_run_settings", values={"rolling": True})
-    assert (table["rollingWindowHours"], table["rollingOverlapHours"]) == (168, 24)
-    near([setting(app, s, "rollingWindowHours"), setting(app, s, "rollingOverlapHours")], [168, 24])
+    assert (table["rollingWindowHours"], table["rollingOverlapHours"]) == (None, None)
+    with pytest.raises(Exception, match=r"rollingConfig\.horizonHours.*rollingConfig\.overlapHours"):
+        app.tool(s, "set_run_settings", values={"rolling": True})
+    assert not setting(app, s, "rolling")
 
 
 def test_blank_rolling_settings_stay_blank_in_the_workbook(app: App) -> None:

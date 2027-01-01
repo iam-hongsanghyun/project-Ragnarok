@@ -670,7 +670,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
     ],
     explain: [
       'Build → Storage. Set `cyclic_state_of_charge` to false (or press "Make non-cyclic for rolling" in the '
-      + 'Rolling horizon section) and `state_of_charge_initial` to 200 in the form on the right. Market → Structure → Horizon → Rolling horizon: turn it On. It arrives with 2 chunks and an overlap of 24 h, which is 2 windows of 60; set '
+      + 'Rolling horizon section) and `state_of_charge_initial` to 200 in the form on the right. Market → Structure → Horizon → Rolling horizon: turn it On. Its fields are blank until you enter them: set '
       + 'Overlap 0 first and then Chunks 3, and turn Terminal SOC target On. The summary line should read 3 '
       + 'windows, horizon 24h, step 24h, over 72 snapshots of 1h. Run.',
 

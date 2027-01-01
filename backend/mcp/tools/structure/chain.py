@@ -148,7 +148,7 @@ async def get_chain_definition(settings: bool = False) -> Any:
     "settings: {ltStepHours}}, {id: 'pasa', kind: 'adequacy'}, {id: 'mt', kind: 'dispatch', settings: {stepHours}}, {id: 'st', kind: 'rolling', settings: {window: hours | month, "
     "windowHours, overlapHours, lookaheadDays, outages}}], links: [{from: 'mt', to: 'st', quantity: yearly_limits | storage_level, method: target | hard | price, band}]}. "
     "The order of stages is the running order; only LT, PASA, MT, ST can run, with LT and PASA optional. A stage may state its own value of the chain settings it uses "
-    "(kinds in get_chain_definition); it goes over set_chain_settings, and a value left out comes from there or from the project's rolling settings. A yearly_limits or storage_level without a link does "
+    "(kinds in get_chain_definition); it goes over set_chain_settings, and a value left out comes from there or from the project's rolling settings (a rolling stage with windows in hours needs windowHours and overlapHours from one of them: neither has a default). A yearly_limits or storage_level without a link does "
     "not pass; the links of LT and PASA are filled in. Neither definition nor template = the standard chain. A chain that cannot run is refused, with the stage or link. An open Chain tab shows the change."))
 async def set_chain_definition(definition: dict[str, Any] | None = None, template: str | None = None, confirm: bool = False) -> Any:
     body = {"definition": definition, "template": template}
@@ -160,7 +160,7 @@ async def set_chain_definition(definition: dict[str, Any] | None = None, templat
 @mcp.tool(annotations=_RO, description=(
     "Check the chain against the loaded model without running it: canRun, the problem if it cannot (problems: those of the definition, each with its stage or link), the settings MT and ST would use, and the units that can fail with "
     "rate, repair time and number of units (outages), how many stages and inflow outcomes SDDP would solve (mt.sddp), the reliability target (adequacy), and the investment periods of a pathway (periods). "
-    "definition: try one that is not stored."))
+    "definition: try one that is not stored. A rolling stage with windows in hours whose window or overlap is stated nowhere is refused by name, here and in submit_chain."))
 async def preview_chain(definition: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None) -> Any:
     return await _post("/api/chain/preview", {"definition": definition, "scenario": scenario or {}, "options": options or {}})
 

@@ -203,8 +203,8 @@ _FIELDS: dict[str, dict[str, tuple]] = {
     },
     "rollingConfig": {
         "enabled": (_B, None, "Solve in rolling windows."),
-        "horizonHours": (_N, "hours", "Window length in hours; converted to snapshots as ceil(hours / step) with the run's weights. Wins over horizonSnapshots."),
-        "overlapHours": (_N, "hours", "Overlap between consecutive windows in hours (0 <= overlap < horizon)."),
+        "horizonHours": (_N, "hours", "Window length in hours; converted to snapshots as ceil(hours / step) with the run's weights. Wins over horizonSnapshots. One of the two is needed while rolling is on (not for calendar-month windows); no default."),
+        "overlapHours": (_N, "hours", "Overlap between consecutive windows in hours (0 <= overlap < horizon). This or overlapSnapshots is needed while rolling is on (not for calendar-month windows); no default, 0 = none."),
         "terminalSoc": (_B, None, "Soft terminal state of charge on the LAST window (RE7): storage units and stores must end the horizon with at least their horizon-start energy, "
                         "enforced as soc_end + shortfall >= initial with a penalised shortfall (options.rollingConfig.terminalSocPenalty), so it can never make a window infeasible. "
                         "An explicit option of the rolling module, default OFF; declared in the run notes when on. Ignored in pathway runs."),
@@ -214,10 +214,10 @@ _FIELDS: dict[str, dict[str, tuple]] = {
     },
     "samplingConfig": {
         "enabled": (_B, None, "Solve sampled blocks instead of the whole window."),
-        "mode": (_S, None, "count = N equally spaced blocks; gap = block + gap repeating; average = ONE synthetic block of the positional mean of all periods ('average week').", ["count", "gap", "average"]),
-        "blockSize": (_I, "snapshots", "Snapshots per block (>= 1)."),
-        "blockCount": (_I, "blocks", "Blocks, mode count (>= 1)."),
-        "gapSnapshots": (_I, "snapshots", "Skipped snapshots between blocks, mode gap (>= 0)."),
+        "mode": (_S, None, "count = N equally spaced blocks; gap = block + gap repeating; average = ONE synthetic block of the positional mean of all periods ('average week'). Needed while sampling is on; no default.", ["count", "gap", "average"]),
+        "blockSize": (_I, "snapshots", "Snapshots per block (>= 1). Needed while sampling is on; no default."),
+        "blockCount": (_I, "blocks", "Blocks (>= 1). Needed for mode count; no default."),
+        "gapSnapshots": (_I, "snapshots", "Skipped snapshots between blocks (>= 0). Needed for mode gap; no default."),
         "scaleStartUpCosts": (_B, None, "Multiply start_up_cost / shut_down_cost of committable units by the representation factor (PyPSA charges them per event, unweighted). Default true; declared in the run notes."),
     },
     "stochasticConfig": {

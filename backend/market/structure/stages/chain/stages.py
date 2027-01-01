@@ -52,13 +52,13 @@ parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 run_times = use("network_engine.run_times")
 component_sheets = use("engine.component_sheets")
 input_static_attributes = use("engine.input_static_attributes")
-WINDOW_SNAPSHOTS = use("engine.WINDOW_SNAPSHOTS")
 _energy_stores = use("engine._energy_stores")
 fixed_windows = use("engine.fixed_windows")
 make_noncyclic = use("engine.make_noncyclic")
 month_windows = use("engine.month_windows")
 parse_rolling_config = use("engine.parse_rolling_config")
 resolve_rolling = use("engine.resolve_rolling")
+required_inputs = use("required_inputs.package")
 shedding_names = use("utils.shedding_names")
 maintenance = use("outages_app.maintenance")
 
@@ -126,13 +126,13 @@ def check(model: dict[str, Any], options: dict[str, Any], *, places_maintenance:
 
 
 def _window_hours(options: dict[str, Any], step: float) -> float:
-    """Length of the longest ST window with its look-ahead, as the run settings state it (h)."""
+    """Length of the longest ST window with its look-ahead, as the run settings state it (h); 0 when they state none: no window then keeps a limit by itself, and each one gets a plan."""
     raw = options.get("rollingConfig") or {}
     if str(raw.get("window") or "").lower() == "month":
         return 24.0 * (31 + float(raw.get("lookaheadDays") or 0.0))
     if raw.get("horizonHours") not in (None, ""):
         return float(raw["horizonHours"])
-    return float(raw.get("horizonSnapshots") or WINDOW_SNAPSHOTS) * step
+    return float(raw.get("horizonSnapshots") or 0) * step
 
 
 def check_sddp(model: dict[str, Any]) -> None:
@@ -167,6 +167,10 @@ def _borders(
 
     whole, windows = snapped(ends), set()
     if s.sddp_window_ends == "on" or (again and not whole):
+        try:
+            required_inputs.check("rollingConfig", options.get("rollingConfig") or {})
+        except ValueError as exc:
+            raise _bad(f"a stage of SDDP ends where a window of ST ends (sddpWindowEnds). {exc}") from None
         rolling = resolve_rolling(parse_rolling_config(options.get("rollingConfig")), step)
         found = month_windows(run, rolling.lookahead_snapshots) if rolling.window_mode == "month" else fixed_windows(len(run), rolling.horizon_snapshots, rolling.overlap_snapshots)
         windows = snapped([run[e] for *_, e in found if e < len(run)])

@@ -97,7 +97,7 @@ def test_normalisers_clamp_like_the_ui() -> None:
     rolling = sp.normalize_rolling_config({"enabled": True, "horizonSnapshots": 10, "overlapSnapshots": 50})
     assert (rolling["horizonSnapshots"], rolling["overlapSnapshots"], rolling["stepSnapshots"]) == (10, 9, 1)
     sampling = sp.normalize_sampling_config({"enabled": True, "mode": "x", "blockSize": 0, "blockCount": "7", "gapSnapshots": -1})
-    assert sampling == {"enabled": True, "mode": "count", "blockSize": 168, "blockCount": 7, "gapSnapshots": 0}
+    assert sampling == {"enabled": True, "mode": None, "blockSize": 1, "blockCount": 7, "gapSnapshots": 0}  # no mode or length of its own
     assert sp.get_default_selected_period({"periods": [{"period": 2030}, {"period": 2035}], "selectedPeriod": 2040}) == 2030
     assert sp.get_default_selected_period({"periods": []}) is None
 
@@ -249,10 +249,10 @@ def test_an_emptied_number_stays_empty_in_the_scenario() -> None:
 def test_a_run_gives_an_emptied_number_its_default_and_leaves_zero_alone() -> None:
     scenario, options = sp.fill_unset(
         {"carbonPrice": None, "discountRate": None},
-        {"samplingConfig": {"blockSize": None}, "reserveConfig": {"fraction": 0}, "rampConfig": {"rampLimitUp": None, "rampLimitDown": 0}, "mgaConfig": {"slack": None}},
+        {"samplingConfig": {"blockSize": None}, "rollingConfig": {"horizonSnapshots": None}, "reserveConfig": {"fraction": 0}, "rampConfig": {"rampLimitUp": None, "rampLimitDown": 0}, "mgaConfig": {"slack": None}},
     )
     assert scenario == {"carbonPrice": 0.0, "discountRate": 0.05}
-    assert options["samplingConfig"] == {"blockSize": sp.default_sampling_config()["blockSize"]}
     assert options["reserveConfig"] == {"fraction": 0}
     # Without a value of its own Ragnarok leaves it empty, and the run asks for it.
     assert options["rampConfig"] == {"rampLimitUp": None, "rampLimitDown": 0} and options["mgaConfig"] == {"slack": None}
+    assert options["samplingConfig"] == {"blockSize": None} and options["rollingConfig"] == {"horizonSnapshots": None}

@@ -14,25 +14,24 @@ function primitiveBoolean(value: Primitive, fallback: boolean): boolean {
 
 function primitiveNumber(value: Primitive, fallback: number | null = null): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string') {
+  if (typeof value === 'string' && value.trim() !== '') {
     const parsed = Number(value);
     if (Number.isFinite(parsed)) return parsed;
   }
   return fallback;
 }
 
-function clampPositiveInt(value: number | null, fallback: number): number {
-  if (value === null) return fallback;
-  const intValue = Math.max(1, Math.floor(value));
-  return Number.isFinite(intValue) ? intValue : fallback;
+/** A whole number of at least `least`; null where none is stated. */
+function statedCount(value: number | null | undefined, least: number): number | null {
+  return value === null || value === undefined || !Number.isFinite(value) ? null : Math.max(least, Math.floor(value));
 }
 
 export function defaultRollingConfig(): RollingHorizonConfig {
   return {
     enabled: false,
-    horizonSnapshots: 168,
-    overlapSnapshots: 24,
-    stepSnapshots: 144,
+    horizonSnapshots: null,
+    overlapSnapshots: null,
+    stepSnapshots: null,
   };
 }
 
@@ -44,20 +43,24 @@ export function deriveRollingStepSnapshots(
 }
 
 export function normalizeRollingConfig(config: RollingHorizonConfig): RollingHorizonConfig {
-  const horizonSnapshots = clampPositiveInt(config.horizonSnapshots, 168);
-  const overlapSnapshots = Math.max(0, Math.min(Math.floor(config.overlapSnapshots), horizonSnapshots - 1));
+  const horizonSnapshots = statedCount(config.horizonSnapshots, 1);
+  const stated = statedCount(config.overlapSnapshots, 0);
+  const overlapSnapshots = stated === null || horizonSnapshots === null ? stated : Math.min(stated, horizonSnapshots - 1);
   return {
     ...config,
     horizonSnapshots,
     overlapSnapshots,
-    stepSnapshots: deriveRollingStepSnapshots(horizonSnapshots, overlapSnapshots),
+    stepSnapshots: horizonSnapshots === null || overlapSnapshots === null ? null : deriveRollingStepSnapshots(horizonSnapshots, overlapSnapshots),
   };
 }
 
-/** Window and overlap in hours at a snapshot step of `stepHours`: what the UI shows and the backend converts back. */
-export function rollingHours(horizonSnapshots: number, overlapSnapshots: number, stepHours: number): { horizonHours: number; overlapHours: number } {
+/** Window and overlap in hours at a snapshot step of `stepHours`: what the UI shows and the backend converts back. One that is not stated is left out. */
+export function rollingHours(horizonSnapshots: number | null, overlapSnapshots: number | null, stepHours: number): { horizonHours?: number; overlapHours?: number } {
   const w = stepHours > 0 ? stepHours : 1;
-  return { horizonHours: horizonSnapshots * w, overlapHours: overlapSnapshots * w };
+  return {
+    ...(horizonSnapshots === null ? {} : { horizonHours: horizonSnapshots * w }),
+    ...(overlapSnapshots === null ? {} : { overlapHours: overlapSnapshots * w }),
+  };
 }
 
 /** Snapshots a number of hours covers at `stepHours` — ceil(hours / step), the backend's own conversion. */
@@ -77,9 +80,9 @@ export function readRollingConfigFromModel(model: WorkbookModel): RollingHorizon
   const anchor = String(configRow.windowAnchor ?? '').trim();
   const next = normalizeRollingConfig({
     enabled: primitiveBoolean(configRow.enabled as Primitive, false),
-    horizonSnapshots: clampPositiveInt(primitiveNumber(configRow.horizonSnapshots as Primitive, 168), 168),
-    overlapSnapshots: Math.max(0, primitiveNumber(configRow.overlapSnapshots as Primitive, 24) ?? 24),
-    stepSnapshots: clampPositiveInt(primitiveNumber(configRow.stepSnapshots as Primitive, 144), 144),
+    horizonSnapshots: primitiveNumber(configRow.horizonSnapshots as Primitive),
+    overlapSnapshots: primitiveNumber(configRow.overlapSnapshots as Primitive),
+    stepSnapshots: null,
     ...(horizonHours !== null ? { horizonHours } : {}),
     ...(overlapHours !== null ? { overlapHours } : {}),
     terminalSoc: primitiveBoolean(configRow.terminalSoc as Primitive, false),

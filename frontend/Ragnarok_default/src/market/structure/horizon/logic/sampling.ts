@@ -28,43 +28,55 @@ function primitiveBoolean(value: Primitive, fallback: boolean): boolean {
   return fallback;
 }
 
-function primitiveNumber(value: Primitive, fallback: number): number {
+function primitiveNumber(value: Primitive): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string') {
+  if (typeof value === 'string' && value.trim() !== '') {
     const parsed = Number(value);
     if (Number.isFinite(parsed)) return parsed;
   }
-  return fallback;
+  return null;
+}
+
+const MODES: ReadonlyArray<SamplingConfig['mode']> = ['count', 'gap', 'average'];
+
+/** The stated mode; null where it is none of them. */
+function statedMode(value: unknown): SamplingConfig['mode'] {
+  return MODES.find((mode) => mode === value) ?? null;
 }
 
 export function defaultSamplingConfig(): SamplingConfig {
   return {
     enabled: false,
-    mode: 'count',
-    blockSize: 168,
-    blockCount: 4,
-    gapSnapshots: 672,
+    mode: null,
+    blockSize: null,
+    blockCount: null,
+    gapSnapshots: null,
   };
 }
 
-/** A count that is null was emptied and stays empty; `withSamplingDefaults` and the run put the default in its place. */
-function count(value: number | null | undefined, fallback: number, least: number): number | null {
-  return value === null ? null : Math.max(least, Math.floor(Number(value) || fallback));
+/** A whole number of at least `least`; null where none is stated. */
+function count(value: number | null | undefined, least: number): number | null {
+  return value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Math.max(least, Math.floor(Number(value)));
 }
 
-/** The counts a run uses: an empty one is that of a new project (backend `presets.fill_unset`). */
-export function withSamplingDefaults(config: SamplingConfig): SamplingConfig & { blockSize: number; blockCount: number; gapSnapshots: number } {
-  const cfg = normalizeSamplingConfig(config);
-  return { ...cfg, blockSize: cfg.blockSize ?? 168, blockCount: cfg.blockCount ?? 4, gapSnapshots: cfg.gapSnapshots ?? 672 };
+/** What the mode needs and is not stated, in the words of the fields; empty = the sample is complete. */
+export function missingSampling(config: SamplingConfig): string[] {
+  const { mode, blockSize, blockCount, gapSnapshots } = config;
+  return [
+    ...(mode === null ? ['the kind of sampling'] : []),
+    ...(blockSize === null ? ['the block size'] : []),
+    ...(mode === 'count' && blockCount === null ? ['the number of blocks'] : []),
+    ...(mode === 'gap' && gapSnapshots === null ? ['the gap'] : []),
+  ];
 }
 
 export function normalizeSamplingConfig(config: SamplingConfig): SamplingConfig {
   return {
     enabled: Boolean(config.enabled),
-    mode: config.mode === 'gap' || config.mode === 'average' ? config.mode : 'count',
-    blockSize: count(config.blockSize, 168, 1),
-    blockCount: count(config.blockCount, 4, 1),
-    gapSnapshots: count(config.gapSnapshots, 0, 0),
+    mode: statedMode(config.mode),
+    blockSize: count(config.blockSize, 1),
+    blockCount: count(config.blockCount, 1),
+    gapSnapshots: count(config.gapSnapshots, 0),
     // The backend default is true, so the key is carried only to turn it OFF (sparse). Same rule in
     // backend/run/scenarios/presets.py normalize_sampling_config; the parity fixture pins both.
     ...(config.scaleStartUpCosts === false ? { scaleStartUpCosts: false } : {}),
@@ -77,13 +89,12 @@ export function cloneSamplingConfig(config: SamplingConfig): SamplingConfig {
 
 export function readSamplingConfigFromModel(model: WorkbookModel): SamplingConfig {
   const row = (model[SAMPLING_CONFIG_SHEET] ?? [])[0] ?? {};
-  const rawMode = String(row.mode ?? 'count');
   return normalizeSamplingConfig({
     enabled: primitiveBoolean(row.enabled as Primitive, false),
-    mode: (rawMode === 'gap' || rawMode === 'average' ? rawMode : 'count'),
-    blockSize: row.blockSize === null ? null : primitiveNumber(row.blockSize as Primitive, 168),
-    blockCount: row.blockCount === null ? null : primitiveNumber(row.blockCount as Primitive, 4),
-    gapSnapshots: row.gapSnapshots === null ? null : primitiveNumber(row.gapSnapshots as Primitive, 672),
+    mode: statedMode(row.mode),
+    blockSize: primitiveNumber(row.blockSize as Primitive),
+    blockCount: primitiveNumber(row.blockCount as Primitive),
+    gapSnapshots: primitiveNumber(row.gapSnapshots as Primitive),
     ...(primitiveBoolean(row.scaleStartUpCosts as Primitive, true) ? {} : { scaleStartUpCosts: false }),
   });
 }
@@ -120,15 +131,17 @@ export interface SamplingPreview {
 
 /** Preview of what the backend will sample over a window of `windowSteps`
  *  rows — same clamp/truncate rules as sample_block_indices /
- *  average_window_frames. */
+ *  average_window_frames. Null while something its mode needs is not stated. */
 export function computeSamplingPreview(
   windowSteps: number,
   config: SamplingConfig,
-): SamplingPreview {
-  const cfg = withSamplingDefaults(config);
+): SamplingPreview | null {
+  const cfg = normalizeSamplingConfig(config);
+  const size = cfg.blockSize;
+  if (size === null || missingSampling(cfg).length > 0) return null;
   const W = Math.max(0, Math.floor(windowSteps));
   if (W <= 0) return { sampledSnapshots: 0, blockCount: 0, scale: 1 };
-  const B = Math.min(cfg.blockSize, W);
+  const B = Math.min(size, W);
 
   if (cfg.mode === 'average') {
     const sampled = B;
@@ -141,10 +154,10 @@ export function computeSamplingPreview(
 
   const blocks: Array<[number, number]> = [];
   if (cfg.mode === 'gap') {
-    const period = B + cfg.gapSnapshots;
+    const period = B + (cfg.gapSnapshots ?? 0);
     for (let s = 0; s < W; s += period) blocks.push([s, Math.min(s + B, W)]);
   } else {
-    const N = Math.max(1, Math.min(cfg.blockCount, Math.floor(W / B)));
+    const N = Math.max(1, Math.min(cfg.blockCount ?? 1, Math.floor(W / B)));
     if (N === 1) {
       blocks.push([0, B]);
     } else {

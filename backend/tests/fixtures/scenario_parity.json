@@ -112,12 +112,12 @@
        "demandResponseConfig": {
         "elasticEnabled": false,
         "elasticFraction": null,
+        "elasticTiers": 4,
         "enabled": false,
         "loads": [],
         "maxShiftHours": null,
         "shiftFraction": null,
-        "wtpMax": null,
-        "elasticTiers": 4
+        "wtpMax": null
        },
        "discountRate": 0,
        "elccConfig": {
@@ -240,16 +240,16 @@
        },
        "rollingConfig": {
         "enabled": false,
-        "horizonSnapshots": 168,
-        "overlapSnapshots": 24,
-        "stepSnapshots": 144
+        "horizonSnapshots": null,
+        "overlapSnapshots": null,
+        "stepSnapshots": null
        },
        "samplingConfig": {
-        "blockCount": 4,
-        "blockSize": 168,
+        "blockCount": null,
+        "blockSize": null,
         "enabled": false,
-        "gapSnapshots": 672,
-        "mode": "count"
+        "gapSnapshots": null,
+        "mode": null
        },
        "securityConstrainedConfig": {
         "enabled": false
@@ -536,11 +536,11 @@
         "terminalSocPenalty": 12.5
        },
        "samplingConfig": {
-        "blockCount": 4,
+        "blockCount": 1,
         "blockSize": 24,
         "enabled": true,
         "gapSnapshots": 0,
-        "mode": "count",
+        "mode": null,
         "scaleStartUpCosts": false
        },
        "securityConstrainedConfig": {
@@ -659,12 +659,12 @@
        "demandResponseConfig": {
         "elasticEnabled": false,
         "elasticFraction": null,
+        "elasticTiers": 4,
         "enabled": false,
         "loads": [],
         "maxShiftHours": null,
         "shiftFraction": null,
-        "wtpMax": null,
-        "elasticTiers": 4
+        "wtpMax": null
        },
        "discountRate": 0,
        "elccConfig": {
@@ -785,16 +785,16 @@
        },
        "rollingConfig": {
         "enabled": false,
-        "horizonSnapshots": 168,
-        "overlapSnapshots": 24,
-        "stepSnapshots": 144
+        "horizonSnapshots": null,
+        "overlapSnapshots": null,
+        "stepSnapshots": null
        },
        "samplingConfig": {
-        "blockCount": 4,
-        "blockSize": 168,
+        "blockCount": null,
+        "blockSize": null,
         "enabled": false,
-        "gapSnapshots": 672,
-        "mode": "count"
+        "gapSnapshots": null,
+        "mode": null
        },
        "securityConstrainedConfig": {
         "enabled": false
@@ -1133,12 +1133,12 @@
        "demandResponseConfig": {
         "elasticEnabled": false,
         "elasticFraction": null,
+        "elasticTiers": 4,
         "enabled": false,
         "loads": [],
         "maxShiftHours": null,
         "shiftFraction": null,
-        "wtpMax": null,
-        "elasticTiers": 4
+        "wtpMax": null
        },
        "elccConfig": {
         "carriers": [],
@@ -1258,16 +1258,16 @@
        },
        "rollingConfig": {
         "enabled": false,
-        "horizonSnapshots": 168,
-        "overlapSnapshots": 24,
-        "stepSnapshots": 144
+        "horizonSnapshots": null,
+        "overlapSnapshots": null,
+        "stepSnapshots": null
        },
        "samplingConfig": {
-        "blockCount": 4,
-        "blockSize": 168,
+        "blockCount": null,
+        "blockSize": null,
         "enabled": false,
-        "gapSnapshots": 672,
-        "mode": "count"
+        "gapSnapshots": null,
+        "mode": null
        },
        "scenarioLabel": "Base case",
        "securityConstrainedConfig": {
@@ -1472,12 +1472,12 @@
        "demandResponseConfig": {
         "elasticEnabled": false,
         "elasticFraction": null,
+        "elasticTiers": 4,
         "enabled": false,
         "loads": [],
         "maxShiftHours": null,
         "shiftFraction": null,
-        "wtpMax": null,
-        "elasticTiers": 4
+        "wtpMax": null
        },
        "elccConfig": {
         "carriers": [],
@@ -1595,16 +1595,16 @@
        },
        "rollingConfig": {
         "enabled": false,
-        "horizonSnapshots": 168,
-        "overlapSnapshots": 24,
-        "stepSnapshots": 144
+        "horizonSnapshots": null,
+        "overlapSnapshots": null,
+        "stepSnapshots": null
        },
        "samplingConfig": {
-        "blockCount": 4,
-        "blockSize": 168,
+        "blockCount": null,
+        "blockSize": null,
         "enabled": false,
-        "gapSnapshots": 672,
-        "mode": "count"
+        "gapSnapshots": null,
+        "mode": null
        },
        "scenarioLabel": "Legacy",
        "securityConstrainedConfig": {
@@ -1980,11 +1980,11 @@
         "terminalSocPenalty": 12.5
        },
        "samplingConfig": {
-        "blockCount": 4,
+        "blockCount": 1,
         "blockSize": 24,
         "enabled": true,
         "gapSnapshots": 0,
-        "mode": "count",
+        "mode": null,
         "scaleStartUpCosts": false
        },
        "scenarioLabel": "Rich",

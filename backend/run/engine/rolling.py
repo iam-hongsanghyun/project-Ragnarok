@@ -17,8 +17,6 @@ shedding_mask = from_table("utils.shedding_mask")
 THRESHOLDS = from_table("project_settings.THRESHOLDS")
 threshold = from_table("project_settings.threshold_of_run")
 
-#: Length of a window (snapshots) of a chain stage that states none: the default of the setting rollingWindowHours at a step of 1 h.
-WINDOW_SNAPSHOTS = 168
 #: ``n.meta`` key: ``(first row, end of the committed rows, end)`` of the day-ahead window whose share of each limit real time uses up.
 META_SHARE = "ragnarok_share_window"
 #: ``n.meta`` key: set (to a dict) while the limits of :func:`add_limit` may give way; it gets the name of every limit by its variable.
@@ -32,7 +30,7 @@ META_RESERVE = "ragnarok_reserve_share"
 @dataclass
 class RollingHorizonConfig:
     enabled: bool
-    horizon_snapshots: int
+    horizon_snapshots: int  # 0 = not stated: a run that rolls by hours is refused (backend.app.required_inputs)
     overlap_snapshots: int
     step_snapshots: int
     #: Soft terminal-SOC target on the LAST window (see :func:`terminal_soc_hook`). A rolling-module OPTION, default OFF:
@@ -41,7 +39,7 @@ class RollingHorizonConfig:
     #: Currency per MWh of terminal shortfall; ``None`` = auto (:func:`auto_terminal_penalty`).
     terminal_soc_penalty: float | None = None
     #: Window and overlap in HOURS (the UI / MCP unit). PyPSA counts snapshots, so :func:`resolve_rolling` converts them
-    #: with the weights the run uses; ``None`` = the snapshot counts above are authoritative (old presets).
+    #: with the weights the run uses; ``None`` = the snapshot count above holds (old presets), for each of the two on its own.
     horizon_hours: float | None = None
     overlap_hours: float | None = None
     #: ``"hours"`` (fixed-length windows, PyPSA's own rolling horizon) or ``"month"``: one window per calendar month of
@@ -60,7 +58,8 @@ class RollingHorizonConfig:
 
 
 def parse_rolling_config(raw: dict[str, Any] | None) -> RollingHorizonConfig:
-    """Parse ``rollingConfig``: ``horizonHours`` / ``overlapHours`` (preferred) or the snapshot counts (old presets)."""
+    """Parse ``rollingConfig``: ``horizonHours`` / ``overlapHours`` (preferred) or the snapshot counts (old presets), each in either unit.
+    A window or an overlap that is not stated stays so; the check before a run asks for it."""
     raw = raw or {}
     enabled = bool(raw.get("enabled"))
     h_hours = None if raw.get("horizonHours") in (None, "") else float(number(raw.get("horizonHours"), 0.0))
@@ -69,16 +68,9 @@ def parse_rolling_config(raw: dict[str, Any] | None) -> RollingHorizonConfig:
         raise HTTPException(status_code=400, detail="rollingConfig.horizonHours must be > 0.")
     if o_hours is not None and (o_hours < 0 or (h_hours is not None and o_hours >= h_hours)):
         raise HTTPException(status_code=400, detail="rollingConfig.overlapHours must satisfy 0 <= overlap < horizon.")
-    settings = from_table("project_settings.run_settings").reader().BY_KEY  # a run that states no window takes the defaults of the Settings
-    if h_hours is None and o_hours is not None and raw.get("horizonSnapshots") in (None, ""):  # a stated overlap is in hours, so the window is too
-        h_hours = float(settings["rollingWindowHours"].default)
-        if o_hours >= h_hours:
-            raise HTTPException(status_code=400, detail=f"rollingConfig.overlapHours is {o_hours:g} and the window has {h_hours:g} h, as no horizonHours is given: the overlap must be shorter than the window.")
-    horizon = max(1, int(number(raw.get("horizonSnapshots"), settings["rollingWindowHours"].default)))
-    overlap = max(0, int(number(raw.get("overlapSnapshots"), settings["rollingOverlapHours"].default)))
-    if h_hours is not None:  # provisional counts at a 1 h step; resolve_rolling redoes them with the run's weights
-        horizon = max(1, math.ceil(h_hours - 1e-9))
-        overlap = max(0, math.ceil((o_hours or 0.0) - 1e-9))
+    # Counts from hours are provisional, at a 1 h step; resolve_rolling redoes them with the run's weights.
+    horizon = max(0, int(number(raw.get("horizonSnapshots"), 0))) if h_hours is None else max(1, math.ceil(h_hours - 1e-9))
+    overlap = max(0, int(number(raw.get("overlapSnapshots"), 0))) if o_hours is None else max(0, math.ceil(o_hours - 1e-9))
     step = max(1, horizon - overlap)
     mode = str(raw.get("window") or "hours").strip().lower()
     if mode not in ("hours", "month"):
@@ -145,7 +137,7 @@ def resolve_rolling(cfg: RollingHorizonConfig, step_hours: float, notes: list[st
     $$ H_{snap} = \\lceil H_{h} / w \\rceil, \\qquad O_{snap} = \\lceil O_{h} / w \\rceil $$
 
     ASCII: horizon_snapshots = ceil(horizon_hours / w); overlap_snapshots = ceil(overlap_hours / w), kept below the
-    horizon. ``w`` is the run's smallest ``stores`` weighting. A config given as snapshot counts is returned as is.
+    horizon. ``w`` is the run's smallest ``stores`` weighting. What is given as a snapshot count stays as it is.
     """
     w = step_hours if step_hours > 0 else 1.0
     if cfg.window_mode == "month":
@@ -156,19 +148,23 @@ def resolve_rolling(cfg: RollingHorizonConfig, step_hours: float, notes: list[st
                 f"({look} snapshots) of the next month and committing its own month only."
             )
         return replace(cfg, lookahead_snapshots=look)
-    if cfg.horizon_hours is None:
+    if cfg.horizon_snapshots < 1:
+        raise HTTPException(status_code=400, detail=str(from_table("required_inputs.input_of")("rollingConfig", "horizonHours").error()))
+    if cfg.horizon_hours is None and cfg.overlap_hours is None:
         return _aligned(cfg, w, start, notes)
-    horizon = max(1, math.ceil(cfg.horizon_hours / w - 1e-9))
-    overlap = max(0, math.ceil((cfg.overlap_hours or 0.0) / w - 1e-9))
+    horizon = cfg.horizon_snapshots if cfg.horizon_hours is None else max(1, math.ceil(cfg.horizon_hours / w - 1e-9))
+    overlap = cfg.overlap_snapshots if cfg.overlap_hours is None else max(0, math.ceil(cfg.overlap_hours / w - 1e-9))
+    horizon_h = horizon * w if cfg.horizon_hours is None else cfg.horizon_hours
+    overlap_h = overlap * w if cfg.overlap_hours is None else cfg.overlap_hours
     if overlap >= horizon:
         overlap = horizon - 1
         if notes is not None:
-            notes.append(f"Warning: at a {w:g} h step the {cfg.overlap_hours:g} h overlap is as long as the {cfg.horizon_hours:g} h window; "
+            notes.append(f"Warning: at a {w:g} h step the {overlap_h:g} h overlap is as long as the {horizon_h:g} h window; "
                          f"{overlap} snapshot(s) of overlap were used, because each window has to settle at least one snapshot.")
     out = replace(cfg, horizon_snapshots=horizon, overlap_snapshots=overlap, step_snapshots=max(1, horizon - overlap))
     if notes is not None:
         notes.append(
-            f"Rolling horizon: {cfg.horizon_hours:g} h window / {(cfg.overlap_hours or 0.0):g} h overlap = {horizon} / {overlap} snapshots "
+            f"Rolling horizon: {horizon_h:g} h window / {overlap_h:g} h overlap = {horizon} / {overlap} snapshots "
             f"at a {w:g} h step (ceil(hours / step))."
         )
     return _aligned(out, w, start, notes)

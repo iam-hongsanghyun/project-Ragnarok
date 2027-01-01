@@ -45,6 +45,13 @@ export interface RunDialogProps {
   exportLpBusy?: boolean;
 }
 
+/** The windows of a rolling run in a few words. */
+function rollingLabel(config: RollingHorizonConfig): string {
+  if (config.window === 'month') return 'Rolling by calendar month';
+  if (config.horizonSnapshots === null || config.overlapSnapshots === null) return 'Rolling: enter the window and the overlap';
+  return config.horizonHours != null ? `Rolling ${config.horizonHours}h / ${config.overlapHours ?? 0}h overlap` : `Rolling ${config.horizonSnapshots}/${config.overlapSnapshots} snapshots`;
+}
+
 export function RunDialog({
   open,
   onClose,
@@ -92,7 +99,7 @@ export function RunDialog({
             <div className="sg-scenario-summary">
               <span>{activeScenarioLabel ? `Scenario: ${activeScenarioLabel}` : 'Scenario: ad hoc'}</span>
               <span>{pathwayEnabled ? `${pathwayConfig.periods.length} pathway periods` : 'Single-period solve'}</span>
-              <span>{rollingEnabled ? rollingConfig.horizonHours != null ? `Rolling ${rollingConfig.horizonHours}h / ${rollingConfig.overlapHours ?? 0}h overlap` : `Rolling ${rollingConfig.horizonSnapshots}/${rollingConfig.overlapSnapshots} snapshots` : 'Full-horizon solve'}</span>
+              <span>{rollingEnabled ? rollingLabel(rollingConfig) : 'Full-horizon solve'}</span>
               <span>{pathwayEnabled ? 'Window comes from sidebar pathway settings' : `Window ${snapshotStart} → ${snapshotEnd}`}</span>
               <span>{resolution ? `${resolution.weightingHours}h resolution (workbook)` : 'Workbook resolution'}</span>
               {samplingPreview && samplingConfig.mode === 'average' && (

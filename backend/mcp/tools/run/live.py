@@ -31,7 +31,7 @@ FIELDS = (*_TOP, *_IN_SETTINGS, "ownerColumn", "stochasticConfig", "securityCons
           "ppaConfig", "demandResponseConfig", "financeConfig")
 #: The blocks the screen reads even when a run does not name them (the defaults of backend/run/scenarios/presets.py).
 NO_PATHWAY = {"planningMode": "single_period", "enabled": False, "snapshotMappingMode": "explicit_period_column", "periods": [], "selectedPeriod": None}
-NO_ROLLING = {"enabled": False, "horizonSnapshots": 168, "overlapSnapshots": 24, "stepSnapshots": 144}
+NO_ROLLING = {"enabled": False, "horizonSnapshots": None, "overlapSnapshots": None, "stepSnapshots": None}
 
 
 def _parse(state: dict[str, str], key: str) -> dict[str, Any]:

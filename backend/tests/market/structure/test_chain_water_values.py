@@ -286,7 +286,7 @@ def test_scenarios_are_written_shown_and_checked(store: Path) -> None:  # noqa: 
     alone = client.post(url, json={"rows": THREE}).json()
     assert alone["leftover"] == ["own"] and "'own'" in alone["problem"]
     assert client.post(url, json={"removeSeries": ["own"]}).json()["problem"] is None
-    shown = client.post("/api/chain/preview", json={"options": {"chainSettings": ON}}).json()
+    shown = client.post("/api/chain/preview", json={"options": {"chainSettings": ON, "rollingConfig": {"enabled": True, "horizonHours": 100, "overlapHours": 0}}}).json()
     assert shown["canRun"], shown["problem"]
     assert shown["mt"]["inflowScenarios"] == 3
 

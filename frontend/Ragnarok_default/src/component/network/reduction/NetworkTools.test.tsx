@@ -5,6 +5,7 @@ import { SliceNetworkPanel } from './SliceNetworkPanel';
 import { MergeNetworkPanel, parseSkipList } from 'model/build/MergeNetworkPanel';
 import { WriteSamplePanel, sampleInputError } from 'model/time/WriteSamplePanel';
 import { defaultSamplingConfig } from 'market/structure/horizon/logic/sampling';
+import type { SamplingConfig } from 'app/types';
 import { button, click, mount, setValue, stubFetch, type Mounted } from 'app/testing/dom';
 
 let mounted: Mounted | null = null;
@@ -83,6 +84,7 @@ describe('WriteSamplePanel', () => {
     const onReplace = jest.fn();
     mounted = await mount(<WriteSamplePanel onSessionSync={async () => {}} onReplaceModel={onReplace} onStatus={jest.fn()} />);
     const root = mounted.container;
+    await setValue(root.querySelector('#sample-mode'), 'count');
     await setValue(root.querySelector('#sample-size'), '24');
     await setValue(root.querySelector('#sample-count'), '2');
     await setValue(root.querySelector('#sample-wstart'), '100');
@@ -90,7 +92,7 @@ describe('WriteSamplePanel', () => {
     expect(calls[0].url).toContain('/api/transform/sample');
     expect(calls[0].body).toEqual({
       sessionId: 'default',
-      options: { samplingConfig: { enabled: true, mode: 'count', blockSize: 24, blockCount: 2, gapSnapshots: 672 }, snapshotStart: 100 },
+      options: { samplingConfig: { enabled: true, mode: 'count', blockSize: 24, blockCount: 2, gapSnapshots: null }, snapshotStart: 100 },
     });
     expect(root.textContent).toContain('8760 to 48 snapshots');
     expect(root.textContent).toContain('kept 48');
@@ -100,7 +102,8 @@ describe('WriteSamplePanel', () => {
   });
 
   it('validates the inputs', () => {
-    const cfg = defaultSamplingConfig();
+    const cfg: SamplingConfig = { ...defaultSamplingConfig(), mode: 'average', blockSize: 24 };
+    expect(sampleInputError(defaultSamplingConfig(), '', '')).toMatch(/Enter .*block size/);
     expect(sampleInputError(cfg, '', '')).toBeNull();
     expect(sampleInputError({ ...cfg, blockSize: 0 }, '', '')).toMatch(/Block size/);
     expect(sampleInputError(cfg, '-1', '')).toMatch(/Window start/);

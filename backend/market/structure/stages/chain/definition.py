@@ -33,7 +33,7 @@ from backend.market.structure.stages.chain import settings as chain_settings
 from backend.market.structure.stages.chain.paths import LIMIT, METHODS, STORAGE
 from backend.market.structure.stages.chain.settings import BY_KEY, SPECS, Spec
 
-WINDOW_SNAPSHOTS = use("engine.WINDOW_SNAPSHOTS")
+required_inputs = use("required_inputs.package")
 
 STATE_KEY = "ragnarok:chain:definition"
 VERSION = 1
@@ -300,7 +300,7 @@ def about(definition: dict[str, Any], rolling: dict[str, Any], band: float, meth
     elif rolling.get("horizonHours") not in (None, ""):
         windows = f"{float(rolling['horizonHours']):g} h windows, {float(rolling.get('overlapHours') or 0.0):g} h look-ahead"
     else:
-        windows = f"windows of {rolling.get('horizonSnapshots') or WINDOW_SNAPSHOTS} snapshots, {rolling.get('overlapSnapshots') or 0} look-ahead"
+        windows = f"windows of {rolling.get('horizonSnapshots') or 'an unstated number of'} snapshots, {rolling.get('overlapSnapshots') or 0} look-ahead"
     how = []
     for link in plan_links(definition):
         used = link.get("method", method)
@@ -309,12 +309,19 @@ def about(definition: dict[str, Any], rolling: dict[str, Any], band: float, meth
 
 
 def rolling_config(definition: dict[str, Any], project: dict[str, Any] | None) -> dict[str, Any]:
-    """``rollingConfig`` of the ST stage: its own settings over the run's."""
+    """``rollingConfig`` of the ST stage: its own settings over the run's. A 400 that names the window or the overlap when neither states it."""
+    (name,) = (s["id"] for s in definition["stages"] if s["kind"] == "rolling")
     (settings,) = ({k: v for k, v in s["settings"].items() if k in ROLLING_FIELDS} for s in definition["stages"] if s["kind"] == "rolling")
     out = {**(project or {}), **{ROLLING_FIELDS[k]: v for k, v in settings.items()}, "enabled": True}
+    blank = [
+        f"{i.what} is not given. Enter it on the chain page in the settings of this stage ({key}), or for the project in {i.where}."
+        for key in ("windowHours", "overlapHours") if not (i := required_inputs.input_of("rollingConfig", ROLLING_FIELDS[key])).given(out)
+    ] if str(out.get("window") or "hours").strip().lower() != "month" else []
+    if blank:
+        raise _bad(f"stage {name}: {' '.join(blank)}")
     if "windowHours" in settings or "overlapHours" in settings:
         if out.get("horizonHours") in (None, ""):
-            raise _bad("stage st: state windowHours too, the project's rolling settings are in snapshots.")
+            raise _bad(f"stage {name}: state windowHours too, the project's rolling settings are in snapshots.")
         if float(out.get("overlapHours") or 0.0) >= float(out["horizonHours"]):
-            raise _bad(f"stage st: the overlap ({float(out['overlapHours']):g} h) must be shorter than the window ({float(out['horizonHours']):g} h).")
+            raise _bad(f"stage {name}: the overlap ({float(out['overlapHours']):g} h) must be shorter than the window ({float(out['horizonHours']):g} h).")
     return out

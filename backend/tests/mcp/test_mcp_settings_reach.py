@@ -135,7 +135,7 @@ def test_constraints_schedule_and_owner_reach_a_run_and_go_back() -> None:
     state = rs.apply({}, {
         "constraints": [{"metric": "co2_cap", "value": 0.2}, {"metric": "carrier_max_share", "carrier": "gas", "value": 40, "enabled": False}],
         "carbonPriceSchedule": [{"year": 2035, "price": 60}, {"year": 2030, "price": 30}], "ownerColumn": "company", "rollingTerminalSocPenalty": 12,
-        "samplingConfig": {"enabled": True, "blockCount": 2},
+        "samplingConfig": {"enabled": True, "mode": "count", "blockSize": 1, "blockCount": 2},
     })
     scenario, options = rs.payload_defaults(state)
     assert [(c["metric"], c["unit"]) for c in scenario["constraints"]] == [("co2_cap", "tCO2/MWh")]  # the row that is off stays in the table only

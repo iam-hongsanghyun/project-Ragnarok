@@ -82,6 +82,11 @@ def _on(key: str) -> Need:
     return lambda cfg, _model: bool(cfg.get(key))
 
 
+def _fixed_windows(cfg: Block, _model: dict[str, Any]) -> bool:
+    """Windows of a fixed length need one; a window per calendar month has its own."""
+    return str(cfg.get("window") or "hours").strip().lower() != "month"
+
+
 def _reserve_share(cfg: Block, _model: dict[str, Any]) -> bool:
     # With regions, each states its own; they are checked together with the requirement they give.
     return cfg.get("requirementType") in ("fraction", "both") and not is_given(cfg.get("regionColumn"))
@@ -143,6 +148,8 @@ _RAMP = "Component > Generation > Plants > Ramp-rate limits"
 _DAY_AHEAD = "Market > Day-ahead > Day-ahead and real time"
 _RISK = "Market > Horizon > Risk (CVaR) and two-stage"
 _FLEXIBLE = "Component > Demand > Flexible demand > Demand response"
+_SAMPLING = "Market > Horizon > Simulation window, Sampled blocks (or Write sample, for a sample written into the workbook)"
+_ROLLING = "Market > Horizon > Rolling horizon, or in the run setting"
 #: Studies that draw outages: block -> its section.
 OUTAGE_STUDIES = {"outageMcConfig": "Outage Monte Carlo", "elccConfig": "ELCC / capacity credit", "convergenceConfig": "Convergence sampling"}
 _OWN_RAMP = "Time units (sheet RAGNAROK_TimeUnits) for each unit, where the unit 'unlimited' says that it has no limit"
@@ -174,6 +181,12 @@ INPUTS: tuple[Input, ...] = (
     Input("marketSimConfig.strategic", ("maxWithholdPct",), "The largest share of the capacity to withhold", _SIMULATION, _is("strategy", "withhold")),
     Input("dayAheadConfig", ("errorPersistence",), "The persistence of the forecast error from hour to hour (0 to 1; 0 = every hour on its own)", _DAY_AHEAD, _forecast_error),
     Input("dayAheadConfig", ("errorCorrelation",), "The correlation of the forecast error between assets (0 to 1; 0 = every asset on its own)", _DAY_AHEAD, _forecast_error),
+    Input("rollingConfig", ("horizonHours", "horizonSnapshots"), "The length of a rolling window (h)", f"{_ROLLING} rollingWindowHours", _fixed_windows),
+    Input("rollingConfig", ("overlapHours", "overlapSnapshots"), "The overlap of the rolling windows (h; 0 = none)", f"{_ROLLING} rollingOverlapHours", _fixed_windows),
+    Input("samplingConfig", ("mode",), "The kind of sampling (count, gap, average)", _SAMPLING),
+    Input("samplingConfig", ("blockSize",), "The size of a sampled block (snapshots)", _SAMPLING),
+    Input("samplingConfig", ("blockCount",), "The number of sampled blocks", _SAMPLING, _is("mode", "count")),
+    Input("samplingConfig", ("gapSnapshots",), "The gap between sampled blocks (snapshots; 0 = none)", _SAMPLING, _is("mode", "gap")),
     Input("mgaConfig", ("slack",), "The cost slack (share of the least cost, 0 or more: 0.02 = up to 2 % dearer)", "Market > Horizon > Near-optimal (MGA)"),
     Input("riskPreference", ("alpha",), "The confidence level of the CVaR (0 to 1)", _RISK, switch=""),
     Input("riskPreference", ("omega",), "The weight of the CVaR (0 to 1)", _RISK, switch=""),

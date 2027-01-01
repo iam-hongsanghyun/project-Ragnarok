@@ -29,6 +29,7 @@ YEAR = 1 / base.YEARS  # 1095 runs of 8 h in a year
 SHORT = 1e4  # MW of the shedding unit in the hand rule: more than any load
 T0, T2, T4, T6 = (f"2030-06-01T{hour:02d}:00:00" for hour in (0, 2, 4, 6))
 ROLLING = {"rollingConfig": {"enabled": True, "horizonHours": 4, "overlapHours": 0}}
+ONE_WINDOW = {"rollingConfig": {"enabled": True, "horizonHours": 8, "overlapHours": 0}}  # ST of a chain sees the whole run
 CLOSE = {"rtol": 1e-6, "atol": 1e-4}
 
 
@@ -57,7 +58,7 @@ class Outages:
 
     def fails(self, session: str, **settings: Any) -> dict[str, tuple[float, int]]:
         """``{unit: (rate, units)}`` that the chain would draw outages for. No problem is solved."""
-        said = self.part.api("POST", "/api/chain/preview", {"sessionId": session, "options": {"chainSettings": {"outages": "samples", **settings}}})
+        said = self.part.api("POST", "/api/chain/preview", {"sessionId": session, "options": {**ONE_WINDOW, "chainSettings": {"outages": "samples", **settings}}})
         assert not said["problem"], said["problem"]
         return {u["name"]: (u["rate"], u["units"]) for u in (said.get("outages") or {}).get("units", [])}
 
@@ -65,7 +66,7 @@ class Outages:
         """A run put in the queue by its route and solved here, with load shedding."""
         from backend.run.queue import files, worker
 
-        options = {"enableLoadShedding": True, "loadSheddingCost": SHED, **options}
+        options = {"enableLoadShedding": True, "loadSheddingCost": SHED, **(ONE_WINDOW if options.get("chainRun") else {}), **options}
         job = self.part.api("POST", "/api/queue", {"sessionId": session, "options": options, "scenario": scenario or {}}, params={"staged": True})
         payload = files._queue_payload_path(job["id"])
         worker._solve_worker(str(payload), queue.Queue())

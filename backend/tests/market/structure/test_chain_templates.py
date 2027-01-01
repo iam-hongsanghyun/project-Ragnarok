@@ -77,7 +77,7 @@ def test_templates_and_problems_over_http_and_mcp(store: Path, monkeypatch: pyte
     assert not preview["canRun"] and preview["problems"] == tried["problems"]
 
 
-def test_windows_that_are_not_stated_are_those_the_solver_uses() -> None:
-    cfg = rolling.parse_rolling_config({"enabled": True})
-    assert f"windows of {cfg.horizon_snapshots} snapshots" in definition.about(definition.standard(), {}, 0.25, "target")
-    assert stages._window_hours({}, 2.0) == 2.0 * cfg.horizon_snapshots
+def test_windows_that_are_not_stated_are_not_filled_in() -> None:
+    assert rolling.parse_rolling_config({"enabled": True}).horizon_snapshots == 0
+    assert "windows of an unstated number of snapshots" in definition.about(definition.standard(), {}, 0.25, "target")
+    assert stages._window_hours({}, 2.0) == 0

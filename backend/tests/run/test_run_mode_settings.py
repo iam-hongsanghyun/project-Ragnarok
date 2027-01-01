@@ -86,7 +86,7 @@ def test_modes_that_exclude_each_other() -> None:
     refused({}, {"essConfig": {"enabled": True, "maxHours": 4}}, "capitalCostPerMW", "maxSizeMW")
     both = rs.apply(state, {"stochasticConfig": {"enabled": False}, "securityConstrainedConfig": {"enabled": True, "branchOutages": ["L1"]}})
     assert options(both)["securityConstrainedConfig"] == {"enabled": True, "branchOutages": ["L1"]}
-    refused(rs.apply({}, {"rolling": True}), {"stochasticConfig": STOCHASTIC}, "rolling horizon")
+    refused(rs.apply({}, {"rolling": True, "rollingWindowHours": 2, "rollingOverlapHours": 0}), {"stochasticConfig": STOCHASTIC}, "rolling horizon")
 
 
 def test_bad_fields_and_rules_are_named() -> None:
@@ -202,7 +202,7 @@ def test_an_opened_project_is_as_it_was_and_the_agent_is_told(tmp_path: Path, mo
 def test_rolling_is_checked_against_the_modes_that_are_on() -> None:
     state = rs.apply({}, {"stochasticConfig": STOCHASTIC}, model=GRID)
     with pytest.raises(HTTPException, match="rolling horizon"):
-        rs.apply(state, {"rolling": True}, model=GRID)
+        rs.apply(state, {"rolling": True, "rollingWindowHours": 48, "rollingOverlapHours": 0}, model=GRID)
     rs.apply(state, {"rollingWindowHours": 48}, model=GRID)  # off: only stored
 
 
@@ -240,10 +240,10 @@ def test_reset_puts_every_setting_back() -> None:
 
 def test_day_ahead_is_saved_and_checked_as_a_run_checks_it() -> None:
     refused({}, {"dayAheadConfig": {"enabled": True}}, "rolling horizon")
-    refused({}, {"dayAheadConfig": {"enabled": True, "errorPersistence": 2}, "rolling": True}, "errorPersistence", "between 0 and 1")
-    state = rs.apply({}, {"rolling": True, "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.5, "errorPersistence": 0.9, "errorCorrelation": 0.5}}, labels=["a", "b"])
+    refused({}, {"dayAheadConfig": {"enabled": True, "errorPersistence": 2}, "rolling": True, "rollingWindowHours": 2, "rollingOverlapHours": 0}, "errorPersistence", "between 0 and 1")
+    state = rs.apply({}, {"rolling": True, "rollingWindowHours": 2, "rollingOverlapHours": 0, "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.5, "errorPersistence": 0.9, "errorCorrelation": 0.5}}, labels=["a", "b"])
     assert options(state)["dayAheadConfig"] == {**presets.default_day_ahead_config(), "enabled": True, "loadErrorPct": 3.5, "errorPersistence": 0.9, "errorCorrelation": 0.5}
-    refused({}, {"rolling": True, "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.5}}, "(dayAheadConfig.errorPersistence)", "(dayAheadConfig.errorCorrelation)")
+    refused({}, {"rolling": True, "rollingWindowHours": 2, "rollingOverlapHours": 0, "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.5}}, "(dayAheadConfig.errorPersistence)", "(dayAheadConfig.errorCorrelation)")
     kept = rs.apply(state, {"dayAheadConfig": {"lookaheadHours": 6}})
     assert rs.read(kept)["dayAheadConfig"]["loadErrorPct"] == 3.5 and rs.read(kept)["dayAheadConfig"]["lookaheadHours"] == 6
 
@@ -271,4 +271,4 @@ def test_retirement_and_the_capacity_market_are_saved_reach_a_run_and_are_checke
     assert options(state)["retirementConfig"] == {**presets.default_retirement_config(), "enabled": True, "rules": rules}
     assert options(state)["capacityMarketConfig"] == {**presets.default_capacity_market_config(), **market}
     # Rolling is no reason to refuse the setting: a chain needs it for ST.
-    assert options(rs.apply(state, {"rolling": True}))["retirementConfig"]["enabled"]
+    assert options(rs.apply(state, {"rolling": True, "rollingWindowHours": 2, "rollingOverlapHours": 0}))["retirementConfig"]["enabled"]

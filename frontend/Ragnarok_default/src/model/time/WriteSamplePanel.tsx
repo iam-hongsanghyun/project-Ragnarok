@@ -8,13 +8,10 @@
  */
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React, { useState } from 'react';
-import { defaultSamplingConfig, withSamplingDefaults } from 'market/structure/horizon/logic/sampling';
+import { defaultSamplingConfig, missingSampling } from 'market/structure/horizon/logic/sampling';
 import { postSample, type SampleResult } from 'model/time/api/sample';
 import type { SamplingConfig, WorkbookModel } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-
-/** What a field that is left empty stands for. */
-const unset = defaultSamplingConfig();
 
 interface Props {
   onSessionSync?: () => Promise<void>;
@@ -24,6 +21,8 @@ interface Props {
 
 /** Why the form cannot run yet, or null when it can. */
 export function sampleInputError(cfg: SamplingConfig, start: string, count: string): string | null {
+  const missing = missingSampling(cfg);
+  if (missing.length > 0) return `Enter ${missing.join(', ')}.`;
   if (cfg.mode === 'count' && cfg.blockCount !== null && !(Number(cfg.blockCount) >= 1)) return 'Block count must be at least 1.';
   if (cfg.blockSize !== null && !(Number(cfg.blockSize) >= 1)) return 'Block size must be at least 1.';
   if (start.trim() !== '' && !(Number.isInteger(Number(start)) && Number(start) >= 0)) return 'Window start must be a whole number of 0 or more.';
@@ -50,7 +49,7 @@ export function WriteSamplePanel({ onSessionSync, onReplaceModel, onStatus }: Pr
     try {
       await onSessionSync();
       setResult(await postSample({
-        sampling: withSamplingDefaults(cfg),
+        sampling: cfg,
         snapshotStart: windowStart.trim() === '' ? undefined : Number(windowStart),
         snapshotCount: windowCount.trim() === '' ? undefined : Number(windowCount),
       }));
@@ -81,7 +80,8 @@ export function WriteSamplePanel({ onSessionSync, onReplaceModel, onStatus }: Pr
 
       <div className="sg-setting-row">
         <label className="sg-setting-label" htmlFor="sample-mode">Mode</label>
-        <select id="sample-mode" className="forge-adjust-select" value={cfg.mode} onChange={(e) => patch({ mode: e.target.value as SamplingConfig['mode'] })}>
+        <select id="sample-mode" className="forge-adjust-select" value={cfg.mode ?? ''} onChange={(e) => patch({ mode: e.target.value as SamplingConfig['mode'] })}>
+          {cfg.mode === null && <option value="">Choose</option>}
           <option value="count">Count (equally spaced blocks)</option>
           <option value="gap">Gap (block, then skip)</option>
           <option value="average">Average (one averaged block)</option>
@@ -89,18 +89,18 @@ export function WriteSamplePanel({ onSessionSync, onReplaceModel, onStatus }: Pr
       </div>
       <div className="sg-setting-row">
         <label className="sg-setting-label" htmlFor="sample-size">Block size (snapshots)</label>
-        <NumberDraftInput id="sample-size" min={1} step={1} integer className="forge-number" value={cfg.blockSize} whenEmpty={unset.blockSize} onCommit={(blockSize) => patch({ blockSize })} />
+        <NumberDraftInput id="sample-size" min={1} step={1} integer className="forge-number" value={cfg.blockSize} onCommit={(blockSize) => patch({ blockSize })} />
       </div>
       {cfg.mode === 'count' && (
         <div className="sg-setting-row">
           <label className="sg-setting-label" htmlFor="sample-count">Block count</label>
-          <NumberDraftInput id="sample-count" min={1} step={1} integer className="forge-number" value={cfg.blockCount} whenEmpty={unset.blockCount} onCommit={(blockCount) => patch({ blockCount })} />
+          <NumberDraftInput id="sample-count" min={1} step={1} integer className="forge-number" value={cfg.blockCount} onCommit={(blockCount) => patch({ blockCount })} />
         </div>
       )}
       {cfg.mode === 'gap' && (
         <div className="sg-setting-row">
           <label className="sg-setting-label" htmlFor="sample-gap">Gap (snapshots skipped)</label>
-          <NumberDraftInput id="sample-gap" min={0} step={1} integer className="forge-number" value={cfg.gapSnapshots} whenEmpty={unset.gapSnapshots} onCommit={(gapSnapshots) => patch({ gapSnapshots })} />
+          <NumberDraftInput id="sample-gap" min={0} step={1} integer className="forge-number" value={cfg.gapSnapshots} onCommit={(gapSnapshots) => patch({ gapSnapshots })} />
         </div>
       )}
       <div className="sg-setting-row">

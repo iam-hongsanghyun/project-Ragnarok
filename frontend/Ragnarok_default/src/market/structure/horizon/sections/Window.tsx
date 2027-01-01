@@ -8,7 +8,7 @@ import React from 'react';
 import { PathwayConfig, SamplingConfig } from 'app/types';
 import { DualRangeSlider } from 'app/components/DualRangeSlider';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { computeSamplingPreview, defaultSamplingConfig } from 'market/structure/horizon/logic/sampling';
+import { computeSamplingPreview, missingSampling } from 'market/structure/horizon/logic/sampling';
 import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'model/time/logic/resolution';
 import {
   endIndexForTime,
@@ -17,9 +17,6 @@ import {
   snapshotLabelAt,
   startIndexForTime,
 } from 'market/structure/horizon/logic/snapshotWindow';
-
-/** What a sampling field that is left empty stands for. */
-const unset = defaultSamplingConfig();
 
 export interface WindowSectionProps {
   pathwayConfig: PathwayConfig;
@@ -201,6 +198,8 @@ function SamplingRow(props: WindowSectionProps & { windowSteps: number }) {
   const preview = computeSamplingPreview(props.windowSteps, cfg);
   const summary = !cfg.enabled
     ? 'off — the full window is solved contiguously'
+    : !preview
+      ? `enter ${missingSampling(cfg).join(', ')}`
     : cfg.mode === 'average'
       ? `${preview.blockCount} period(s) averaged into one ${cfg.blockSize}-step profile · ${preview.sampledSnapshots} steps solved · weight ×${preview.scale.toFixed(2)}`
       : `${preview.blockCount} block(s) · ${preview.sampledSnapshots} of ${props.windowSteps} steps solved · weight ×${preview.scale.toFixed(2)}`;
@@ -261,7 +260,6 @@ function SamplingRow(props: WindowSectionProps & { windowSteps: number }) {
                 max={props.windowSteps}
                 value={cfg.blockSize}
                 integer
-                whenEmpty={unset.blockSize}
                 onCommit={(blockSize) => patch({ blockSize })}
               />
             </label>
@@ -270,10 +268,9 @@ function SamplingRow(props: WindowSectionProps & { windowSteps: number }) {
                 Blocks
                 <NumberDraftInput
                   min={1}
-                  max={Math.max(1, Math.floor(props.windowSteps / Math.max(1, cfg.blockSize ?? unset.blockSize ?? 1)))}
+                  max={Math.max(1, Math.floor(props.windowSteps / Math.max(1, cfg.blockSize ?? 1)))}
                   value={cfg.blockCount}
                   integer
-                  whenEmpty={unset.blockCount}
                   onCommit={(blockCount) => patch({ blockCount })}
                 />
               </label>
@@ -286,7 +283,6 @@ function SamplingRow(props: WindowSectionProps & { windowSteps: number }) {
                   max={props.windowSteps}
                   value={cfg.gapSnapshots}
                   integer
-                  whenEmpty={unset.gapSnapshots}
                   onCommit={(gapSnapshots) => patch({ gapSnapshots })}
                 />
               </label>
@@ -312,7 +308,7 @@ function SamplingRow(props: WindowSectionProps & { windowSteps: number }) {
             multiplies them by the factor that makes the sampled blocks represent the full window, like every other cost; the run
             notes declare it. As written charges only the events inside the sampled blocks.
           </p>
-          <div className="rolling-summary">
+          {preview && <div className="rolling-summary">
             {cfg.mode === 'average'
               ? 'Every period of the window is averaged into one synthetic profile: annual '
                 + 'energy totals are exact, but averaging smooths peaks — curtailment, storage '
@@ -320,7 +316,7 @@ function SamplingRow(props: WindowSectionProps & { windowSteps: number }) {
               : 'Totals (energy, cost, emissions, constraint budgets) are scaled to represent '
                 + 'the full window. Storage and ramping stitch across block boundaries — use as '
                 + 'a fast preview, not for storage sizing or peak adequacy.'}
-          </div>
+          </div>}
         </>
       )}
     </div>

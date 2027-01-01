@@ -45,15 +45,17 @@ import pypsa
 from backend.app.hook_registry.table import use
 
 number = use("utils.number")
+required_inputs = use("required_inputs.package")
 
 MODES = use("engine.SAMPLING_MODES")
+OPTION_KEY = "samplingConfig"
 
 
 @dataclass
 class SamplingConfig:
     enabled: bool
-    mode: str  # 'count' | 'gap'
-    block_size: int
+    mode: str  # 'count' | 'gap' | 'average'; '' = not stated
+    block_size: int  # 0 = not stated, as in the two below
     block_count: int
     gap_snapshots: int
     #: scale ``start_up_cost`` / ``shut_down_cost`` of committable units by the representation factor (see
@@ -62,15 +64,13 @@ class SamplingConfig:
 
 
 def parse_sampling_config(raw: dict[str, Any] | None) -> SamplingConfig:
-    """Parse the ``samplingConfig`` options key (same style as rolling)."""
+    """Parse the ``samplingConfig`` options key. Nothing is filled in: :func:`check_stated` refuses what its mode needs and does not have."""
     raw = raw or {}
     enabled = bool(raw.get("enabled"))
-    mode = str(raw.get("mode") or "count")
-    if mode not in MODES:  # a run refuses it (option_problems.py); a stored run was sampled by count
-        mode = "count"
-    block_size = max(1, int(number(raw.get("blockSize"), 168)))
-    block_count = max(1, int(number(raw.get("blockCount"), 4)))
-    gap_snapshots = max(0, int(number(raw.get("gapSnapshots"), 672)))
+    mode = str(raw.get("mode") or "")
+    block_size = max(0, int(number(raw.get("blockSize"), 0)))
+    block_count = max(0, int(number(raw.get("blockCount"), 0)))
+    gap_snapshots = max(0, int(number(raw.get("gapSnapshots"), 0)))
     return SamplingConfig(
         enabled=enabled,
         mode=mode,
@@ -260,7 +260,8 @@ def apply_test_run_sampling(
 
 
 def check_stated(raw: dict[str, Any] | None) -> None:
-    """Refuse a ``samplingConfig`` for the workbook that leaves out a value it needs, or has one that cannot be read.
+    """Refuse a ``samplingConfig`` that leaves out a value its mode needs, or has one that cannot be read: the check of a run
+    (the same statements, in :mod:`backend.app.required_inputs`) and of the sample that is written into the workbook.
 
     Raises:
         ValueError: with every problem named.
@@ -268,18 +269,10 @@ def check_stated(raw: dict[str, Any] | None) -> None:
     raw = raw or {}
     if not raw.get("enabled"):
         raise ValueError("Sampled blocks: samplingConfig.enabled is not true, so there is nothing to sample.")
-    mode = raw.get("mode")
-    where = "Enter it in Model > Time, Sampling (over MCP: sample_workbook, options.samplingConfig)."
-    if mode not in MODES:
-        raise ValueError(f"Sampled blocks: {'mode is not given' if mode in (None, '') else f'mode is {mode!r}'}. Choose one of {', '.join(MODES)}. {where}")
     known = ("enabled", "mode", "blockSize", "blockCount", "gapSnapshots", "scaleStartUpCosts")
     if unknown := [k for k in raw if k not in known]:
         raise ValueError(f"Sampled blocks: unknown setting {', '.join(unknown)}. There are {', '.join(known)}.")
-    needed = ["blockSize", *(["blockCount"] if mode == "count" else ["gapSnapshots"] if mode == "gap" else [])]
-    if missing := [k for k in needed if raw.get(k) in (None, "")]:
-        raise ValueError(f"Sampled blocks: {', '.join(missing)} not given for mode {mode}. {where}")
-    if problems := [p for p in use("engine.option_problems")({"samplingConfig": raw}) if p.startswith("Sampled blocks")]:
-        raise ValueError(" ".join(problems))
+    required_inputs.check(OPTION_KEY, raw)
 
 
 def sample_model(model: dict[str, Any], options: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -293,11 +286,8 @@ def sample_model(model: dict[str, Any], options: dict[str, Any] | None = None) -
     to_workbook = use("network_engine.to_workbook")
 
     options = dict(options or {})
-    cfg = parse_sampling_config(options.get("samplingConfig"))
-    if not cfg.enabled:
-        raise ValueError("samplingConfig.enabled must be true to sample a workbook.")
-    if wrong := use("required_inputs.unknown_in")("samplingConfig", options["samplingConfig"]):
-        raise ValueError(" ".join(wrong))
+    check_stated(options.get(OPTION_KEY))
+    cfg = parse_sampling_config(options.get(OPTION_KEY))
     network, _notes = build_components(model, options)
     if isinstance(network.snapshots, __import__("pandas").MultiIndex):
         raise ValueError("Sampling is not available for a multi-period (pathway) workbook.")

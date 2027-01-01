@@ -51,6 +51,11 @@ function horizonFromChunks(window: number, chunks: number, overlap: number): num
   return Math.min(window, step + cappedOverlap);
 }
 
+/** The text of a field: blank while nothing is entered. */
+function shown(count: number | null, stepHours = 1): string {
+  return count === null ? '' : String(count * stepHours);
+}
+
 /** `config` with the counts a run uses: the stored hours at the step of the snapshots, or the stored counts of an older project. */
 function atStep(config: RollingHorizonConfig, stepHours: number): RollingHorizonConfig {
   return {
@@ -78,23 +83,13 @@ export function RollingSection({
   const windowSnapshots = Math.max(1, Math.floor(rawWindow));
   const maxChunks = Math.max(MIN_CHUNKS, windowSnapshots);
 
-  const derivedChunks = Math.max(
-    MIN_CHUNKS,
-    Math.min(
-      maxChunks,
-      chunksFromHorizon(
-        windowSnapshots,
-        rollingConfig.horizonSnapshots,
-        rollingConfig.overlapSnapshots,
-      ),
-    ),
-  );
-  // The stored length is what is solved, also where the windows do not divide the run evenly.
-  const horizon = Math.max(1, rollingConfig.horizonSnapshots);
-  const overlap = Math.max(0, Math.min(rollingConfig.overlapSnapshots, horizon - 1));
-  const step = Math.max(1, horizon - overlap);
+  // The stored length is what is solved, also where the windows do not divide the run evenly. null = not entered yet.
+  const { horizonSnapshots: horizon, overlapSnapshots: overlap } = normalizeRollingConfig(rollingConfig);
+  const stated = horizon !== null && overlap !== null;
+  const derivedChunks = stated ? Math.max(MIN_CHUNKS, Math.min(maxChunks, chunksFromHorizon(windowSnapshots, horizon, overlap))) : null;
+  const step = stated ? Math.max(1, horizon - overlap) : 1;
   const firstRow = (model.snapshots ?? [])[pathwayConfig.enabled ? 0 : snapshotStart];
-  const windows = computeWindows(windowSnapshots, horizon, overlap, firstWindowRows(rollingConfig.windowAnchor, firstRow?.snapshot ?? firstRow?.name, step, stepHours));
+  const windows = !stated ? [] : computeWindows(windowSnapshots, horizon, overlap, firstWindowRows(rollingConfig.windowAnchor, firstRow?.snapshot ?? firstRow?.name, step, stepHours));
 
   const monthMode = rollingConfig.window === 'month';
   const [lookText, setLookText] = useState<string>(String(rollingConfig.lookaheadDays ?? ''));
@@ -115,14 +110,14 @@ export function RollingSection({
     onRollingConfigChange(mode === 'month' ? { ...rest, window: 'month' } : rest);
   };
 
-  const [chunksText, setChunksText] = useState<string>(String(derivedChunks));
-  const [overlapText, setOverlapText] = useState<string>(String(overlap * stepHours));
-  const [lengthText, setLengthText] = useState<string>(String(horizon * stepHours));
+  const [chunksText, setChunksText] = useState<string>(shown(derivedChunks));
+  const [overlapText, setOverlapText] = useState<string>(shown(overlap, stepHours));
+  const [lengthText, setLengthText] = useState<string>(shown(horizon, stepHours));
   const [capped, setCapped] = useState(false);
 
-  useEffect(() => { setChunksText(String(derivedChunks)); }, [derivedChunks]);
-  useEffect(() => { setOverlapText(String(overlap * stepHours)); }, [overlap, stepHours]);
-  useEffect(() => { setLengthText(String(horizon * stepHours)); }, [horizon, stepHours]);
+  useEffect(() => { setChunksText(shown(derivedChunks)); }, [derivedChunks]);
+  useEffect(() => { setOverlapText(shown(overlap, stepHours)); }, [overlap, stepHours]);
+  useEffect(() => { setLengthText(shown(horizon, stepHours)); }, [horizon, stepHours]);
 
   // Terminal-SOC penalty: blank = automatic (the key is dropped), a number >= 0 is the price per MWh of shortfall.
   const [penaltyText, setPenaltyText] = useState<string>(rollingConfig.terminalSocPenalty === undefined ? '' : String(rollingConfig.terminalSocPenalty));
@@ -142,10 +137,11 @@ export function RollingSection({
     onRollingConfigChange(normalizeRollingConfig({ ...rest, terminalSocPenalty: value }));
   };
 
-  const store = (nextHorizon: number, nextOverlap: number, wasCapped: boolean) => {
+  const store = (nextHorizon: number | null, nextOverlap: number | null, wasCapped: boolean) => {
     setCapped(wasCapped);
+    const { horizonHours: _horizon, overlapHours: _overlap, ...rest } = rollingConfig;
     onRollingConfigChange(normalizeRollingConfig({
-      ...rollingConfig,
+      ...rest,
       horizonSnapshots: nextHorizon,
       overlapSnapshots: nextOverlap,
       ...rollingHours(nextHorizon, nextOverlap, stepHours),
@@ -153,34 +149,36 @@ export function RollingSection({
   };
 
   const commitLength = (raw: string) => {
+    if (raw.trim() === '') { store(null, overlap, false); return; }  // emptied: not stated
     const typed = parseFloat(raw);
-    if (!Number.isFinite(typed) || typed <= 0) { setLengthText(String(horizon * stepHours)); return; }  // nothing typed: the length stays
+    if (!Number.isFinite(typed) || typed <= 0) { setLengthText(shown(horizon, stepHours)); return; }
     const nextHorizon = Math.max(1, hoursToSnapshots(typed, stepHours));
-    const nextOverlap = Math.min(overlap, nextHorizon - 1);
+    const nextOverlap = overlap === null ? null : Math.min(overlap, nextHorizon - 1);
     setLengthText(String(nextHorizon * stepHours));
-    store(nextHorizon, nextOverlap, nextOverlap < overlap);
+    store(nextHorizon, nextOverlap, nextOverlap !== overlap);
   };
 
   const commitChunks = (raw: string) => {
     const typed = parseInt(raw, 10);
     // The number of windows is worked out from the stored window length: with nothing typed, that length stays.
-    if (!Number.isFinite(typed)) { setChunksText(String(derivedChunks)); return; }
+    if (!Number.isFinite(typed)) { setChunksText(shown(derivedChunks)); return; }
     const parsed = Math.max(MIN_CHUNKS, Math.min(maxChunks, typed));
     const nextStep = stepForChunks(windowSnapshots, parsed);
-    const nextOverlap = Math.max(0, Math.min(overlap, nextStep - 1));
-    const nextHorizon = horizonFromChunks(windowSnapshots, parsed, nextOverlap);
+    const nextOverlap = overlap === null ? null : Math.max(0, Math.min(overlap, nextStep - 1));
+    const nextHorizon = horizonFromChunks(windowSnapshots, parsed, nextOverlap ?? 0);
     setChunksText(String(parsed));
-    setOverlapText(String(nextOverlap * stepHours));
-    store(nextHorizon, nextOverlap, nextOverlap < overlap);
+    setOverlapText(shown(nextOverlap, stepHours));
+    store(nextHorizon, nextOverlap, nextOverlap !== overlap);
   };
 
   const commitOverlap = (raw: string) => {
     // typed in hours; PyPSA counts snapshots, so it is stored as hours and as ceil(hours / step) snapshots
+    if (raw.trim() === '') { store(horizon, null, false); return; }  // emptied: not stated
     const typed = parseFloat(raw);
-    if (!Number.isFinite(typed)) { setOverlapText(String(overlap * stepHours)); return; }  // nothing typed: the overlap stays
+    if (!Number.isFinite(typed)) { setOverlapText(shown(overlap, stepHours)); return; }
     const parsedHours = Math.max(0, typed);
     const asked = hoursToSnapshots(parsedHours, stepHours);
-    const cappedOverlap = Math.min(asked, horizon - 1);  // the stated length of a window stays
+    const cappedOverlap = horizon === null ? asked : Math.min(asked, horizon - 1);  // the stated length of a window stays
     setOverlapText(String(cappedOverlap * stepHours));
     store(horizon, cappedOverlap, cappedOverlap < asked);
   };
@@ -318,7 +316,7 @@ export function RollingSection({
                 id="rs-rolling-overlap"
                 type="number"
                 min={0}
-                max={(horizon - 1) * stepHours}
+                max={horizon === null ? undefined : (horizon - 1) * stepHours}
                 step={stepHours}
                 className="sg-num-input"
                 value={overlapText}
@@ -331,7 +329,9 @@ export function RollingSection({
           {capped && <p className="sg-setting-hint" role="status">{CAPPED}</p>}
           <div className="sg-setting-row">
             <div className="rolling-summary">
-              {windows.length} window{windows.length === 1 ? '' : 's'} · horizon {horizon * stepHours}h ({horizon} snapshots) · step {step * stepHours}h · over {windowSnapshots} snapshots of {stepHours}h
+              {stated
+                ? `${windows.length} window${windows.length === 1 ? '' : 's'} · horizon ${horizon * stepHours}h (${horizon} snapshots) · step ${step * stepHours}h · over ${windowSnapshots} snapshots of ${stepHours}h`
+                : 'Enter the window and the overlap (0 = none): a run is refused without them.'}
             </div>
           </div>
           </>)}

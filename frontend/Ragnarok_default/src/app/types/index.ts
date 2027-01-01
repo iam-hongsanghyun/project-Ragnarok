@@ -115,8 +115,9 @@ export interface RollingWindowSummary {
 
 export interface RollingHorizonConfig {
   enabled: boolean;
-  horizonSnapshots: number;
-  overlapSnapshots: number;
+  /** `null` = not stated yet; a run that rolls by fixed hours is then refused. */
+  horizonSnapshots: number | null;
+  overlapSnapshots: number | null;
   /** Window / overlap in HOURS (the unit the UI and MCP use). The backend converts them to PyPSA's snapshot counts with the
    *  weights the run uses (ceil(hours / step)); when set they win over the snapshot counts. */
   horizonHours?: number;
@@ -127,7 +128,7 @@ export interface RollingHorizonConfig {
    *  cost, floor 1.0 (backend `auto_terminal_penalty`). Only read when `terminalSoc` is on. */
   terminalSocPenalty?: number;
   /** Derived (horizon - overlap); echoed for display, the backend recomputes it. */
-  stepSnapshots: number;
+  stepSnapshots: number | null;
   /** 'hours' (fixed length, horizon / overlap) or 'month' (one window per calendar month, starting on the 1st; each also
    *  solves `lookaheadDays` of the next month and commits its own month only). Absent = 'hours'. */
   window?: 'hours' | 'month';
@@ -146,7 +147,8 @@ export interface RollingHorizonConfig {
  *  exact energy totals, smoothed peaks). */
 export interface SamplingConfig {
   enabled: boolean;
-  mode: 'count' | 'gap' | 'average';
+  /** `null`, here and below = not stated yet; a run that samples is refused while its mode needs it. */
+  mode: 'count' | 'gap' | 'average' | null;
   blockSize: number | null;
   blockCount: number | null;
   gapSnapshots: number | null;

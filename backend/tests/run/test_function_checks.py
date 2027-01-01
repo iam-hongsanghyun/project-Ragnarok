@@ -223,7 +223,8 @@ def _relaxed(r: dict[str, Any]) -> None:
 FUNCTIONS: dict[str, Function] = {
     "dispatch": Function(one_day, formula=_dispatch),
     "run window": Function(one_day, {"snapshotStart": 6, "snapshotEnd": 18}, formula=_window),
-    "rolling horizon": Function(one_day, {"rollingConfig": {"enabled": True}}, formula=_rolling, full={"rollingConfig": HALVES}),
+    "rolling horizon": Function(one_day, {"rollingConfig": HALVES}, {
+        "rollingConfig.horizonHours": ("rollingConfig.horizonHours", "Rolling horizon"), "rollingConfig.overlapHours": ("rollingConfig.overlapHours", "Rolling horizon")}, _rolling),
     "ramp limits": Function(one_day, {"rampConfig": {"enabled": True, "rampLimitUp": 0.25, "rampLimitDown": 0.25}, **SHED}, {
         "rampConfig.rampLimitUp": ("rampLimitUp", "upward ramp limit", "Ramp-rate limits", "RAGNAROK_TimeUnits"),
         "rampConfig.rampLimitDown": ("rampLimitDown", "downward ramp limit", "Ramp-rate limits", "RAGNAROK_TimeUnits")}, _ramp),
@@ -248,7 +249,8 @@ FUNCTIONS: dict[str, Function] = {
     "load shedding": Function(lambda: one_day(generator={"p_nom": 60}), {"enableLoadShedding": True}, formula=_shedding, full=SHED),
     "maintenance": Function(lambda: one_day(generator={"maintainable": True, "maintenance_duration": 3, "maintenance_events": 1}), SHED, formula=_maintenance,
                             full_model=lambda: one_day(generator={"maintainable": True, "maintenance_duration": 3, "maintenance_events": 1, "maintenance_pu": 1})),
-    "sampled blocks": Function(one_day, {"samplingConfig": {"enabled": True}}, formula=_sampling, full={"samplingConfig": {"blockSize": 6, "blockCount": 2}}),
+    "sampled blocks": Function(one_day, {"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 6, "blockCount": 2}}, {
+        f"samplingConfig.{k}": (f"samplingConfig.{k}", "Sampled blocks") for k in ("mode", "blockSize", "blockCount")}, _sampling),
     "day-ahead": Function(one_day, {"rollingConfig": HALVES, "dayAheadConfig": {"enabled": True, "loadErrorPct": 5, "errorPersistence": 0, "errorCorrelation": 0}}, {
         "dayAheadConfig.errorPersistence": ("errorPersistence", "Day-ahead and real time"), "dayAheadConfig.errorCorrelation": ("errorCorrelation", "Day-ahead and real time")},
         _day_ahead),
@@ -400,10 +402,9 @@ def test_5_a_window_that_runs_past_the_model_says_so(desk: Desk) -> None:
     assert any("asked for 400 snapshots" in n for n in desk.solve({"snapshotStart": 0, "snapshotEnd": 400})["narrative"])
 
 
-def test_2_an_overlap_as_long_as_the_window_of_settings_is_refused(desk: Desk) -> None:
-    """An overlap alone takes the window of Settings; it was ignored before."""
+def test_2_an_overlap_as_long_as_the_window_is_refused(desk: Desk) -> None:
     desk.store(one_day())
-    _refused(desk, {"rollingConfig": {"enabled": True, "overlapHours": 200}}, "overlap")
+    _refused(desk, {"rollingConfig": {"enabled": True, "horizonHours": 12, "overlapHours": 200}}, "overlap")
 
 
 def test_2_a_scenario_override_of_a_column_that_does_not_exist_is_refused(desk: Desk) -> None:

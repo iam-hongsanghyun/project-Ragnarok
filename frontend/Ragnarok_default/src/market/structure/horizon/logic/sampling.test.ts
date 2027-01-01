@@ -9,6 +9,7 @@ import { describe, test, expect } from '@jest/globals';
 import {
   computeSamplingPreview,
   defaultSamplingConfig,
+  missingSampling,
   normalizeSamplingConfig,
   readSamplingConfigFromModel,
   writeSamplingConfigToModel,
@@ -29,15 +30,15 @@ describe('computeSamplingPreview (mirrors backend sample_block_indices)', () => 
 
   test('count mode equally spaced across a larger window', () => {
     const p = computeSamplingPreview(100, cfg({ mode: 'count', blockSize: 10, blockCount: 3 }));
-    expect(p.blockCount).toBe(3);
-    expect(p.sampledSnapshots).toBe(30);
-    expect(p.scale).toBeCloseTo(100 / 30, 6);
+    expect(p!.blockCount).toBe(3);
+    expect(p!.sampledSnapshots).toBe(30);
+    expect(p!.scale).toBeCloseTo(100 / 30, 6);
   });
 
   test('count mode clamps block count when N×B > W', () => {
     const p = computeSamplingPreview(20, cfg({ mode: 'count', blockSize: 8, blockCount: 5 }));
-    expect(p.blockCount).toBe(2);
-    expect(p.sampledSnapshots).toBe(16);
+    expect(p!.blockCount).toBe(2);
+    expect(p!.sampledSnapshots).toBe(16);
   });
 
   test('block larger than window degenerates to full window', () => {
@@ -47,32 +48,32 @@ describe('computeSamplingPreview (mirrors backend sample_block_indices)', () => 
 
   test('gap mode: period B+G with truncated trailing block', () => {
     const p = computeSamplingPreview(25, cfg({ mode: 'gap', blockSize: 4, gapSnapshots: 6 }));
-    expect(p.blockCount).toBe(3);
-    expect(p.sampledSnapshots).toBe(12);
+    expect(p!.blockCount).toBe(3);
+    expect(p!.sampledSnapshots).toBe(12);
   });
 
   test('no in-block stride: the blocks are consecutive rows of the workbook as it stands', () => {
     const p = computeSamplingPreview(24, cfg({ mode: 'count', blockSize: 6, blockCount: 2 }));
-    expect(p.sampledSnapshots).toBe(12);
-    expect(p.scale).toBeCloseTo(2, 6);
+    expect(p!.sampledSnapshots).toBe(12);
+    expect(p!.scale).toBeCloseTo(2, 6);
   });
 
   test('the headline example: 4×168 of 8760', () => {
     const p = computeSamplingPreview(8760, cfg({ mode: 'count', blockSize: 168, blockCount: 4 }));
-    expect(p.blockCount).toBe(4);
-    expect(p.sampledSnapshots).toBe(672);
-    expect(p.scale).toBeCloseTo(8760 / 672, 4);
+    expect(p!.blockCount).toBe(4);
+    expect(p!.sampledSnapshots).toBe(672);
+    expect(p!.scale).toBeCloseTo(8760 / 672, 4);
   });
 
   test('empty window yields a no-op preview', () => {
-    expect(computeSamplingPreview(0, cfg())).toEqual({ sampledSnapshots: 0, blockCount: 0, scale: 1 });
+    expect(computeSamplingPreview(0, cfg({ mode: 'count', blockSize: 6, blockCount: 2 }))).toEqual({ sampledSnapshots: 0, blockCount: 0, scale: 1 });
   });
 
   test('average mode: one block, blockCount = periods folded', () => {
     const p = computeSamplingPreview(8760, cfg({ mode: 'average', blockSize: 168 }));
-    expect(p.sampledSnapshots).toBe(168);
-    expect(p.blockCount).toBe(Math.ceil(8760 / 168)); // 53 periods (8760/168 = 52.14)
-    expect(p.scale).toBeCloseTo(8760 / 168, 4);
+    expect(p!.sampledSnapshots).toBe(168);
+    expect(p!.blockCount).toBe(Math.ceil(8760 / 168)); // 53 periods (8760/168 = 52.14)
+    expect(p!.scale).toBeCloseTo(8760 / 168, 4);
   });
 
   test('normalize accepts average mode', () => {
@@ -81,12 +82,20 @@ describe('computeSamplingPreview (mirrors backend sample_block_indices)', () => 
   });
 });
 
+describe('a sample with something missing', () => {
+  test('names what its mode needs, fills in nothing and shows no preview', () => {
+    expect(missingSampling(cfg())).toEqual(['the kind of sampling', 'the block size']);
+    expect(missingSampling(cfg({ mode: 'gap', blockSize: 6 }))).toEqual(['the gap']);
+    expect(computeSamplingPreview(24, cfg({ mode: 'count', blockSize: 6 }))).toBeNull();
+  });
+});
+
 describe('normalize + model sheet round-trip', () => {
   test('normalize clamps invalid values', () => {
     const n = normalizeSamplingConfig({
       enabled: true, mode: 'bogus' as any, blockSize: -3, blockCount: 0, gapSnapshots: -1,
     } as SamplingConfig);
-    expect(n.mode).toBe('count');
+    expect(n.mode).toBeNull();
     expect(n.blockSize).toBeGreaterThanOrEqual(1);
     expect(n.blockCount).toBeGreaterThanOrEqual(1);
     expect(n.gapSnapshots).toBe(0);

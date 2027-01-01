@@ -67,7 +67,7 @@ async def set_weightings_from_spacing(confirm: bool = False) -> Any:
 @mcp.tool(annotations=_MUT, description=(
     "Representative-day sampling for a fast test run, written into the workbook: the sampled snapshots, their weightings (objective/generators = window hours / kept hours, stores unchanged) and "
     "the (averaged) series replace the working model. options.samplingConfig = {enabled: true, mode: count|gap|average, blockSize, blockCount, gapSnapshots, "
-    "scaleStartUpCosts} plus an optional snapshotStart/snapshotCount window. Applied on confirm."))
+    "scaleStartUpCosts} (mode and blockSize are needed, blockCount with count, gapSnapshots with gap; none has a default, and one left out is refused by name) plus an optional snapshotStart/snapshotCount window. Applied on confirm."))
 async def sample_workbook(options: dict[str, Any], confirm: bool = False) -> Any:
     resp = await _post("/api/transform/sample", {"options": options})
     if _needs_confirm(cheap=False) and not confirm:

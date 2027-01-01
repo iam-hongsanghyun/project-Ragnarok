@@ -66,8 +66,8 @@ SPECS: tuple[Spec, ...] = (
     Spec("rolling", "bool", "true/false", False,
          "Rolling horizon: solve window by window. Period limits are carried over between windows "
          "(RAGNAROK_PeriodBudgets, CO2 caps, e_sum)."),
-    Spec("rollingWindowHours", "number", "h", 168.0, "Length of one rolling window."),
-    Spec("rollingOverlapHours", "number", "h", 24.0, "Hours each window overlaps the next (re-solved by the next)."),
+    Spec("rollingWindowHours", "number", "h", None, "Length of one rolling window. Needed while rolling is on with windows of fixed hours."),
+    Spec("rollingOverlapHours", "number", "h", None, "Hours each window overlaps the next (re-solved by the next); 0 = none. Needed like the length."),
     Spec("rollingTerminalSoc", "bool", "true/false", False, "Ask the last window to end with the starting storage level."),
     Spec("rollingTerminalSocPenalty", "number", "currency/MWh", None,
          "What each MWh missing from the starting level at the end of the last window costs (rollingTerminalSoc). Blank = the run's own value."),
@@ -217,6 +217,9 @@ _SCENARIO_FIELDS = {
 _ROLLING_FIELDS = {"rolling": "enabled", "rollingWindowHours": "horizonHours", "rollingOverlapHours": "overlapHours", "rollingTerminalSoc": "terminalSoc",
                    "rollingTerminalSocPenalty": "terminalSocPenalty", "rollingWindowMode": "window", "rollingLookaheadDays": "lookaheadDays",
                    "rollingMonthStartDay": "monthStartDay", "rollingWindowAnchor": "windowAnchor"}
+
+#: The same two in snapshots, as an older project holds them.
+_ROLLING_COUNTS = {"rollingWindowHours": "horizonSnapshots", "rollingOverlapHours": "overlapSnapshots"}
 
 
 def object_default(key: str) -> dict[str, Any]:
@@ -452,7 +455,8 @@ def apply(
     touched_settings, touched_controls = bool(blanks), False
     _blank_out(settings, blanks)
     for k in blanks & set(_ROLLING_FIELDS):
-        touched_controls = rolling.pop(_ROLLING_FIELDS[k], None) is not None or touched_controls
+        for name in (_ROLLING_FIELDS[k], _ROLLING_COUNTS.get(k)):
+            touched_controls = rolling.pop(name, None) is not None or touched_controls
     modes: dict[str, dict[str, Any]] = {}
     for k, v in clean.items():
         if v is None:
@@ -508,19 +512,18 @@ def apply(
             scenario[_SCENARIO_FIELDS[k]] = v
     if rolling:
         step = step_hours if step_hours > 0 else 1.0
-        horizon_h, overlap_h = rolling.get("horizonHours"), rolling.get("overlapHours")
-        if not horizon_h:  # an old project states snapshots; without them the default, which is in hours
-            horizon_h = rolling["horizonSnapshots"] * step if rolling.get("horizonSnapshots") else BY_KEY["rollingWindowHours"].default
-        if overlap_h is None:
-            overlap_h = rolling["overlapSnapshots"] * step if rolling.get("overlapSnapshots") is not None else BY_KEY["rollingOverlapHours"].default
-        horizon_h, overlap_h = float(horizon_h), float(overlap_h)
-        if overlap_h >= horizon_h:
+        for hours, count in (("horizonHours", "horizonSnapshots"), ("overlapHours", "overlapSnapshots")):
+            if rolling.get(hours) is None and rolling.get(count) is not None:  # an old project states snapshots
+                rolling[hours] = rolling[count] * step
+            if rolling.get(hours) is None:  # not stated: a run that needs it is refused
+                rolling.pop(hours, None)
+            else:
+                rolling[hours] = float(rolling[hours])
+                rolling[count] = math.ceil(rolling[hours] / step)
+        if "horizonHours" in rolling and "overlapHours" in rolling and rolling["overlapHours"] >= rolling["horizonHours"]:
             raise HTTPException(status_code=400, detail="Run setting rollingOverlapHours must be shorter than rollingWindowHours.")
         rolling.setdefault("enabled", False)
-        rolling["horizonHours"], rolling["overlapHours"] = horizon_h, overlap_h
-        rolling["horizonSnapshots"] = max(1, math.ceil(horizon_h / step))
-        rolling["overlapSnapshots"] = min(rolling["horizonSnapshots"] - 1, math.ceil(overlap_h / step))
-        rolling["stepSnapshots"] = rolling["horizonSnapshots"] - rolling["overlapSnapshots"]
+        rolling = presets.normalize_rolling_config(rolling)
         controls["rollingConfig"] = rolling
         if scenario is not None:
             scenario["rollingConfig"] = dict(rolling)

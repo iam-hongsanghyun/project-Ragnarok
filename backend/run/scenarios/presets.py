@@ -125,10 +125,6 @@ def _num_out(x: float) -> Any:
     return x
 
 
-def _js_floor(x: float) -> Any:
-    return _num_out(math.floor(x)) if _is_finite(x) else x
-
-
 def _or(value: Any, default: Any) -> Any:
     """JavaScript ``a ?? b`` (``None`` is both null and undefined here)."""
     return default if value is None else value
@@ -159,14 +155,14 @@ def default_pathway_config() -> dict[str, Any]:
 def default_rolling_config() -> dict[str, Any]:
     return {
         "enabled": False,
-        "horizonSnapshots": 168,
-        "overlapSnapshots": 24,
-        "stepSnapshots": 144,
+        "horizonSnapshots": None,
+        "overlapSnapshots": None,
+        "stepSnapshots": None,
     }
 
 
 def default_sampling_config() -> dict[str, Any]:
-    return {"enabled": False, "mode": "count", "blockSize": 168, "blockCount": 4, "gapSnapshots": 672}
+    return {"enabled": False, "mode": None, "blockSize": None, "blockCount": None, "gapSnapshots": None}
 
 
 def default_stochastic_config() -> dict[str, Any]:
@@ -366,52 +362,40 @@ def default_finance_config() -> dict[str, Any]:
 # ── normalise / clone ────────────────────────────────────────────────────────
 
 
-def _clamp_positive_int(value: Any, fallback: int) -> int:
-    if value is None:
-        return fallback
+def _stated_count(value: Any, least: int) -> int | None:
+    """A whole number of at least ``least``; ``None`` where none is stated."""
+    if value is None or value == "":
+        return None
     n = _js_number(value)
-    return max(1, math.floor(n)) if _is_finite(n) else fallback
+    return max(least, math.floor(n)) if _is_finite(n) else None
 
 
 def normalize_rolling_config(config: dict[str, Any]) -> dict[str, Any]:
-    """Port of ``normalizeRollingConfig`` (rolling.ts).
-
-    A non-numeric ``overlapSnapshots`` is NaN in the browser (serialised as ``null``);
-    here it is treated as 0 so the result stays a valid config.
-    """
-    horizon = _clamp_positive_int(config.get("horizonSnapshots"), 168)
-    overlap_raw = _js_number(config.get("overlapSnapshots", _MISSING))
-    overlap_floor = math.floor(overlap_raw) if _is_finite(overlap_raw) else 0
-    overlap = max(0, min(overlap_floor, horizon - 1))
+    """Port of ``normalizeRollingConfig`` (rolling.ts). A count that is not stated stays ``None``: a run that needs it is refused."""
+    horizon = _stated_count(config.get("horizonSnapshots"), 1)
+    overlap = _stated_count(config.get("overlapSnapshots"), 0)
+    if horizon is not None and overlap is not None:
+        overlap = min(overlap, horizon - 1)
     out = dict(config)
     out.update(
         {
             "horizonSnapshots": horizon,
             "overlapSnapshots": overlap,
-            "stepSnapshots": max(1, horizon - overlap),
+            "stepSnapshots": None if horizon is None or overlap is None else max(1, horizon - overlap),
         }
     )
     return out
 
 
 def normalize_sampling_config(config: dict[str, Any]) -> dict[str, Any]:
-    """Port of ``normalizeSamplingConfig`` (sampling.ts)."""
-
-    def count(key: str, fallback: float, least: int) -> Any:
-        """A field that is stated as ``None`` was emptied and stays empty; the run then takes its default (``fill_unset``)."""
-        raw = config.get(key, _MISSING)
-        if raw is None:
-            return None
-        n = _js_number(raw)
-        return _js_floor(max(least, math.floor(n if (_is_finite(n) and n != 0) else fallback)))
-
+    """Port of ``normalizeSamplingConfig`` (sampling.ts). What is not stated stays ``None``: a run that needs it is refused."""
     mode = config.get("mode")
     out = {
         "enabled": _truthy(config.get("enabled")),
-        "mode": mode if mode in ("gap", "average") else "count",
-        "blockSize": count("blockSize", 168, 1),
-        "blockCount": count("blockCount", 4, 1),
-        "gapSnapshots": count("gapSnapshots", 0, 0),
+        "mode": mode if mode in ("count", "gap", "average") else None,
+        "blockSize": _stated_count(config.get("blockSize"), 1),
+        "blockCount": _stated_count(config.get("blockCount"), 1),
+        "gapSnapshots": _stated_count(config.get("gapSnapshots"), 0),
     }
     # `scaleStartUpCosts` defaults to true in the backend, so a preset carries the key only to turn it OFF (sparse: an
     # untouched preset is byte-identical to one saved before the option existed). Same rule in sampling.ts.

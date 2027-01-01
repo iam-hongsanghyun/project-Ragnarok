@@ -688,10 +688,10 @@ export const MODULE_6_TIME: TutorialStep[] = [
     ],
     explain: [
       'Market → Structure → Horizon → Simulation window, switch Sampling from "Contiguous window" to "Sampled blocks". You '
-      + 'get a choice of shape, a block size and a block count, and a live summary reporting how many '
-      + 'steps will be solved and the weight applied.',
+      + 'get a choice of shape, a block size and a block count, all blank until you enter them, and then a '
+      + 'live summary reporting how many steps will be solved and the weight applied.',
 
-      'Try 2 blocks of 4 snapshots on the 24-hour day: 8 of 24 steps solved, weight ×3. Run it and '
+      'Choose N equal blocks and try 2 blocks of 4 snapshots on the 24-hour day: 8 of 24 steps solved, weight ×3. Run it and '
       + 'compare against the hourly reference.',
 
       'Then read the app\'s own caveat under the control, because it is the most honest sentence in the '
