@@ -1,6 +1,7 @@
 """Procurement through the tools of an agent, and the app without its folder."""
 from __future__ import annotations
 
+import io
 import os
 import shutil
 import subprocess
@@ -8,9 +9,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import pytest
 
 from backend.paths import REPO_ROOT
+from backend.results.results.history import run_store
 from backend.tests.market.procurement.test_procurement_programs import everything
 from backend.tests.market.procurement.test_procurement_run import H, a_day, close, one_hour, site_of, solve
 from backend.tests.market.procurement.test_procurement_tariff import combined
@@ -123,6 +126,36 @@ def test_several_years_through_the_tools(agent: Agent) -> None:
     found = agent.result("procurement", **ON, **years)["result"]["procurement"]
     check_combined(found["sites"][0], found["total"], costs)
     assert [p["weight"] for p in found["periods"]] != [5, 5] and found["sites"][0]["offers"][0]["countedTo"] == 2034
+
+
+def test_cases_side_by_side_their_report_and_the_risk_through_the_tools(agent: Agent) -> None:
+    """The day of test_the_same_day_through_the_tools as it is, without the contract (3 MW of 30, 70, 70, 70 instead of 45) and without the battery (2 MW from night to day)."""
+    agent.open(a_day())
+    assert "cvar_level is missing" in " ".join(rows(agent, "scenarios", {"scenario": "dear", "price_factor": 2})["problems"])
+    rows(agent, "risk", {"risk": "R", "cvar_level": 0.5})
+    without_contract = [{"sheet": "RAGNAROK_BuyOffers", "name": "offer=base", "column": "active", "value": "no"}]
+    without_battery = [{"sheet": s, "name": n, "column": "active", "value": False} for s, n in (("links", "charge"), ("links", "discharge"), ("stores", "cells"))]
+    names = []
+    for label, changes in (("as offered", []), ("no contract", without_contract), ("no battery", without_battery)):
+        job = agent.call("submit_solve", scenario={"label": label}, options={**ON, "modelOverrides": changes}, wait=False, confirm=True)
+        names.append(agent.found[job["jobId"]].run_name)
+    found = agent.call("compare_procurement_cases", run_names=names)
+    by = {(r["part"], r["item"]): r for r in found["rows"]}
+    w = H / 4
+    close(by["total", "Total cost"]["change"], [0, 180 * w, 80 * w])
+    close(by["signed", "base"]["values"], [3, 0, 3])
+    assert by["equipment", "cells"]["values"] == [12, 12, 0] and by["energy", "Power used"]["change"] == [0, 0, 0]
+    close(by["peak", "Highest power through the meter"]["values"], [12, 12, 10])
+    close(by["risk", "Plan: CVaR at 0.5"]["change"], [0, 180 * w, 80 * w])
+    assert [c["label"] for c in found["cases"]] == ["as offered", "no contract", "no battery"]
+    report = agent.call("get_report", run_name=names[0], perspective="procurement", compare=names[1:])
+    parts = {s["id"]: s["blocks"] for s in report["sections"]}
+    assert {"purchase-plan", "purchase-bill", "purchase-cases", "purchase-risk", "purchase-inputs", "purchase-limits"} <= set(parts)
+    total = next(r for r in parts["purchase-cases"][0]["rows"] if r["item"] == "Total cost")
+    assert total["d1"] == f"{180 * w:,.0f}" and [c["label"] for c in parts["purchase-cases"][0]["columns"]][2:5] == ["as offered", "no contract", "no battery"]
+    assert "There is no stored run 'x'" in agent.fails("compare_procurement_cases", run_names=[names[0], "x"])
+    book = pd.read_excel(io.BytesIO(run_store.run_to_xlsx(names[0]) or b""), sheet_name="RAGNAROK_ResultProcurement")
+    close(book.loc[book["item"] == "Total cost", "value"], [found["rows"][0]["values"][0]])
 
 
 def test_the_app_runs_without_the_folder(tmp_path: Path) -> None:

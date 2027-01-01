@@ -780,14 +780,14 @@
     {
       "id": "procurement",
       "function": "market/procurement",
-      "items": ["procurementSite", "procurementEquipment", "procurementOffers", "procurementTariffs", "procurementTarget", "procurementPrograms", "procurementResult"],
+      "items": ["procurementSite", "procurementEquipment", "procurementOffers", "procurementTariffs", "procurementTarget", "procurementPrograms", "procurementRisk", "procurementResult"],
       "label": "Procurement",
       "reason": "The purchase plan of a buyer is not yet user-confirmed.",
-      "sheets": ["RAGNAROK_BuySites", "RAGNAROK_BuyOffers", "RAGNAROK_BuyTariffs", "RAGNAROK_BuyTargets", "RAGNAROK_BuyPrograms", "RAGNAROK_BuySeries"],
+      "sheets": ["RAGNAROK_BuySites", "RAGNAROK_BuyOffers", "RAGNAROK_BuyTariffs", "RAGNAROK_BuyTargets", "RAGNAROK_BuyPrograms", "RAGNAROK_BuyRisk", "RAGNAROK_BuyScenarios", "RAGNAROK_BuySeries"],
       "options": ["procurementConfig"],
       "studies": ["procurement"],
-      "routes": ["GET /api/procurement/tables", "POST /api/procurement/site", "POST /api/procurement/heat", "POST /api/procurement/rows", "POST /api/procurement/series"],
-      "mcp_tools": ["get_procurement", "make_procurement_site", "add_procurement_heat", "set_procurement_rows", "set_procurement_series"]
+      "routes": ["GET /api/procurement/tables", "POST /api/procurement/site", "POST /api/procurement/heat", "POST /api/procurement/rows", "POST /api/procurement/series", "GET /api/procurement/compare"],
+      "mcp_tools": ["get_procurement", "make_procurement_site", "add_procurement_heat", "set_procurement_rows", "set_procurement_series", "compare_procurement_cases"]
     },
     {
       "id": "market-capacity",

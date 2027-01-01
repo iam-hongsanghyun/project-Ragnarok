@@ -254,6 +254,7 @@ TOOL_ORDER: tuple[str, ...] = (
     "make_procurement_site",
     "set_procurement_rows",
     "set_procurement_series",
+    "compare_procurement_cases",
     "set_carbon_price",
     "set_carbon_schedule",
     "delete_carbon_schedule",

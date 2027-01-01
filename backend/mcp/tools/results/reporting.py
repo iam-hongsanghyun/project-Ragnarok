@@ -20,10 +20,10 @@ async def list_report_perspectives() -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="Assemble the deterministic report document for a stored run under a perspective (run_name may be 'latest'). Sections carry KPI, chart, table and templated-narrative blocks read verbatim from the stored solve payload. When authoring prose around a report, keep every figure exactly as this document states it — write narrative, never numbers.",
+    description="Assemble the deterministic report document for a stored run under a perspective (run_name may be 'latest'). Sections carry KPI, chart, table and templated-narrative blocks read verbatim from the stored solve payload. When authoring prose around a report, keep every figure exactly as this document states it — write narrative, never numbers. perspective procurement: a run that solved the site of a buyer has its inputs, purchase plan, bill, risk and limits there; compare = names of other such runs shown beside it as cases.",
 )
-async def get_report(run_name: str, perspective: str) -> Any:
-    return await get_client().get_report(run_name, perspective)
+async def get_report(run_name: str, perspective: str, compare: list[str] | None = None) -> Any:
+    return await get_client().get_report(run_name, perspective, compare)
 
 
 # Tool areas (see catalogue.py).

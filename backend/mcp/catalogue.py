@@ -960,6 +960,8 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_BuyTariffs": ("procurement: lines of the retail tariff", ("get_procurement", "set_procurement_rows")),
     "RAGNAROK_BuyTargets": ("procurement: renewable targets of a site", ("get_procurement", "set_procurement_rows")),
     "RAGNAROK_BuyPrograms": ("procurement: programs that pay own equipment", ("get_procurement", "set_procurement_rows")),
+    "RAGNAROK_BuyRisk": ("procurement: risk: scenarios to draw, CVaR level, weight of risk", ("get_procurement", "set_procurement_rows")),
+    "RAGNAROK_BuyScenarios": ("procurement: scenarios the user states", ("get_procurement", "set_procurement_rows")),
     "RAGNAROK_BuySeries": ("procurement: hourly prices and profiles", ("get_procurement", "set_procurement_series")),
     "RAGNAROK_FlexDemand": ("flexible demand: reduce, shift, move between sites", ("list_flex_demand", "set_flex_demand", "remove_flex_demand")),
     "RAGNAROK_FlexDemandMin": ("lowest power of a flexible demand by hour (MW)", ("get_sheet_page", "edit_sheet", "list_flex_demand")),

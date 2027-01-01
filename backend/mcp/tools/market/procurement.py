@@ -1,7 +1,7 @@
 """Procurement tools: the site of a buyer, its offers and its tariff.
 
 Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``. The run is an ordinary ``submit_solve``; its result is read with
-``get_study_result(study='procurement')``. ``optimize_procurement`` is another tool: a hedging mix over one price series, without a model.
+``get_study_result(study='procurement')``.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ async def _post(path: str, body: dict[str, Any]) -> Any:
 
 
 @mcp.tool(annotations=_RO, description=(
-    "Read the procurement of a buyer (a factory, a data centre): its sites, the offers made to it, its retail tariffs, its renewable targets, the programs that pay its equipment, the price series, and the energy price of each tariff by month, day and hour (tariffByHour; without levies, and of tiers the lowest). "
+    "Read the procurement of a buyer (a factory, a data centre): its sites, the offers made to it, its retail tariffs, its renewable targets, the programs that pay its equipment, its risk and stated scenarios, the price series, and the energy price of each tariff by month, day and hour (tariffByHour; without levies, and of tiers the lowest). "
     "problems = what is missing or wrong in the rows; columns = every column with its meaning and unit; enabled = whether a run solves the site (options.procurementConfig.enabled). "
     "check=true also reads the tables as a run would: the site taken out of the model, every price and profile on the snapshots of the run window; check.ready says whether submit_solve will accept it."))
 async def get_procurement(check: bool = False) -> Any:
@@ -79,10 +79,10 @@ async def add_procurement_heat(
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Set or delete rows of the procurement tables. table = sites | offers | tariffs | targets | programs. A row changes the one with the same name (offers: offer; sites: site; tariffs: tariff and line; targets: target; programs: program) and keeps the columns it does not state; "
-    "remove: true deletes it; replace=true makes the list the whole table.\n"
+    "Set or delete rows of the procurement tables. table = sites | offers | tariffs | targets | programs | risk | scenarios. A row changes the one with the same name (offers: offer; sites: site; tariffs: tariff and line; targets: target; programs: program; risk: risk; scenarios: scenario) and keeps the columns it does not state; "
+    "remove: true deletes it; replace=true makes the list the whole table. active = no leaves a row out of a run (offers, tariffs, targets, programs, risk, scenarios): a case such as 'without the PPA'.\n"
     "offers: {offer, kind: delivered (energy arrives) | settled (money only, against the market price) | certificate (proof of renewable energy for a target: price, optional max_mwh a year, no structure or max_mw), structure, max_mw [MW]} and what the structure needs, fixed: price; index: the market price plus margin; floor: price; cap: cap_price; collar: price and cap_price; premium on top of the last three [currency/MWh]. Optional: "
-    "signed yes (in force with max_mw), min_mw, lot_mw, profile (a generator, a series or 24 factors; blank = every hour the same), "
+    "signed yes (in force with max_mw), side (settled only: buy or sell, blank = buy), min_mw, lot_mw, profile (a generator, a series or 24 factors; blank = every hour the same), "
     "take_share (share paid for even if not taken, 0 to 1), excess_share (share of the market price for output the site does not use), delivery_charge [currency/MWh], fixed_cost [currency/MW/year], seller, renewable (yes = counts in a target), energy (power or gas), site, choose_one (name of a group: at most one of its offers is signed, such as two terms of one seller). "
     "Years of an offer: start_from (first year in which it can begin; signed = the year it began, also before the run; blank = the first year of the run), start_to (last year in which it can begin; the run picks one modelled year and signs it once), "
     "term_years (blank = no end), indexation (change a year of price, cap_price, margin and premium, 0.02 = 2 %) with price_year = the year the prices are entered for (blank = the year it begins).\n"
@@ -97,7 +97,11 @@ async def add_procurement_heat(
     "shortfall_price [currency/MWh missing] (blank = it must be met, and a run that cannot says how much can be reached), site, year (the modelled year it holds in, so a share can rise by rows; blank = every year). Own equipment counts when the column renewable of its row or of its carrier says yes.\n"
     "programs: {program, call_hours [h] = the longest call}, and available_price with available_per (hour | month | year) [currency/MW kept ready] and / or delivered_price [currency/MWh]. Optional: max_mw, months, days, hours (when it can be called), "
     "calls (a series: share of the promised power called in each hour; blank = only kept ready, nothing is delivered), most_calls, rest_hours, penalty [currency/MWh not delivered] (blank = every call must be met), equipment (names; blank = all), site. Promised power is not used in the same hour to lower the peak or move energy.\n"
-    "Read the result with get_study_result(study='procurement'): offers, bill, bills (power, gas), demand (by month), targets (share by year, month and hour), programs, tariffs (the bill and the total under each), equipment, compared (against today's equipment, for a site with gas), notes. "
+    "risk (one row; the cost of the plan in many scenarios of the market price, and the mix at each level of risk): {risk (a name), cvar_level [0 to below 1]: 0.9 = mean of the worst tenth}, and scenarios (how many are drawn from the days of the run) or rows of the table scenarios, or both. Optional: risk_weight (one or several numbers 0 to 1, comma: a mix for each; blank = only the plan), "
+    "cvar_most [currency] (one or several: the mix of least expected cost within each), seed (blank = 7), block_hours (blank = 24), draws (price: only the market price of the drawn day | all: its load, output and operation too; blank = price), price_spread, gas_price_spread, load_spread, volume_spread (standard deviation of the level as a share, blank = 0). "
+    "The operation of the own equipment stays as planned in every scenario: a battery or a heat pump does not react. Groups, least sizes, lots, signed contracts, targets and take-or-pay hold in every mix.\n"
+    "scenarios: {scenario} and price_factor, price_adder, gas_price_factor, gas_price_adder, load_factor, volume_factor (blank = no change). All scenarios, drawn and stated, count the same.\n"
+    "Read the result with get_study_result(study='procurement'): offers, bill, bills (power, gas), demand (by month), targets (share by year, month and hour), programs, tariffs (the bill and the total under each), equipment, compared (against today's equipment, for a site with gas), risk (plan, mixes, scenarios, offers), table (every figure as one flat list), notes. "
     "Several years: give the run investment periods (pathwayConfig); each period is its first year, repeated, and a contract in force at its start counts for all of it. Costs are then present values with the objective weights of the periods "
     "(undiscounted beside them), and sites[].years has offers in force, bill, equipment and targets by year; offers state start, end and countedTo. Own equipment by year: build_year, lifetime and capital_cost of its row. The answer lists in problems what a stored row still lacks. Prices and quantities come from the user; never invent one."))
 async def set_procurement_rows(table: str, rows: list[dict[str, Any]], replace: bool = False, confirm: bool = False) -> Any:
@@ -119,6 +123,15 @@ async def set_procurement_series(
     return await _post("/api/procurement/series", body)
 
 
+@mcp.tool(annotations=_RO, description=(
+    "Cases of a buyer side by side, such as today, without the PPA, without the battery: what is signed, the cost of each line, own equipment, renewable share, highest power, CO2 where its factors are stated, and risk. "
+    "run_names = stored runs that solved the site, the first is what the others are compared with (values, and change from the first). To make a case: change the rows (active = no on an offer or a tariff) or give submit_solve options.modelOverrides "
+    "[{sheet: RAGNAROK_BuyOffers, name: 'offer=PPA', column: active, value: no}], or for own equipment [{sheet: storage_units, name: battery, column: active, value: false}], and name the run with its label. "
+    "The same table is in get_report(perspective='procurement', compare=[...])."))
+async def compare_procurement_cases(run_names: list[str]) -> Any:
+    return await get_client()._get("/api/procurement/compare", {"runs": ",".join(run_names)})
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
     "get_procurement": "procurement",
@@ -126,4 +139,5 @@ declare_areas({
     "add_procurement_heat": "procurement",
     "set_procurement_rows": "procurement",
     "set_procurement_series": "procurement",
+    "compare_procurement_cases": "procurement",
 })
