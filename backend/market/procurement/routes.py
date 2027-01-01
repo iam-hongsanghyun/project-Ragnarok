@@ -5,6 +5,7 @@
 * ``POST /api/procurement/heat`` - give a site its heat demand and its present boiler
 * ``POST /api/procurement/rows`` - set or delete rows of a table
 * ``POST /api/procurement/series`` - set or delete a series of prices or output
+* ``GET  /api/procurement/compare`` - stored runs of a site side by side
 
 A run with ``options.procurementConfig.enabled`` solves the site; its result is the block ``procurement``.
 """
@@ -18,13 +19,15 @@ from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
 
-from . import edit, resolve, site
+from . import edit, figures, resolve, site
 from .hooks import is_on
-from .tables import COLUMNS, OFFERS, PROGRAMS, SERIES, SITES, TARGETS, TARIFFS
+from .tables import COLUMNS, SERIES
 
 model_store = use("session.model_store")
 load_system_defaults = use("project_settings.load_system_defaults")
 run_settings = use("scenarios.run_settings")
+run_store = use("history.run_store")
+run_currency = use("utils.currency")
 
 router = APIRouter(tags=["procurement"])
 
@@ -48,7 +51,7 @@ def procurement_tables(session_id: str = "default", check: bool = False) -> dict
     """The tables and their problems. ``check``: as a run would read them, with the site taken out of the model and the window of the project's run."""
     model = _model(session_id, whole=check)
     _, options = run_settings.complete(model_store.get_app_state(session_id), None, None)
-    out = {**edit.summary(model), "enabled": is_on(options), "columns": {"sites": COLUMNS[SITES], "offers": COLUMNS[OFFERS], "tariffs": COLUMNS[TARIFFS], "targets": COLUMNS[TARGETS], "programs": COLUMNS[PROGRAMS]}}
+    out = {**edit.summary(model), "enabled": is_on(options), "columns": {table: COLUMNS[sheet] for table, sheet in edit.TABLES.items()}}
     if check:
         out["check"] = {"ready": True, "problems": [], "notes": []}
         try:
@@ -119,7 +122,7 @@ def _made(body: NewSite | NewHeat, make: Callable[..., Any]) -> dict[str, Any]:
 
 class Rows(BaseModel):
     sessionId: str = "default"
-    table: str  # sites | offers | tariffs | targets | programs
+    table: str  # sites | offers | tariffs | targets | programs | risk | scenarios
     rows: list[dict[str, Any]]
     #: The given rows are the whole table.
     replace: bool = False
@@ -153,3 +156,23 @@ def procurement_series(body: OneSeries) -> dict[str, Any]:
         raise _bad(exc) from exc
     model_store.merge_series_sheets(body.sessionId, {SERIES: rows})
     return {"sheet": SERIES, "series": edit.series_summary({SERIES: rows})}
+
+
+@router.get("/api/procurement/compare")
+def procurement_compare(runs: str) -> dict[str, Any]:
+    """Cases side by side. ``runs``: names of stored runs, separated by a comma; the first is what the others are compared with."""
+    names = list(dict.fromkeys(n.strip() for n in runs.split(",") if n.strip()))
+    if len(names) < 2:
+        raise HTTPException(status_code=400, detail="Give at least 2 runs.")
+    try:
+        return figures.compare([case_of(n) for n in names])
+    except ValueError as exc:
+        raise _bad(exc) from exc
+
+
+def case_of(name: str) -> dict[str, Any]:
+    """A stored run as a case of :func:`.figures.compare`. Raises ``ValueError`` when it is not there."""
+    found = run_store.get_run_analytics(name) if run_store.run_exists(name) else None
+    if found is None:
+        raise ValueError(f"There is no stored run {name!r}.")
+    return {"run": name, "label": found.get("label") or name, "currency": run_currency.of_run(found.get("options")), "procurement": (found.get("result") or {}).get("procurement")}

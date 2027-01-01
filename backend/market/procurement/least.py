@@ -21,7 +21,7 @@ from typing import Any
 
 import numpy as np
 
-from .flows import OFFER, PROGRAM
+from .flows import OFFER, PROGRAM, Solution
 
 _log = logging.getLogger(__name__)
 #: Part of the cost that the second solve may add, for rounding.
@@ -50,14 +50,12 @@ def take_least(run: Any, *, solver_name: str, solver_options: dict[str, Any] | N
     terms = [m[variable].sel({m[variable].dims[0]: name}, drop=True) for variable, name, _ in sizes]
     if not any(float(t.solution) > 1e-6 for t in terms) or m.is_quadratic:
         return ""
-    cost, least = m.objective.expression, float(m.objective.value)
-    found = {name: v.solution.copy() for name, v in m.variables.items()}
-    duals = {name: m.constraints[name].dual.copy() for name in m.constraints if _has_dual(m.constraints[name])}
+    kept = Solution(m)
     added = [_COST]
-    m.add_constraints(cost <= least + ROUNDING * max(abs(least), 1.0), name=_COST)
+    m.add_constraints(kept.cost <= kept.least + ROUNDING * max(abs(kept.least), 1.0), name=_COST)
     for name in (x for x in m.binaries if x not in run.choices_of_year):
         added.append(f"{_CHOICE}_{name}")
-        m.add_constraints(1.0 * m.variables[name] == np.round(found[name]), name=added[-1])
+        m.add_constraints(1.0 * m.variables[name] == np.round(kept.values[name]), name=added[-1])
     weighed = [float(a) * t for t, (_, _, a) in zip(terms, sizes, strict=True)]
     m.objective.expression = sum(weighed[1:], weighed[0])
     try:
@@ -65,25 +63,15 @@ def take_least(run: Any, *, solver_name: str, solver_options: dict[str, Any] | N
     except Exception as exc:  # noqa: BLE001 - the plan of the first solve is never lost to this step
         status, condition = "error", str(exc)
     m.remove_constraints(added)
-    m.objective.expression = cost
-    m.objective.set_value(least)
+    kept.objective()
     good = str(status) == "ok"
     _log.info("procurement: least sizes of %d - status=%s condition=%s", len(sizes), status, condition)
     if not good:
-        for name, values in found.items():
-            m.variables[name].solution = values
-    for name, values in duals.items():
-        m.constraints[name].dual = values
-    if good:
+        kept.restore()
+    else:
+        kept.prices()
         prices = n.buses_t.marginal_price.copy()
         n.optimize.assign_solution()
         n.optimize.post_processing()  # divides the prices by the weights, which the first solve has done
         n.buses_t.marginal_price.loc[:, :] = prices
     return "" if good else FAILED.format(said=condition)
-
-
-def _has_dual(constraint: Any) -> bool:
-    try:
-        return constraint.dual is not None
-    except AttributeError:
-        return False

@@ -79,6 +79,11 @@ class ProcurementRun:
         self.today: dict[str, dict[str, Any]] = {}  # site -> its summary in that reference, or why there is none
         #: Site -> tariff -> what a solve with it gave: ``cost`` [currency], up to a constant that is the same for all, and ``drawn`` (:class:`.tariff.Drawn`).
         self.compared: dict[str, dict[str, dict[str, Any]]] = {}
+        self.asked: Any = None  # (row of the table of risk, stated scenarios), when there is one
+        self.risk_found: dict[str, Any] | None = None  # the block of :mod:`.risk`
+        self.off: list[str] = []  # names of the rows with active = no
+        self.solver: dict[str, Any] = {}  # what the run was solved with
+        self.unused_variables: list[tuple[str, str]] = []  # (variable, offer and year) of energy that is paid for and not taken
         self._most: dict[Key, np.ndarray] = {}
         self._peak_worth: dict[Key, np.ndarray] = {}  # site and energy -> what 1 MW through the meter adds to the demand charge by snapshot [currency/MWh]
         self._on_meter: dict[Key, list[tuple[str, np.ndarray]]] = {}  # site and energy -> the constraints of a peak that counts all power through the meter
@@ -179,6 +184,7 @@ class ProcurementRun:
         p, size = "Generator-p", "Generator-p_nom"
 
         extra: list[Any] = []
+        self.unused_variables = []
         sold: dict[str, Any] = {}
         for i, x in enumerate(self.offers(resale=True)):
             name = OFFER + x.label
@@ -190,6 +196,7 @@ class ProcurementRun:
             for year in x.years:
                 tag, hours = f"{i}{self.axis.tag(year)}", self.hours * year.at
                 u = m.add_variables(lower=0.0, name=f"{_UNUSED}_{tag}")
+                self.unused_variables.append((f"{_UNUSED}_{tag}", f"{x.label}{self.axis.tag(year)}"))
                 paid = (of(p, name) * over_time(hours)).sum()
                 if x.label in sold:
                     paid = paid + (sold[x.label] * over_time(hours)).sum()
@@ -327,7 +334,7 @@ class ProcurementRun:
             self.resold[x.label] = np.maximum(np.asarray(m.variables[f"{RESALE}_{i}"].solution, dtype=float), 0.0)
         for x in self.offers():
             if self.size_is_free(x):  # the solver keeps to its tolerance: take the noise off
-                n.generators.loc[OFFER + x.label, "p_nom_opt"] = self._least_size(x)
+                n.generators.loc[OFFER + x.label, "p_nom_opt"] = self.least_size(x, self.power(OFFER + x.label) + self.resold.get(x.label, 0.0))
         for x in self.offers(take=True):
             used = self.power(OFFER + x.label) + self.resold.get(x.label, 0.0)
             due = np.array([x.offer.take_share * float((self.hours * y.at) @ x.profile) * self.size(x) for y in self.axis.years])
@@ -336,9 +343,9 @@ class ProcurementRun:
         for name in n.generators.index[n.generators.index.str.startswith((TARIFF, EXPORT))]:
             n.generators.loc[name, "p_nom_opt"] = float(self.power(name).max(initial=0.0))
 
-    def _least_size(self, x: OfferRun) -> float:
+    def least_size(self, x: OfferRun, used: np.ndarray) -> float:
         """The smallest power that carries what was taken, within the least power and the lots of the offer [MW]."""
-        o, used = x.offer, self.power(OFFER + x.label) + self.resold.get(x.label, 0.0)
+        o = x.offer
         on = x.profile > 0
         need = float((used[on] / x.profile[on]).max(initial=0.0))
         if need <= 1e-6 * o.max_mw:
@@ -416,7 +423,7 @@ class ProcurementRun:
     # ── the price at which an offer would be taken ───────────────────────────
 
     def break_even(self, run: SiteRun, x: OfferRun) -> float | None:
-        r"""The change of price at which an offer that is not taken would begin to be [currency/MWh, at most 0]; ``None`` = its profile is 0.
+        r"""The change of price at which an offer that is not taken would begin to be [currency/MWh, at most 0; at least 0 for a contract the site sells]; ``None`` = its profile is 0.
 
         Algorithm:
             $$ \delta^* = \max_{Y} \frac{\sum_{t \le Y} w_t g_t m_t - (\theta G - Y)^+ \bar P - n f}{\max(Y, \theta G)}, \qquad m_t = \max(\lambda_t - P_t - c,\; \epsilon \pi_t - P_t) $$
@@ -435,6 +442,8 @@ class ProcurementRun:
         found = [(value, per) for value, per in found if (per > 0).any()]
         if not found:
             return None
+        if x.offer.sold:  # a higher price is worth more: it is taken when the price rises to this
+            return -min(0.0, sum(float(v[0]) for v, _ in found) / sum(float(p[0]) for _, p in found))
         shift = min(float(np.max(value[per > 0] / per[per > 0])) for value, per in found)
         for _ in range(sum(len(v) for v, _ in found) + 1 if len(found) > 1 else 0):
             best = [int(np.argmax(value - shift * per)) for value, per in found]

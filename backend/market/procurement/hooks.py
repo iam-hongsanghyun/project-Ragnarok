@@ -8,9 +8,9 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
-from . import bill, choice, least, resolve, site, solve
+from . import bill, choice, least, resolve, risk, site, solve
 from .series import realign
-from .tables import ENERGIES, OPTION, SERIES, SITES, has_rows, rows_of
+from .tables import ENERGIES, OPTION, SERIES, SITES, has_rows, read, rows_of
 from .years import Axis
 
 mh = use("hook_registry.module_hooks")
@@ -70,6 +70,10 @@ def _build(ctx: mh.RunContext) -> None:
         n = ctx.network
         time = Axis.of_network(n)
         run = solve.ProcurementRun(n, resolve.on(ctx.model or {}, time), time)
+        tables = read(ctx.model)
+        run.off = tables.off
+        if tables.risk:
+            run.asked = (tables.risk, tables.cases)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     setattr(ctx.network, ATTR, run)
@@ -86,6 +90,8 @@ def _constraints(ctx: mh.RunContext) -> Any:
         return None
     try:
         run.prepare()
+        if run.asked:
+            risk.refuse(risk.Risks(run, *run.asked))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     if _chooses(run) and (ctx.oo.iterative_expansion or ctx.oo.two_stage):
@@ -119,8 +125,10 @@ def _tariffs(ctx: mh.RunContext, solve_kwargs: dict[str, Any]) -> tuple[str, str
 def _least(ctx: mh.RunContext, solve_kwargs: dict[str, Any]) -> dict[str, Any]:
     """The least of the sizes that cost nothing, by a second solve."""
     run = _run(ctx)
-    if run is not None and (said := least.take_least(run, **solve_kwargs)):
-        ctx.notes.append(said)
+    if run is not None:
+        run.solver = solve_kwargs
+        if said := least.take_least(run, **solve_kwargs):
+            ctx.notes.append(said)
     return {}
 
 
@@ -128,8 +136,23 @@ def _costs(ctx: mh.RunContext) -> dict[str, Any]:
     run = _run(ctx)
     if run is not None:
         run.collect()
+        if run.asked:
+            run.risk_found = _risk(ctx, run)
         ctx.objective_terms += run.objective_terms()
     return {}
+
+
+def _risk(ctx: mh.RunContext, run: solve.ProcurementRun) -> dict[str, Any] | None:
+    """The plan and the mixes in the scenarios. A finished plan is never lost to it."""
+    try:
+        risks = risk.Risks(run, *run.asked)  # the tariff of a group is known now
+        plan = bill.results(run)
+        found = risks.mixes(plan["total"], **run.solver)
+        return risks.result(found, {o["offer"]: o["cost"] for s in plan["sites"] for o in s["offers"] if o["kind"] != "certificate"})
+    except Exception as exc:  # noqa: BLE001
+        _log.exception("procurement risk failed")
+        ctx.notes.append(f"Procurement: the risk of the plan could not be worked out: {exc}")
+        return None
 
 
 def _study(ctx: mh.RunContext) -> dict[str, Any]:

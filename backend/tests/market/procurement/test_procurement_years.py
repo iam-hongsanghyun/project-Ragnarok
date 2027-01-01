@@ -9,6 +9,7 @@ import pytest
 from backend.market.procurement.edit import set_series, summary
 from backend.market.procurement.series import realign
 from backend.market.procurement.tables import PROGRAMS, SERIES, TARGETS
+from backend.tests.market.procurement.test_procurement_heat import GAS, heated, with_pump
 from backend.tests.market.procurement.test_procurement_run import (
     SITE,
     TARIFF,
@@ -201,3 +202,20 @@ def test_a_run_of_one_year_takes_the_prices_and_contracts_of_its_year() -> None:
     site = site_of(solve(one_hour(*offers, tariff=[{**TARIFF, "change": 0.1, "price_year": 2028}])))
     close(site["total"], 10 * 50 * 1.21 * H)
     assert [o["takenAtReason"] for o in site["offers"]] == ["It began in 2015 and ended after 10 years, and the run models 2030.", "It can begin in 2033, and the run models 2030."]
+
+
+def test_gas_over_two_periods_and_a_heat_pump_that_can_stand_from_the_second() -> None:
+    """9 MW of heat from 10 MW of gas at 40, rising 5 % a year, or from 3 MW of power at 50 with a pump that costs 100 a MW and hour: 450 an hour. In 2035 gas costs 510.5."""
+    gas = {**GAS, "change": 0.05, "price_year": 2030}
+    result = solve(with_pump(heated(one_hour(tariff=[TARIFF, gas])), build_year=2035, lifetime=20, capital_cost=100 * H), **over_years(2030, 2035, stands=5, rate=RATE))
+    site = site_of(result)
+    costs = [(500 + 400) * H, (500 + 150 + 300) * H]
+    close([y["total"] for y in site["years"]], costs)
+    close([site["total"], result["runMeta"]["totalCost"]], [worth(2030) * costs[0] + worth(2035) * costs[1]] * 2)
+
+
+def test_a_tariff_line_that_holds_only_between_the_years_of_the_run_is_said() -> None:
+    between = {"tariff": "T", "line": "levy of 2032", "part": "fixed", "price": 100, "from_year": 2032, "to_year": 2033}
+    result = solve(one_hour(tariff=[TARIFF, between]), **over_years(2030, 2035))
+    assert any("T levy of 2032 holds from 2032 to 2033 and does not count in this run" in n for n in result["procurement"]["notes"])
+    close(site_of(result)["total"], 2 * 500 * H)

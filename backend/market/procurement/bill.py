@@ -13,6 +13,7 @@ import pandas as pd
 
 from backend.app.hook_registry.table import use
 
+from . import figures
 from .flows import load
 from .resolve import OfferRun, SiteRun
 from .solve import EXPORT, OFFER, TARIFF, ProcurementRun
@@ -278,6 +279,8 @@ def _equipment(run: ProcurementRun, site: SiteRun, y: Year, costs: Costs) -> lis
             ends = {row[c] for c in table.columns if c == "bus" or (c.startswith("bus") and c[3:].isdigit())}
             if not ends & buses or (component == "Generator" and (name not in own or name in shed)):
                 continue
+            if not row.get("active", True):
+                continue
             chosen = bool(row[f"{size}_extendable"])
             free = chosen and float(row[f"{size}_opt"]) > 1e-6 and not _held_open(n, component, str(name)) and run.cost_of_size(component, str(name)) == 0
             stands, hours = run.stands(component, str(name)), _hours(run, y)
@@ -335,10 +338,16 @@ def _year(run: ProcurementRun, site: SiteRun, y: Year, costs: Costs) -> dict[str
     in_force = {t.energy: t.name for t in run.in_force(site)}
     return {
         "otherDemand": heat, "gasMwh": gas, "gasTariff": in_force.get(GAS, ""), "bills": {e: sum(x["cost"] for x in lines if x["energy"] == e) for e in ENERGIES}, "emissions": _emissions(run, site, y),
-        "site": site.site.name, "targets": targets, "programs": [run.programs.result(x) for x in site.programs if x.year is y], "meter": site.site.meter, "demandMwh": demand, "boughtMwh": bought, "renewableMwh": sum(x["renewableMwh"] for x in offers), "unservedMwh": unserved,
+        "site": site.site.name, "targets": targets, "programs": [run.programs.result(x) for x in site.programs if x.year is y], "meter": site.site.meter, "demandMwh": demand, "peakMw": _peak(run, site, y), "boughtMwh": bought, "renewableMwh": sum(x["renewableMwh"] for x in offers), "unservedMwh": unserved,
         "offers": offers, "bill": lines, "billTotal": bill, "equipment": equipment, "equipmentTotal": own, "total": bill + own,
         "tariff": in_force.get(POWER, ""), "demand": _demand(run, site, y), "averageCost": (bill + own) / demand if demand > 0 and not site.site.gas_bus else None, "notes": notes,
     }
+
+
+def _peak(run: ProcurementRun, site: SiteRun, y: Year) -> float:
+    """The highest power through the meter in a year [MW]: what offers deliver and what is bought under the tariff, without what is sold on."""
+    names = [*(OFFER + x.label for x in site.offers if x.offer.delivered and x.offer.energy == POWER), *(TARIFF + t.name for t in site.sold(POWER))]
+    return float(np.max(sum((run.power(g) for g in names), np.zeros(len(run.hours)))[y.at], initial=0.0))
 
 
 def _together(by_year: list[tuple[Year, list[dict[str, Any]]]], keys: tuple[str, ...]) -> list[dict[str, Any]]:
@@ -388,7 +397,7 @@ def _over_years(run: ProcurementRun, site: SiteRun, by_year: list[tuple[Year, di
         "emissions": first["emissions"] and {"tonnes": None if None in tonnes else over_all(lambda b: b["emissions"]["tonnes"]), "missing": list(dict.fromkeys(c for _, b in by_year for c in b["emissions"]["missing"]))},
         "offers": _together([(y, b["offers"]) for y, b in by_year], ("offer",)), "bill": lines, "equipment": _together([(y, b["equipment"]) for y, b in by_year], ("component", "name")),
         "targets": all_of("targets"), "programs": all_of("programs"), "demand": all_of("demand"), "averageCost": present(lambda b: b["total"]) / weighed if weighed > 0 and not site.site.gas_bus else None,
-        "undiscounted": over_all(lambda b: b["total"]), "notes": [note if len(years) == len(by_year) else f"{', '.join(years)}: {note}" for note, years in said.items()] + _terms(run, site),
+        "peakMw": max(b["peakMw"] for _, b in by_year), "undiscounted": over_all(lambda b: b["total"]), "notes": [note if len(years) == len(by_year) else f"{', '.join(years)}: {note}" for note, years in said.items()] + _terms(run, site),
         "years": [{"year": y.number, "to": y.last, "weight": y.weight, "stands": y.stands, "share": y.share,
                    **{k: block[k] for k in ("offers", "bill", "billTotal", "equipment", "equipmentTotal", "total", "demandMwh", "boughtMwh", "gasMwh", "renewableMwh", "unservedMwh", "targets")}} for y, block in by_year],
     }
@@ -417,14 +426,14 @@ def _site(run: ProcurementRun, site: SiteRun) -> dict[str, Any]:
 
 
 def _emissions(run: ProcurementRun, site: SiteRun, y: Year) -> dict[str, Any] | None:
-    """CO2 of what the site buys and burns [t], from ``co2_emissions`` of the carriers sheet: gas and power bought, and own generators. Only for a site with gas.
+    """CO2 of what the site buys and burns [t], from ``co2_emissions`` of the carriers sheet: gas and power bought, and own generators. For a site without gas only where every factor is stated.
 
     ``tonnes`` is ``None`` while a carrier that matters has no factor; ``missing`` names it. Offers and equipment that are renewable count as 0.
     """
-    if not site.site.gas_bus:
+    if not site.site.gas_bus and not site.co2:
         return None
     n, (hours, _) = run.n, _hours(run, y)
-    bought = {n.buses.at[site.site.gas_bus, "carrier"]: sum(float(hours @ run.power(g)) for g in _gas(run, site))}
+    bought = {n.buses.at[site.site.gas_bus, "carrier"]: sum(float(hours @ run.power(g)) for g in _gas(run, site))} if site.site.gas_bus else {}
     power = [*(OFFER + x.label for x in site.offers if x.offer.delivered and x.offer.energy == POWER and not x.offer.renewable), *(TARIFF + t.name for t in run.in_force(site) if t.energy == POWER)]
     meter = n.buses.at[site.site.meter, "carrier"] or "AC"
     bought[meter] = sum(float(hours @ run.power(g)) for g in power)
@@ -433,6 +442,8 @@ def _emissions(run: ProcurementRun, site: SiteRun, y: Year) -> dict[str, Any] | 
             row = n.generators.loc[g]
             bought[row["carrier"]] = bought.get(row["carrier"], 0.0) + float(hours @ run.power(g)) / (float(row["efficiency"]) or 1.0)
     missing = [str(c) for c in bought if str(c) not in site.co2]
+    if missing and not site.site.gas_bus:
+        return None  # a site without gas is not asked for factors
     return {"tonnes": None if missing else sum(mwh * site.co2[str(c)] for c, mwh in bought.items()), "missing": missing}
 
 
@@ -473,6 +484,9 @@ def results(run: ProcurementRun) -> dict[str, Any]:
     if unpaid := list(dict.fromkeys(x.program.name for _, x in run.programs.all if x.payment == 0 and run.programs.promised(x) > 0)):
         notes.append(LEAST[1].format(names=", ".join(unpaid)))
     notes += [f"The target {t.name} is for {t.year} and does not count in this run, which models {run.axis.said()}." for s in run.sites for t in s.other_targets]
+    notes += [f"{t.name} {x.name} holds {x.years_said()} and does not count in this run, which models {run.axis.said()}." for s in run.sites for t in s.tariffs for x in t.idle]
+    if run.off:
+        notes.append(f"Left out, for active is no: {', '.join(run.off)}.")
     if run.axis.several:
         notes += [*YEARS[:2], *(YEARS[2:] if any(x.demand_basis == LAST_MONTHS for x in lines) else ())]
     if run.targets.all:
@@ -487,9 +501,10 @@ def results(run: ProcurementRun) -> dict[str, Any]:
         notes.append("The tariffs of each site were compared with the other sites on their first tariff.")
     if step is not None:
         notes.append(f"The time step is {step:g} h. Shorter peaks of load and output are not seen.")
-    return {
+    block = {
         "definition": DEFINITION + (SEVERAL if run.axis.several else ""), "sites": sites, "total": sum(s["total"] for s in sites), "undiscounted": sum(s["undiscounted"] for s in sites),
         "periods": [{"year": y.number, "to": y.last, "weight": y.weight, "stands": y.stands} for y in run.axis.years] if run.axis.several else [],
         "hours": float(steps.sum()), "years": sum(y.share for y in run.axis.years), "stepHours": step,
-        "wholeNumbers": run.whole_numbers, "notes": notes,
+        "wholeNumbers": run.whole_numbers, "notes": notes, "risk": run.risk_found,
     }
+    return {**block, "table": figures.table(block)}

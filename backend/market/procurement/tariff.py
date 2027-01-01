@@ -301,6 +301,12 @@ class TariffRun:
         return [x for x in self.lines if x.part == part and x.name in names]
 
     @property
+    def idle(self) -> list[Line]:
+        """The lines that hold in no year of the run."""
+        names = {x.name for y in self.years for x in y.lines}
+        return [x for x in self.lines if x.name not in names]
+
+    @property
     def sells(self) -> bool:
         return any(y.sells for y in self.years)
 

@@ -8,7 +8,7 @@ Algorithm:
     (``results/analysis/contracts/ppa.py``): fixed K - pi, floor max(K - pi, 0), cap -max(pi - C, 0), collar both; so fixed gives K, floor max(pi, K), cap
     min(pi, C). b: premium, m: margin; K: ``price``, C: ``cap_price``; tau: energy price of the tariff.
 
-    A settled offer delivers nothing: the buyer pays h(pi) + b for each MWh of its profile, and is paid where that is below 0.
+    A settled offer delivers nothing: the buyer pays h(pi) + b for each MWh of its profile, and is paid where that is below 0. With ``side`` = sell the site is paid h(pi) + b.
 """
 from __future__ import annotations
 
@@ -37,6 +37,14 @@ def energy_price(offer: Offer, market: np.ndarray | None, count: int) -> np.ndar
         return np.full(count, offer.price)
     assert market is not None  # resolve asks for it
     return market + (offer.margin if offer.structure == FOLLOWS else payment(offer, market))
+
+
+def price_of(offer: Offer, market: np.ndarray | None, count: int) -> np.ndarray:
+    """What 1 MWh of an offer costs the site [currency/MWh]: the price of energy that is delivered, or the payment of a settled contract, turned round where the site is its seller."""
+    if not offer.settled:
+        return energy_price(offer, market, count)
+    assert market is not None  # resolve asks for it
+    return -payment(offer, market) if offer.sold else payment(offer, market)
 
 
 def holds(line: Line | Program, index: pd.Index) -> np.ndarray:

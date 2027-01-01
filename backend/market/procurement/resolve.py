@@ -309,7 +309,7 @@ def _begun(offer: Offer, on: Axis, market: np.ndarray | None, profile: np.ndarra
         here, price = sum(y.at for y in years), np.zeros(len(on.index))
         for y in years:
             priced, paid = offer.at_prices_of(index_factor(offer, start, y)), None if market is None else market[y.at]
-            price[y.at] = terms.payment(priced, paid) if offer.settled else terms.energy_price(priced, paid, int(y.at.sum()))
+            price[y.at] = terms.price_of(priced, paid, int(y.at.sum()))
         out.append(OfferRun(offer, profile * here, price, offer.excess_share * market if offer.excess_share else None, offer.name, years, start))
     if len(out) > 1:
         out = [replace(x, label=f"{offer.name}, {x.start}") for x in out]

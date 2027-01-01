@@ -601,6 +601,8 @@ TABLE: dict[str, str] = {
     "prices.hooks": "backend.results.analysis.prices.hooks",
     "prices.options": "backend.results.analysis.prices.options",
     "procurement.routes": "backend.results.analysis.contracts.procurement.routes",
+    "procurement_market.case_of": "backend.market.procurement.routes:case_of",
+    "procurement_market.compare": "backend.market.procurement.figures:compare",
     "procurement_market.routes": "backend.market.procurement.routes",
     "progress.estimate": "backend.run.queue.progress.estimate",
     "progress.parallel_parts": "backend.run.queue.progress.parallel_parts",

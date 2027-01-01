@@ -32,14 +32,14 @@ merge_rows = use("session.merge_rows")
 refuse_unknown = use("session.refuse_unknown")
 snapshot_labels = use("session.snapshot_labels")
 
-_SHORT = {"sites": "RAGNAROK_BuySites", "offers": "RAGNAROK_BuyOffers", "tariffs": "RAGNAROK_BuyTariffs", "targets": "RAGNAROK_BuyTargets", "programs": "RAGNAROK_BuyPrograms"}
+TABLES = {"sites": "RAGNAROK_BuySites", "offers": "RAGNAROK_BuyOffers", "tariffs": "RAGNAROK_BuyTariffs", "targets": "RAGNAROK_BuyTargets", "programs": "RAGNAROK_BuyPrograms", "risk": "RAGNAROK_BuyRisk", "scenarios": "RAGNAROK_BuyScenarios"}
 
 
 def sheet_of(table: str) -> str:
-    """The sheet of a table of :data:`_SHORT`."""
-    if table not in _SHORT:
-        raise ValueError(f"table is {table!r}, which is not one of {', '.join(_SHORT)}.")
-    return _SHORT[table]
+    """The sheet of a table of :data:`TABLES`."""
+    if table not in TABLES:
+        raise ValueError(f"table is {table!r}, which is not one of {', '.join(TABLES)}.")
+    return TABLES[table]
 
 
 def _clean(row: dict[str, Any]) -> dict[str, Any]:
@@ -141,7 +141,7 @@ def summary(model: dict[str, Any]) -> dict[str, Any]:
     tables = read(model)
     tariffs = list(dict.fromkeys(x.tariff for x in tables.lines))
     return {
-        **{table: _told(model, sheet) for table, sheet in _SHORT.items()},
+        **{table: _told(model, sheet) for table, sheet in TABLES.items()},
         "series": series_summary(model),
         "tariffByHour": {t: terms.by_hour([x for x in tables.lines if x.tariff == t]) for t in tariffs},
         "problems": [p.text for p in tables.problems],

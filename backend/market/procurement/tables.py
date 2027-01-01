@@ -26,6 +26,7 @@ from typing import Any
 
 SITES, OFFERS, TARIFFS, SERIES = "RAGNAROK_BuySites", "RAGNAROK_BuyOffers", "RAGNAROK_BuyTariffs", "RAGNAROK_BuySeries"
 TARGETS, PROGRAMS = "RAGNAROK_BuyTargets", "RAGNAROK_BuyPrograms"
+RISK, CASES = "RAGNAROK_BuyRisk", "RAGNAROK_BuyScenarios"
 INDEX = "snapshot"
 #: Run option: solve the sites only.
 OPTION = "procurementConfig"
@@ -48,6 +49,11 @@ PER_HOUR, PER_MONTH, PER_YEAR = "hour", "month", "year"
 AVAILABLE_PER = (PER_HOUR, PER_MONTH, PER_YEAR)
 POWER, GAS = "power", "gas"
 ENERGIES = (POWER, GAS)
+BUY, SELL = "buy", "sell"
+SIDES = (BUY, SELL)
+ONLY_PRICE, WHOLE_DAY = "price", "all"
+DRAWS = (ONLY_PRICE, WHOLE_DAY)
+ACTIVE = "no = the row is left out of the run, as if it were not entered; blank = yes"
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 #: Column -> what it means (unit in brackets). The screen, the MCP tools and the manual say the same.
@@ -68,6 +74,8 @@ OFFER_COLUMNS = {
     "energy": "power or gas (MWh of gas on the basis of the efficiencies of boiler and CHP); blank = power",
     "kind": "delivered (energy arrives), settled (money only) or certificate (proof of renewable energy, no energy)",
     "seller": "text",
+    "active": ACTIVE,
+    "side": "for a settled contract, the side the site takes: buy (pays the price, is paid the market price) or sell (the other way round); blank = buy",
     "choose_one": "group of offers of which at most one is signed; blank = no group",
     "signed": "yes = in force today with max_mw: a fact, not a choice",
     "structure": "fixed, index (market price plus margin), floor, cap or collar; a certificate has a fixed price and may leave it blank",
@@ -95,6 +103,7 @@ TARIFF_COLUMNS = {
     "tariff": "name; the lines of one tariff have the same",
     "line": "name of the line; blank = its part and number",
     "site": "site; blank = the only one",
+    "active": ACTIVE,
     "choose_one": "group of tariffs of which exactly one is taken; blank = no group",
     "energy": "power or gas, the same for all lines of a tariff; blank = power",
     "part": "energy (price per MWh), demand (price per MW of the highest power and month), fixed (price per month) or levy (share of other lines)",
@@ -118,6 +127,7 @@ TARIFF_COLUMNS = {
 TARGET_COLUMNS = {
     "target": "name",
     "site": "site; blank = the only one",
+    "active": ACTIVE,
     "share": "renewable share of all power the site uses [0 to 1]",
     "matching": "year (over the hours of the run), month (in each month) or hour (only renewable energy of the same hour counts)",
     "counts": "what counts, separated by a comma: offers, own, certificates, and sold (renewable output of these offers and own equipment that is sold, where its certificates are kept); blank = offers, own, certificates (by hour: offers, own)",
@@ -127,6 +137,7 @@ TARGET_COLUMNS = {
 PROGRAM_COLUMNS = {
     "program": "name",
     "site": "site; blank = the only one",
+    "active": ACTIVE,
     "available_price": "payment for power that is kept ready [currency/MW for each available_per]; blank = 0",
     "available_per": "what available_price is for: hour (each hour in which it can be called), month (each month in which it can be called) or year",
     "delivered_price": "payment for energy delivered in a call [currency/MWh]; blank = 0",
@@ -141,6 +152,31 @@ PROGRAM_COLUMNS = {
     "penalty": "for energy that is called and not delivered [currency/MWh]; blank = every call must be met",
     "equipment": "names of the own equipment that may take part, separated by a comma; blank = all that makes or stores power",
 }
+RISK_COLUMNS = {
+    "risk": "name; the table has one row",
+    "active": ACTIVE,
+    "cvar_level": "level of the CVaR [0 to below 1]: 0.9 = the mean cost of the worst tenth of the scenarios",
+    "risk_weight": "weight of the CVaR against the expected cost [0 to 1], one number or several separated by a comma: a mix is worked out for each; blank = only the plan is priced in the scenarios",
+    "cvar_most": "the most the CVaR may be [currency], one number or several separated by a comma: the mix of least expected cost within each",
+    "scenarios": "how many scenarios are drawn; blank = none, only those of the table scenarios",
+    "seed": "start of the random numbers, a whole number: the same one gives the same scenarios; blank = 7",
+    "block_hours": "length of the pieces of the run that are exchanged between its days [h]; blank = 24",
+    "draws": "what a drawn day brings: price (the market price; load and output stay as planned) or all (price, load, output and operation of that day together); blank = price",
+    "price_spread": "standard deviation of the level of the market price from one scenario to the next, as a share of it (0.2 = 20 %); blank = 0, only the days differ",
+    "gas_price_spread": "the same for the market price of gas; blank = 0",
+    "load_spread": "the same for the load at the meter; blank = 0, the load is as planned",
+    "volume_spread": "the same for the output of offers with a profile; blank = 0, the output is as planned",
+}
+CASE_COLUMNS = {
+    "scenario": "name",
+    "active": ACTIVE,
+    "price_factor": "the market price is multiplied by it; blank = 1",
+    "price_adder": "added to the market price after that [currency/MWh]; blank = 0",
+    "gas_price_factor": "the same for the market price of gas; blank = 1",
+    "gas_price_adder": "added to the market price of gas [currency/MWh]; blank = 0",
+    "load_factor": "the load at the meter is multiplied by it; blank = 1",
+    "volume_factor": "the output of offers with a profile is multiplied by it; blank = 1",
+}
 #: The columns of a tariff line that only some parts use.
 PART_USES = {
     ENERGY_PART: ("months", "days", "hours", "from_mwh", "to_mwh"), DEMAND_PART: ("months", "days", "hours", "demand_basis", "demand_of", "look_back_months", "floor_share", "earlier_peaks"),
@@ -149,17 +185,17 @@ PART_USES = {
 _LOOK_BACK = ("look_back_months", "floor_share", "earlier_peaks")
 #: Column -> what it is for. Known to the plan, not built yet: a value is refused, for the run could not keep it.
 LATER: dict[str, dict[str, str]] = {
-    OFFERS: {"place": "the link with Siting"}, TARIFFS: {}, SITES: {}, TARGETS: {}, PROGRAMS: {},
+    OFFERS: {"place": "the link with Siting"}, TARIFFS: {}, SITES: {}, TARGETS: {}, PROGRAMS: {}, RISK: {}, CASES: {},
 }
-COLUMNS = {SITES: SITE_COLUMNS, OFFERS: OFFER_COLUMNS, TARIFFS: TARIFF_COLUMNS, TARGETS: TARGET_COLUMNS, PROGRAMS: PROGRAM_COLUMNS}
-KEY = {SITES: ("site",), OFFERS: ("offer",), TARIFFS: ("tariff", "line"), TARGETS: ("target",), PROGRAMS: ("program",)}
-NAMES = {SITES: "site", OFFERS: "offer", TARIFFS: "tariff", TARGETS: "target", PROGRAMS: "program"}
+COLUMNS = {SITES: SITE_COLUMNS, OFFERS: OFFER_COLUMNS, TARIFFS: TARIFF_COLUMNS, TARGETS: TARGET_COLUMNS, PROGRAMS: PROGRAM_COLUMNS, RISK: RISK_COLUMNS, CASES: CASE_COLUMNS}
+KEY = {SITES: ("site",), OFFERS: ("offer",), TARIFFS: ("tariff", "line"), TARGETS: ("target",), PROGRAMS: ("program",), RISK: ("risk",), CASES: ("scenario",)}
+NAMES = {SITES: "site", OFFERS: "offer", TARIFFS: "tariff", TARGETS: "target", PROGRAMS: "program", RISK: "risk", CASES: "scenario"}
 
 _USES = {FIXED: ("price",), FOLLOWS: ("margin",), FLOOR: ("price", "premium"), CAP: ("cap_price", "premium"), COLLAR: ("price", "cap_price", "premium")}
 _NEEDS = {FIXED: ("price",), FOLLOWS: (), FLOOR: ("price",), CAP: ("cap_price",), COLLAR: ("price", "cap_price")}
 _ONLY_DELIVERED = ("take_share", "excess_share", "delivery_charge")
 #: What a certificate, which is no power, does not use.
-_NO_CERTIFICATE = ("choose_one", "cap_price", "margin", "premium", "min_mw", "max_mw", "lot_mw", "profile", "take_share", "excess_share", "delivery_charge", "fixed_cost", "start_to")
+_NO_CERTIFICATE = ("choose_one", "side", "cap_price", "margin", "premium", "min_mw", "max_mw", "lot_mw", "profile", "take_share", "excess_share", "delivery_charge", "fixed_cost", "start_to")
 _MONEY = ("price", "cap_price", "margin", "premium", "delivery_charge", "fixed_cost")
 _SIZES = ("min_mw", "max_mw", "lot_mw")
 _SHARES = ("take_share", "excess_share")
@@ -239,6 +275,7 @@ class Offer:
     term_years: float | None = None  # None = no end
     indexation: float = 0.0
     price_year: int | None = None
+    sold: bool = False  # a settled contract in which the site takes the side of the seller
 
     @property
     def dated(self) -> bool:
@@ -301,6 +338,13 @@ class Line:
     def holds_in(self, year: int | None) -> bool:
         return year is None or ((self.from_year is None or self.from_year <= year) and (self.to_year is None or year <= self.to_year))
 
+    def years_said(self) -> str:
+        """The years it holds in, in words."""
+        first, last = self.from_year, self.to_year
+        if first is not None and first == last:
+            return f"in {first}"
+        return " ".join(p for p in (f"from {first}" if first is not None else "", f"to {last}" if last is not None else "") if p)
+
     def in_year(self, year: int | None) -> Line:
         """The line with its price in a year."""
         base = self.price_year if self.price_year is not None else self.from_year
@@ -353,6 +397,37 @@ class Program:
         return len(self.months) == 12 and len(self.days) == 7 and len(self.hours) == 24
 
 
+@dataclass(frozen=True)
+class Risk:
+    """How the cost of the plan is looked at under risk; columns as in :data:`RISK_COLUMNS`."""
+
+    name: str
+    cvar_level: float
+    weights: tuple[float, ...] = ()
+    most: tuple[float, ...] = ()
+    scenarios: int = 0
+    seed: int = 7
+    block_hours: float = 24.0
+    draws: str = ONLY_PRICE
+    price_spread: float = 0.0
+    gas_price_spread: float = 0.0
+    load_spread: float = 0.0
+    volume_spread: float = 0.0
+
+
+@dataclass(frozen=True)
+class Case:
+    """A scenario the user states."""
+
+    name: str
+    price_factor: float = 1.0
+    price_adder: float = 0.0
+    gas_price_factor: float = 1.0
+    gas_price_adder: float = 0.0
+    load_factor: float = 1.0
+    volume_factor: float = 1.0
+
+
 @dataclass
 class Tables:
     sites: list[Site] = field(default_factory=list)
@@ -360,6 +435,9 @@ class Tables:
     lines: list[Line] = field(default_factory=list)
     targets: list[Target] = field(default_factory=list)
     programs: list[Program] = field(default_factory=list)
+    risk: Risk | None = None
+    cases: list[Case] = field(default_factory=list)
+    off: list[str] = field(default_factory=list)  #: names of the rows with active = no
     problems: list[Problem] = field(default_factory=list)
 
 
@@ -444,6 +522,8 @@ class _Row:
         self.problems: list[Problem] = []
         if not name:
             self.missing(NAMES[sheet], "a name")
+        if "active" in COLUMNS[sheet]:
+            self.yes("active")
         known = COLUMNS[sheet]
         for column, value in row.items():
             if blank(value) or column in known:
@@ -560,6 +640,9 @@ def _offer(row: dict[str, Any], number: int) -> tuple[Offer | None, list[Problem
         r.wrong(f"min_mw {values['min_mw']:g} is above max_mw {values['max_mw']:g}.")
     if structure == COLLAR and not blank(row.get("price")) and not blank(row.get("cap_price")) and values["price"] > values["cap_price"]:
         r.wrong(f"the floor (price {values['price']:g}) is above the cap (cap_price {values['cap_price']:g}).")
+    sold = r.word("side", SIDES, BUY) == SELL
+    if sold and kind == DELIVERED:
+        r.wrong("side is sell, and only a settled contract can be sold. Power the site sells is its export_price.")
     signed, renewable = r.yes("signed"), r.yes("renewable")
     if not signed and values["lot_mw"] > values["max_mw"] > 0:
         r.wrong(f"lot_mw {values['lot_mw']:g} is above max_mw {values['max_mw']:g}, so no lot fits.")
@@ -567,7 +650,7 @@ def _offer(row: dict[str, Any], number: int) -> tuple[Offer | None, list[Problem
     if r.problems:
         return None, r.problems
     return Offer(name=text(row["offer"]), site=text(row.get("site")), kind=kind, structure=structure, seller=text(row.get("seller")), signed=signed,
-                 renewable=renewable, profile=text(row.get("profile")), choose_one=text(row.get("choose_one")), energy=energy, **values), []
+                 renewable=renewable, profile=text(row.get("profile")), choose_one=text(row.get("choose_one")), energy=energy, sold=sold, **values), []
 
 
 def _certificate(r: _Row, row: dict[str, Any], structure: str) -> tuple[Offer | None, list[Problem]]:
@@ -660,6 +743,80 @@ def _program(row: dict[str, Any], number: int) -> tuple[Program | None, list[Pro
                    equipment=names_in(row.get("equipment")), **when, **values), []
 
 
+def _numbers(r: _Row, column: str, most: float | None = None) -> tuple[float, ...]:
+    """One number or several, separated by a comma."""
+    value = r.row.get(column)
+    if blank(value):
+        return ()
+    found = [as_number(p) for p in ([value] if as_number(value) is not None else text(value).strip("[]").split(","))]
+    if any(f is None or (most is not None and not 0 <= f <= most) for f in found):
+        r.wrong(f"{column} is {value!r}; it must be one number or several separated by a comma{'' if most is None else f', each from 0 to {most:g}'}.")
+        return ()
+    return tuple(dict.fromkeys(f for f in found if f is not None))
+
+
+def _whole(r: _Row, column: str, default: int, least: float) -> int:
+    if blank(r.row.get(column)):
+        return default
+    found = r.number(column, least=least)
+    if found != int(found):
+        r.wrong(f"{column} is {found:g}; it must be a whole number.")
+    return int(found)
+
+
+def _risk(row: dict[str, Any], number: int) -> tuple[Risk | None, list[Problem]]:
+    r = _Row(RISK, row, number)
+    level = r.number("cvar_level", needed=True, least=0.0)
+    if level >= 1:
+        r.wrong(f"cvar_level is {level:g}; it must be below 1, for the worst part of the scenarios is 1 - cvar_level.")
+    found = {
+        "weights": _numbers(r, "risk_weight", 1.0), "most": _numbers(r, "cvar_most"), "scenarios": _whole(r, "scenarios", 0, 1), "seed": _whole(r, "seed", 7, 0),
+        "block_hours": 24.0 if blank(row.get("block_hours")) else r.number("block_hours", above=0.0), "draws": r.word("draws", DRAWS, ONLY_PRICE),
+        **{c: r.number(c, least=0.0) for c in ("price_spread", "gas_price_spread", "load_spread", "volume_spread")},
+    }
+    if not found["scenarios"]:
+        r.problems += [Problem(f"{r.where}: {c} is entered, and no scenarios are drawn. Enter scenarios, or clear it.", missing=True)
+                       for c in ("draws", "block_hours", "seed", "price_spread", "gas_price_spread", "load_spread", "volume_spread") if not blank(row.get(c))]
+    return (None if r.problems else Risk(text(row["risk"]), level, **found)), r.problems
+
+
+def _case(row: dict[str, Any], number: int) -> tuple[Case | None, list[Problem]]:
+    r = _Row(CASES, row, number)
+    found = {c: 1.0 if blank(row.get(c)) else r.number(c, **({} if "price" in c else {"least": 0.0})) for c in ("price_factor", "gas_price_factor", "load_factor", "volume_factor")}
+    found |= {c: r.number(c) for c in ("price_adder", "gas_price_adder")}
+    return (None if r.problems else Case(text(row["scenario"]), **found)), r.problems
+
+
+def _read_risk(model: dict[str, Any] | None, out: Tables) -> None:
+    """The table of risk and the scenarios the user states."""
+    rows, stated = _active(model, RISK, out.off), _active(model, CASES, out.off)
+    for i, row in enumerate(stated, start=1):
+        case, problems = _case(row, i)
+        out.problems += problems
+        out.cases += [case] if case else []
+    out.problems += _twice([c.name for c in out.cases], CASES, "scenario")
+    if len(rows) > 1:
+        out.problems.append(Problem(f"{RISK} has {len(rows)} rows, and a run has one. Keep one, or set active = no for the others."))
+    if stated and not rows:
+        out.problems.append(Problem(f"{RISK} has no row, and {CASES} has scenarios: cvar_level is missing ({RISK_COLUMNS['cvar_level']}).", missing=True))
+    for i, row in enumerate(rows[:1], start=1):
+        out.risk, problems = _risk(row, i)
+        out.problems += problems
+        if out.risk and not out.risk.scenarios and not stated:
+            out.problems.append(Problem(f"{RISK}, risk {out.risk.name!r}: there are no scenarios. Enter scenarios (how many are drawn), or rows of {CASES}.", missing=True))
+
+
+def _active(model: dict[str, Any] | None, sheet: str, off: list[str]) -> list[dict[str, Any]]:
+    """The rows of a sheet that take part in a run. ``off`` takes the names of the others. A word that is neither yes nor no stays for the reading of the row."""
+    out = []
+    for row in rows_of(model, sheet):
+        if text(row.get("active")).lower() in ("no", "false", "0", "0.0"):
+            off.append(text(row.get(NAMES[sheet])) or "a row without a name")
+        else:
+            out.append(row)
+    return out
+
+
 def _demand(r: _Row) -> dict[str, Any]:
     """The columns of a demand line that say which power is paid."""
     basis, of = r.word("demand_basis", BASES), r.word("demand_of", DEMAND_OF, OF_TARIFF)
@@ -744,11 +901,12 @@ def read(model: dict[str, Any] | None) -> Tables:
         out.problems += problems
         out.sites += [site] if site else []
     offers: list[Offer] = []
-    for i, row in enumerate(rows_of(model, OFFERS), start=1):
+    for i, row in enumerate(_active(model, OFFERS, out.off), start=1):
         offer, problems = _offer(row, i)
         out.problems += problems
         offers += [offer] if offer else []
-    rows, lines = rows_of(model, TARIFFS), []
+    rows, lines = [{**r, "line": name} for r, name in zip(rows_of(model, TARIFFS), line_names(rows_of(model, TARIFFS)), strict=True)], []
+    rows = _active({TARIFFS: rows}, TARIFFS, out.off)
     for i, (row, name) in enumerate(zip(rows, line_names(rows), strict=True), start=1):
         line, problems = _line(row, i, name)
         out.problems += problems
@@ -756,17 +914,19 @@ def read(model: dict[str, Any] | None) -> Tables:
     out.problems += _twice([text(r.get("site")) for r in site_rows if text(r.get("site"))], SITES, "site")
     out.problems += _twice([o.name for o in offers], OFFERS, "offer")
     targets: list[Target] = []
-    for i, row in enumerate(rows_of(model, TARGETS), start=1):
+    for i, row in enumerate(_active(model, TARGETS, out.off), start=1):
         target, problems = _target(row, i)
         out.problems += problems
         targets += [target] if target else []
     out.problems += _twice([t.name for t in targets], TARGETS, "target")
     programs: list[Program] = []
-    for i, row in enumerate(rows_of(model, PROGRAMS), start=1):
+    for i, row in enumerate(_active(model, PROGRAMS, out.off), start=1):
         program, problems = _program(row, i)
         out.problems += problems
         programs += [program] if program else []
     out.problems += _twice([p.name for p in programs], PROGRAMS, "program")
+    _read_risk(model, out)
+    out.off = list(dict.fromkeys(out.off))
     out.problems += [Problem(f"{TARIFFS}, tariff {t!r}: the line {n!r} is there twice. Give each line a name of its own.")
                      for t, n in dict.fromkeys(k for k in [(x.tariff, x.name) for x in lines] if [(x.tariff, x.name) for x in lines].count(k) > 1)]
     names = list(dict.fromkeys(text(r.get("site")) for r in site_rows if text(r.get("site"))))

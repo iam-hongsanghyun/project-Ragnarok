@@ -45,7 +45,7 @@ from scipy.optimize import linprog
 
 from backend.app.hook_registry.table import use
 
-from .scenarios import Scenarios, generate_scenarios
+from backend.market.procurement.scenarios import Scenarios, generate_scenarios
 
 __all__ = ["KINDS", "Scenarios", "empirical_cvar", "generate_scenarios", "optimize_portfolio"]
 

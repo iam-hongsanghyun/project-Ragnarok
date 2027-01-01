@@ -1,6 +1,6 @@
 """Scenarios of a buyer's price, load and output: the series as observed, joint day-keeping resamples of it, and stress cases.
 
-Pure math, no I/O and no other part of the app: ``docs/plan-procurement.md`` moves this file to ``backend/market/procurement/``.
+Pure math, no I/O and no other part of the app.
 """
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ def generate_scenarios(
     n_bootstrap: int = 200,
     block_hours: float = 24,
     stress: list[dict[str, Any]] | None = None,
-    seed: int = 7,
+    seed: int | list[int] = 7,
     hours: np.ndarray | None = None,
 ) -> Scenarios:
     """The observed series first, then resamples of it, then the user's stress cases.

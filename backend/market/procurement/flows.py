@@ -58,6 +58,36 @@ class Problem:
         return sum((np.nan_to_num(np.asarray(self.of(t.variable, t.name).solution, dtype=float)) * t.factor for t in terms), np.zeros(len(self.index)))
 
 
+class Solution:
+    """The solution a model holds, to put back after it was solved for something else."""
+
+    def __init__(self, m: Any) -> None:
+        self.m, self.cost, self.least = m, m.objective.expression, float(m.objective.value)
+        self.values = {name: v.solution.copy() for name, v in m.variables.items()}
+        self.duals = {name: m.constraints[name].dual.copy() for name in m.constraints if _has_dual(m.constraints[name])}
+
+    def objective(self) -> None:
+        self.m.objective.expression = self.cost
+        self.m.objective.set_value(self.least)
+
+    def prices(self) -> None:
+        for name, values in self.duals.items():
+            self.m.constraints[name].dual = values
+
+    def restore(self) -> None:
+        self.objective()
+        for name, values in self.values.items():
+            self.m.variables[name].solution = values
+        self.prices()
+
+
+def _has_dual(constraint: Any) -> bool:
+    try:
+        return constraint.dual is not None
+    except AttributeError:
+        return False
+
+
 def total(problem: Problem, expression: Any, weights: np.ndarray) -> Any:
     """Sum over the snapshots, weighted."""
     return (expression * problem.over(weights)).sum()
