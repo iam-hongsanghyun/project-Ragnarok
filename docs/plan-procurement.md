@@ -28,6 +28,7 @@ Contents:
 - The cost of the buyer is not the cost of the system. So the site is solved as a network of its own, never inside the objective of the grid model.
 - Today's three buyer functions (procurement mix, PPA value, bill of flexible demand) each work out a bill of their own. After this there is one.
 - No tariff, price, target or country rule is in the code. All of it is input.
+- It is **PyPSA for procurement**: a set of parts, and the user takes the ones the question needs. No part asks for another (see 3.0).
 
 ## 1. What there is today
 
@@ -109,6 +110,23 @@ A saved project with the old fields opens without an error. The old procurement 
 Menu: **Market > Market > Procurement**. One folder; the core runs without it. It is experimental until the user confirms it.
 
 ## 3. Design
+
+### 3.0 Only what is needed
+
+The only thing every case needs is a demand and some way to supply it. Everything else is a part that is there when it has rows and absent when it has none:
+no row means no variable, no constraint, no cost, no message and no required input. There is no list of parts to switch on.
+
+| Question | What is entered |
+|---|---|
+| Own solar only: how much pays off? | load, tariff or market price, solar |
+| Purchase and a battery behind the meter | load, tariff with its demand charge, battery |
+| Which PPA to sign? | load, market price, offers |
+| Which tariff to take? | load, tariffs |
+| Heat pump instead of the gas boiler | heat demand, power and gas price, heat pump |
+| All of it | all tables |
+
+A column is required only inside a row that exists, and only where the other columns of that row need it. So a battery without an offer asks nothing about offers.
+Each row of this table is a test: it runs with the other tables absent, on one bus.
 
 ### 3.1 The site
 
@@ -265,9 +283,9 @@ Each step is usable on its own, with screen, MCP, manual and tests. Tests: one b
 | Step | Content | Done when |
 |---|---|---|
 | 0 | correct the scenarios of today's function | the example in part 1 gives 20 in every scenario |
-| 1 | site, offers for one year, market price, energy and fixed part of a tariff, experimental entry | the cheaper of two offers is taken up to its most; the bill equals the sum by hand |
+| 1 | site, own solar and battery, offers for one year, market price, energy and fixed part of a tariff, experimental entry | each of these parts runs alone, without the tables of the others; the cheaper of two offers is taken up to its most; the bill equals the sum by hand |
 | 2 | demand charge, tiers, choice between tariffs and between terms | a battery lowers the peak only if the charge is above its cost; one row of a group is signed |
-| 3 | renewable target, certificates, own equipment, heat and gas | a target by the hour costs at least as much as by the year; a heat pump is chosen on the right side of the break-even price |
+| 3 | renewable target, certificates, heat and gas | a target by the hour costs at least as much as by the year; a heat pump is chosen on the right side of the break-even price |
 | 4 | several years: start, term, indexation, investment | a 10-year contract ends after 10 years; the present value equals the sum by hand |
 | 5 | risk, comparison, report; the removals of 2.4 | the old examples give the same mix through the new tables |
 | 6 | link with the grid model: a large buyer changes the price (Flow loop) | the loop stops, or says that it did not |
