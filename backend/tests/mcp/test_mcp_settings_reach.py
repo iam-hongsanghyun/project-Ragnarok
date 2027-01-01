@@ -7,6 +7,7 @@ import re
 import pytest
 from fastapi import HTTPException
 
+from backend.app.project_settings import module_configs
 from backend.mcp.tools.analysis import studies as study_tools
 from backend.paths import REPO_ROOT
 from backend.run.queue.options import reference as ref
@@ -37,7 +38,7 @@ def _interface(rel: str, name: str) -> set[str]:
 def test_every_screen_setting_can_be_read_and_set_by_an_agent() -> None:
     # showExperimental is a user-only Settings approval gate that agents must not toggle themselves.
     screen = _interface("app/project_settings/logic/types.ts", "AppSettings") - {"advancedSolve", "limits", "thresholds", "showExperimental"}
-    assert screen <= set(rs._SETTINGS_FIELDS.values())
+    assert screen <= set(rs._SETTINGS_FIELDS.values()) | set(module_configs.every())
     assert _interface("app/project_settings/logic/advancedSolve.ts", "AdvancedSolveOptions") == set(rs.advanced_fields())
     assert set(rs.advanced_fields()) | set(rs._SETTINGS_FIELDS) <= set(rs.by_key())
 
@@ -186,5 +187,5 @@ def test_the_numbers_of_the_modules_are_settings_with_their_default_in_one_place
             rs.apply({}, {"networkConfig": bad})
     screen = (REPO_ROOT / "frontend/Ragnarok_default/src/app/project_settings/logic/moduleConfigs.ts").read_text(encoding="utf-8")
     there = {n: d.strip("'") for n, d in re.findall(r"name: '(\w+)'.*?default: ([^,]+),", screen)}
-    ours = {n: f.default for _, fields in mc.MODULE_CONFIGS.values() for n, f in fields.items()}
+    ours = {n: f.default for numbers in mc.every().values() for n, f in numbers.fields.items()}
     assert set(there) == set(ours) and all(there[n] == d if isinstance(d, str) else float(there[n]) == d for n, d in ours.items())

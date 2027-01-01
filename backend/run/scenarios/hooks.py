@@ -5,10 +5,11 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 
-from . import run_settings
+from . import presets, run_settings
 from .overrides import apply_model_overrides, override_problems
 from .run_setting import SETTINGS
 
+Inputs = use("hook_registry.Inputs")
 mh = use("hook_registry.module_hooks")
 core_run_settings = use("project_settings.run_settings")
 
@@ -40,3 +41,12 @@ mh.register("run_choice", "core", lambda: [
                  place="Structure > Horizon > Near-optimal (MGA)", item="mga", option="mgaConfig"),
 ], module="core", order=0)
 mh.register("run_setting", "scenarios", lambda: SETTINGS, module="core")
+mh.register("inputs", "scenarios", lambda: [
+    Inputs("scenarios", sheets={presets.SCENARIO_SHEET: ("id",)}, made_by_screen=(presets.SCENARIO_SHEET,)),
+    Inputs("window", settings=("windowStart", "windowEnd")),
+    Inputs("planning", sheets={"RAGNAROK_Pathway": (), "RAGNAROK_PathwayPeriods": ("period",)}, made_by_screen=("RAGNAROK_Pathway",)),
+    Inputs("rolling", sheets={"RAGNAROK_Rolling": ()}, made_by_screen=("RAGNAROK_Rolling",),
+           settings=("rolling", "rollingWindowHours", "rollingOverlapHours", "rollingTerminalSoc", "rollingTerminalSocPenalty", "rollingWindowMode", "rollingLookaheadDays",
+                     "rollingMonthStartDay", "rollingWindowAnchor")),
+    Inputs("sampling", sheets={"RAGNAROK_Sampling": ()}, made_by_screen=("RAGNAROK_Sampling",)),
+], module="scenarios")

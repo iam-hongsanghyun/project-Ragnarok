@@ -151,7 +151,7 @@ def is_series_sheet(name: str, rows: list[dict[str, Any]] | None = None) -> bool
     is stored as static. ``rows`` is accepted for symmetry but the name is decisive.
     """
     # `<list>-<attr>-pw` is a piecewise-curve table (one row per breakpoint), static; a module's wide temporal
-    # sheet (timeseries.MODULE_SERIES_SHEETS) is a series although its name has no dash.
+    # sheet (timeseries.module_series_sheets()) is a series although its name has no dash.
     return timeseries.is_series_sheet_name(name)
 
 

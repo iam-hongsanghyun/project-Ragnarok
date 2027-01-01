@@ -11,8 +11,11 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
+from . import auction_inputs
 from .run_setting import SETTINGS
 
+Inputs = use("hook_registry.Inputs")
+keys_of = use("exchange.keys_of")
 refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
 day_ahead_config = use("engine.day_ahead_config")
 
@@ -132,3 +135,7 @@ mh.register("run_choice", "market-sim", lambda: [
                  without={"exportLp": "It solves no optimisation problem, so there is no LP file."}),
 ], module=MODULE, order=30)
 mh.register("run_setting", "rules", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "rules", lambda: [
+    Inputs("marketsim", sheets=auction_inputs.KEYS),
+    Inputs("actorRules", sheets=keys_of("RAGNAROK_SimMarket")),
+], module=MODULE)

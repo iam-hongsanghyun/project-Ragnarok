@@ -5,6 +5,7 @@ from functools import partial
 
 from backend.app.hook_registry.table import use
 
+Inputs = use("hook_registry.Inputs")
 mh = use("hook_registry.module_hooks")
 extra_functionality = use("emission_charges.extra_functionality")
 
@@ -27,3 +28,6 @@ def _holds(_model: object, scenario: dict, options: dict) -> str:
 mh.register("run_choice", "carbon-pricing", lambda: [
     mh.RunChoice("carbon-price", "model", "Carbon price", place="Market > Policy > Carbon > Carbon price", item="carbon", holds=_holds),
 ], module="carbon-pricing", order=320)
+mh.register("inputs", "carbon-pricing", lambda: [
+    Inputs("carbon", sheets={"RAGNAROK_CarbonSchedules": ("id",)}, columns={"carriers": ("co2_emissions",)}, settings=("carbonPrice", "carbonPriceSchedule")),
+], module="carbon-pricing")

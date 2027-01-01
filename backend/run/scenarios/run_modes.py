@@ -373,12 +373,12 @@ def session_problems(session_id: str) -> list[dict[str, str]]:
 def session_model(session_id: str) -> dict[str, Any]:
     """What the checks read of the session's model: its static sheets and the modules' own series sheets."""
     model_store = use("session.model_store")
-    MODULE_SERIES_SHEETS = use("session.MODULE_SERIES_SHEETS")
+    module_series = use("session.module_series_sheets")()
 
     model = dict(model_store.load_full_model(session_id, static_only=True) or {})
     for entry in (model_store.get_meta(session_id) or {}).get("sheets") or []:
         name = entry.get("name") if isinstance(entry, dict) else None
-        if name in MODULE_SERIES_SHEETS and name not in model:
+        if name in module_series and name not in model:
             page = model_store.get_sheet_page(session_id, name)
             model[name] = page["rows"] if page else []
     return model

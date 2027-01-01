@@ -99,7 +99,23 @@ class Part:
 
 def register(part: Part) -> None:
     """Add a part, as a hook of the kind ``outage_part``. The same key twice is an error."""
-    mh.register("outage_part", part.key, lambda: part, module=f"{part.key}/outages")
+    module = f"{part.key}/outages"
+    mh.register("outage_part", part.key, lambda: part, module=module)
+    mh.register("inputs", module, lambda: [_inputs(part)], module=module)
+
+
+def _inputs(part: Part) -> Any:
+    """What the page of a part takes in: the columns of its assets, and the maintenance that all parts share."""
+    from . import maintenance
+    from . import maintenance_schedule as schedule
+    from . import outage_rates as rates
+
+    own = {sheet: (*((rates.RATE_COLUMN, rates.REPAIR_COLUMN, rates.SIZE_COLUMN, *rates.PARTIAL_COLUMNS) if sheet in rates.SHEETS and SAMPLING[0] in part.settings else ()),
+                   *(maintenance.COLUMNS if sheet in schedule.COMPONENTS else ())) for sheet in part.sheets}
+    return use("hook_registry.Inputs")(
+        f"{part.key}Outages", columns={sheet: columns for sheet, columns in own.items() if columns},
+        sheets={schedule.SHEET: ("component", "name", "start", "period"), maintenance.RULES_SHEET: ()},
+    )
 
 
 def registered() -> list[Part]:

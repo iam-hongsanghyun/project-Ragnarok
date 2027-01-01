@@ -11,6 +11,7 @@ from backend.app.hook_registry.table import use
 from . import results
 from .run_setting import SETTINGS
 
+Inputs = use("hook_registry.Inputs")
 STATE_SOLVED = use("reserves.STATE_SOLVED")
 chain_settings = use("chain.settings")
 solve_progress = use("progress.solve_progress")
@@ -71,3 +72,8 @@ mh.register("run_choice", "day-ahead", lambda: [
                  place="Market > Day-ahead > Day-ahead and real time", item="dayAhead", option="dayAheadConfig"),
 ], module=MODULE, order=40)
 mh.register("run_setting", "day-ahead", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "day-ahead", lambda: [
+    Inputs("dayAhead", series=(day_ahead.LOAD_SHEET, day_ahead.AVAILABILITY_SHEET),
+           series_of={day_ahead.LOAD_SHEET: "loads", day_ahead.AVAILABILITY_SHEET: "generators"},
+           columns={sheet: (day_ahead.SLOW_COLUMN,) for sheet in ("generators", "links", "processes")}),
+], module=MODULE)

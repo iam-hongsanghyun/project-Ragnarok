@@ -7,8 +7,9 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 
-from . import products, regions
+from . import products, regions, reserves
 from .products import STATE_PROVIDERS
 from .reserves import (
     SolvedReserve,
@@ -20,6 +21,8 @@ from .reserves import (
     validate_reserve_config,
 )
 from .run_setting import SETTINGS
+
+Inputs = use("hook_registry.Inputs")
 
 MODULE = "reserves"
 STATE_SOLVED = "reserveSolved"
@@ -116,3 +119,6 @@ mh.register("run_choice", "reserves", lambda: [
                  place="Market > Reserves > Operating reserve", item="reserve", option="reserveConfig"),
 ], module=MODULE, order=100)
 mh.register("run_setting", "reserves", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "reserves", lambda: [
+    Inputs("reserve", columns={"generators": (reserves.MIN_LOAD_COLUMN, reserves.MAX_RESERVE_COLUMN), "storage_units": (reserves.MAX_RESERVE_COLUMN,)}),
+], module=MODULE)

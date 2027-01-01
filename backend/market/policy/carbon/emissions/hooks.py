@@ -9,8 +9,9 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
-from . import limits, report
+from . import limits, report, routes
 
+Inputs = use("hook_registry.Inputs")
 stated_labels = use("hook_registry.labels")
 period_budgets = use("limits.period_budgets")
 build_emissions_breakdown = use("emission_charges.build_emissions_breakdown")
@@ -95,3 +96,6 @@ def _stored_pollutants(ctx: mh.RunContext) -> dict[str, Any]:
 
 
 mh.register("stored_results", "pollutants", _stored_pollutants, module=MODULE, order=20)
+mh.register("inputs", "emissions", lambda: [
+    Inputs("pollutants", sheets=dict(routes.LISTS.values())),
+], module=MODULE)

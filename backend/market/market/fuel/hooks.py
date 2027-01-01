@@ -31,6 +31,7 @@ from . import (
 from .inputs import VomTable, read_vom
 from .plan import PLAN_ATTR
 
+Inputs = use("hook_registry.Inputs")
 stated_labels = use("hook_registry.labels")
 limits = use("project_settings.limits")
 paths = use("chain.paths")
@@ -260,3 +261,8 @@ def _holds(model: dict[str, Any], _scenario: dict[str, Any], options: dict[str, 
 mh.register("run_choice", "fuel", lambda: [
     mh.RunChoice("fuel-prices", "model", "Fuel prices", place="Market > Fuel > Fuel costs", item="fuelContracts", holds=_holds),
 ], module=MODULE, order=310)
+mh.register("inputs", "fuel", lambda: [
+    Inputs("fuelContracts", settings=("fuelCosts",), series=(inputs.SHEET_PRICES,),
+           sheets={contracts.SHEET: contracts.KEY, inputs.SHEET_VOM: ("component", "name", "carrier"), inputs.SHEET_PRICE_SCENARIOS: ("scenario", "carrier")},
+           columns={"carriers": (inputs.FLAT_COLUMN, inputs.ELECTRIC_COLUMN, inputs.UNIT_COLUMN, inputs.UNIT_MWH_COLUMN)}),
+], module=MODULE)

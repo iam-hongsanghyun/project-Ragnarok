@@ -19,6 +19,7 @@ from backend.component.network.security.power_flow import run_power_flow, unrate
 
 from .run_setting import SETTINGS
 
+Inputs = use("hook_registry.Inputs")
 module_configs = use("project_settings.module_configs")
 
 MODULE = "network-security"
@@ -110,3 +111,9 @@ mh.register("run_choice", "network-security", lambda: [
                  place="Component > Network > Security > Security-constrained (SCLOPF)", item="sclopf", option="securityConstrainedConfig"),
 ], module=MODULE, order=50)
 mh.register("run_setting", "security", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "security", lambda: [
+    Inputs("powerflow", numbers={"networkConfig": module_configs.Numbers("Network", {
+        "xTol": module_configs.Field("Power flow tolerance", 1e-6, "p.u.", "Newton-Raphson stops when the largest mismatch is below this (power flow, and the AC check after an optimisation).", 0),
+        "slackWeights": module_configs.Field("Slack shared by", "p_set", "", "What shares the slack among the generators where a run distributes it.", choices=("p_set", "p_nom", "p_nom_opt")),
+    }, in_a_run=True)}),
+], module=MODULE)

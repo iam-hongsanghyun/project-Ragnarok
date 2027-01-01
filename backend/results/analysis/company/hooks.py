@@ -14,6 +14,7 @@ from .company import _owner_map
 from .options import OPTIONS
 from .run_setting import SETTINGS
 
+Inputs = use("hook_registry.Inputs")
 required_inputs = use("required_inputs.package")
 is_given = use("required_inputs.is_given")
 limits = use("project_settings.limits")
@@ -246,3 +247,11 @@ mh.register("run_choice", "company", lambda: [
                  place="Results > Company > ESS business case", item="ess", option="essConfig"),
 ], module=MODULE, order=180)
 mh.register("run_setting", "company", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "company", lambda: [
+    Inputs("company", settings=("ownerColumn",), columns={sheet: ("owner",) for sheet in ("generators", "storage_units")}, limits={
+        "limitFinanceYears": ("Company finance horizon", "years", "Longest cash flow in company finance; a longer asset lifetime is cut to this and the result says so."),
+    }),
+    Inputs("ess", limits={
+        "limitEssSteps": ("ESS sweep steps", "steps", "Most battery sizes the ESS business case solves; a longer sweep is cut to this and the result says so."),
+    }),
+], module=MODULE)

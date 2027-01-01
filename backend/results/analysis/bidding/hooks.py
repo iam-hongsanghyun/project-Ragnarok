@@ -15,6 +15,7 @@ from .merchant import refuse_unknown_owner
 from .options import OPTIONS
 from .run_setting import SETTINGS
 
+Inputs = use("hook_registry.Inputs")
 required_inputs = use("required_inputs.package")
 is_given = use("required_inputs.is_given")
 refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
@@ -175,3 +176,8 @@ mh.register("run_choice", "bidding", lambda: [
                  place="Results > Bidding > Bid strategy (market power)", item="bidding", option="bidStrategyConfig"),
 ], module=MODULE, order=140)
 mh.register("run_setting", "bidding", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "bidding", lambda: [
+    Inputs("bidding", limits={
+        "limitBidSteps": ("Bid sweep steps", "steps", "Most markups the optimal-bid sweep solves; a longer sweep is cut to this and the result says so."),
+    }),
+], module=MODULE)

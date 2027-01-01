@@ -16,6 +16,7 @@ from backend.app.hook_registry.table import use
 
 from . import APPLIED_KEY, OPTION_KEY, STATE_KEY, apply_rules, describe, parse_rules
 
+Inputs = use("hook_registry.Inputs")
 app_state = use("project_settings.app_state")
 
 MODULE = "control-panel"
@@ -58,3 +59,6 @@ def _notes(ctx: mh.RunContext) -> None:
 # After the scenario overrides (10), so a switch also covers rows an override wrote.
 mh.register("submit", "control-panel-switches", _apply, module=MODULE, order=50)
 mh.register("build_step", "control-panel-notes", _notes, module=MODULE, order=90)
+mh.register("inputs", "control-panel", lambda: [
+    Inputs("ControlPanel", settings=("controlSwitches",)),
+], module=MODULE)

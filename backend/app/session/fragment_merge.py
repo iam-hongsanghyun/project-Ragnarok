@@ -30,7 +30,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from backend.app.hook_registry.table import use
+
 from .timeseries import is_series_sheet_name
+
+statements = use("hook_registry.statements")
 
 Rows = list[dict[str, Any]]
 Model = dict[str, Rows]
@@ -39,17 +43,9 @@ CARRIERS_SHEET = "carriers"
 SNAPSHOTS_SHEET = "snapshots"
 PROVENANCE_SHEET = "RAGNAROK_Provenance"
 FUEL_PRICES_DB = "fuel_prices"
-#: Module sheets whose rows are keyed by ``(component, name, attribute)``: several rows share one component ``name``, so a
-#: fragment's rows REPLACE rows with the same key and are never renamed by the name-dedupe (RAGNAROK_TimeUnits).
-KEYED_SHEETS: dict[str, tuple[str, str, str]] = {
-    "RAGNAROK_TimeUnits": ("component", "name", "attribute"),
-    "RAGNAROK_StartCosts": ("component", "name", "attribute"),        # hot / warm / cold start costs of the plants module
-}
 #: PyPSA piecewise-curve sheets (``<list>-<attr>-pw``, long form): several rows (breakpoints) share one component ``name``, so they are
 #: never renamed by the name-dedupe; a fragment's curve REPLACES the rows of the same name and follows a renamed component.
 PW_SUFFIX = "-pw"
-#: The component sheet that the columns of a time series without a dash in its name stand for: they follow a renamed component too.
-_COLUMNS_OF = {"RAGNAROK_ForecastLoad": "loads", "RAGNAROK_ForecastAvailability": "generators"}
 _BUS_REFS = ("bus", "bus0", "bus1", "bus2", "bus3", "bus4")
 
 
@@ -185,6 +181,7 @@ def merge_fragment(model: Model, fragment: dict[str, Any]) -> Model:
         s for s in static if s not in ("buses", CARRIERS_SHEET, SNAPSHOTS_SHEET)
     ]
     order = [s for s in order if not s.endswith(PW_SUFFIX)] + [s for s in order if s.endswith(PW_SUFFIX)]  # curves last: they follow renames
+    keyed = statements.keyed_by_component()  # several rows share one component name: they replace the rows with the same key and are never renamed by the name-dedupe
     for sheet in order:
         incoming = sheets.get(sheet) or []
         if not incoming:
@@ -199,8 +196,7 @@ def merge_fragment(model: Model, fragment: dict[str, Any]) -> Model:
             replaced_names = {r.get("name") for r in curves}
             out[sheet] = [r for r in out.get(sheet) or [] if r.get("name") not in replaced_names] + curves
             continue
-        if sheet in KEYED_SHEETS:
-            key = KEYED_SHEETS[sheet]
+        if key := keyed.get(sheet):
             fresh = [dict(r) for r in incoming]
             for row in fresh:
                 comp = str(row.get("component", ""))
@@ -240,8 +236,9 @@ def merge_fragment(model: Model, fragment: dict[str, Any]) -> Model:
             if isinstance(r.get("snapshot"), str)
         ]
 
+    columns_of = statements.series_of()  # the component that the columns of a series without a dash in its name stand for: they follow a renamed one too
     for sheet in temporal:
-        sheets[sheet] = _rename_columns(sheets[sheet], _COLUMNS_OF.get(sheet) or sheet.partition("-")[0], rename)
+        sheets[sheet] = _rename_columns(sheets[sheet], columns_of.get(sheet) or sheet.partition("-")[0], rename)
 
     if snapshots:
         existing_rows = list(out.get(SNAPSHOTS_SHEET) or [])

@@ -10,9 +10,10 @@ from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
 from . import market
-from .config import FIXED, OPTION_KEY, PEAK, PEAK_KEY, Config, is_on, parse, settled
+from .config import CREDIT_COLUMN, FIXED, OPTION_KEY, PEAK, PEAK_KEY, Config, is_on, parse, settled
 from .run_setting import SETTINGS
 
+Inputs = use("hook_registry.Inputs")
 stated_labels = use("hook_registry.labels")
 
 MODULE = "capacity_market"
@@ -161,3 +162,6 @@ mh.register("run_choice", "capacity-market", lambda: [
                  notes=("Whether a unit with a credit has a size to choose is known only when the network is built; without one the run stops and says so.",)),
 ], module=MODULE, order=110)
 mh.register("run_setting", "capacity", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "capacity", lambda: [
+    Inputs("capacityMarket", columns={sheet: (CREDIT_COLUMN,) for sheet in market.COMPONENTS}),
+], module=MODULE)

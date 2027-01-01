@@ -103,10 +103,16 @@ class RunSetting:
 
 @dataclass(frozen=True, eq=False)
 class Inputs:
-    """What a module reads from the model, each fact stated by the module and nowhere else."""
+    """What one page of a module takes in, each fact stated by the module and nowhere else."""
 
+    #: The page where a user enters it (an item id of a ``menu.tsx``), which also says which function it belongs to.
+    item: str
+    #: The id of the function, where several functions show a page of that name.
+    function: str = ""
     #: Its own sheets -> the columns that together name a row.
     sheets: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    #: Of these, the ones whose rows belong to a component, named in ``component`` and ``name``: they are renamed and removed with it.
+    with_component: tuple[str, ...] = ()
     #: Its own sheets with one row for each snapshot and one column for each name.
     series: tuple[str, ...] = ()
     #: What the columns of such a series are called after, where it is the name of a component: sheet -> component sheet.
@@ -121,8 +127,14 @@ class Inputs:
     settings: tuple[str, ...] = ()
     #: Own sheets that hold what the program wrote and no input.
     records: tuple[str, ...] = ()
-    #: The page that shows them, where the folder that registers is not the folder of the function.
-    item: str = ""
+    #: Own sheets that the screen writes with defaults when it opens a project without them.
+    made_by_screen: tuple[str, ...] = ()
+    #: Block of its results with a flat list of rows -> the sheet it gets in a workbook.
+    result_tables: Mapping[str, str] = field(default_factory=dict)
+    #: Its limits in Settings > Limits: key -> (label, unit, meaning).
+    limits: Mapping[str, tuple[str, str, str]] = field(default_factory=dict)
+    #: Its numbers in Settings > Calculation: setting -> :class:`backend.app.project_settings.module_configs.Numbers`.
+    numbers: Mapping[str, Any] = field(default_factory=dict)
 
 
 @lru_cache(maxsize=8)
@@ -184,4 +196,28 @@ def series_of() -> dict[str, str]:
 
 def keyed_by_component() -> dict[str, tuple[str, ...]]:
     """The sheets whose rows belong to a component and are named by more than it: ``(component, name, attribute)``."""
-    return {s: key for stated in inputs() for s, key in stated.sheets.items() if key[:2] == ("component", "name")}
+    return {s: stated.sheets[s] for stated in inputs() for s in stated.with_component}
+
+
+def made_by_screen() -> tuple[str, ...]:
+    """The sheets that the screen writes with defaults when it opens a project without them."""
+    return tuple(s for stated in inputs() for s in stated.made_by_screen)
+
+
+def result_tables() -> dict[str, str]:
+    """Block of a result -> the sheet of its ``table`` in a workbook."""
+    return {k: v for stated in inputs() for k, v in stated.result_tables.items()}
+
+
+def module_limits() -> dict[str, tuple[str, str, str]]:
+    """The limits that belong to a module: key -> (label, unit, meaning)."""
+    return {k: v for stated in inputs() for k, v in stated.limits.items()}
+
+
+def module_numbers() -> dict[str, list[Any]]:
+    """Setting of numbers -> what each module has in it."""
+    out: dict[str, list[Any]] = {}
+    for stated in inputs():
+        for key, numbers in stated.numbers.items():
+            out.setdefault(key, []).append(numbers)
+    return out

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
@@ -27,11 +28,17 @@ statements = use("hook_registry.statements")
 project_currency = use("project_settings.currency")
 run_currency = use("utils.currency")
 app_state = use("project_settings.app_state")
-LIMITS = use("project_settings.LIMITS")
+limits = use("project_settings.limits")
 module_configs = use("project_settings.module_configs")
 THRESHOLDS = use("project_settings.THRESHOLDS")
 #: Settings that live in an object of their own inside the Settings object: the object and its keys.
-_GROUPS = {"limits": LIMITS, "thresholds": THRESHOLDS}
+
+
+def _groups() -> dict[str, Any]:
+    """Object of the Settings -> the settings in it."""
+    return {"limits": limits.every(), "thresholds": THRESHOLDS}
+
+
 
 fill_unset = presets.fill_unset
 
@@ -108,26 +115,30 @@ _CORE: tuple[Spec, ...] = (
          "carrier_max_gen, carrier_min_share, ... (GET /api/run-options?key=scenario.constraints lists them with units). The list is replaced whole, [] = none."),
     Spec("carbonPriceSchedule", "object", "currency/tCO2", [], "Carbon price by year, a list of {year, price}, with month (1 to 12) where a price starts later in the year; it takes the place of carbonPrice. [] = none."),
     Spec("ownerColumn", "text", "", "owner", "Column of generators and storage that names the owner, for the company studies."),
-    *(Spec(key, "number", unit, None, f"{meaning} Blank = no limit; set 0 to clear it.") for key, (_, unit, meaning) in LIMITS.items()),
-    *(Spec(key, "object", "", module_configs.default(key), module_configs.text(key)) for key in module_configs.MODULE_CONFIGS),
     *(Spec(key, "number", unit, default, meaning) for key, (_, unit, default, meaning) in THRESHOLDS.items()),
 )
 
 
 @lru_cache(maxsize=4)
-def _with_stated(stated: tuple[Any, ...]) -> dict[str, Spec]:
+def _with_stated(stated: tuple[Any, ...], _inputs: tuple[Any, ...]) -> dict[str, Spec]:
     """The settings of the core and those that the modules state. A block without a text has settings of its own for its fields (``rollingConfig``)."""
     def text(s: Any) -> str:
         if s.stored != "scenario":
             return s.text
         return s.text + (_MODE_TEXT if "enabled" in s.default() else _MODE_TEXT.replace("{} = off", "{} = the defaults"))
 
-    return {s.key: s for s in (*_CORE, *(Spec(s.key, s.kind, s.unit, s.default(), text(s)) for s in stated if s.stored and s.text))}
+    return {s.key: s for s in (*_CORE, *_of_modules(), *(Spec(s.key, s.kind, s.unit, s.default(), text(s)) for s in stated if s.stored and s.text))}
+
+
+def _of_modules() -> Iterator[Spec]:
+    """The limits of Settings > Limits, and the numbers of Settings > Calculation."""
+    yield from (Spec(key, "number", unit, None, f"{meaning} Blank = no limit; set 0 to clear it.") for key, (_, unit, meaning) in limits.every().items())
+    yield from (Spec(key, "object", "", module_configs.default(key), module_configs.text(key)) for key in module_configs.every())
 
 
 def by_key() -> dict[str, Spec]:
     """Every run setting by its key."""
-    return _with_stated(tuple(statements.run_settings().values()))
+    return _with_stated(tuple(statements.run_settings().values()), statements.inputs())
 
 
 def specs() -> tuple[Spec, ...]:
@@ -146,7 +157,6 @@ _SETTINGS_FIELDS = {
     "objectiveAutoScale": "objectiveAutoScale", "currencyCode": "currencyCode", "currencySymbol": "currencySymbol",
     "dateFormat": "dateFormat", "queuePollSeconds": "queuePollSeconds",
 }
-_SETTINGS_FIELDS |= {key: key for key in module_configs.MODULE_CONFIGS}
 # Run -> Queue -> Solver -> Advanced (the Settings object's ``advancedSolve``), with the keys each object setting accepts.
 _CORE_ADVANCED = (
     "solverName", "crossover", "fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
@@ -236,7 +246,7 @@ def coerce(key: str, value: Any) -> Any:
         return run_modes.coerce(key, value)
     if key in run_modes.ROW_KEYS:
         return run_modes.coerce_rows(key, value)
-    if key in module_configs.MODULE_CONFIGS:
+    if key in module_configs.every():
         return module_configs.coerce(key, value)
     if spec.kind == "object":
         return _coerce_object(key, value)
@@ -262,9 +272,9 @@ def coerce(key: str, value: Any) -> Any:
             raise HTTPException(status_code=400, detail=f"Run setting {key}: {value!r} is not a number ({spec.unit}).") from None
         if not math.isfinite(x) or (x < 0 and key not in _MAY_BE_NEGATIVE):
             raise HTTPException(status_code=400, detail=f"Run setting {key}: must be a finite number{'' if key in _MAY_BE_NEGATIVE else ' >= 0'} ({spec.unit}).")
-        if key in LIMITS and x != int(x):
+        if key in limits.every() and x != int(x):
             raise HTTPException(status_code=400, detail=f"Run setting {key}: give a whole number ({spec.unit}), or 0 for no limit.")
-        return int(x) if key == "solverThreads" or key in LIMITS else x
+        return int(x) if key == "solverThreads" or key in limits.every() else x
     if spec.kind == "choice":
         text = str(value).strip().lower()
         if text not in spec.choices:
@@ -317,7 +327,7 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
     settings, controls = _json(state, SETTINGS_KEY), _json(state, CONTROLS_KEY)
     rolling = controls.get("rollingConfig") if isinstance(controls.get("rollingConfig"), dict) else {}
     advanced = settings.get("advancedSolve") if isinstance(settings.get("advancedSolve"), dict) else {}
-    groups = {g: settings.get(g) if isinstance(settings.get(g), dict) else {} for g in _GROUPS}
+    groups = {g: settings.get(g) if isinstance(settings.get(g), dict) else {} for g in _groups()}
     live = controls.get("scenario") if isinstance(controls.get("scenario"), dict) else {}
     labels = labels or []
     out: dict[str, Any] = {}
@@ -331,6 +341,8 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
             out[k] = advanced.get(k)
         elif k in _SETTINGS_FIELDS:
             out[k] = settings.get(_SETTINGS_FIELDS[k])
+        elif k in module_configs.every():
+            out[k] = settings.get(k)
         elif k == "windowStart":
             i = controls.get("snapshotStart")
             out[k] = labels[i] if isinstance(i, int) and 0 <= i < len(labels) else None
@@ -350,7 +362,7 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
 
 def _group_of(key: str) -> str | None:
     """The object of the Settings object that holds ``key`` (limits, thresholds), or ``None``."""
-    return next((g for g, keys in _GROUPS.items() if key in keys), None)
+    return next((g for g, keys in _groups().items() if key in keys), None)
 
 
 def _reset(names: list[str], labels: list[str]) -> tuple[dict[str, Any], set[str]]:
@@ -441,7 +453,7 @@ def apply(
                 advanced[k] = v
             settings["advancedSolve"] = advanced
             touched_settings = True
-        elif k in module_configs.MODULE_CONFIGS:  # only what differs from the default is kept
+        elif k in module_configs.every():  # only what differs from the default is kept
             merged = {**module_configs.complete(k, settings.get(k)), **v} if v else {}
             settings[k] = {n: x for n, x in merged.items() if x != module_configs.default(k)[n]}
             if not settings[k]:
@@ -625,8 +637,8 @@ def settings_options(state: dict[str, str] | None) -> dict[str, Any]:
     settings = _json(state or {}, SETTINGS_KEY)
     return {**{k: settings[k] for k in _SETTINGS_OPTION_KEYS if settings.get(k) is not None},
             run_currency.OPTION_KEY: project_currency.of_state(state).symbol,
-            **{group: settings[group] for group in _GROUPS if settings.get(group)},
-            **{k: settings[k] for k in module_configs.IN_A_RUN if settings.get(k)},
+            **{group: settings[group] for group in _groups() if settings.get(group)},
+            **{k: settings[k] for k, n in module_configs.every().items() if n.in_a_run and settings.get(k)},
             **advanced_options(settings.get("advancedSolve"))}
 
 

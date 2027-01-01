@@ -80,10 +80,6 @@ register_options([
     _o("options.modelKwargs", "object", "linopy.Model kwargs (solver_dir, chunk).", {}),
     _o("options.logToConsole", "boolean", "Forward the solver log to the console.", None),
     _o("options.riskPreference", "object", "CVaR in stochastic mode: {alpha: 0<a<1, omega: 0..1} (n.set_risk_preference). 400 without stochasticConfig.", None, reader=_OO + ", " + _RES),
-    _o("options.networkConfig", "object", "Numbers of the network calculations (Settings > Calculation): {xTol, slackWeights} for the power flow and the AC check where the run states none of its own, kmeansSeed for clustering.", None, source="ui", reader="backend/app/project_settings/module_configs.py"),
-    *(_o(f"options.networkConfig.{name}", "string" if field.choices else "integer" if field.whole else "number", f"{field.label}. {field.meaning}", field.default,
-         allowed=list(field.choices) or None, unit=field.unit or None, reader="backend/app/project_settings/module_configs.py", source="ui")
-      for name, field in use("project_settings.module_configs").MODULE_CONFIGS["networkConfig"][1].items()),
     _o("options.iterativeExpansion", "object", "Iterative transmission expansion: {enabled, msqThreshold=0.05, minIterations=1, maxIterations=10, lineUnitSize, lineThreshold, fractionalLastUnitSize, linkUnitSize{}, linkThreshold{}}.", None, reader="backend/component/network/expansion/iterative_expansion.py (run_iterative_expansion)"),
     _o("options.riskPreference.alpha", "number", "CVaR confidence level: the objective weighs the worst (1 - alpha) share of scenario probability. 0 < alpha < 1. Required with riskPreference.", None, unit="probability 0-1", reader=_OO + " (apply_risk_preference)"),
     _o("options.riskPreference.omega", "number", "Weight of the CVaR term against the expected cost: 0 = risk-neutral expected cost, 1 = pure CVaR. 0 <= omega <= 1. Required with riskPreference.", None, unit="weight 0-1", reader=_OO + " (apply_risk_preference)"),

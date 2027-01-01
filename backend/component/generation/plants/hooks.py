@@ -11,9 +11,10 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
-from . import catalog
+from . import catalog, startcosts
 from .run_setting import SETTINGS
 
+Inputs = use("hook_registry.Inputs")
 stated_labels = use("hook_registry.labels")
 types = use("composites.types")
 day_ahead = use("engine.day_ahead")
@@ -255,3 +256,6 @@ mh.register("run_choice", "ramp", lambda: [
                  place="Component > Generation > Plants > Ramp-rate limits", item="ramp", option="rampConfig"),
 ], module=MODULE, order=220)
 mh.register("run_setting", "plants", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "plants", lambda: [
+    Inputs("generation/plants/composites", sheets={startcosts.SHEET: ("component", "name", "attribute")}, with_component=(startcosts.SHEET,)),
+], module=MODULE)

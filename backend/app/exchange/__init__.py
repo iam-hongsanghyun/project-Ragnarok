@@ -54,6 +54,11 @@ def definitions() -> dict[str, dict[str, Any]]:
     return {t["name"]: t for t in rows}
 
 
+def keys_of(*names: str) -> dict[str, tuple[str, ...]]:
+    """The columns that together name a row of these tables."""
+    return {name: tuple(definitions()[name]["key"]) for name in names}
+
+
 def is_blank(value: Any) -> bool:
     """Whether a cell holds nothing. A blank is never read as 0."""
     return value is None or value == "" or (isinstance(value, float) and math.isnan(value))

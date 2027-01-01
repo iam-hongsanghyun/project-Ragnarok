@@ -27,6 +27,7 @@ from . import (  # noqa: F401 - register the hooks of the LT and MT runs and of 
     stages,
 )
 
+Inputs = use("hook_registry.Inputs")
 outage_parts = use("outages_app.parts")
 operating_cost_range = use("engine.operating_cost_range")
 
@@ -139,3 +140,9 @@ mh.register("run_choice", "chain", lambda: [
                         "A stage that finds no solution is known only when the one before it is solved."),
                  without={"exportLp": "It solves several problems in turn, so there is no single LP file.", "scenario": "A scenario holds the settings of one run, not the stages."}),
 ], module=MODULE, order=10)
+mh.register("inputs", "chain", lambda: [
+    Inputs("Chain",
+           sheets={"RAGNAROK_ChainPaths": ("kind", "name", "period", "time"), "RAGNAROK_InflowScenarios": ("name",),
+                   "RAGNAROK_WaterCuts": ("time", "group", "cut", "name", "period"), "RAGNAROK_OutageSamples": ("sample", "component", "name", "start")},
+           series=("RAGNAROK_InflowSeries",), records=("RAGNAROK_WaterCuts", "RAGNAROK_OutageSamples"), settings=("chainRun", "chainStage", "chainSettings")),
+], module=MODULE)

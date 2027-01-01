@@ -1026,7 +1026,7 @@ provably the same constraint; the kinds PyPSA has no type for (intensity, shares
 `fuelCosts` result. Carbon is **not** in it (the carbon-pricing module adds it to the objective, §7.5) and the system marginal price is an **output**
 (`buses_t.marginal_price`); nothing here writes either.
 
-**Inputs.** `RAGNAROK_FuelPrices` (a wide temporal sheet in `timeseries.MODULE_SERIES_SHEETS`: `snapshot` + one column per fuel carrier, currency/MWh thermal; blank = no price at
+**Inputs.** `RAGNAROK_FuelPrices` (a wide temporal sheet in `timeseries.module_series_sheets()`: `snapshot` + one column per fuel carrier, currency/MWh thermal; blank = no price at
 that snapshot, the unit keeps the workbook's marginal cost there and the notes say so); the carriers column `fuel_cost_thermal` (written by the fuel-price importer) acts as a
 constant series for a carrier with no column in the sheet; `RAGNAROK_VariableOM` (static rows `component` Generator | Link, `name` or `carrier`, `vom` in currency/MWh of electric
 output; a name row beats a carrier row; no row = 0 and the notes list the units).
@@ -1557,7 +1557,7 @@ ASCII: `sum(Generator-p[g, t] for g with carrier c) <= cap[c, t]`. It is a **fle
   apportioned). **Refused with HTTP 400** when the sheet holds a cap: multi-investment-period pathway, stochastic, power-flow and contingency modes.
   A non-numeric or negative cell, a duplicate or missing `snapshot` label is a 400 as well (a mis-read cap must not loosen the study).
 * **Alignment.** Cells are matched to the run's snapshots by label (after the snapshot window / sampling), so a window or a sampled run uses its own rows.
-  Registered as a series sheet by name in `timeseries.MODULE_SERIES_SHEETS` (the session / run stores, the frontend `isSeriesSheet`): kind `series`,
+  Registered as a series sheet by name in `timeseries.module_series_sheets()` (the session / run stores, the frontend `isSeriesSheet`): kind `series`,
   windowed reads, retarget. Forge slice / merge keep the rows still on the axis; a temporal reduction (resample / downsample / segment) writes the
   block-mean cap of the original hours each kept snapshot stands for, and leaves a block with any blank hour uncapped (`carrier_output_cap.realign`).
 * **Model check** warns `carrier_cap_no_generators` (a capped carrier no generator carries) and `carrier_cap_off_axis` (a snapshot label not in `snapshots`).

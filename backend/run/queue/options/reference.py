@@ -21,6 +21,7 @@ tables below is needed. Entry shape: :class:`RunOption`.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from functools import lru_cache
 from typing import Any
@@ -148,9 +149,7 @@ _SCALARS: list[RunOption] = [
     RunOption("options.filename", "string", "Source file name; part of the run-name derivation and the export header.", None, reader="backend/results/results/history/run_store.py, backend/file/files/project_file/workbook.py"),
     RunOption("options.dateFormat", "string", "Date format hint stored with the run for re-export.", "auto", allowed=["auto", "dmy", "mdy", "ymd"], reader="backend/file/files/project_file/workbook.py"),
     RunOption("options.currencySymbol", "string", "Symbol shown next to money in results and notes. Written by the server from the currency of the project (Settings); a run that states another one is refused.", None, source="api", reader="backend/app/project_settings/currency.py (into_options), backend/app/utils/currency.py (of_run)"),
-    RunOption("options.limits", "object", "The user's limits on study size (Settings > Limits): limitEssSteps, limitBidSteps, limitFinanceYears, limitMgaCarriers, limitResultRows. An absent key = no limit; a limit that cuts a study is named in its notes.", None, reader="backend/app/project_settings/limits.py"),
-    *(RunOption(f"options.limits.{key}", "number | null", f"{label}. {meaning}", None, unit, reader="backend/app/project_settings/limits.py")
-      for key, (label, unit, meaning) in use("project_settings.LIMITS").items()),
+    RunOption("options.limits", "object", "The user's limits on study size (Settings > Limits), each below. An absent key = no limit; a limit that cuts a study is named in its notes.", None, reader="backend/app/project_settings/limits.py"),
     RunOption("options.thresholds", "object", "The thresholds of Settings > Thresholds: thresholdSupplyGapShare, thresholdSupplyGapMw, thresholdSocPenaltyFactor, thresholdSocPenaltyShedShare, thresholdSocPenaltyNoCost, thresholdCongestedPct, thresholdValueMax, thresholdValueMin. An absent key = the default of the setting.", None, reader="backend/app/setting_defaults/thresholds.py"),
     *(RunOption(f"options.thresholds.{key}", "number | null", f"{label}. {meaning}", value, unit, reader="backend/app/setting_defaults/thresholds.py")
       for key, (label, unit, value, meaning) in use("project_settings.THRESHOLDS").items()),
@@ -201,11 +200,27 @@ def _block_entries(key: str, stated: Any) -> list[RunOption]:
 
 def _all_entries() -> list[RunOption]:
     """Every entry; collected again only after a module added one (:func:`register_options`)."""
-    return list(_collected(tuple(e.path for e in EXTRA_OPTIONS), tuple(statements.run_settings().values()), tuple(h for h in module_hooks.hooks("option_choices") if h.hook_id != "reference")))
+    return list(_collected(tuple(e.path for e in EXTRA_OPTIONS), tuple(statements.run_settings().values()), tuple(h for h in module_hooks.hooks("option_choices") if h.hook_id != "reference"), statements.inputs()))
+
+
+def _numbers_of_modules() -> Iterator[RunOption]:
+    """The limits of Settings > Limits and the numbers of Settings > Calculation that a run reads."""
+    for key, (label, unit, meaning) in use("project_settings.limits").every().items():
+        yield RunOption(f"options.limits.{key}", "number | null", f"{label}. {meaning}", None, unit, reader="backend/app/project_settings/limits.py", group="limits")
+    for key, numbers in use("project_settings.module_configs").every().items():
+        if not numbers.in_a_run:
+            continue
+        where = "backend/app/project_settings/module_configs.py"
+        yield RunOption(f"options.{key}", "object", f"{numbers.label}, numbers of the calculation (Settings > Calculation), where the run states none of its own.", None,
+                        source="ui", reader=where, group=key)
+        for name, field in numbers.fields.items():
+            kind = "string" if field.choices else "integer" if field.whole else "number"
+            yield RunOption(f"options.{key}.{name}", kind, f"{field.label}. {field.meaning}", field.default, field.unit or None, allowed=list(field.choices) or None,
+                            source="ui", reader=where, group=key)
 
 
 @lru_cache(maxsize=1)
-def _collected(_extra: tuple[str, ...], settings: tuple[Any, ...], rows: tuple[Any, ...]) -> tuple[RunOption, ...]:
+def _collected(_extra: tuple[str, ...], settings: tuple[Any, ...], rows: tuple[Any, ...], _inputs: tuple[Any, ...]) -> tuple[RunOption, ...]:
     entries: list[RunOption] = []
     for e in _SCENARIO:
         e.group = e.group or "scenario"
@@ -217,6 +232,7 @@ def _collected(_extra: tuple[str, ...], settings: tuple[Any, ...], rows: tuple[A
         if setting.fields:
             entries.extend(_block_entries(setting.key, setting))
         entries.extend(RunOption(**row, group=row["path"].split(".")[1]) for row in setting.beside)
+    entries.extend(_numbers_of_modules())
     known = {e.path for e in EXTRA_OPTIONS}
     # Options that a module states as rows have no default: blank keeps what the study does without them.
     entries.extend(RunOption(**{"default": None, **row}) for hook in rows for row in hook.fn() if row["path"] not in known)

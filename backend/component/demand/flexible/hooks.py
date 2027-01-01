@@ -28,6 +28,7 @@ from .shift import (
     refuse_incomplete,
 )
 
+Inputs = use("hook_registry.Inputs")
 STATE_PROVIDERS = use("engine.STATE_PROVIDERS")
 STATE_HAND_OVER = use("engine.STATE_HAND_OVER")
 handed_over = use("engine.handed_over")
@@ -245,3 +246,6 @@ mh.register("run_choice", "demand-response", lambda: [
                  place="Component > Demand > Flexible demand > Demand response", item="demandResponse", option="demandResponseConfig"),
 ], module=MODULE, order=230)
 mh.register("run_setting", "flexible", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "flexible", lambda: [
+    Inputs("demandResponse", sheets={flex.SHEET: ("name",)}, series=(flex.SHEET_MIN, flex.SHEET_MAX)),
+], module=MODULE)

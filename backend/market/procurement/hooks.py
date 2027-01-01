@@ -11,9 +11,28 @@ from backend.app.hook_registry.table import use
 from . import bill, choice, grid, least, resolve, risk, site, solve
 from .run_setting import SETTINGS
 from .series import realign
-from .tables import COLUMNS, ENERGIES, KEY, LATER, OPTION, SERIES, SITES, TARIFFS, has_rows, line_names, read, rows_of
+from .tables import (
+    CASES,
+    COLUMNS,
+    ENERGIES,
+    KEY,
+    LATER,
+    OFFERS,
+    OPTION,
+    PROGRAMS,
+    RISK,
+    SERIES,
+    SITES,
+    TARGETS,
+    TARIFFS,
+    has_rows,
+    line_names,
+    read,
+    rows_of,
+)
 from .years import Axis
 
+Inputs = use("hook_registry.Inputs")
 stated_labels = use("hook_registry.labels")
 mh = use("hook_registry.module_hooks")
 
@@ -285,3 +304,12 @@ mh.register("run_choice", "procurement", lambda: [
                  notes=("Whether a choice between tariffs goes with line expansion in rounds or two-stage sizing is known only when the site is built; the run then stops and says so.",)),
 ], module=MODULE, order=40)
 mh.register("run_setting", "procurement", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "procurement", lambda: [
+    Inputs("procurementSite", sheets={SITES: KEY[SITES]}, series=(SERIES,), result_tables={"procurement": "RAGNAROK_ResultProcurement"}),
+    Inputs("procurementEquipment", rows={sheet: "what stands on the buses of a site" for sheet in ("generators", "storage_units", "stores", "links", "loads", "buses")}),
+    Inputs("procurementOffers", sheets={OFFERS: KEY[OFFERS]}),
+    Inputs("procurementTariffs", sheets={TARIFFS: KEY[TARIFFS]}),
+    Inputs("procurementTarget", sheets={TARGETS: KEY[TARGETS]}),
+    Inputs("procurementPrograms", sheets={PROGRAMS: KEY[PROGRAMS]}),
+    Inputs("procurementRisk", sheets={RISK: KEY[RISK], CASES: KEY[CASES]}),
+], module=MODULE)

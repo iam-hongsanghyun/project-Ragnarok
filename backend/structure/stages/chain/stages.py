@@ -44,7 +44,7 @@ control_panel = use("control_panel.package")
 retirement = use("retirement_app.config")
 carrier_output_cap = use("limits.carrier_output_cap")
 investment_periods = use("limits.investment_periods")
-MODULE_SERIES_SHEETS = use("session.MODULE_SERIES_SHEETS")
+module_series_sheets = use("session.module_series_sheets")
 solve_progress = use("progress.solve_progress")
 temporal_cluster = use("time.temporal_cluster")
 slice_model = use("reduction.slice_model")
@@ -235,7 +235,7 @@ def _block_means(model: dict[str, Any], run: pd.DatetimeIndex, fine: dict[str, A
     out = dict(model)
     # Investment periods may use the same dates; a module's sheet without a period then holds for each of them.
     blocks = _instants(model["snapshots"])
-    for sheet in MODULE_SERIES_SHEETS:
+    for sheet in module_series_sheets():
         rows = out.get(sheet)
         if not rows:
             continue
