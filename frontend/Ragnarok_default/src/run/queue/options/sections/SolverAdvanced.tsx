@@ -1,6 +1,6 @@
 /**
  * Advanced solve options — solver choice, n.optimize switches and the piecewise
- * formulation list. Rendered at the bottom of the Solver section; every control
+ * formulation list. Two sub-tabs of the Solver section; every control
  * maps 1:1 to a run option (see run/queue/options/logic/advancedSolve.ts), so an untouched
  * panel changes nothing about the solve call.
  */
@@ -21,7 +21,6 @@ export interface SolverAdvancedProps {
 export function SolverAdvanced({ value, onChange }: SolverAdvancedProps) {
   const adv = value ?? {};
   const [solvers, setSolvers] = useState<SolverInfo[]>([]);
-  const [curves, setCurves] = useState<PiecewiseCurve[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -29,16 +28,10 @@ export function SolverAdvanced({ value, onChange }: SolverAdvancedProps) {
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => { if (alive && j?.solvers) setSolvers(j.solvers as SolverInfo[]); })
       .catch(() => undefined);
-    fetch(`${API_BASE}/api/piecewise/catalog`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (alive && j?.curves) setCurves(j.curves as PiecewiseCurve[]); })
-      .catch(() => undefined);
     return () => { alive = false; };
   }, []);
 
   const set = (patch: Partial<AdvancedSolveOptions>) => onChange({ ...adv, ...patch });
-  const pw = adv.piecewiseOptions ?? [];
-  const setPw = (next: PiecewiseOption[]) => set({ piecewiseOptions: next });
   const toggle = (label: string, key: 'transmissionLosses' | 'linearizedUnitCommitment' | 'computeInfeasibilities' | 'adequacyReadout' | 'flexDemandFixed', hint: string, startsOn = false) => (
     <div className="sg-setting-row">
       <label className="sg-setting-label">{label}</label>
@@ -58,8 +51,7 @@ export function SolverAdvanced({ value, onChange }: SolverAdvancedProps) {
   );
 
   return (
-    <details className="sg-setting-row">
-      <summary className="sg-setting-label">Advanced (n.optimize)</summary>
+    <>
       <div className="sg-setting-row">
         <label className="sg-setting-label">Solver</label>
         <div className="sg-btn-row">
@@ -72,7 +64,7 @@ export function SolverAdvanced({ value, onChange }: SolverAdvancedProps) {
             ))}
           </select>
         </div>
-        <p className="sg-setting-hint">Only installed solvers are listed; HiGHS is the default. The HiGHS method / auto-scale settings above apply to HiGHS and TZ-HiGHS only. TZ-HiGHS is a research fork of HiGHS that speeds up HiPO on large models and can use more memory; choose HiPO as the method above to benefit.</p>
+        <p className="sg-setting-hint">Only installed solvers are listed; HiGHS is the default. The method and the auto-scaling of the other sub-tabs apply to HiGHS and TZ-HiGHS only. TZ-HiGHS is a research fork of HiGHS that speeds up HiPO on large models and can use more memory; choose HiPO as the method to benefit.</p>
       </div>
       {toggle('Transmission losses', 'transmissionLosses', 'Secant-based line/link losses (adds constraints per branch).')}
       {toggle('Linearised unit commitment', 'linearizedUnitCommitment', 'Relax committable binaries to an LP.')}
@@ -108,61 +100,82 @@ export function SolverAdvanced({ value, onChange }: SolverAdvancedProps) {
           </select>
         </div>
       </div>
-      <div className="sg-setting-row">
-        <label className="sg-setting-label">Piecewise formulation</label>
-        {pw.map((p, i) => (
-          <div className="sg-btn-row" key={i}>
-            <select
-              value={`${p.component}.${p.attribute}`}
-              onChange={(e) => {
-                const [component, attribute] = e.target.value.split('.');
-                setPw(pw.map((q, j) => (j === i ? { ...q, component, attribute } : q)));
-              }}
-            >
-              {curves.map((c) => (
-                <option key={`${c.component}.${c.attribute}`} value={`${c.component}.${c.attribute}`}>
-                  {c.component}.{c.attribute}
-                </option>
-              ))}
-            </select>
-            <select
-              value={p.method}
-              onChange={(e) => setPw(pw.map((q, j) => (j === i ? { ...q, method: e.target.value as PiecewiseMethod } : q)))}
-            >
-              {METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-            <select
-              value={p.sign ?? ''}
-              onChange={(e) => setPw(pw.map((q, j) => (j === i ? { ...q, sign: (e.target.value || undefined) as PiecewiseOption['sign'] } : q)))}
-            >
-              <option value="">sign: default</option>
-              <option value=">=">&gt;=</option>
-              <option value="<=">&lt;=</option>
-              <option value="=">=</option>
-            </select>
-            <input
-              placeholder="names (comma, optional)"
-              value={(p.name ?? []).join(',')}
-              onChange={(e) => setPw(pw.map((q, j) => (j === i ? { ...q, name: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) } : q)))}
-            />
-            <button className="tb-btn tb-btn--muted" onClick={() => setPw(pw.filter((_, j) => j !== i))}>Remove</button>
-          </div>
-        ))}
-        <div className="sg-btn-row">
-          <button
-            className="tb-btn"
-            disabled={!curves.length}
-            onClick={() => setPw([...pw, { component: curves[0].component, attribute: curves[0].attribute, method: 'auto' }])}
+    </>
+  );
+}
+
+/** The formulation of the piecewise-linear costs and efficiencies, curve by curve. */
+export function PiecewiseFormulation({ value, onChange }: SolverAdvancedProps) {
+  const adv = value ?? {};
+  const [curves, setCurves] = useState<PiecewiseCurve[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    fetch(`${API_BASE}/api/piecewise/catalog`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (alive && j?.curves) setCurves(j.curves as PiecewiseCurve[]); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+
+  const pw = adv.piecewiseOptions ?? [];
+  const setPw = (next: PiecewiseOption[]) => onChange({ ...adv, piecewiseOptions: next });
+
+  return (
+    <div className="sg-setting-row">
+      <label className="sg-setting-label">Piecewise formulation</label>
+      {pw.map((p, i) => (
+        <div className="sg-btn-row" key={i}>
+          <select
+            value={`${p.component}.${p.attribute}`}
+            onChange={(e) => {
+              const [component, attribute] = e.target.value.split('.');
+              setPw(pw.map((q, j) => (j === i ? { ...q, component, attribute } : q)));
+            }}
           >
-            Add override
-          </button>
+            {curves.map((c) => (
+              <option key={`${c.component}.${c.attribute}`} value={`${c.component}.${c.attribute}`}>
+                {c.component}.{c.attribute}
+              </option>
+            ))}
+          </select>
+          <select
+            value={p.method}
+            onChange={(e) => setPw(pw.map((q, j) => (j === i ? { ...q, method: e.target.value as PiecewiseMethod } : q)))}
+          >
+            {METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+          <select
+            value={p.sign ?? ''}
+            onChange={(e) => setPw(pw.map((q, j) => (j === i ? { ...q, sign: (e.target.value || undefined) as PiecewiseOption['sign'] } : q)))}
+          >
+            <option value="">sign: default</option>
+            <option value=">=">&gt;=</option>
+            <option value="<=">&lt;=</option>
+            <option value="=">=</option>
+          </select>
+          <input
+            placeholder="names (comma, optional)"
+            value={(p.name ?? []).join(',')}
+            onChange={(e) => setPw(pw.map((q, j) => (j === i ? { ...q, name: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) } : q)))}
+          />
+          <button className="tb-btn tb-btn--muted" onClick={() => setPw(pw.filter((_, j) => j !== i))}>Remove</button>
         </div>
-        <p className="sg-setting-hint">
-          Per-curve formulation for piecewise-linear costs / efficiencies. Without an entry PyPSA picks tangent
-          cuts (LP) for convex costs and binaries otherwise. Default sign is &gt;= for cost curves and = for
-          efficiency / rate curves; <b>sos2</b> is reformulated automatically on HiGHS.
-        </p>
+      ))}
+      <div className="sg-btn-row">
+        <button
+          className="tb-btn"
+          disabled={!curves.length}
+          onClick={() => setPw([...pw, { component: curves[0].component, attribute: curves[0].attribute, method: 'auto' }])}
+        >
+          Add override
+        </button>
       </div>
-    </details>
+      <p className="sg-setting-hint">
+        Per-curve formulation for piecewise-linear costs / efficiencies. Without an entry PyPSA picks tangent
+        cuts (LP) for convex costs and binaries otherwise. Default sign is &gt;= for cost curves and = for
+        efficiency / rate curves; <b>sos2</b> is reformulated automatically on HiGHS.
+      </p>
+    </div>
   );
 }

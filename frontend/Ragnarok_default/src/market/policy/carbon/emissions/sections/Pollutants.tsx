@@ -8,6 +8,7 @@
 import React, { useMemo, useState } from 'react';
 import type { WorkbookModel } from 'app/types';
 import { previewPollutants, savePollutantRules, type PollutantPreview, type PollutantRules, type RuleRow } from 'market/policy/carbon/emissions/api';
+import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 export interface PollutantsSectionProps {
   model: WorkbookModel;
@@ -147,7 +148,6 @@ function RuleTable({ table, rows, choices, onChange }: {
       <div className="forge-actions">
         <button type="button" className="tb-btn" onClick={() => onChange([...rows, {}])}>{table.add}</button>
       </div>
-      <div className="sg-setting-divider" />
     </div>
   );
 }
@@ -159,6 +159,7 @@ export function PollutantsSection({ model, onSessionSync, onSessionReload }: Pol
   const [edited, setEdited] = useState<{ from: string; draft: Draft } | null>(null);
   const draft = edited?.from === storedKey ? edited.draft : stored;
   const changed = JSON.stringify(rulesOf(draft)) !== storedKey;
+  const unsaved = (list: keyof PollutantRules) => JSON.stringify(rulesOf(draft)[list]) !== JSON.stringify(rulesOf(stored)[list]);
   const [preview, setPreview] = useState<PollutantPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -199,12 +200,16 @@ export function PollutantsSection({ model, onSessionSync, onSessionReload }: Pol
           the shadow price of each limit. Only generators are counted. CO2 stays in Carbon price and in the constraints.
         </p>
       </header>
-      {TABLES.map((table) => (
-        <RuleTable
-          key={table.list} table={table} rows={draft[table.list]} choices={choices}
-          onChange={(rows) => setEdited({ from: storedKey, draft: { ...draft, [table.list]: rows } })}
-        />
-      ))}
+      <SectionTabs id="pollutants" label="Pollutants">
+        {TABLES.map((table) => (
+          <SectionTab key={table.list} id={table.list} label={table.title} problem={unsaved(table.list) && 'These rows are not saved yet. A run uses the saved rows.'}>
+            <RuleTable
+              table={table} rows={draft[table.list]} choices={choices}
+              onChange={(rows) => setEdited({ from: storedKey, draft: { ...draft, [table.list]: rows } })}
+            />
+          </SectionTab>
+        ))}
+      </SectionTabs>
       {(['pollutant', 'carrier', 'generator'] as const).map((k) => (
         <datalist key={k} id={`pollutants-${k}`}>{choices[k].map((n) => <option key={n} value={n} />)}</datalist>
       ))}

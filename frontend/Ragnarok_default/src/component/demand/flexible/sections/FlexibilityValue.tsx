@@ -6,6 +6,7 @@ import React from 'react';
 import { FlexibilityBill, FlexibilityCase, FlexibilityResult, flexibilityValue, storedRunNames } from 'results/analysis/contracts/procurement/api';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 interface Settings {
   run: string;
@@ -90,41 +91,47 @@ export function FlexibilityValue() {
           the same limits. The buyer takes the prices of the run as they are.
         </p>
       </header>
-      <div className="sg-setting-row">
-        {choose('Run that gives the prices', 'run', run, 'Choose a run')}
-        <p className="sg-setting-hint">Best a run with <em>Flexible demand stands still</em> (Solver, Advanced): its prices are those before the flexibility is used.</p>
-      </div>
-      <div className="sg-setting-row">
-        {choose('Run to compare with', 'compareRun', compareRun, 'None')}
-        <p className="sg-setting-hint">The same model with the other choice of that setting. It adds what the flexibility saves the system.</p>
-      </div>
-      <div className="sg-setting-row">
-        <label className="sg-setting-label">
-          Loads to buy for
-          <input type="text" className="sg-text-input" placeholder="those with flexible demand" value={cfg.loads} onChange={(e) => set({ loads: e.target.value })} />
-        </label>
-        <p className="sg-setting-hint">Names of loads and of work with a deadline, separated by commas.</p>
-      </div>
-      <div className="sg-setting-row">
-        <label><input type="checkbox" checked={cfg.ppa} onChange={(e) => set({ ppa: e.target.checked })} /> PPA</label>
-        {cfg.ppa && (
-          <>
-            {number('Contract price (per MWh)', 'strike')}
-            {number('Size (MW)', 'mw')}
+      <SectionTabs id="flexibilityValue" label="Value of flexible demand">
+        <SectionTab id="runs" label="Runs and loads" problem={!run && 'Choose the run that gives the prices.'}>
+          <div className="sg-setting-row">
+            {choose('Run that gives the prices', 'run', run, 'Choose a run')}
+            <p className="sg-setting-hint">Best a run with <em>Flexible demand stands still</em> (Solver, Advanced): its prices are those before the flexibility is used.</p>
+          </div>
+          <div className="sg-setting-row">
+            {choose('Run to compare with', 'compareRun', compareRun, 'None')}
+            <p className="sg-setting-hint">The same model with the other choice of that setting. It adds what the flexibility saves the system.</p>
+          </div>
+          <div className="sg-setting-row">
             <label className="sg-setting-label">
-              Follows the generator
-              <input type="text" className="sg-text-input" placeholder="same output in every hour" value={cfg.generator} onChange={(e) => set({ generator: e.target.value })} />
+              Loads to buy for
+              <input type="text" className="sg-text-input" placeholder="those with flexible demand" value={cfg.loads} onChange={(e) => set({ loads: e.target.value })} />
             </label>
-            {number('Paid for excess output (% of the price)', 'excessPct', 100)}
-            <p className="sg-setting-hint">Excess is output above the demand of that hour. At 100 % the contract is purely financial and changes no schedule.</p>
-          </>
-        )}
-      </div>
-      <div className="sg-setting-row">
-        <label><input type="checkbox" checked={cfg.matching} onChange={(e) => set({ matching: e.target.checked })} /> Hourly matching</label>
-        {cfg.matching && number('Price of unmatched energy (per MWh)', 'unmatchedPrice')}
-        {cfg.matching && <p className="sg-setting-hint">Paid for every MWh that the PPA does not cover in the same hour, for example for clean certificates of that hour.</p>}
-      </div>
+            <p className="sg-setting-hint">Names of loads and of work with a deadline, separated by commas.</p>
+          </div>
+        </SectionTab>
+        <SectionTab id="purchase" label="Purchase" problem={missing.length > 0 && `Enter ${missing.join(', ')}.`}>
+          <div className="sg-setting-row">
+            <label><input type="checkbox" checked={cfg.ppa} onChange={(e) => set({ ppa: e.target.checked })} /> PPA</label>
+            {cfg.ppa && (
+              <>
+                {number('Contract price (per MWh)', 'strike')}
+                {number('Size (MW)', 'mw')}
+                <label className="sg-setting-label">
+                  Follows the generator
+                  <input type="text" className="sg-text-input" placeholder="same output in every hour" value={cfg.generator} onChange={(e) => set({ generator: e.target.value })} />
+                </label>
+                {number('Paid for excess output (% of the price)', 'excessPct', 100)}
+                <p className="sg-setting-hint">Excess is output above the demand of that hour. At 100 % the contract is purely financial and changes no schedule.</p>
+              </>
+            )}
+          </div>
+          <div className="sg-setting-row">
+            <label><input type="checkbox" checked={cfg.matching} onChange={(e) => set({ matching: e.target.checked })} /> Hourly matching</label>
+            {cfg.matching && number('Price of unmatched energy (per MWh)', 'unmatchedPrice')}
+            {cfg.matching && <p className="sg-setting-hint">Paid for every MWh that the PPA does not cover in the same hour, for example for clean certificates of that hour.</p>}
+          </div>
+        </SectionTab>
+      </SectionTabs>
       <div className="sg-setting-row">
         <button className="tb-btn tb-btn--active" disabled={busy || !run || missing.length > 0} onClick={() => void work()}>{busy ? 'Working...' : 'Work out the value'}</button>
         {missing.length > 0 && <p className="sg-setting-hint" role="alert">Enter {missing.join(', ')}.</p>}

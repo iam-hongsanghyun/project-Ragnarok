@@ -7,6 +7,7 @@ import { computeWindows, firstWindowRows, hoursToSnapshots, normalizeRollingConf
 import { medianWeightingHours } from 'model/time/logic/resolution';
 import { formatTimestamp } from 'app/utils/helpers';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 const MIN_CHUNKS = 1;
 
@@ -207,196 +208,199 @@ export function RollingSection({
         </div>
       </div>
       {rollingConfig.enabled && (
-        <>
-          <div className="sg-setting-divider" />
-          <div className="sg-setting-row">
-            <label className="sg-setting-label">Windows</label>
-            <div className="sg-btn-row">
-              <button
-                className={`tb-btn sg-solver-btn${!monthMode ? '' : ' tb-btn--muted'}`}
-                onClick={() => setWindowMode('hours')}
-              >
-                Fixed hours
-              </button>
-              <button
-                className={`tb-btn sg-solver-btn${monthMode ? '' : ' tb-btn--muted'}`}
-                onClick={() => setWindowMode('month')}
-              >
-                Calendar month
-              </button>
-            </div>
-            <p className="sg-setting-hint">
-              Calendar month: one window per month, starting on the day below, that also solves the look-ahead days of the next month
-              and keeps its own month only; a month&apos;s period budgets apply in full inside its window.
-            </p>
-          </div>
-          {monthMode && (
+        <SectionTabs id="rolling" label="Rolling horizon">
+          <SectionTab id="windows" label="Windows" problem={!monthMode && !stated && 'The window and the overlap (0 = none) are needed.'}>
             <div className="sg-setting-row">
-              <label className="sg-setting-label" htmlFor="rs-rolling-lookahead">Look-ahead (days)</label>
-              <input
-                id="rs-rolling-lookahead"
-                type="number"
-                min={0}
-                step={1}
-                className="sg-num-input"
-                placeholder="0"
-                value={lookText}
-                onChange={(e) => setLookText(e.target.value)}
-                onBlur={(e) => commitLook(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-              />
-            </div>
-          )}
-          {monthMode && (
-            <div className="sg-setting-row">
-              <label className="sg-setting-label" htmlFor="rs-rolling-month-day">Month starts on day</label>
-              <NumberDraftInput
-                id="rs-rolling-month-day" className="sg-num-input" min={1} max={28} step={1} integer whenEmpty={1} value={rollingConfig.monthStartDay}
-                onCommit={(day) => {
-                  const { monthStartDay: _previous, ...rest } = rollingConfig;
-                  onRollingConfigChange(normalizeRollingConfig(day === null ? rest : { ...rest, monthStartDay: day }));
-                }}
-              />
-              <p className="sg-setting-hint">1 to 28, for a billing or gas month: a later day is not in every month.</p>
-            </div>
-          )}
-          {!monthMode && (
-            <div className="sg-setting-row">
-              <label className="sg-setting-label" htmlFor="rs-rolling-anchor">A window starts at</label>
-              <input
-                id="rs-rolling-anchor"
-                type="datetime-local"
-                className="sg-num-input"
-                value={(rollingConfig.windowAnchor ?? '').slice(0, 16)}
-                onChange={(e) => {
-                  const { windowAnchor: _previous, ...rest } = rollingConfig;
-                  onRollingConfigChange(normalizeRollingConfig(e.target.value ? { ...rest, windowAnchor: e.target.value } : rest));
-                }}
-              />
+              <label className="sg-setting-label">Windows</label>
+              <div className="sg-btn-row">
+                <button
+                  className={`tb-btn sg-solver-btn${!monthMode ? '' : ' tb-btn--muted'}`}
+                  onClick={() => setWindowMode('hours')}
+                >
+                  Fixed hours
+                </button>
+                <button
+                  className={`tb-btn sg-solver-btn${monthMode ? '' : ' tb-btn--muted'}`}
+                  onClick={() => setWindowMode('month')}
+                >
+                  Calendar month
+                </button>
+              </div>
               <p className="sg-setting-hint">
-                Blank: at the first snapshot. With a date the other windows start a whole number of steps (window less overlap) from it, so with
-                a step of 168 h each starts on that weekday; the first window is shorter where the run starts in between.
+                Calendar month: one window per month, starting on the day below, that also solves the look-ahead days of the next month
+                and keeps its own month only; a month&apos;s period budgets apply in full inside its window.
               </p>
             </div>
-          )}
-          {!monthMode && (<>
-          <div className="rolling-input-row">
-            <div className="rolling-input">
-              <label className="sg-setting-label" htmlFor="rs-rolling-length">Window (hours)</label>
-              <input
-                id="rs-rolling-length"
-                type="number"
-                min={stepHours}
-                step={stepHours}
-                className="sg-num-input"
-                value={lengthText}
-                onChange={(e) => setLengthText(e.target.value)}
-                onBlur={(e) => commitLength(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-              />
+            {monthMode && (
+              <div className="sg-setting-row">
+                <label className="sg-setting-label" htmlFor="rs-rolling-lookahead">Look-ahead (days)</label>
+                <input
+                  id="rs-rolling-lookahead"
+                  type="number"
+                  min={0}
+                  step={1}
+                  className="sg-num-input"
+                  placeholder="0"
+                  value={lookText}
+                  onChange={(e) => setLookText(e.target.value)}
+                  onBlur={(e) => commitLook(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                />
+              </div>
+            )}
+            {monthMode && (
+              <div className="sg-setting-row">
+                <label className="sg-setting-label" htmlFor="rs-rolling-month-day">Month starts on day</label>
+                <NumberDraftInput
+                  id="rs-rolling-month-day" className="sg-num-input" min={1} max={28} step={1} integer whenEmpty={1} value={rollingConfig.monthStartDay}
+                  onCommit={(day) => {
+                    const { monthStartDay: _previous, ...rest } = rollingConfig;
+                    onRollingConfigChange(normalizeRollingConfig(day === null ? rest : { ...rest, monthStartDay: day }));
+                  }}
+                />
+                <p className="sg-setting-hint">1 to 28, for a billing or gas month: a later day is not in every month.</p>
+              </div>
+            )}
+            {!monthMode && (
+              <div className="sg-setting-row">
+                <label className="sg-setting-label" htmlFor="rs-rolling-anchor">A window starts at</label>
+                <input
+                  id="rs-rolling-anchor"
+                  type="datetime-local"
+                  className="sg-num-input"
+                  value={(rollingConfig.windowAnchor ?? '').slice(0, 16)}
+                  onChange={(e) => {
+                    const { windowAnchor: _previous, ...rest } = rollingConfig;
+                    onRollingConfigChange(normalizeRollingConfig(e.target.value ? { ...rest, windowAnchor: e.target.value } : rest));
+                  }}
+                />
+                <p className="sg-setting-hint">
+                  Blank: at the first snapshot. With a date the other windows start a whole number of steps (window less overlap) from it, so with
+                  a step of 168 h each starts on that weekday; the first window is shorter where the run starts in between.
+                </p>
+              </div>
+            )}
+            {!monthMode && (<>
+            <div className="rolling-input-row">
+              <div className="rolling-input">
+                <label className="sg-setting-label" htmlFor="rs-rolling-length">Window (hours)</label>
+                <input
+                  id="rs-rolling-length"
+                  type="number"
+                  min={stepHours}
+                  step={stepHours}
+                  className="sg-num-input"
+                  value={lengthText}
+                  onChange={(e) => setLengthText(e.target.value)}
+                  onBlur={(e) => commitLength(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                />
+              </div>
+              <div className="rolling-input">
+                <label className="sg-setting-label" htmlFor="rs-rolling-chunks">or number of windows</label>
+                <input
+                  id="rs-rolling-chunks"
+                  type="number"
+                  min={MIN_CHUNKS}
+                  max={maxChunks}
+                  step={1}
+                  className="sg-num-input"
+                  value={chunksText}
+                  onChange={(e) => setChunksText(e.target.value)}
+                  onBlur={(e) => commitChunks(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                />
+              </div>
+              <div className="rolling-input">
+                <label className="sg-setting-label" htmlFor="rs-rolling-overlap">Overlap (hours)</label>
+                <input
+                  id="rs-rolling-overlap"
+                  type="number"
+                  min={0}
+                  max={horizon === null ? undefined : (horizon - 1) * stepHours}
+                  step={stepHours}
+                  className="sg-num-input"
+                  value={overlapText}
+                  onChange={(e) => setOverlapText(e.target.value)}
+                  onBlur={(e) => commitOverlap(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                />
+              </div>
             </div>
-            <div className="rolling-input">
-              <label className="sg-setting-label" htmlFor="rs-rolling-chunks">or number of windows</label>
-              <input
-                id="rs-rolling-chunks"
-                type="number"
-                min={MIN_CHUNKS}
-                max={maxChunks}
-                step={1}
-                className="sg-num-input"
-                value={chunksText}
-                onChange={(e) => setChunksText(e.target.value)}
-                onBlur={(e) => commitChunks(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-              />
-            </div>
-            <div className="rolling-input">
-              <label className="sg-setting-label" htmlFor="rs-rolling-overlap">Overlap (hours)</label>
-              <input
-                id="rs-rolling-overlap"
-                type="number"
-                min={0}
-                max={horizon === null ? undefined : (horizon - 1) * stepHours}
-                step={stepHours}
-                className="sg-num-input"
-                value={overlapText}
-                onChange={(e) => setOverlapText(e.target.value)}
-                onBlur={(e) => commitOverlap(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-              />
-            </div>
-          </div>
-          {capped && <p className="sg-setting-hint" role="status">{CAPPED}</p>}
-          <div className="sg-setting-row">
-            <div className="rolling-summary">
-              {stated
-                ? `${windows.length} window${windows.length === 1 ? '' : 's'} · horizon ${horizon * stepHours}h (${horizon} snapshots) · step ${step * stepHours}h · over ${windowSnapshots} snapshots of ${stepHours}h`
-                : 'Enter the window and the overlap (0 = none): a run is refused without them.'}
-            </div>
-          </div>
-          </>)}
-          <div className="sg-setting-row">
-            <label className="sg-setting-label">Terminal SOC target</label>
-            <div className="sg-btn-row">
-              <button
-                className={`tb-btn sg-solver-btn${!rollingConfig.terminalSoc ? '' : ' tb-btn--muted'}`}
-                onClick={() => onRollingConfigChange({ ...normalizeRollingConfig(rollingConfig), terminalSoc: false })}
-              >
-                Off
-              </button>
-              <button
-                className={`tb-btn sg-solver-btn${rollingConfig.terminalSoc ? '' : ' tb-btn--muted'}`}
-                onClick={() => onRollingConfigChange({ ...normalizeRollingConfig(rollingConfig), terminalSoc: true })}
-              >
-                On
-              </button>
-            </div>
-            <p className="sg-setting-hint">
-              Off by default. On adds a penalised soft target to the last window (storage ends the horizon with at least its
-              starting energy); the run notes declare it.
-            </p>
-          </div>
-          {rollingConfig.terminalSoc && (
+            {capped && <p className="sg-setting-hint" role="status">{CAPPED}</p>}
             <div className="sg-setting-row">
-              <label className="sg-setting-label" htmlFor="rs-rolling-terminal-penalty">Terminal SOC penalty (currency per MWh)</label>
-              <input
-                id="rs-rolling-terminal-penalty"
-                type="number"
-                min={0}
-                step="any"
-                className="sg-num-input"
-                placeholder="automatic"
-                value={penaltyText}
-                onChange={(e) => setPenaltyText(e.target.value)}
-                onBlur={(e) => commitPenalty(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-              />
+              <div className="rolling-summary">
+                {stated
+                  ? `${windows.length} window${windows.length === 1 ? '' : 's'} · horizon ${horizon * stepHours}h (${horizon} snapshots) · step ${step * stepHours}h · over ${windowSnapshots} snapshots of ${stepHours}h`
+                  : 'Enter the window and the overlap (0 = none): a run is refused without them.'}
+              </div>
+            </div>
+            </>)}
+            {!monthMode && <RollingTimeline
+              windows={windows}
+              total={windowSnapshots}
+              model={model}
+              snapshotStart={snapshotStart}
+              snapshotWeight={weight}
+              pathwayEnabled={pathwayConfig.enabled}
+            />}
+          </SectionTab>
+          <SectionTab id="storage" label="Storage at the end">
+            <div className="sg-setting-row">
+              <label className="sg-setting-label">Terminal SOC target</label>
+              <div className="sg-btn-row">
+                <button
+                  className={`tb-btn sg-solver-btn${!rollingConfig.terminalSoc ? '' : ' tb-btn--muted'}`}
+                  onClick={() => onRollingConfigChange({ ...normalizeRollingConfig(rollingConfig), terminalSoc: false })}
+                >
+                  Off
+                </button>
+                <button
+                  className={`tb-btn sg-solver-btn${rollingConfig.terminalSoc ? '' : ' tb-btn--muted'}`}
+                  onClick={() => onRollingConfigChange({ ...normalizeRollingConfig(rollingConfig), terminalSoc: true })}
+                >
+                  On
+                </button>
+              </div>
               <p className="sg-setting-hint">
-                Price of one MWh of shortfall against the starting energy. Blank = automatic: twice the highest generator
-                marginal cost (above the replacement cost of the energy, so the last window refills when it can), never below 1.
-                The penalty steers the solver only; reported costs exclude it.
+                Off by default. On adds a penalised soft target to the last window (storage ends the horizon with at least its
+                starting energy); the run notes declare it.
               </p>
             </div>
-          )}
-          <div className="sg-setting-row">
-            <label className="sg-setting-label">Cyclic storage</label>
-            <p className="sg-setting-hint">
-              Rolling horizon carries each window's end state into the next, so cyclic storage (end = start inside a window) is
-              refused. This visible step writes cyclic_state_of_charge / e_cyclic = false into the workbook.
-            </p>
-            <button className="tb-btn" disabled={!onMakeNonCyclic} onClick={() => void onMakeNonCyclic?.()}>
-              Make non-cyclic for rolling
-            </button>
-          </div>
-          {!monthMode && <RollingTimeline
-            windows={windows}
-            total={windowSnapshots}
-            model={model}
-            snapshotStart={snapshotStart}
-            snapshotWeight={weight}
-            pathwayEnabled={pathwayConfig.enabled}
-          />}
-        </>
+            {rollingConfig.terminalSoc && (
+              <div className="sg-setting-row">
+                <label className="sg-setting-label" htmlFor="rs-rolling-terminal-penalty">Terminal SOC penalty (currency per MWh)</label>
+                <input
+                  id="rs-rolling-terminal-penalty"
+                  type="number"
+                  min={0}
+                  step="any"
+                  className="sg-num-input"
+                  placeholder="automatic"
+                  value={penaltyText}
+                  onChange={(e) => setPenaltyText(e.target.value)}
+                  onBlur={(e) => commitPenalty(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                />
+                <p className="sg-setting-hint">
+                  Price of one MWh of shortfall against the starting energy. Blank = automatic: twice the highest generator
+                  marginal cost (above the replacement cost of the energy, so the last window refills when it can), never below 1.
+                  The penalty steers the solver only; reported costs exclude it.
+                </p>
+              </div>
+            )}
+            <div className="sg-setting-row">
+              <label className="sg-setting-label">Cyclic storage</label>
+              <p className="sg-setting-hint">
+                Rolling horizon carries each window's end state into the next, so cyclic storage (end = start inside a window) is
+                refused. This visible step writes cyclic_state_of_charge / e_cyclic = false into the workbook.
+              </p>
+              <button className="tb-btn" disabled={!onMakeNonCyclic} onClick={() => void onMakeNonCyclic?.()}>
+                Make non-cyclic for rolling
+              </button>
+            </div>
+          </SectionTab>
+        </SectionTabs>
       )}
     </section>
   );

@@ -166,7 +166,6 @@ export function ReserveProducts({ config, buses, onChange }: { config: ReserveCo
   const spinning = products.some((p) => p.spinning) && !config.spinning;
   return (
     <>
-      <div className="sg-setting-divider" />
       <div className="sg-setting-row">
         <label className="sg-setting-label">More products</label>
         <button type="button" className="tb-btn sg-solver-btn"
@@ -174,7 +173,7 @@ export function ReserveProducts({ config, buses, onChange }: { config: ReserveCo
           Add product
         </button>
         <p className="sg-setting-hint">
-          The settings above are product 1, upward. Further products are held at the same time, up or down. A unit cannot use the same headroom,
+          The settings of the other sub-tabs are product 1, upward. Further products are held at the same time, up or down. A unit cannot use the same headroom,
           ramp or stored energy for two of them. Ramp rates come from the time units of the model, else from ramp_limit_up and ramp_limit_down.
         </p>
       </div>

@@ -4,6 +4,7 @@ import { CapacityMarketConfig, WorkbookModel } from 'app/types';
 import { OptionalNumber } from 'market/market/reserves/sections/Products';
 import { Choice } from 'app/retirement/sections/Retirement';
 import { defaultCapacityMarketConfig } from 'run/scenarios/logic/scenarios';
+import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 export interface CapacityMarketSectionProps {
   capacityMarketConfig: CapacityMarketConfig;
@@ -38,38 +39,40 @@ export function CapacityMarketSection({ capacityMarketConfig, onCapacityMarketCo
               ? 'The credited capacity of all units, old and new, must meet the requirement. The price is what one more MW of it would cost.'
               : 'Every credited MW is paid the same amount, whatever is built. A payment moves money from consumers to units: it is no cost of the system and is shown apart from it.'}
           </p>
-          {clearing && (
-            <>
-              <Choice label="Requirement" value={cfg.requirement} options={[['peak', 'Highest load + margin'], ['mw', 'MW'], ['target', 'Reliability target of the chain']]}
-                onChange={(requirement) => set({ requirement })} />
-              {cfg.requirement === 'peak' && <OptionalNumber label="Margin over the highest load (%)" value={cfg.marginPct} placeholder="needed" onChange={(marginPct) => set({ marginPct })} />}
-              {cfg.requirement === 'mw' && <OptionalNumber label="Credited capacity (MW)" value={cfg.requirementMw} placeholder="needed" onChange={(requirementMw) => set({ requirementMw })} />}
-              {target
-                ? <p className="sg-setting-hint">Needs a chain with a reliability target (Chain, adequacy loop on). PASA then sets the requirement and the credit of every unit, so none is stated here.</p>
-                : <OptionalNumber label="Price of missing capacity (per MW and year)" value={cfg.shortfallPrice} placeholder="none may be missing"
-                    hint="The highest price capacity can have. Blank: the requirement must be met." onChange={(shortfallPrice) => set({ shortfallPrice })} />}
-            </>
-          )}
-          {!clearing && <OptionalNumber label="Payment (per credited MW and year)" value={cfg.payment} placeholder="needed" onChange={(payment) => set({ payment })} />}
-          {!target && (
-            <>
-              <div className="sg-setting-divider" />
-              <h4>Capacity credit</h4>
-              <p className="sg-setting-hint">
-                Share of its MW that counts, 0 to 100 %. The column <code>capacity_credit</code> (0 to 1) of a unit goes before its carrier. A unit without a credit takes no part and is listed in the result.
-              </p>
-              {cfg.credits.map((r, i) => (
-                <div className="sg-setting-row" key={i}>
-                  <input type="text" className="sg-number-input" style={{ width: '10rem' }} list="capacity-market-carriers" aria-label={`Carrier, credit ${i + 1}`} value={r.carrier}
-                    onChange={(e) => credit(i, { carrier: e.target.value })} />
-                  <OptionalNumber label={`Credit ${i + 1} (%)`} value={r.credit} percent placeholder="needed" onChange={(value) => credit(i, { credit: value })} />
-                  <button className="tb-btn tb-btn--muted" aria-label={`Remove credit ${i + 1}`} onClick={() => set({ credits: cfg.credits.filter((_, k) => k !== i) })}>Remove</button>
-                </div>
-              ))}
-              <datalist id="capacity-market-carriers">{carriers.map((c) => <option key={c} value={c} />)}</datalist>
-              <button className="tb-btn" onClick={() => set({ credits: [...cfg.credits, { carrier: unstated[0] ?? '', credit: null }] })}>Add carrier</button>
-            </>
-          )}
+          <SectionTabs id="capacityMarket" label="Capacity market">
+            <SectionTab id="amount" label={clearing ? 'Requirement' : 'Payment'}>
+              {clearing && (
+                <>
+                  <Choice label="Requirement" value={cfg.requirement} options={[['peak', 'Highest load + margin'], ['mw', 'MW'], ['target', 'Reliability target of the chain']]}
+                    onChange={(requirement) => set({ requirement })} />
+                  {cfg.requirement === 'peak' && <OptionalNumber label="Margin over the highest load (%)" value={cfg.marginPct} placeholder="needed" onChange={(marginPct) => set({ marginPct })} />}
+                  {cfg.requirement === 'mw' && <OptionalNumber label="Credited capacity (MW)" value={cfg.requirementMw} placeholder="needed" onChange={(requirementMw) => set({ requirementMw })} />}
+                  {target
+                    ? <p className="sg-setting-hint">Needs a chain with a reliability target (Chain, adequacy loop on). PASA then sets the requirement and the credit of every unit, so none is stated here.</p>
+                    : <OptionalNumber label="Price of missing capacity (per MW and year)" value={cfg.shortfallPrice} placeholder="none may be missing"
+                        hint="The highest price capacity can have. Blank: the requirement must be met." onChange={(shortfallPrice) => set({ shortfallPrice })} />}
+                </>
+              )}
+              {!clearing && <OptionalNumber label="Payment (per credited MW and year)" value={cfg.payment} placeholder="needed" onChange={(payment) => set({ payment })} />}
+            </SectionTab>
+            {!target && (
+              <SectionTab id="credit" label="Capacity credit">
+                <p className="sg-setting-hint">
+                  Share of its MW that counts, 0 to 100 %. The column <code>capacity_credit</code> (0 to 1) of a unit goes before its carrier. A unit without a credit takes no part and is listed in the result.
+                </p>
+                {cfg.credits.map((r, i) => (
+                  <div className="sg-setting-row" key={i}>
+                    <input type="text" className="sg-number-input" style={{ width: '10rem' }} list="capacity-market-carriers" aria-label={`Carrier, credit ${i + 1}`} value={r.carrier}
+                      onChange={(e) => credit(i, { carrier: e.target.value })} />
+                    <OptionalNumber label={`Credit ${i + 1} (%)`} value={r.credit} percent placeholder="needed" onChange={(value) => credit(i, { credit: value })} />
+                    <button className="tb-btn tb-btn--muted" aria-label={`Remove credit ${i + 1}`} onClick={() => set({ credits: cfg.credits.filter((_, k) => k !== i) })}>Remove</button>
+                  </div>
+                ))}
+                <datalist id="capacity-market-carriers">{carriers.map((c) => <option key={c} value={c} />)}</datalist>
+                <button className="tb-btn" onClick={() => set({ credits: [...cfg.credits, { carrier: unstated[0] ?? '', credit: null }] })}>Add carrier</button>
+              </SectionTab>
+            )}
+          </SectionTabs>
         </>
       )}
     </section>

@@ -120,7 +120,11 @@ const LOSS_HINT = {
   exact: 'Finds the best result in which no block loses. It can take long with many blocks and does not work with unit commitment.',
 };
 
+export type AuctionPart = 'clearing' | 'network' | 'settlement' | 'storage' | 'rows';
+
 export interface AuctionSettingsProps {
+  /** The group to draw, for the sub-tabs of the market simulation; absent: all of them. */
+  part?: AuctionPart;
   value: AuctionConfig;
   onChange: (patch: Partial<AuctionConfig>) => void;
   model?: WorkbookModel;
@@ -134,80 +138,99 @@ export interface AuctionSettingsProps {
 const productsOf = (reserve?: ReserveConfig): string[] =>
   (reserve?.enabled ? [reserve.name?.trim() || 'Reserve', ...(reserve.products ?? []).map((p) => p.name)] : []);
 
-export function AuctionSettings({ value, onChange, model, reserve, onSessionSync, onSessionReload }: AuctionSettingsProps) {
+/** Whether a product of the operating reserve may be held by storage: the auction then has to clear the storage too. */
+export const storageHoldsReserve = (reserve?: ReserveConfig): boolean =>
+  productsOf(reserve).length > 0 && [reserve, ...(reserve?.products ?? [])].some((p) => !!p?.includeStorageUnits);
+
+export function AuctionSettings({ part, value, onChange, model, reserve, onSessionSync, onSessionReload }: AuctionSettingsProps) {
   const products = productsOf(reserve);
-  const storageHolds = products.length > 0 && [reserve, ...(reserve?.products ?? [])].some((p) => p?.includeStorageUnits);
+  const storageHolds = storageHoldsReserve(reserve);
+  const shows = (p: AuctionPart) => part === undefined || part === p;
   return (
     <>
-      <Choice
-        label="Network" value={value.network} hint={NETWORK_HINT[value.network]} onChange={(network) => onChange({ network })}
-        options={[{ value: 'single', label: 'One zone' }, { value: 'zones', label: 'Zones' }, { value: 'nodes', label: 'Every bus' }]}
-      />
-      {value.network === 'zones' && (
+      {shows('network') && (
         <>
-          <div className="sg-setting-row">
-            <label className="sg-setting-label" htmlFor="auction-zone-column">Zone column of the buses sheet</label>
-            <input id="auction-zone-column" type="text" className="sg-text-input" value={value.zoneColumn} onChange={(e) => onChange({ zoneColumn: e.target.value })} />
-            <p className="sg-setting-hint">Every bus needs a value in this column.</p>
-          </div>
           <Choice
-            label="Capacity between zones" value={value.zoneLimits} onChange={(zoneLimits) => onChange({ zoneLimits })}
-            options={[{ value: 'lines', label: 'Sum of the lines' }, { value: 'sheet', label: 'Stated limits' }]}
-            hint={value.zoneLimits === 'lines' ? 'The full rating of every line, transformer and link between two zones. Real limits are usually lower.' : 'The rows under Limits between zones.'}
+            label="Network" value={value.network} hint={NETWORK_HINT[value.network]} onChange={(network) => onChange({ network })}
+            options={[{ value: 'single', label: 'One zone' }, { value: 'zones', label: 'Zones' }, { value: 'nodes', label: 'Every bus' }]}
           />
+          {value.network === 'zones' && (
+            <>
+              <div className="sg-setting-row">
+                <label className="sg-setting-label" htmlFor="auction-zone-column">Zone column of the buses sheet</label>
+                <input id="auction-zone-column" type="text" className="sg-text-input" value={value.zoneColumn} onChange={(e) => onChange({ zoneColumn: e.target.value })} />
+                <p className="sg-setting-hint">Every bus needs a value in this column.</p>
+              </div>
+              <Choice
+                label="Capacity between zones" value={value.zoneLimits} onChange={(zoneLimits) => onChange({ zoneLimits })}
+                options={[{ value: 'lines', label: 'Sum of the lines' }, { value: 'sheet', label: 'Stated limits' }]}
+                hint={value.zoneLimits === 'lines' ? 'The full rating of every line, transformer and link between two zones. Real limits are usually lower.' : 'The rows under Auction rows, Limits between zones.'}
+              />
+            </>
+          )}
         </>
       )}
-      <div className="sg-setting-row">
-        <label className="sg-setting-label" htmlFor="auction-hours">Hours cleared together</label>
-        <NumberDraftInput
-          id="auction-hours" className="sg-number-input" min={0} step={1} value={value.hours} whenEmpty={unset.hours}
-          onCommit={(hours) => onChange({ hours })}
+      {shows('clearing') && (
+        <>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="auction-hours">Hours cleared together</label>
+            <NumberDraftInput
+              id="auction-hours" className="sg-number-input" min={0} step={1} value={value.hours} whenEmpty={unset.hours}
+              onCommit={(hours) => onChange({ hours })}
+            />
+            <p className="sg-setting-hint">24 is one auction per day, 0 the whole run at once. A block must fit in one auction.</p>
+          </div>
+          <Choice
+            label="Unit commitment" value={value.unitCommitment ? 'on' : 'off'} onChange={(v) => onChange({ unitCommitment: v === 'on' })}
+            options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
+            hint="On: start-up cost, minimum output and minimum times of the generators are part of the clearing. Slower."
+          />
+          <Choice
+            label="Ramp limits" value={value.ramps ? 'on' : 'off'} onChange={(v) => onChange({ ramps: v === 'on' })}
+            options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} hint="On: the ramp limits of the generators are part of the clearing."
+          />
+          <Choice
+            label="Blocks at a loss" value={value.blockLoss} hint={LOSS_HINT[value.blockLoss]} onChange={(blockLoss) => onChange({ blockLoss })}
+            options={[{ value: 'mark', label: 'Mark' }, { value: 'drop', label: 'Reject and clear again' }, { value: 'exact', label: 'Best without loss' }]}
+          />
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="auction-gap">Allowed gap of block and start decisions</label>
+            <NumberDraftInput
+              id="auction-gap" className="sg-number-input" min={0} step={0.0001} value={value.mipGap} whenEmpty={unset.mipGap}
+              onCommit={(mipGap) => onChange({ mipGap })}
+            />
+            <p className="sg-setting-hint">A share of the total value. 0 is the proven best result and can take longer.</p>
+          </div>
+          <div className="sg-setting-row" data-tour="auction-reserve">
+            <label className="sg-setting-label">Reserve</label>
+            <p className="sg-setting-hint">
+              {products.length > 0
+                ? `Cleared together with energy: ${products.join(', ')}. The price of a product holds the energy margin that its dearest holder gives up. With pay as bid a unit gets its offer only, not that margin.`
+                : 'No reserve is cleared. Switch on Operating reserve to clear its products together with energy.'}
+            </p>
+            {storageHolds && value.storage === 'rule' && (
+              <p className="sg-setting-hint" role="note"><strong>Storage units may hold this reserve. Set Storage to Cleared in the auction, or the run stops.</strong></p>
+            )}
+          </div>
+        </>
+      )}
+      {shows('storage') && (
+        <Choice
+          label="Storage" value={value.storage} onChange={(storage) => onChange({ storage })}
+          options={[{ value: 'rule', label: 'Price rule' }, { value: 'cleared', label: 'Cleared in the auction' }]}
+          hint={value.storage === 'rule' ? 'Storage follows the price quantiles of the storage rule.' : 'The auction decides when storage charges and discharges. It does not look past the end of an auction.'}
         />
-        <p className="sg-setting-hint">24 is one auction per day, 0 the whole run at once. A block must fit in one auction.</p>
-      </div>
-      <Choice
-        label="Unit commitment" value={value.unitCommitment ? 'on' : 'off'} onChange={(v) => onChange({ unitCommitment: v === 'on' })}
-        options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
-        hint="On: start-up cost, minimum output and minimum times of the generators are part of the clearing. Slower."
-      />
-      <Choice
-        label="Ramp limits" value={value.ramps ? 'on' : 'off'} onChange={(v) => onChange({ ramps: v === 'on' })}
-        options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} hint="On: the ramp limits of the generators are part of the clearing."
-      />
-      <Choice
-        label="Storage" value={value.storage} onChange={(storage) => onChange({ storage })}
-        options={[{ value: 'rule', label: 'Price rule' }, { value: 'cleared', label: 'Cleared in the auction' }]}
-        hint={value.storage === 'rule' ? 'Storage follows the price quantiles below.' : 'The auction decides when storage charges and discharges. It does not look past the end of an auction.'}
-      />
-      <Choice
-        label="Blocks at a loss" value={value.blockLoss} hint={LOSS_HINT[value.blockLoss]} onChange={(blockLoss) => onChange({ blockLoss })}
-        options={[{ value: 'mark', label: 'Mark' }, { value: 'drop', label: 'Reject and clear again' }, { value: 'exact', label: 'Best without loss' }]}
-      />
-      <Choice
-        label="Make-whole payment" value={value.makeWhole ? 'on' : 'off'} onChange={(v) => onChange({ makeWhole: v === 'on' })}
-        options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
-        hint="On: a generator whose energy and reserve revenue in an auction is below its offers and start-up costs is paid the difference by the load."
-      />
-      <div className="sg-setting-row" data-tour="auction-reserve">
-        <label className="sg-setting-label">Reserve</label>
-        <p className="sg-setting-hint">
-          {products.length > 0
-            ? `Cleared together with energy: ${products.join(', ')}. The price of a product holds the energy margin that its dearest holder gives up. With pay as bid a unit gets its offer only, not that margin.`
-            : 'No reserve is cleared. Switch on Operating reserve to clear its products together with energy.'}
-        </p>
-        {storageHolds && value.storage === 'rule' && (
-          <p className="sg-setting-hint" role="note"><strong>Storage units may hold this reserve. Set Storage to Cleared in the auction, or the run stops.</strong></p>
-        )}
-      </div>
-      <div className="sg-setting-row">
-        <label className="sg-setting-label" htmlFor="auction-gap">Allowed gap of block and start decisions</label>
-        <NumberDraftInput
-          id="auction-gap" className="sg-number-input" min={0} step={0.0001} value={value.mipGap} whenEmpty={unset.mipGap}
-          onCommit={(mipGap) => onChange({ mipGap })}
+      )}
+      {shows('settlement') && (
+        <Choice
+          label="Make-whole payment" value={value.makeWhole ? 'on' : 'off'} onChange={(v) => onChange({ makeWhole: v === 'on' })}
+          options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
+          hint="On: a generator whose energy and reserve revenue in an auction is below its offers and start-up costs is paid the difference by the load."
         />
-        <p className="sg-setting-hint">A share of the total value. 0 is the proven best result and can take longer.</p>
-      </div>
-      <AuctionRows model={model} zones={value.network === 'zones'} zoneColumn={value.zoneColumn} products={products} onSessionSync={onSessionSync} onSessionReload={onSessionReload} />
+      )}
+      {shows('rows') && (
+        <AuctionRows model={model} zones={value.network === 'zones'} zoneColumn={value.zoneColumn} products={products} onSessionSync={onSessionSync} onSessionReload={onSessionReload} />
+      )}
     </>
   );
 }
@@ -298,7 +321,7 @@ function AuctionRows({ model, zones, zoneColumn, products, onSessionSync, onSess
         <button type="button" className="run-button" disabled={busy || !changed} onClick={() => void save()}>Save rows</button>
         {changed && <button type="button" className="tb-btn tb-btn--muted" disabled={busy} onClick={() => setEdited(null)}>Undo changes</button>}
       </div>
-      {changed && <p className="sg-setting-hint">These rows are not saved yet. A run uses the saved rows.</p>}
+      {changed && <p className="sg-setting-hint" data-unfinished>These rows are not saved yet. A run uses the saved rows.</p>}
       {error && <p className="sg-setting-hint" role="alert">{error}</p>}
       {message && <p className="sg-setting-hint" role="status">{message}</p>}
     </div>

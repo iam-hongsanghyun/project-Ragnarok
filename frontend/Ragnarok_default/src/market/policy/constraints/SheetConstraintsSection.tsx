@@ -66,7 +66,7 @@ export function SheetConstraintsSection({ model }: { model: WorkbookModel }) {
       <header className="constraints-workspace-section-header">
         <h3>Sheet constraints</h3>
         <p>
-          Limits the model carries as sheets, applied to the solver like the code above. Hourly group limits:{' '}
+          Limits the model carries as sheets, applied to the solver like the constraints written as code. Hourly group limits:{' '}
           <code>{FLOOR_SHEET}</code> (sum ≥ floor) and <code>{CAP_SHEET}</code> (sum ≤ cap), one column per group — a
           carrier, or a selector <code>column=value</code> on the generator or its bus (<code>fuel=lng</code>,{' '}
           <code>fuel=coal&amp;region=north</code>). Period budgets: <code>{BUDGET_SHEET}</code>. Edit them as sheets in the Model view.

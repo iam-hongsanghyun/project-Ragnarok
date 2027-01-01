@@ -12,6 +12,7 @@ import {
 } from 'component/demand/flexible/api';
 import { useSessionSync } from 'app/session/useSessionSync';
 import { SheetRows } from './DemandResponseApply';
+import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 export interface FlexDemandProps {
   /** Push the browser's working model to the session (the server reads the session). */
@@ -35,17 +36,19 @@ const KINDS: { id: FlexKind; label: string; hint: string }[] = [
 
 const NONE = { shift: null, serve: null, site: null };
 
-const FIELDS: { key: NumberColumn; label: string; hint: Record<FlexKind, string | null> }[] = [
-  { key: 'p_max_mw', label: 'Upper power limit (MW)', hint: { shift: 'Most the load may draw from the grid.', reduce: 'Most that may be reduced at once.', serve: 'Most the work may draw.', site: 'Most that is drawn here, loss included.' } },
-  { key: 'p_min_mw', label: 'Lower power limit (MW)', hint: { shift: 'Least the load draws. Blank = 0.', reduce: 'Reduction that always happens; with limits on calls, the least while a call lasts. Blank = 0.', serve: 'Least the work draws in its window. Blank = 0.', site: 'Least that is drawn here. Blank = 0.' } },
-  { key: 'energy_mwh', label: 'Energy (MWh)', hint: { shift: 'Most energy that can be ahead or behind.', reduce: 'Most that is reduced in the run, or in each period. Blank = no limit.', serve: 'Energy the work needs, or needs in each period.', site: null } },
-  { key: 'cost', label: 'Cost (per MWh)', hint: { shift: 'Per MWh moved. Blank = free.', reduce: 'Per MWh reduced.', serve: 'Per MWh not served by the deadline. Blank = all of it must be served.', site: 'Per MWh drawn here, on top of the price of power. Blank = 0.' } },
-  { key: 'ramp_mw_per_h', label: 'Rate of change (MW per hour)', hint: { shift: 'Up and down. Blank = no limit.', reduce: 'Up and down. Blank = no limit.', serve: 'Up and down. Blank = no limit.', site: 'Up and down. Blank = no limit.' } },
-  { key: 'factor', label: 'Drawn per MWh served', hint: { shift: null, reduce: null, serve: null, site: 'Loss or overhead: 1.2 draws a fifth more than it serves. Blank = 1.' } },
-  { key: 'max_calls', label: 'Most calls', hint: { ...NONE, reduce: 'In the run, or in each period. A call is a stretch of hours with a reduction. Limits on calls need the lower power limit, or levels. They make the run slower, and it gives no reliable prices.' } },
-  { key: 'min_call_h', label: 'Shortest call (h)', hint: { ...NONE, reduce: 'Blank = no limit.' } },
-  { key: 'max_call_h', label: 'Longest call (h)', hint: { ...NONE, reduce: 'Blank = no limit.' } },
-  { key: 'rest_h', label: 'Rest between calls (h)', hint: { ...NONE, reduce: 'Least time from the end of a call to the next. Blank = no limit.' } },
+type FieldGroup = 'limits' | 'energy' | 'calls';
+
+const FIELDS: { key: NumberColumn; group: FieldGroup; label: string; hint: Record<FlexKind, string | null> }[] = [
+  { key: 'p_max_mw', group: 'limits', label: 'Upper power limit (MW)', hint: { shift: 'Most the load may draw from the grid.', reduce: 'Most that may be reduced at once.', serve: 'Most the work may draw.', site: 'Most that is drawn here, loss included.' } },
+  { key: 'p_min_mw', group: 'limits', label: 'Lower power limit (MW)', hint: { shift: 'Least the load draws. Blank = 0.', reduce: 'Reduction that always happens; with limits on calls, the least while a call lasts. Blank = 0.', serve: 'Least the work draws in its window. Blank = 0.', site: 'Least that is drawn here. Blank = 0.' } },
+  { key: 'energy_mwh', group: 'energy', label: 'Energy (MWh)', hint: { shift: 'Most energy that can be ahead or behind.', reduce: 'Most that is reduced in the run, or in each period. Blank = no limit.', serve: 'Energy the work needs, or needs in each period.', site: null } },
+  { key: 'cost', group: 'energy', label: 'Cost (per MWh)', hint: { shift: 'Per MWh moved. Blank = free.', reduce: 'Per MWh reduced.', serve: 'Per MWh not served by the deadline. Blank = all of it must be served.', site: 'Per MWh drawn here, on top of the price of power. Blank = 0.' } },
+  { key: 'ramp_mw_per_h', group: 'limits', label: 'Rate of change (MW per hour)', hint: { shift: 'Up and down. Blank = no limit.', reduce: 'Up and down. Blank = no limit.', serve: 'Up and down. Blank = no limit.', site: 'Up and down. Blank = no limit.' } },
+  { key: 'factor', group: 'energy', label: 'Drawn per MWh served', hint: { shift: null, reduce: null, serve: null, site: 'Loss or overhead: 1.2 draws a fifth more than it serves. Blank = 1.' } },
+  { key: 'max_calls', group: 'calls', label: 'Most calls', hint: { ...NONE, reduce: 'In the run, or in each period. A call is a stretch of hours with a reduction. Limits on calls need the lower power limit, or levels. They make the run slower, and it gives no reliable prices.' } },
+  { key: 'min_call_h', group: 'calls', label: 'Shortest call (h)', hint: { ...NONE, reduce: 'Blank = no limit.' } },
+  { key: 'max_call_h', group: 'calls', label: 'Longest call (h)', hint: { ...NONE, reduce: 'Blank = no limit.' } },
+  { key: 'rest_h', group: 'calls', label: 'Rest between calls (h)', hint: { ...NONE, reduce: 'Least time from the end of a call to the next. Blank = no limit.' } },
 ];
 
 const EMPTY: Draft = { name: '', kind: 'reduce', place: '', site: '', p_min_mw: '', p_max_mw: '', energy_mwh: '', ramp_mw_per_h: '', cost: '', factor: '', max_calls: '', min_call_h: '', max_call_h: '', rest_h: '', levels: '', per: '', start: '', end: '' };
@@ -60,8 +63,8 @@ const toDraft = (r: FlexResourceRow): Draft => ({
 
 const PER_HINT: Record<FlexKind, string | null> = {
   shift: 'What moved is settled at the end of each period. Blank = at the end of the run.',
-  reduce: 'The energy and the most calls above count for each period. Blank = for the whole run.',
-  serve: 'The energy above is needed in each period, as in a factory with a daily output. Blank = once.',
+  reduce: 'The energy and the most calls count for each period. Blank = for the whole run.',
+  serve: 'The energy is needed in each period, as in a factory with a daily output. Blank = once.',
   site: null,
 };
 
@@ -138,15 +141,22 @@ export function FlexDemand({ onSessionSync, onSessionReload }: FlexDemandProps) 
   const work = (list?.resources ?? []).filter((r) => r.kind === 'serve').map((r) => r.name);
   const places = draft?.kind === 'serve' ? buses : draft?.kind === 'site' ? [...(list?.loads ?? []), ...work] : list?.loads ?? [];
 
+  const numbers = (group: FieldGroup) => draft && FIELDS.filter((f) => f.group === group && f.hint[draft.kind] !== null).map((f) => (
+    <div className="sg-setting-row" key={f.key}>
+      <label className="sg-setting-label">{f.label}</label>
+      <input type="number" min={0} step="any" className="sg-num-input" aria-label={f.label} value={draft[f.key]} onChange={(e) => set({ [f.key]: e.target.value })} />
+      <p className="sg-setting-hint">{f.hint[draft.kind]}</p>
+    </div>
+  ));
+
   return (
     <div className="flex-demand" data-tour="flex-demand">
-      <div className="sg-setting-divider" />
       <header className="constraints-workspace-section-header">
         <h3>Flexible demand resources</h3>
         <p>
           Demand that responds with its own limits: a load that moves in time, a part that can be left out at a cost, or work that has to be
           done by a deadline. Each can be spread over several sites. Resources are kept in the project (sheet RAGNAROK_FlexDemand) and every run builds them, so there is nothing to
-          apply. They work beside the settings above; one load moves by one of the two.
+          apply. They work beside shiftable and price-elastic demand; one load moves by one of the two.
         </p>
       </header>
       {list && list.resources.length > 0 && (
@@ -207,43 +217,51 @@ export function FlexDemand({ onSessionSync, onSessionReload }: FlexDemandProps) 
               </select>
             </div>
           )}
-          {FIELDS.filter((f) => f.hint[draft.kind] !== null).map((f) => (
-            <div className="sg-setting-row" key={f.key}>
-              <label className="sg-setting-label">{f.label}</label>
-              <input type="number" min={0} step="any" className="sg-num-input" aria-label={f.label} value={draft[f.key]} onChange={(e) => set({ [f.key]: e.target.value })} />
-              <p className="sg-setting-hint">{f.hint[draft.kind]}</p>
-            </div>
-          ))}
-          {draft.kind === 'reduce' && (
-            <div className="sg-setting-row">
-              <label className="sg-setting-label">Levels</label>
-              <input className="sg-text-input" aria-label="Levels" placeholder="any power" value={draft.levels} onChange={(e) => set({ levels: e.target.value })} />
-              <p className="sg-setting-hint">The only reductions it can make, in MW (10, 20) or as shares of the load (10%, 20%), such as slower inference. The upper power limit may then stay blank.</p>
-            </div>
-          )}
-          {PER_HINT[draft.kind] !== null && <div className="sg-setting-row">
-            <label className="sg-setting-label">Energy counts per</label>
-            <input className="sg-text-input" aria-label="Energy counts per" list="flex-demand-periods" placeholder="whole run" value={draft.per} onChange={(e) => set({ per: e.target.value })} />
-            <datalist id="flex-demand-periods">{['day', 'week', 'month', 'year', '12h'].map((p) => <option key={p} value={p} />)}</datalist>
-            <p className="sg-setting-hint">day, week, month, year, or a number of hours such as 36h. {PER_HINT[draft.kind]}</p>
-          </div>}
-          {(['start', 'end'] as const).map((k) => (
-            <div className="sg-setting-row" key={k}>
-              <label className="sg-setting-label">{k === 'start' ? 'First snapshot' : 'Last snapshot (deadline)'}</label>
-              <input className="sg-text-input" aria-label={k === 'start' ? 'First snapshot' : 'Last snapshot'} placeholder="2030-01-01 00:00" value={draft[k]} onChange={(e) => set({ [k]: e.target.value })} />
-              <p className="sg-setting-hint">Both are included. Blank = {k === 'start' ? 'from the start' : 'to the end'} of the run.</p>
-            </div>
-          ))}
-          {([['Hourly upper limit (MW)', hourlyMax, setHourlyMax, stored?.hourlyMax], ['Hourly lower limit (MW)', hourlyMin, setHourlyMin, stored?.hourlyMin]] as const).map(([label, value, change, has]) => (
-            <div className="sg-setting-row" key={label}>
-              <label className="sg-setting-label">{label}</label>
-              <textarea className="sg-text-input" aria-label={label} rows={2} value={value.text} disabled={value.remove} onChange={(e) => change({ ...value, text: e.target.value })} />
-              {has && <label className="sg-setting-hint"><input type="checkbox" checked={value.remove} onChange={(e) => change({ ...value, remove: e.target.checked })} /> Remove the stored hourly values</label>}
-              <p className="sg-setting-hint">
-                {has ? 'Hourly values are stored; blank keeps them.' : 'Optional: one number per snapshot, in order. They replace the fixed limit.'}
-              </p>
-            </div>
-          ))}
+          <SectionTabs id="flexResource" label="Flexible resource">
+            <SectionTab id="limits" label="Power limits">
+              {numbers('limits')}
+              {draft.kind === 'reduce' && (
+                <div className="sg-setting-row">
+                  <label className="sg-setting-label">Levels</label>
+                  <input className="sg-text-input" aria-label="Levels" placeholder="any power" value={draft.levels} onChange={(e) => set({ levels: e.target.value })} />
+                  <p className="sg-setting-hint">The only reductions it can make, in MW (10, 20) or as shares of the load (10%, 20%), such as slower inference. The upper power limit may then stay blank.</p>
+                </div>
+              )}
+              {([['Hourly upper limit (MW)', hourlyMax, setHourlyMax, stored?.hourlyMax], ['Hourly lower limit (MW)', hourlyMin, setHourlyMin, stored?.hourlyMin]] as const).map(([label, value, change, has]) => (
+                <div className="sg-setting-row" key={label}>
+                  <label className="sg-setting-label">{label}</label>
+                  <textarea className="sg-text-input" aria-label={label} rows={2} value={value.text} disabled={value.remove} onChange={(e) => change({ ...value, text: e.target.value })} />
+                  {has && <label className="sg-setting-hint"><input type="checkbox" checked={value.remove} onChange={(e) => change({ ...value, remove: e.target.checked })} /> Remove the stored hourly values</label>}
+                  <p className="sg-setting-hint">
+                    {has ? 'Hourly values are stored; blank keeps them.' : 'Optional: one number per snapshot, in order. They replace the fixed limit.'}
+                  </p>
+                </div>
+              ))}
+            </SectionTab>
+            <SectionTab id="energy" label="Energy and cost">
+              {numbers('energy')}
+              {PER_HINT[draft.kind] !== null && <div className="sg-setting-row">
+                <label className="sg-setting-label">Energy counts per</label>
+                <input className="sg-text-input" aria-label="Energy counts per" list="flex-demand-periods" placeholder="whole run" value={draft.per} onChange={(e) => set({ per: e.target.value })} />
+                <datalist id="flex-demand-periods">{['day', 'week', 'month', 'year', '12h'].map((p) => <option key={p} value={p} />)}</datalist>
+                <p className="sg-setting-hint">day, week, month, year, or a number of hours such as 36h. {PER_HINT[draft.kind]}</p>
+              </div>}
+            </SectionTab>
+            {draft.kind === 'reduce' && (
+              <SectionTab id="calls" label="Calls">
+                {numbers('calls')}
+              </SectionTab>
+            )}
+            <SectionTab id="window" label="Window">
+              {(['start', 'end'] as const).map((k) => (
+                <div className="sg-setting-row" key={k}>
+                  <label className="sg-setting-label">{k === 'start' ? 'First snapshot' : 'Last snapshot (deadline)'}</label>
+                  <input className="sg-text-input" aria-label={k === 'start' ? 'First snapshot' : 'Last snapshot'} placeholder="2030-01-01 00:00" value={draft[k]} onChange={(e) => set({ [k]: e.target.value })} />
+                  <p className="sg-setting-hint">Both are included. Blank = {k === 'start' ? 'from the start' : 'to the end'} of the run.</p>
+                </div>
+              ))}
+            </SectionTab>
+          </SectionTabs>
           <div className="forge-actions">
             <button type="button" className="run-button" disabled={busy || !draft.name.trim() || !draft.place || (draft.kind === 'site' && !draft.site)} onClick={() => void save()}>Save resource</button>
             <button type="button" className="tb-btn tb-btn--muted" disabled={busy} onClick={() => setDraft(null)}>Cancel</button>

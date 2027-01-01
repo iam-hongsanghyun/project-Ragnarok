@@ -13,6 +13,7 @@ import { DemandResponseApply } from './DemandResponseApply';
 import { FlexDemand } from './FlexDemand';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { defaultDemandResponseConfig } from 'run/scenarios/logic/scenarios';
+import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 /** The settings of a new project: only the number of steps has a value. */
 const unset = defaultDemandResponseConfig();
@@ -54,98 +55,101 @@ export function DemandResponseSection(props: DemandResponseSectionProps) {
         <p className="sg-setting-hint">Move demand in time without dropping it.</p>
       </div>
 
-      {(cfg.enabled || cfg.elasticEnabled) && loadNames.length > 0 && (
-        <>
-          <div className="sg-setting-divider" />
+      <SectionTabs id="demandResponse" label="Demand response">
+        {cfg.enabled && (
+          <SectionTab id="shiftable" label="Shiftable demand">
+            <div className="sg-setting-row">
+              <label className="sg-setting-label" htmlFor="rs-dr-frac">Shiftable power (% of peak) *</label>
+              <NumberDraftInput
+                id="rs-dr-frac" min={0} max={100} step={5} className="sg-num-input" scale={100} aria-required value={cfg.shiftFraction}
+                onCommit={(shiftFraction) => set({ shiftFraction })}
+              />
+              <p className="sg-setting-hint">How much of each load's peak can be pre-consumed or deferred at once.</p>
+            </div>
+
+            <div className="sg-setting-row">
+              <label className="sg-setting-label" htmlFor="rs-dr-hours">Buffer duration (hours) *</label>
+              <NumberDraftInput
+                id="rs-dr-hours" min={0} step={0.25} className="sg-num-input" aria-required value={cfg.maxShiftHours}
+                onCommit={(maxShiftHours) => set({ maxShiftHours })}
+              />
+              <p className="sg-setting-hint">
+                How far demand can move in time. Shiftable energy = shiftable power × duration.
+              </p>
+            </div>
+          </SectionTab>
+        )}
+        <SectionTab id="elastic" label="Price-elastic demand">
           <div className="sg-setting-row">
-            <label className="sg-setting-label">Demand-response loads</label>
-            <SearchableMultiSelect
-              values={cfg.loads}
-              options={loadNames}
-              placeholder="All loads"
-              onChange={(vals) => set({ loads: vals })}
-            />
+            <label className="sg-setting-label">Price-elastic demand</label>
+            <div className="sg-btn-row">
+              <button className={`tb-btn sg-solver-btn${!cfg.elasticEnabled ? '' : ' tb-btn--muted'}`} onClick={() => set({ elasticEnabled: false })}>Off</button>
+              <button className={`tb-btn sg-solver-btn${cfg.elasticEnabled ? '' : ' tb-btn--muted'}`} onClick={() => set({ elasticEnabled: true })}>Elastic</button>
+            </div>
             <p className="sg-setting-hint">
-              {cfg.loads.length === 0
-                ? `Applies to all ${loadNames.length} load(s). Pick a subset to restrict.`
-                : `${cfg.loads.length} of ${loadNames.length} load(s) selected.`}
+              A slice of demand with a willingness-to-pay curve: it reduces only when the price beats its
+              value (a stepped demand curve, not a single shed penalty). Uses the same load selection.
             </p>
           </div>
-        </>
-      )}
 
-      {cfg.enabled && (
-        <>
-          <div className="sg-setting-row">
-            <label className="sg-setting-label" htmlFor="rs-dr-frac">Shiftable power (% of peak) *</label>
-            <NumberDraftInput
-              id="rs-dr-frac" min={0} max={100} step={5} className="sg-num-input" scale={100} value={cfg.shiftFraction}
-              onCommit={(shiftFraction) => set({ shiftFraction })}
-            />
-            <p className="sg-setting-hint">How much of each load's peak can be pre-consumed or deferred at once.</p>
-          </div>
-
-          <div className="sg-setting-row">
-            <label className="sg-setting-label" htmlFor="rs-dr-hours">Buffer duration (hours) *</label>
-            <NumberDraftInput
-              id="rs-dr-hours" min={0} step={0.25} className="sg-num-input" value={cfg.maxShiftHours}
-              onCommit={(maxShiftHours) => set({ maxShiftHours })}
-            />
-            <p className="sg-setting-hint">
-              How far demand can move in time. Shiftable energy = shiftable power × duration.
-            </p>
-          </div>
-        </>
-      )}
-
-      <div className="sg-setting-divider" />
-      <div className="sg-setting-row">
-        <label className="sg-setting-label">Price-elastic demand</label>
-        <div className="sg-btn-row">
-          <button className={`tb-btn sg-solver-btn${!cfg.elasticEnabled ? '' : ' tb-btn--muted'}`} onClick={() => set({ elasticEnabled: false })}>Off</button>
-          <button className={`tb-btn sg-solver-btn${cfg.elasticEnabled ? '' : ' tb-btn--muted'}`} onClick={() => set({ elasticEnabled: true })}>Elastic</button>
-        </div>
-        <p className="sg-setting-hint">
-          A slice of demand with a willingness-to-pay curve: it reduces only when the price beats its
-          value (a stepped demand curve, not a single shed penalty). Uses the same load selection.
-        </p>
-      </div>
-
-      {cfg.elasticEnabled && (
-        <>
-          <div className="sg-setting-row">
-            <label className="sg-setting-label" htmlFor="rs-dr-elastic-frac">Elastic share (% of demand) *</label>
-            <NumberDraftInput
-              id="rs-dr-elastic-frac" min={0} max={100} step={5} className="sg-num-input" scale={100} value={cfg.elasticFraction}
-              onCommit={(elasticFraction) => set({ elasticFraction })}
-            />
-            <p className="sg-setting-hint">Fraction of each load that is price-responsive.</p>
-          </div>
-          <div className="sg-setting-row">
-            <label className="sg-setting-label" htmlFor="rs-dr-wtp">Max willingness-to-pay (/MWh) *</label>
-            <NumberDraftInput
-              id="rs-dr-wtp" min={0} step={10} className="sg-num-input" value={cfg.wtpMax}
-              onCommit={(wtpMax) => set({ wtpMax })}
-            />
-            <p className="sg-setting-hint">Top of the demand curve; willingness-to-pay ramps down to ~0 across the elastic share.</p>
-          </div>
-          <div className="sg-setting-row">
-            <label className="sg-setting-label" htmlFor="rs-dr-tiers">Steps of the demand curve</label>
-            <NumberDraftInput
-              id="rs-dr-tiers" min={1} step={1} integer className="sg-num-input" value={cfg.elasticTiers ?? unset.elasticTiers} whenEmpty={unset.elasticTiers}
-              onCommit={(elasticTiers) => set({ elasticTiers })}
-            />
-            <p className="sg-setting-hint">The elastic share is cut into this many equal blocks, each with one price. More steps follow the curve closer.</p>
-          </div>
-        </>
-      )}
-
-      {props.onSessionSync && props.onSessionReload && (
-        <>
-          <DemandResponseApply config={cfg} onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload} />
-          <FlexDemand onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload} />
-        </>
-      )}
+          {cfg.elasticEnabled && (
+            <>
+              <div className="sg-setting-row">
+                <label className="sg-setting-label" htmlFor="rs-dr-elastic-frac">Elastic share (% of demand) *</label>
+                <NumberDraftInput
+                  id="rs-dr-elastic-frac" min={0} max={100} step={5} className="sg-num-input" scale={100} aria-required value={cfg.elasticFraction}
+                  onCommit={(elasticFraction) => set({ elasticFraction })}
+                />
+                <p className="sg-setting-hint">Fraction of each load that is price-responsive.</p>
+              </div>
+              <div className="sg-setting-row">
+                <label className="sg-setting-label" htmlFor="rs-dr-wtp">Max willingness-to-pay (/MWh) *</label>
+                <NumberDraftInput
+                  id="rs-dr-wtp" min={0} step={10} className="sg-num-input" aria-required value={cfg.wtpMax}
+                  onCommit={(wtpMax) => set({ wtpMax })}
+                />
+                <p className="sg-setting-hint">Top of the demand curve; willingness-to-pay ramps down to ~0 across the elastic share.</p>
+              </div>
+              <div className="sg-setting-row">
+                <label className="sg-setting-label" htmlFor="rs-dr-tiers">Steps of the demand curve</label>
+                <NumberDraftInput
+                  id="rs-dr-tiers" min={1} step={1} integer className="sg-num-input" value={cfg.elasticTiers ?? unset.elasticTiers} whenEmpty={unset.elasticTiers}
+                  onCommit={(elasticTiers) => set({ elasticTiers })}
+                />
+                <p className="sg-setting-hint">The elastic share is cut into this many equal blocks, each with one price. More steps follow the curve closer.</p>
+              </div>
+            </>
+          )}
+        </SectionTab>
+        {(cfg.enabled || cfg.elasticEnabled) && loadNames.length > 0 && (
+          <SectionTab id="loads" label="Loads">
+            <div className="sg-setting-row">
+              <label className="sg-setting-label">Demand-response loads</label>
+              <SearchableMultiSelect
+                values={cfg.loads}
+                options={loadNames}
+                placeholder="All loads"
+                onChange={(vals) => set({ loads: vals })}
+              />
+              <p className="sg-setting-hint">
+                {cfg.loads.length === 0
+                  ? `Applies to all ${loadNames.length} load(s). Pick a subset to restrict.`
+                  : `${cfg.loads.length} of ${loadNames.length} load(s) selected.`}
+              </p>
+            </div>
+          </SectionTab>
+        )}
+        {props.onSessionSync && props.onSessionReload && (
+          <SectionTab id="rows" label="Workbook rows">
+            <DemandResponseApply config={cfg} onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload} />
+          </SectionTab>
+        )}
+        {props.onSessionSync && props.onSessionReload && (
+          <SectionTab id="resources" label="Flexible resources">
+            <FlexDemand onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload} />
+          </SectionTab>
+        )}
+      </SectionTabs>
     </section>
   );
 }

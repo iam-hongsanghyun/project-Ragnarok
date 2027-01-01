@@ -16,6 +16,7 @@ import { cloneSchedule, createCarbonProfileId } from 'market/policy/carbon/carbo
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { CarbonPreviewPanel } from 'market/policy/carbon/carbon_pricing/CarbonPreviewPanel';
 import { FuelCostsPreviewPanel } from 'market/market/fuel/FuelCostsPreviewPanel';
+import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 export interface CarbonSectionProps {
   carbonPrice: number | null;
@@ -150,118 +151,123 @@ export function CarbonSection(props: CarbonSectionProps) {
         <p>Handled by the carbon-pricing module: PyPSA is sent <code>price x co2_emissions / efficiency x output</code> as an extra term of the objective, so <code>marginal_cost</code> stays the fuel cost you entered and the results show fuel and carbon separately. Use a schedule to ramp the price across years (pathway runs apply the price for each investment period; single-period runs use the snapshot timestamp's year).</p>
       </header>
 
-      <div className="sg-setting-row">
-        <label className="sg-setting-label" htmlFor="rs-carbon-price">
-          Scalar price <span style={{ color: 'var(--muted)', fontSize: '0.78rem', marginLeft: 6 }}>(used when the schedule below is empty)</span>
-        </label>
-        <div className="sg-carbon-row">
-          <span className="sg-carbon-sym">{props.currencySymbol}</span>
-          <NumberDraftInput
-            id="rs-carbon-price"
-            className="sg-carbon-input"
-            step={settingsRanges.carbonPrice.step}
-            value={props.carbonPrice}
-            whenEmpty={0}
-            disabled={scheduleActive}
-            onCommit={props.onCarbonPriceChange}
-          />
-          <span className="sg-carbon-unit">/tCO₂</span>
-        </div>
-      </div>
+      <SectionTabs id="carbon" label="Carbon price">
+        <SectionTab id="price" label="Price">
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-carbon-price">
+              Scalar price <span style={{ color: 'var(--muted)', fontSize: '0.78rem', marginLeft: 6 }}>(used when the schedule below is empty)</span>
+            </label>
+            <div className="sg-carbon-row">
+              <span className="sg-carbon-sym">{props.currencySymbol}</span>
+              <NumberDraftInput
+                id="rs-carbon-price"
+                className="sg-carbon-input"
+                step={settingsRanges.carbonPrice.step}
+                value={props.carbonPrice}
+                whenEmpty={0}
+                disabled={scheduleActive}
+                onCommit={props.onCarbonPriceChange}
+              />
+              <span className="sg-carbon-unit">/tCO₂</span>
+            </div>
+          </div>
 
-      <div className="sg-setting-divider" />
-
-      <div className="sg-setting-row">
-        <label className="sg-setting-label">Schedule</label>
-        <p className="sg-setting-hint" style={{ marginTop: 0 }}>
-          Pick a scenario to edit & apply it; tick scenarios in the dropdown to overlay them for comparison. On the chart, drag a point to set its price, click empty space to add one, select a point to edit or delete it, and hover a saved curve to read its name &amp; value.
-        </p>
-
-        <div className="carbon-toolbar">
-          <CarbonScenarioPicker
-            library={library}
-            activeId={editingId}
-            isCustom={isCustom}
-            overlayIds={overlayIds}
-            colorOf={colorOf}
-            onSelect={selectScenario}
-            onToggleCompare={toggleOverlay}
-            onRename={renameProfile}
-            onDelete={deleteProfile}
-            onNewFromCurrent={saveCurrentAsNew}
-            canSaveNew={scheduleActive}
-          />
-          <button
-            className="tb-btn sg-solver-btn"
-            onClick={applyToModel}
-            disabled={compareMode}
-            title="Check the model is carbon-ready and use this carbon price for the run"
-          >
-            Apply to model
-          </button>
-          <button
-            className={`tb-btn sg-solver-btn${compareMode ? '' : ' tb-btn--muted'}`}
-            onClick={() => setCompareMode((v) => !v)}
-            disabled={!compareMode && overlays.length === 0}
-            title="Hide the editable curve and show only the ticked saved schedules"
-          >
-            {compareMode ? 'Back to editing' : 'Compare only'}
-          </button>
-        </div>
-        {applyResult && (
-          <p className={`carbon-apply-result${applyResult.ok ? ' is-ok' : ' is-warn'}`}>
-            {applyResult.ok ? '✓ ' : '⚠ '}{applyResult.msg}
-          </p>
-        )}
-
-        {editingName && !compareMode && (
-          <p className="carbon-editing-note">
-            Editing <b>{editingName}</b> — changes save to it automatically.{' '}
-            <button type="button" className="carbon-editing-cancel" onClick={revertActive}>Revert changes</button>
-          </p>
-        )}
-        {isCustom && !compareMode && (
-          <p className="carbon-editing-note">
-            Unsaved custom curve.{' '}
-            <button type="button" className="carbon-editing-done" onClick={saveCurrentAsNew}>Save as new</button>
-          </p>
-        )}
-
-        <CarbonScheduleChart
-          schedule={schedule}
-          onChange={onScheduleChange}
-          currencySymbol={props.currencySymbol}
-          scalarPrice={props.carbonPrice ?? 0}
-          overlays={overlays}
-          compareMode={compareMode}
-        />
-
-        {scheduleActive && (
-          <p className="sg-setting-hint">
-            Each snapshot uses the most-recent entry whose year is ≤ the snapshot's year. Pathway runs use the investment-period year; single-period runs use the snapshot timestamp year.
-          </p>
-        )}
-      </div>
-
-      {props.onSessionSync && (
-        <>
           <div className="sg-setting-divider" />
-          <CarbonPreviewPanel
-            carbonPrice={props.carbonPrice ?? 0}
-            carbonPriceSchedule={schedule}
-            currencySymbol={props.currencySymbol}
-            onSessionSync={props.onSessionSync}
-          />
-          <div className="sg-setting-divider" />
-          <FuelCostsPreviewPanel
-            carbonPrice={props.carbonPrice ?? 0}
-            carbonPriceSchedule={schedule}
-            currencySymbol={props.currencySymbol}
-            stochasticConfig={props.stochasticConfig}
-            onSessionSync={props.onSessionSync}
-          />
-        </>
-      )}
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Schedule</label>
+            <p className="sg-setting-hint" style={{ marginTop: 0 }}>
+              Pick a scenario to edit & apply it; tick scenarios in the dropdown to overlay them for comparison. On the chart, drag a point to set its price, click empty space to add one, select a point to edit or delete it, and hover a saved curve to read its name &amp; value.
+            </p>
+
+            <div className="carbon-toolbar">
+              <CarbonScenarioPicker
+                library={library}
+                activeId={editingId}
+                isCustom={isCustom}
+                overlayIds={overlayIds}
+                colorOf={colorOf}
+                onSelect={selectScenario}
+                onToggleCompare={toggleOverlay}
+                onRename={renameProfile}
+                onDelete={deleteProfile}
+                onNewFromCurrent={saveCurrentAsNew}
+                canSaveNew={scheduleActive}
+              />
+              <button
+                className="tb-btn sg-solver-btn"
+                onClick={applyToModel}
+                disabled={compareMode}
+                title="Check the model is carbon-ready and use this carbon price for the run"
+              >
+                Apply to model
+              </button>
+              <button
+                className={`tb-btn sg-solver-btn${compareMode ? '' : ' tb-btn--muted'}`}
+                onClick={() => setCompareMode((v) => !v)}
+                disabled={!compareMode && overlays.length === 0}
+                title="Hide the editable curve and show only the ticked saved schedules"
+              >
+                {compareMode ? 'Back to editing' : 'Compare only'}
+              </button>
+            </div>
+            {applyResult && (
+              <p className={`carbon-apply-result${applyResult.ok ? ' is-ok' : ' is-warn'}`}>
+                {applyResult.ok ? '✓ ' : '⚠ '}{applyResult.msg}
+              </p>
+            )}
+
+            {editingName && !compareMode && (
+              <p className="carbon-editing-note">
+                Editing <b>{editingName}</b> — changes save to it automatically.{' '}
+                <button type="button" className="carbon-editing-cancel" onClick={revertActive}>Revert changes</button>
+              </p>
+            )}
+            {isCustom && !compareMode && (
+              <p className="carbon-editing-note">
+                Unsaved custom curve.{' '}
+                <button type="button" className="carbon-editing-done" onClick={saveCurrentAsNew}>Save as new</button>
+              </p>
+            )}
+
+            <CarbonScheduleChart
+              schedule={schedule}
+              onChange={onScheduleChange}
+              currencySymbol={props.currencySymbol}
+              scalarPrice={props.carbonPrice ?? 0}
+              overlays={overlays}
+              compareMode={compareMode}
+            />
+
+            {scheduleActive && (
+              <p className="sg-setting-hint">
+                Each snapshot uses the most-recent entry whose year is ≤ the snapshot's year. Pathway runs use the investment-period year; single-period runs use the snapshot timestamp year.
+              </p>
+            )}
+          </div>
+        </SectionTab>
+        {props.onSessionSync && (
+          <SectionTab id="preview" label="Price preview">
+            <CarbonPreviewPanel
+              carbonPrice={props.carbonPrice ?? 0}
+              carbonPriceSchedule={schedule}
+              currencySymbol={props.currencySymbol}
+              onSessionSync={props.onSessionSync}
+            />
+          </SectionTab>
+        )}
+        {props.onSessionSync && (
+          <SectionTab id="fuelCosts" label="Fuel costs">
+            <FuelCostsPreviewPanel
+              carbonPrice={props.carbonPrice ?? 0}
+              carbonPriceSchedule={schedule}
+              currencySymbol={props.currencySymbol}
+              stochasticConfig={props.stochasticConfig}
+              onSessionSync={props.onSessionSync}
+            />
+          </SectionTab>
+        )}
+      </SectionTabs>
     </section>
   );
 }

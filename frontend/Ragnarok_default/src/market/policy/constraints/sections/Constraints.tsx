@@ -14,6 +14,7 @@ import { GlobalConstraintsSection as CustomConstraintsEditor } from 'market/poli
 import { GlobalConstraintsTableEditor } from './Constraints/GlobalConstraintsTableEditor';
 import { CustomDslSection } from 'market/policy/constraints/CustomDslSection';
 import { SheetConstraintsSection } from 'market/policy/constraints/SheetConstraintsSection';
+import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 export interface ConstraintsSectionProps {
   /** Open an item of the menu. */
@@ -58,63 +59,82 @@ export function StandardConstraintsSection(props: ConstraintsSectionProps) {
     : [];
   const globalRows = (props.model.global_constraints ?? []) as GridRow[];
   return (
-    <>
-      <section className="constraints-workspace-section">
-        <header className="constraints-workspace-section-header">
-          <h3>Custom solver constraints</h3>
-          <p>Applied as <code>linopy</code> constraints during the solve. Add custom rows for caps and floors that aren't expressible in the native <code>global_constraints</code> sheet.</p>
-        </header>
-        <CustomConstraintsEditor
-          constraints={props.constraints}
-          // Generator carriers, NOT the carriers sheet: the solver resolves a
-          // carrier constraint against `generators.carrier`, so offering sheet-only
-          // carriers (e.g. "AC") would silently produce constraints it drops.
-          carriers={genCarriers}
-          onChange={props.onConstraintsChange}
-        />
-      </section>
-      <div className="sg-setting-divider" style={{ margin: '24px 0' }} />
-      <section className="constraints-workspace-section">
-        <header className="constraints-workspace-section-header">
-          <h3>PyPSA <code>global_constraints</code> sheet</h3>
-          <p>Native PyPSA constraints that flow through the generic import path and persist as rows in the <code>global_constraints</code> workbook sheet.</p>
-        </header>
-        <GlobalConstraintsTableEditor
-          rows={globalRows}
-          carriers={carriers}
-          carrierAttributes={carrierAttributes}
-          busNames={busNames}
-          investmentPeriods={investmentPeriods}
-          pathwayEnabled={props.pathwayConfig.enabled}
-          onAdd={() => props.onAddRow('global_constraints')}
-          onDelete={(rowIndex) => props.onDeleteRow('global_constraints', rowIndex)}
-          onSet={(rowIndex, key, value) => props.onUpdateRow('global_constraints', rowIndex, key, value)}
-        />
-      </section>
-      <div className="sg-setting-divider" style={{ margin: '24px 0' }} />
-      <section className="constraints-workspace-section">
-        <header className="constraints-workspace-section-header">
-          <h3>Carrier growth limits</h3>
-          <p>New capacity per investment period is limited with the part its carrier belongs to.</p>
-        </header>
-        <div className="sg-btn-row">
-          {EXPANSION_PLACES.map((p) => <button key={p.item} type="button" className="tb-btn" onClick={() => props.onNavigate(p.item)}>{p.label}</button>)}
-        </div>
-      </section>
-    </>
+    <section className="constraints-workspace-section">
+      <header className="constraints-workspace-section-header">
+        <h3>Standard constraints</h3>
+        <p>Limits that the solution of a run has to hold.</p>
+      </header>
+      <SectionTabs id="standardConstraints" label="Standard constraints">
+        <SectionTab id="custom" label="Custom">
+          <section className="constraints-workspace-section">
+            <header className="constraints-workspace-section-header">
+              <h3>Custom solver constraints</h3>
+              <p>Applied as <code>linopy</code> constraints during the solve. Add custom rows for caps and floors that aren't expressible in the native <code>global_constraints</code> sheet.</p>
+            </header>
+            <CustomConstraintsEditor
+              constraints={props.constraints}
+              // Generator carriers, NOT the carriers sheet: the solver resolves a
+              // carrier constraint against `generators.carrier`, so offering sheet-only
+              // carriers (e.g. "AC") would silently produce constraints it drops.
+              carriers={genCarriers}
+              onChange={props.onConstraintsChange}
+            />
+          </section>
+        </SectionTab>
+        <SectionTab id="sheet" label="global_constraints sheet">
+          <section className="constraints-workspace-section">
+            <header className="constraints-workspace-section-header">
+              <h3>PyPSA <code>global_constraints</code> sheet</h3>
+              <p>Native PyPSA constraints that flow through the generic import path and persist as rows in the <code>global_constraints</code> workbook sheet.</p>
+            </header>
+            <GlobalConstraintsTableEditor
+              rows={globalRows}
+              carriers={carriers}
+              carrierAttributes={carrierAttributes}
+              busNames={busNames}
+              investmentPeriods={investmentPeriods}
+              pathwayEnabled={props.pathwayConfig.enabled}
+              onAdd={() => props.onAddRow('global_constraints')}
+              onDelete={(rowIndex) => props.onDeleteRow('global_constraints', rowIndex)}
+              onSet={(rowIndex, key, value) => props.onUpdateRow('global_constraints', rowIndex, key, value)}
+            />
+          </section>
+        </SectionTab>
+        <SectionTab id="growth" label="Growth limits">
+          <section className="constraints-workspace-section">
+            <header className="constraints-workspace-section-header">
+              <h3>Carrier growth limits</h3>
+              <p>New capacity per investment period is limited with the part its carrier belongs to.</p>
+            </header>
+            <div className="sg-btn-row">
+              {EXPANSION_PLACES.map((p) => <button key={p.item} type="button" className="tb-btn" onClick={() => props.onNavigate(p.item)}>{p.label}</button>)}
+            </div>
+          </section>
+        </SectionTab>
+      </SectionTabs>
+    </section>
   );
 }
 
 export function AdvancedConstraintsSection(props: ConstraintsSectionProps) {
   return (
-    <>
-      <CustomDslSection
-        customDsl={props.customDsl}
-        onCustomDslChange={props.onCustomDslChange}
-        appliedConstraints={props.appliedConstraints}
-      />
-      <div className="sg-setting-divider" style={{ margin: '24px 0' }} />
-      <SheetConstraintsSection model={props.model} />
-    </>
+    <section className="constraints-workspace-section">
+      <header className="constraints-workspace-section-header">
+        <h3>Advanced constraints</h3>
+        <p>Constraints written as code, and those the model carries in its sheets.</p>
+      </header>
+      <SectionTabs id="advancedConstraints" label="Advanced constraints">
+        <SectionTab id="code" label="Code">
+          <CustomDslSection
+            customDsl={props.customDsl}
+            onCustomDslChange={props.onCustomDslChange}
+            appliedConstraints={props.appliedConstraints}
+          />
+        </SectionTab>
+        <SectionTab id="sheets" label="Model sheets">
+          <SheetConstraintsSection model={props.model} />
+        </SectionTab>
+      </SectionTabs>
+    </section>
   );
 }

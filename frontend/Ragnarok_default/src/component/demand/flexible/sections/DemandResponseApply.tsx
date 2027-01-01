@@ -87,11 +87,10 @@ export function DemandResponseApply({ config, onSessionSync, onSessionReload }: 
 
   return (
     <div className="demand-response-apply" data-tour="demand-response-apply">
-      <div className="sg-setting-divider" />
       <header className="constraints-workspace-section-header">
         <h3>Workbook rows</h3>
         <p>
-          The run builds demand response from dr_* rows in the workbook. Preview shows what the settings above would write;
+          The run builds demand response from dr_* rows in the workbook. Preview shows what the settings of shiftable and price-elastic demand would write;
           Apply writes them (previous dr_* rows are replaced; with the mode off and elastic demand off, they are removed).
         </p>
       </header>
@@ -101,7 +100,7 @@ export function DemandResponseApply({ config, onSessionSync, onSessionReload }: 
       </div>
       {error && <p className="sg-setting-hint" role="alert">{error}</p>}
       {message && <p className="sg-setting-hint" role="status">{message}</p>}
-      {preview && !current && <p className="sg-setting-hint">The settings changed since this preview; preview again to apply.</p>}
+      {preview && !current && <p className="sg-setting-hint" data-unfinished>The settings changed since this preview; preview again to apply.</p>}
       {preview && (
         <>
           {preview.notes.map((n) => <p key={n} className="sg-setting-hint">{n}</p>)}
