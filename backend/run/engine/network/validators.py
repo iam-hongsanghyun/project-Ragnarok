@@ -8,11 +8,15 @@ import pandas as pd
 from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
 
+from .components import _is_extra_port_attr
 from .references import missing_references
+from .serialize import ANNOTATION_COLUMNS
+from .snapshots import WEIGHTING_COLUMNS
 
 parse_pathway_config = use("engine.parse_pathway_config")
 component_schema = use("engine.component_schema")
 component_sheets = use("engine.component_sheets")
+input_static_attributes = use("engine.input_static_attributes")
 input_temporal_attributes = use("engine.input_temporal_attributes")
 output_attributes = use("engine.output_attributes")
 required_input_static_attributes = use("engine.required_input_static_attributes")
@@ -211,6 +215,53 @@ def _check_numeric_sanity(sheet: str, rows: list[dict[str, Any]], warnings: list
                 )
 
 
+#: What a cell of a true-or-false column may say.
+_YES_NO = frozenset({"true", "1", "yes", "y", "t", "on", "false", "0", "no", "n", "f", "off"})
+
+
+def _is_number_cell(value: Any) -> bool:
+    try:
+        float(value)
+    except (TypeError, ValueError):
+        return False
+    return "_" not in str(value)
+
+
+def _cell_kind(sheet: str, column: str) -> str | None:
+    """``number`` or ``true or false``: what the cells of an input column hold; ``None`` where any text is fine."""
+    if sheet == "snapshots":
+        return "number" if column in WEIGHTING_COLUMNS else None
+    if _is_extra_port_attr(sheet, column):
+        return None if column.startswith("bus") else "true or false" if column.startswith("cyclic_delay") else "number"
+    known = next((a for a in (component_schema(sheet) or {}).get("attributes", []) if a.get("attribute") == column and a.get("status") == "input"), None)
+    kind = str((known or {}).get("type") or "")
+    if kind == "boolean":
+        return "true or false"
+    return "number" if kind in ("float", "int", "integer", "series") or kind.startswith("static or ") else None
+
+
+def _unread_cells(where: str, kind: str, cells: list[tuple[str, Any]], errors: list[str]) -> None:
+    """Refuse the cells (``(row or snapshot, value)``) that hold something else than ``kind``: a run would take PyPSA's default in their place."""
+    bad = [(at, v) for at, v in cells if v is not None and str(v).strip() != "" and not (
+        _is_number_cell(v) if kind == "number" else isinstance(v, (bool, int, float)) or str(v).strip().lower() in _YES_NO)]
+    if bad:
+        shown = ", ".join(f"{at or '<unnamed>'}: {str(v)[:40]!r}" for at, v in bad[:3])
+        errors.append(f"{where}: {len(bad)} cell(s) are not {'a number' if kind == 'number' else kind} ({shown}{', ...' if len(bad) > 3 else ''}). Correct them in the sheet, or leave them blank.")
+
+
+def _check_cells(sheet: str, rows: list[dict[str, Any]], errors: list[str]) -> None:
+    for column in dict.fromkeys(c for row in rows for c in row):
+        if kind := _cell_kind(sheet, column):
+            _unread_cells(f"{sheet}.{column}", kind, [(_row_name(row) or _snapshot_label(row), row.get(column)) for row in rows], errors)
+
+
+def _check_unknown_columns(sheet: str, rows: list[dict[str, Any]], notes: list[str]) -> None:
+    known = {"name", *ANNOTATION_COLUMNS} | input_static_attributes(sheet) | output_attributes(sheet)
+    other = [c for c in dict.fromkeys(str(c) for row in rows for c in row) if c not in known and not _is_extra_port_attr(sheet, c)]
+    if other:
+        notes.append(f"{sheet}: columns that are not PyPSA inputs, so the solve does not use them (a Ragnarok function that reads one by its name still does): {', '.join(other)}.")
+
+
 def _check_output_columns(sheet: str, rows: list[dict[str, Any]], notes: list[str]) -> None:
     output_cols = output_attributes(sheet)
     if not output_cols:
@@ -310,6 +361,8 @@ def _check_ts_sheets(
         reported_pu: set[str] = set()
         reported_neg_note: set[str] = set()
         reported_nonpos_eff: set[str] = set()
+        for col in cols:
+            _unread_cells(f"{sheet}, column '{col}'", "number", [(_snapshot_label(row), row.get(col)) for row in rows], errors)
         for row in rows:
             for col in cols:
                 raw = row.get(col)
@@ -366,6 +419,7 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
     snapshot_rows = workbook_rows(model, "snapshots")
     raw_snapshot_count = len(snapshot_rows)
     effective_snapshot_count, deduped_snapshots = _effective_snapshot_count(snapshot_rows, pathway.enabled)
+    _check_cells("snapshots", snapshot_rows, errors)
     if raw_snapshot_count == 1:
         label = _snapshot_label(snapshot_rows[0]).lower() if snapshot_rows else ""
         if label in ("now", ""):
@@ -463,6 +517,8 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
         _check_duplicate_names(sheet, rows, errors)
         _check_required_fields(sheet, rows, errors)
         _check_numeric_sanity(sheet, rows, warnings, errors, notes)
+        _check_cells(sheet, rows, errors)
+        _check_unknown_columns(sheet, rows, notes)
         _check_output_columns(sheet, rows, notes)
 
     missing_buses, missing_carriers = missing_references(model)

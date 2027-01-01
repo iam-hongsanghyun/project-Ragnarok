@@ -75,3 +75,17 @@ def test_the_facts_of_a_project_follow_its_edits(project: Project) -> None:
     project.client.patch("/api/session/sheet/stores", json={"sessionId": SID, "ops": [{"op": "addRow", "values": {"name": "s", "bus": "b"}}]})
     meta = model_store.get_meta(SID)
     assert (meta["snapshotCount"], meta["snapshotStart"][:13].replace("T", " "), meta["componentCounts"]["stores"]) == (23, HOURS[1][:13], 1)
+
+
+# ── what a run reads ─────────────────────────────────────────────────────────
+
+
+def test_text_in_the_place_of_a_number_stops_the_run_and_a_column_that_is_not_read_is_named(project: Project) -> None:
+    model = small(p_nom="1,000", committable="maybe", colour="red")
+    model["loads-p_set"][0]["l"] = "ten"
+    project.open(model)
+    said = project.refusal()
+    for words in ("generators.p_nom", "'1,000'", "generators.committable", "'maybe'", "loads-p_set, column 'l'", "'ten'"):
+        assert words in said
+    notes = project.client.post("/api/validate", json={"model": small(colour="red"), "scenario": {}, "options": {}}).json()["notes"]
+    assert any("colour" in n and "owner" in n for n in notes)
