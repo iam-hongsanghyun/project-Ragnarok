@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from backend.app.hook_registry.table import use
 
@@ -14,7 +14,13 @@ run_store = use("history.run_store")
 router = APIRouter(tags=["optimise"])
 
 
-class StatisticsRequest(BaseModel):
+class _Body(BaseModel):
+    """A request: a field it has not got is refused, as a misspelt one would be passed over."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class StatisticsRequest(_Body):
     runName: str
     metric: str = "energy_balance"
     groupby: list[str] | None = None

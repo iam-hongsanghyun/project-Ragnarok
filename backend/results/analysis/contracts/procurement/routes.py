@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 import numpy as np
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.hook_registry.table import use
 
@@ -27,14 +27,20 @@ project_currency = use("project_settings.currency")
 router = APIRouter(prefix="/api/procurement", tags=["procurement"])
 
 
-class StressCase(BaseModel):
+class _Body(BaseModel):
+    """A request: a field it has not got is refused, as a misspelt one would be passed over."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class StressCase(_Body):
     label: str = ""
     multiplier: float = 1.0
     adder: float = 0.0
     """Added to every price after the multiplier (currency/MWh)."""
 
 
-class PpaInstrument(BaseModel):
+class PpaInstrument(_Body):
     enabled: bool = False
     strike: float | None = None
     minMw: float = 0.0
@@ -43,19 +49,19 @@ class PpaInstrument(BaseModel):
     profile: list[float] | None = None
 
 
-class ForwardInstrument(BaseModel):
+class ForwardInstrument(_Body):
     enabled: bool = False
     price: float | None = None
     minMw: float = 0.0
     maxMw: float | None = None
 
 
-class RetailInstrument(BaseModel):
+class RetailInstrument(_Body):
     enabled: bool = False
     price: float | None = None
 
 
-class OtherInstrument(BaseModel):
+class OtherInstrument(_Body):
     """Any other contract: a swap (fixed price, with a profile a peak or shaped forward), a cap or a floor. MW below 0 = sold."""
 
     name: str = ""
@@ -69,7 +75,7 @@ class OtherInstrument(BaseModel):
     """Hourly factors aligned to ``prices``; or 24 factors by hour of the day, repeated; absent = all hours."""
 
 
-class OptimizeRequest(BaseModel):
+class OptimizeRequest(_Body):
     prices: list[float] = Field(..., description="Hourly reference price series (currency/MWh).")
     hours: list[float] | None = Field(None, description="Hours that each price stands for; absent = 1.")
     loadMw: float | list[float] = Field(..., description="Contract volume — a flat MW or an hourly series.")
@@ -103,6 +109,10 @@ def optimize(req: OptimizeRequest) -> dict[str, Any]:
     if not (0.0 <= req.alpha < 1.0):
         raise HTTPException(422, "alpha (CVaR tail level) must be 0 or above and below 1: it is the share of scenarios outside the tail, and the tail is divided by 1 - alpha.")
 
+    for name, given, least in (("bootstrap", req.bootstrap, 0), ("blockHours", req.blockHours, 1), ("frontierPoints", req.frontierPoints, 2)):
+        if given < least:
+            raise HTTPException(422, f"{name} {given} is below {least}, the least that can be used.")
+
     T = prices.size
     notes: list[str] = []
     hours = np.ones(T) if req.hours is None else np.asarray(req.hours, dtype=float)
@@ -127,7 +137,7 @@ def optimize(req: OptimizeRequest) -> dict[str, Any]:
 
     scenarios, labels = generate_scenarios(
         prices,
-        n_bootstrap=max(0, int(req.bootstrap)),
+        n_bootstrap=req.bootstrap,
         block_hours=max(1, round(int(req.blockHours) / step)),
         stress=[c.model_dump() for c in req.stress],
         seed=int(req.seed),
@@ -143,7 +153,7 @@ def optimize(req: OptimizeRequest) -> dict[str, Any]:
             scenarios, load, instruments,
             alpha=float(req.alpha),
             cvar_budget=req.cvarBudget,
-            frontier_points=max(2, int(req.frontierPoints)),
+            frontier_points=req.frontierPoints,
             hours=hours,
         )
     except ValueError as exc:

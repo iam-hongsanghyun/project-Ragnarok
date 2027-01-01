@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.hook_registry.table import use
 
@@ -65,7 +65,13 @@ _REPORT_KIND_KEYS: dict[str, str] = {
 }
 
 
-class SeedRequest(BaseModel):
+class _Body(BaseModel):
+    """A request: a field it has not got is refused, as a misspelt one would be passed over."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class SeedRequest(_Body):
     """Body of ``POST /seed-from-model``."""
 
     defaultValuePerMw: float | None = Field(
@@ -82,7 +88,7 @@ class SeedRequest(BaseModel):
     scenarioOf: str | None = Field(default=None, description="Physical-risk session whose scenario, classes and financial profile are kept.")
 
 
-class RunRequest(BaseModel):
+class RunRequest(_Body):
     """Body for ``POST /session/{sid}/run`` — ``kind`` selects the analysis.
 
     Kind-specific parameters (ignored by the other kinds): ``nSamples`` (uncertainty),
@@ -103,13 +109,13 @@ class RunRequest(BaseModel):
     mriotYear: int | None = Field(default=None, description="Year of the table; None = the scenario's.")
 
 
-class TransitionRequest(BaseModel):
+class TransitionRequest(_Body):
     """Optional overrides for ``POST /session/{sid}/transition``."""
 
     discountRate: float | None = Field(default=None, gt=-1.0)
 
 
-class FinanceRequest(BaseModel):
+class FinanceRequest(_Body):
     """Body for ``POST /session/{sid}/finance``."""
 
     runId: str = Field(description="A completed physical run whose AAI stresses the cashflow.")
@@ -143,9 +149,13 @@ def seed_from_model(body: SeedRequest | None = None) -> Portfolio:
                              if req.components == ["generators", "storage_units"]
                              else f"No placeable {', '.join(req.components)} (need buses with x/y coordinates).", *notes]),
         )
+    if unused := sorted(set(req.classOfCarrier or {}) - {a.carrier for a in portfolio.assets}):
+        portfolio.notes.append(f"No asset has the carrier {', '.join(unused)}, so its vulnerability class is not used.")
     before = store.get_session(req.scenarioOf) if req.scenarioOf else None
     if before is not None:
         portfolio = portfolio.model_copy(update={"scenario": before.scenario})
+    elif req.scenarioOf:
+        portfolio.notes.append(f"No scenario was kept: there is no physical-risk session {req.scenarioOf!r}.")
     return store.create_session(portfolio)
 
 

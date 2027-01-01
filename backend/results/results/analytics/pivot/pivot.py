@@ -147,6 +147,13 @@ class Pivot:
         for f in spec.filters:
             if f.get("scope") not in ("component", "value") or f.get("op") not in FILTER_OPS:
                 raise ValueError(f"Filter {f}: scope is component or value, op is one of {', '.join(FILTER_OPS)}.")
+            words = f["op"] in ("in", "not in")
+            if (not f.get("field") if f["scope"] == "component" else words) or (not f.get("values") if words else f.get("value") is None):
+                raise ValueError(f"Filter {f} would keep everything. A component filter needs a field; in and not in need values and filter components only; a comparison needs a value.")
+            if words and f["scope"] == "component":
+                held = {_text(row.get(f["field"])) for row in (*self.rows.values(), *self.added.values())}
+                if unknown := [v for v in f["values"] if v not in held]:
+                    raise ValueError(f"No row of {spec.sheet} has {f['field']} = {', '.join(unknown)}. Values: {', '.join(sorted(held - {''}))}.")
         if spec.chart_type in ("duration", "daily-profile") and self.kind(spec.values[0]) != "series":
             raise ValueError(f"{spec.chart_type} needs a per-snapshot output; {spec.values[0]!r} has one value per component.")
 
@@ -171,6 +178,8 @@ class Pivot:
         window = kept[self.spec.start: None if self.spec.end is None else self.spec.end + 1]
         if not window:
             raise ValueError(f"startIndex {self.spec.start} is past the last snapshot ({len(kept) - 1}).")
+        if self.spec.end is not None and self.spec.end >= len(kept):
+            raise ValueError(f"endIndex {self.spec.end} is past the last snapshot ({len(kept) - 1}).")
         return [row for row, _ in window], [h for _, h in window]
 
     def _static(self, attribute: str) -> dict[str, float]:

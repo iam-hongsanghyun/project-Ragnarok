@@ -216,3 +216,23 @@ def test_what_a_stored_run_does_not_hold_is_named_not_answered_with_nothing(agen
     assert "Unknown groupby 'zz'" in agent.fails("compare_run_statistics", run_names=[run, run], groupby="zz")
     rows = agent.call("compare_run_statistics", run_names=[run, run], metrics=["withdrawal"], groupby="bus")["items"][0]["statistics"]["withdrawal"]
     assert [r["carrier"] for r in rows if r["value"]] == ["b"]
+
+
+def test_a_request_about_a_run_or_a_contract_is_used_whole_or_refused(agent: Agent) -> None:
+    agent.open(small())
+    run = agent.found[agent.call("submit_solve", options={}, wait=False, confirm=True)["jobId"]].run_name
+    def pivot(**more: Any) -> str:
+        return agent.fails("get_run_pivot", run_name=run, sheet="generators", values=["p"], **more)
+    assert "No row of generators has carrier = zz" in pivot(filters=[{"scope": "component", "field": "carrier", "op": "in", "values": ["zz"]}])
+    assert "would keep everything" in pivot(filters=[{"scope": "component", "field": "p_nom", "op": ">"}])
+    assert "vals" in pivot(filters=[{"scope": "component", "field": "carrier", "op": "in", "vals": ["gas"]}])
+    assert "endIndex 99 is past the last snapshot (23)" in pivot(end=99)
+    hedge = {"enabled": True, "price": 40.0, "maxMw": 10.0}
+    assert "maxMW" in agent.fails("optimize_procurement", prices=[10.0, 100.0], load_mw=10.0, forward={**hedge, "maxMW": 1.0})
+    assert "bootstrap" in agent.fails("optimize_procurement", prices=[10.0, 100.0], load_mw=10.0, forward=hedge, bootstrap=-5)
+    placed = small()
+    placed["buses"][0].update(x=127.0, y=37.0)
+    placed["generators"][0]["overnight_cost"] = 1000.0
+    agent.open(placed)
+    notes = agent.call("physical_risk_seed", class_of_carrier={"zz": "steel"}, confirm=True)["portfolioNotes"]
+    assert any("No asset has the carrier zz" in n for n in notes)

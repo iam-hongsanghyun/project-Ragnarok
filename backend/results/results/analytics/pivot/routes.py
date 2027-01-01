@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..stored_run import stored_run
 from . import pivot
@@ -12,7 +12,13 @@ from . import pivot
 router = APIRouter(tags=["results-derived"])
 
 
-class PivotFilterBody(BaseModel):
+class _Body(BaseModel):
+    """A request: a field it has not got is refused, as a misspelt one would be passed over."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class PivotFilterBody(_Body):
     """One filter of a pivot: ``component`` keeps components by an attribute, ``value`` keeps snapshot values by a threshold."""
 
     scope: str
@@ -22,7 +28,7 @@ class PivotFilterBody(BaseModel):
     value: float | None = None
 
 
-class PivotBody(BaseModel):
+class PivotBody(_Body):
     """Body of ``POST /api/runs/{name}/pivot``: the configuration of the screen's pivot card, under the same names."""
 
     sheet: str
