@@ -12,7 +12,11 @@ model_store = use("session.model_store")
 
 
 def load_flow(session_id: str) -> dict[str, Any]:
-    """Read the session's stored Flow from ``_app_state``, or return the default starter Flow."""
+    """Read the session's stored Flow from ``_app_state``, or return the default starter Flow when none is stored.
+
+    Raises:
+        FlowValidationError: the stored Flow cannot be read. It is not replaced by the starter, as the next run would save that over it.
+    """
     state = model_store.get_app_state(session_id) or {}
     raw = state.get(APP_STATE_KEY)
     if not raw:
@@ -20,8 +24,8 @@ def load_flow(session_id: str) -> dict[str, Any]:
     try:
         parsed = json.loads(raw) if isinstance(raw, str) else raw
         return normalize_flow(parsed)
-    except (ValueError, FlowValidationError):
-        return default_flow()
+    except ValueError as exc:
+        raise FlowValidationError(f"The Flow stored in this project cannot be read: {exc} Import or save another one to replace it.") from exc
 
 
 def has_saved_flow(session_id: str) -> bool:

@@ -168,7 +168,7 @@ export function createDefaultFlow(): FlowDefinition {
     ],
     nodes: [
       { id: 'n-base', groupId: 'grp-base', parentId: null, order: 0, name: 'Working model', kind: 'base', params: {}, sideFeeds: [], cache: {} },
-      { id: 'n-ref', groupId: 'grp-policy', parentId: 'n-base', order: 0, name: 'Baseline', kind: 'policy', params: { carbonPrice: 0 }, sideFeeds: [], cache: {} },
+      { id: 'n-ref', groupId: 'grp-policy', parentId: 'n-base', order: 0, name: 'Baseline', kind: 'policy', params: {}, sideFeeds: [], cache: {} },
       { id: 'n-solve-ref', groupId: 'grp-solve', parentId: 'n-ref', order: 0, name: 'Solve baseline', kind: 'solve', params: {}, sideFeeds: [], cache: {} },
     ],
   };

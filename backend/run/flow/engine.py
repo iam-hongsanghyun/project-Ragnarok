@@ -14,6 +14,7 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
+from .checks import CARRY_SETTINGS, circle, refuse_column, wrong_values
 from .schema import (
     ASSUMPTION_REF_PATTERN,
     ASSUMPTIONS_SHEET,
@@ -32,8 +33,6 @@ queue_submit = use("queue.submit")
 RunPayload = use("session.RunPayload")
 number = use("utils.number")
 
-#: Settings of a run that a carry rule can write; any other ``to`` is a column of the units.
-CARRY_SETTINGS = ("carbonPrice", "discountRate", "co2Cap")
 ADJUST_OPS = ("set", "multiply", "add")
 
 #: Sheets that are no part of what a solve reads, by the start of their name: an assumption counts where a box uses it, and the log and the copy of the
@@ -188,10 +187,9 @@ def _resolve_params_with_side_feeds(
     """Return a node's effective params after applying any available side-feed bindings."""
     params = copy.deepcopy(node.get("params") or {})
     for sf in node.get("sideFeeds") or []:
-        var_name = sf["varName"]
-        if var_name not in variables or variables[var_name] is None:
+        val = variables.get((sf["fromNodeId"], sf["varName"]), variables.get(sf["varName"]))  # of that box, as two boxes may use one name
+        if val is None:
             continue
-        val = variables[var_name]
         mult = float(sf.get("multiplier", 1.0))
         off = float(sf.get("offset", 0.0))
         if isinstance(val, (int, float)) and not isinstance(val, bool):
@@ -407,6 +405,11 @@ def resolve_branch(
         elif kind == "solve":
             if isinstance(params.get("options"), dict):
                 options.update(params["options"])
+            stated = {k: v for k, v in params.items() if k not in ("options", "dryRun", "assumptionKey", "assumptionTarget", "assumptionBindings")}
+            for key in ("carbonPrice", "discountRate"):
+                if (value := number(stated.pop(key, None), None)) is not None:
+                    scenario[key] = value
+            options.update(stated)  # every other field of a solve box is an option of its run
             if params.get("dryRun") is not None:
                 options["dryRun"] = bool(params["dryRun"])
 
@@ -487,6 +490,8 @@ def _apply_adjustment(model: dict[str, list[dict[str, Any]]], adj: dict[str, Any
         if missing := [name for key, name in carriers.items() if key not in found]:
             raise FlowValidationError(f"{where}the sheet {sheet} has no row with the carrier {', '.join(missing)}, so its {col} cannot be changed.")
         rows = [r for r in rows if str(r.get("carrier") or "").strip().lower() in carriers]
+    if why := refuse_column(sheet, col, rows, val if op == "set" else None):
+        raise FlowValidationError(f"{where}{why}")
     if op == "set":
         for row in rows:
             row[col] = val
@@ -735,8 +740,8 @@ def evaluate_collect(
     by_id = _node_map(flow)
     source_ids = _sources_of(flow, eval_node)
 
-    social_wacc = params.get("socialWacc")
-    carbon_val = params.get("carbonValuationPrice")
+    social_wacc = number(params.get("socialWacc"), None)
+    carbon_val = number(params.get("carbonValuationPrice"), None)
     checks_cfg = params.get("checks") or []
 
     rows: list[dict[str, Any]] = []
@@ -808,6 +813,8 @@ class _Walk:
         self.project = project_inputs(session_id) if session_id is not None else None
         self.by_id = _node_map(flow)
         self.variables: dict[str, Any] = {}
+        #: The same by ``(box, name)``.
+        self.given: dict[tuple[str, str], Any] = {}
         self.finished: set[tuple[str, str]] = set()
         self.carried: dict[tuple[str, str], dict[str, Any]] = {}
         #: What the stop rule of each convergence loop found so far: ``passes`` solved, the last ``change``, ``converged``, ``problem``.
@@ -903,7 +910,7 @@ class _Walk:
             for key, value in self.carried.get((step["id"], iteration), {}).items():
                 carry[key] = [*carry.get(key, []), *value] if key == "adjustments" else value
         runs = [[b["id"], i, e.get("runName"), e.get("inputHash")] for b, i in self.reads(node, iteration) for e in [self.entry(b, i)]]
-        return resolve_branch(self.flow, node["id"], iteration=iteration, variables=self.variables, carried_state=carry, assumptions=self.assumptions, runs=runs, project=self.project)
+        return resolve_branch(self.flow, node["id"], iteration=iteration, variables={**self.variables, **self.given}, carried_state=carry, assumptions=self.assumptions, runs=runs, project=self.project)
 
     def is_cached(self, node: dict[str, Any], iteration: str, resolved: dict[str, Any]) -> bool:
         """Whether the box ran with these inputs. A check without a solve (dry run) is no result, unless the box itself asks for no more."""
@@ -918,7 +925,8 @@ class _Walk:
         self.finished.add((node["id"], iteration))
         entry = (node.get("cache") or {}).get(iteration) or {}
         if node["kind"] == "extract" and entry.get("extracted") is not None:
-            self.variables[str(node["params"]["targetVar"])] = entry["extracted"]
+            name = str(node["params"]["targetVar"])
+            self.variables[name] = self.given[node["id"], name] = entry["extracted"]
         elif node["kind"] == "solve" and (loop := _loop_of_node(self.flow, node)) and loop["loop"]["mode"] == "convergence":
             if all((s["id"], iteration) in self.finished for s in _solves_of_loop(self.flow, loop)):
                 self._judge(loop, iteration)
@@ -932,15 +940,21 @@ class _Walk:
 
 
 def _boxes_of(flow: dict[str, Any], target_node_ids: list[str] | None) -> set[str]:
-    """The requested boxes with all their ancestors and side-feed dependencies; no target = every box."""
+    """The requested boxes with all their ancestors and side-feed dependencies; no target = every box.
+
+    Raises:
+        FlowValidationError: a requested box is not in the Flow.
+    """
     by_id = _node_map(flow)
+    if unknown := [str(i) for i in target_node_ids or [] if i not in by_id]:
+        raise FlowValidationError(f"The Flow has no box {', '.join(unknown)}. Its boxes: {', '.join(by_id)}.")
     if not target_node_ids:
         return set(by_id)
     needed: set[str] = set()
     stack = list(target_node_ids)
     while stack:
         nid = stack.pop()
-        if nid in needed or nid not in by_id:
+        if nid in needed:
             continue
         needed.add(nid)
         node = by_id[nid]
@@ -950,6 +964,20 @@ def _boxes_of(flow: dict[str, Any], target_node_ids: list[str] | None) -> set[st
         if (loop := _loop_of_node(flow, node)) and loop["loop"]["mode"] == "convergence":  # the stop rule looks at all of them
             stack.extend(n["id"] for n in _solves_of_loop(flow, loop))
     return needed
+
+
+def _waiting_in_a_circle(flow: dict[str, Any], needed: set[str]) -> list[str]:
+    """The boxes that wait for one another and so would never run. All boxes of a convergence loop go through a pass together, so they count as one."""
+    by_id = _node_map(flow)
+    unit = {i: loop["id"] if (loop := _loop_of_node(flow, by_id[i])) and loop["loop"]["mode"] == "convergence" else i for i in needed}
+    for of in ({i: i for i in needed}, unit):
+        links: dict[str, set[str]] = {}
+        for i in needed:
+            links.setdefault(of[i], set()).update({of[d] for d in _needs(flow, by_id[i]) if d in of} - ({of[i]} if of[i] != i else set()))
+        if found := circle(links):
+            return [f"{', '.join(by_id[i]['name'] if i in by_id else _group_map(flow)[i]['name'] for i in found)} wait for one another, so none of them can run. "
+                    "Remove one of the arrows between them (Box editor > Dashed value references)."]
+    return []
 
 
 def plan_flow(
@@ -1057,14 +1085,18 @@ def execute_flow(
     refresh_results(flow)
     needed = _boxes_of(flow, target_node_ids)
     plan = plan_flow(flow, target_node_ids=target_node_ids, force=force, assumptions=amap, session_id=session_id)
+    base_model = model_store.load_full_model(session_id) or {}
+    stated = {i: _resolve_params_with_bindings(n, {}, amap, {}) for i, n in _node_map(flow).items() if i in needed}
     problems = missing_inputs(flow, needed) + years_without_a_pass(flow, needed)
     unknown = sorted({k for s in plan["steps"] for k, v in (s.get("resolvedAssumptions") or {}).items() if v == {"__missing__": True}})
     if unknown:
         problems.append(f"The assumption(s) {', '.join(unknown)} are used, but not in the table: add them in Flow > Assumptions.")
+    else:
+        problems += wrong_values(flow, needed, stated, base_model)
+    problems += _waiting_in_a_circle(flow, needed)
     problems += [loop["problem"] for loop in plan["loops"] if loop["problem"]]
     if problems:
         raise FlowValidationError(" ".join(problems))
-    base_model = model_store.load_full_model(session_id) or {}
     if not dry_run and base_model:  # every solve is checked before the first one is queued
         _run_boxes(session_id, copy.deepcopy(flow), base_model, needed, amap, force=force, dry_run=True)
     return {"flow": flow, "dryRun": dry_run, **_run_boxes(session_id, flow, base_model, needed, amap, force=force, dry_run=dry_run), "plan": plan}
@@ -1153,5 +1185,5 @@ def _outcome(
             return {"error": f"Carry: {exc}."}
     if kind == "evaluate":
         loops = walk.loops(set(_sources_of(flow, node)))
-        return {**evaluate_collect(flow, node, walk.variables, assumptions=walk.assumptions, passes_of=walk.passes), **({"loops": loops} if loops else {}), **dry}
+        return {**evaluate_collect(flow, node, {**walk.variables, **walk.given}, assumptions=walk.assumptions, passes_of=walk.passes), **({"loops": loops} if loops else {}), **dry}
     return {"deltas": summarize_node_delta(node, walk.assumptions)}

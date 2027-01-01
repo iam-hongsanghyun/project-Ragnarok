@@ -15,8 +15,8 @@ keeping every write 100% isolated under ``tmp_path`` (never touching
 4. Flow end-to-end: verifying MCP ``showExperimental`` gating (refused when
    disabled, runs with warning when enabled), saving a branched Flow, validating
    and previewing its execution plan, dry-running it, and verifying export /
-   import roundtrip into another session. (Direct ``/api/flow*`` REST routes do
-   not check ``showExperimental``; gating lives in the MCP layer.)
+   import roundtrip into another session. (Of the direct ``/api/flow*`` REST
+   routes only ``/run`` checks ``showExperimental``; the MCP layer gates all.)
 5. Project file (``.db``) export, session clear, re-import, and verification
    that model sheets and app settings (including the saved Flow and
    ``showExperimental``) are restored identically.
@@ -351,7 +351,7 @@ def test_full_e2e_user_lifecycle(isolated_env: Path, monkeypatch: pytest.MonkeyP
 
         # ── 4. Flow end-to-end (experimental gating + branched Flow + I/O) ─────
         # Experimental gating lives in the MCP layer (backed by GET /api/session/app-state);
-        # direct /api/flow* REST endpoints do not check showExperimental.
+        # of the direct /api/flow* REST endpoints only /run checks showExperimental.
         mcp_client = RagnarokClient(
             McpConfig(api_base="http://testserver", session_id=_SESSION_ID, timeout=30.0),
             transport=httpx.ASGITransport(app=main.app),

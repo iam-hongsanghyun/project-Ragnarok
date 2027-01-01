@@ -199,6 +199,51 @@ def test_an_edit_that_can_change_nothing_is_refused_by_name(flow: Flow, name: st
     assert said.startswith("it: ") and all(w in said for w in words), said
 
 
+def test_what_no_box_can_use_is_refused_with_the_box_and_the_field(flow: Flow) -> None:
+    """Names that do not exist, words for numbers, boxes that read nothing and boxes that wait for one another: none is passed over."""
+    flow.open(small())
+    flow.save(box("base", "base"), box("it", "edit", "base", **edits(column="marginal_cost", value=5, carier="gas")), box("price", "policy", "it", carbonPrise=5, co2Cap="low"), box("run", "solve", "price"),
+              box("read", "extract", "base", source="total_cost", targetVar="x", multiplier="two"), box("carry", "feedback", "run", rules=[{"from": "p_nom_opt", "to": "p_nim"}]),
+              box("eval", "evaluate", sourceNodeIds=["gone"], socialWacc="low", checks=[{"kind": "cheap"}]))
+    said = flow.refused()
+    for part in ("it: override 1 has no field carier", "price: has no field carbonPrise", "price: co2Cap is 'low', which is no number", "read: multiplier is 'two'", "read: there is no solve box above it",
+                 "carry: it carries results to the next pass of a loop, and it is in no loop", "writes into 'p_nim'", "eval: it collects gone", "eval: socialWacc is 'low'", "check 1 is 'cheap'"):
+        assert part in said, (part, said)
+    for change, words in (({"column": "marginal_kost", "value": 5}, "has no column 'marginal_kost'"), ({"column": "marginal_cost", "value": "cheap"}, "marginal_cost holds numbers, and 'cheap' is no number")):
+        flow.save(box("base", "base"), box("it", "edit", "base", **edits(**change)), box("run", "solve", "it"))
+        assert words in flow.refused()
+    feed = [{"fromNodeId": "read", "varName": "x", "targetParam": "carbonPrice"}]
+    flow.save(box("base", "base"), box("price", "policy", "base", feeds=feed), box("run", "solve", "price"), box("read", "extract", "run", source="total_cost", targetVar="x"))
+    assert "wait for one another" in flow.refused()
+    broken = flow.client.put("/api/flow", json={"sessionId": SID, "flow": {"groups": [{"id": "one"}], "nodes": [{**box("it", "edit"), "params": {"adjustments": ["x"]}}]}})
+    assert broken.status_code == 400 and "adjustments must be a list of objects" in broken.json()["detail"]
+
+
+def test_two_boxes_may_give_a_value_of_one_name(flow: Flow) -> None:
+    """Each arrow brings the value of the box it comes from; a cost of lost load bound to a solve box is that of its run."""
+    flow.open({**emitting(), "RAGNAROK_Assumptions": [{"key": "lost", "value": 200}]})
+    at = lambda name: [{"fromNodeId": name, "varName": "x", "targetParam": "carbonPrice"}]  # noqa: E731
+    flow.save(box("base", "base"), box("run", "solve", "base", assumptionBindings={"loadSheddingCost": "lost"}),
+              box("low", "extract", "run", source="total_cost", targetVar="x", multiplier=0, offset=10), box("high", "extract", "run", source="total_cost", targetVar="x", multiplier=0, offset=20),
+              box("cheap", "policy", "base", feeds=at("low")), box("a", "solve", "cheap"), box("dear", "policy", "base", feeds=at("high")), box("b", "solve", "dear"))
+    cache = flow.run()
+    assert_allclose([cache[i]["default"]["summary"]["total_cost"] for i in ("run", "a", "b")], [TOTAL + (L - Q).sum() * 100, *(TOTAL + Q.sum() * FACTOR * p for p in (10, 20))], rtol=1e-6)
+
+
+def test_a_stored_flow_that_cannot_be_read_is_not_replaced(flow: Flow) -> None:
+    flow.open(small())
+    model_store.set_app_state(SID, {"ragnarok:flow:definition": "{broken"}, replace=False)
+    assert "cannot be read" in flow.refused()
+    assert model_store.get_app_state(SID)["ragnarok:flow:definition"] == "{broken"
+
+
+def test_a_flow_is_not_run_while_the_experimental_functions_are_off(flow: Flow) -> None:
+    flow.open(small())
+    flow.save(box("base", "base"), box("one", "solve", "base"))
+    model_store.set_app_state(SID, {"project_ragnarok_settings": '{"showExperimental": false}'}, replace=False)
+    assert "Experimental functions" in flow.refused()
+
+
 def test_a_loop_names_its_years(flow: Flow) -> None:
     flow.open(small())
     flow.save(box("base", "base"), box("it", "solve", "base", group="loop"), loop={"mode": "years", "years": []})

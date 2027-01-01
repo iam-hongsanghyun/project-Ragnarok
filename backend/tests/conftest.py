@@ -57,6 +57,7 @@ def _experimental_functions_on(request: pytest.FixtureRequest, monkeypatch: pyte
     if request.node.get_closest_marker("switch_not_stated"):
         return
     from backend import experimental
+    from backend.run.flow import routes as flow_routes
     from backend.run.queue.options import experimental_use
 
     def on_unless_stated(state: dict[str, object] | None) -> bool:
@@ -64,6 +65,7 @@ def _experimental_functions_on(request: pytest.FixtureRequest, monkeypatch: pyte
         return experimental.switch_is_on(state) or not (isinstance(settings, dict) and "showExperimental" in settings)
 
     monkeypatch.setattr(experimental_use, "switch_is_on", on_unless_stated)
+    monkeypatch.setattr(flow_routes, "switch_is_on", on_unless_stated)
 
 
 @pytest.fixture(autouse=True)

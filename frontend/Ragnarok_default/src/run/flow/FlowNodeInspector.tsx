@@ -544,7 +544,7 @@ export function FlowNodeInspector({
                       type="checkbox"
                       checked={selected}
                       onChange={(e) => {
-                        const cur = Array.isArray(p.sourceNodeIds) ? [...(p.sourceNodeIds as string[])] : [];
+                        const cur = Array.isArray(p.sourceNodeIds) ? (p.sourceNodeIds as string[]).filter((x) => solveNodes.some((s) => s.id === x)) : [];
                         const next = e.target.checked ? Array.from(new Set([...cur, sn.id])) : cur.filter((x) => x !== sn.id);
                         setParam('sourceNodeIds', next);
                       }}

@@ -100,6 +100,12 @@ export function setGroupParentLoop(flow: FlowDefinition, groupId: string, parent
   };
 }
 
+/** The parameters of a box without the deleted boxes among those it collects. */
+function withoutCollected(params: Record<string, unknown>, gone: (id: string) => boolean): Record<string, unknown> {
+  if (!Array.isArray(params?.sourceNodeIds)) return params;
+  return { ...params, sourceNodeIds: (params.sourceNodeIds as string[]).filter((id) => !gone(id)) };
+}
+
 /** Delete a group (directory) and every box inside it (plus child groups if it is a Loop container). */
 export function deleteGroup(flow: FlowDefinition, groupId: string): FlowDefinition {
   const removedGroups = new Set<string>([groupId]);
@@ -129,6 +135,7 @@ export function deleteGroup(flow: FlowDefinition, groupId: string): FlowDefiniti
         ...n,
         parentId: survivingAncestor(n.parentId),
         sideFeeds: n.sideFeeds.filter((sf) => !removedNodes.has(sf.fromNodeId)),
+        params: withoutCollected(n.params, (id) => removedNodes.has(id)),
       })),
   };
 }
@@ -761,6 +768,7 @@ export function deleteNode(flow: FlowDefinition, nodeId: string): FlowDefinition
         ...n,
         parentId: n.parentId === nodeId ? target.parentId : n.parentId,
         sideFeeds: n.sideFeeds.filter((sf) => sf.fromNodeId !== nodeId),
+        params: withoutCollected(n.params, (id) => id === nodeId),
       })),
   };
 }

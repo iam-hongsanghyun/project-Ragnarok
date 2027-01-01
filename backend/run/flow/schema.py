@@ -90,6 +90,35 @@ class FlowValidationError(ValueError):
     """Raised when a Flow definition is malformed or has broken references."""
 
 
+def _stated_number(value: Any, what: str, *, blank: float = 0.0, whole: bool = False) -> float:
+    """A number as the user states it; ``blank`` where nothing is stated."""
+    if value is None or value == "":
+        return blank
+    try:
+        found = float("nan") if isinstance(value, bool) else float(value)
+    except (TypeError, ValueError):
+        found = float("nan")
+    if not abs(found) < float("inf") or (whole and found != int(found)):
+        raise FlowValidationError(f"{what} is {value!r}, not a {'whole ' if whole else ''}number.")
+    return found
+
+
+def _params(nid: str, raw: Any) -> dict[str, Any]:
+    """The parameters of a box, with each list of rows a list of objects."""
+    if raw is not None and not isinstance(raw, dict):
+        raise FlowValidationError(f"Node {nid!r}: params must be an object.")
+    params = copy.deepcopy(raw or {})
+    for key in ("adjustments", "rules", "checks"):
+        if params.get(key) and not (isinstance(params[key], list) and all(isinstance(r, dict) for r in params[key])):
+            raise FlowValidationError(f"Node {nid!r}: {key} must be a list of objects.")
+    if params.get("sourceNodeIds") and not isinstance(params["sourceNodeIds"], list):
+        raise FlowValidationError(f"Node {nid!r}: sourceNodeIds must be a list of node ids.")
+    for key in ("options", "assumptionBindings"):
+        if params.get(key) and not isinstance(params[key], dict):
+            raise FlowValidationError(f"Node {nid!r}: {key} must be an object.")
+    return params
+
+
 def _loop_config(gid: str, raw: dict[str, Any]) -> dict[str, Any]:
     """The loop of a group as the user states it. What is not stated stays ``None``: the Flow is kept, and a run asks for it."""
     mode = str(raw.get("mode") or "years")
@@ -108,10 +137,10 @@ def _loop_config(gid: str, raw: dict[str, Any]) -> dict[str, Any]:
             raise FlowValidationError(f"Loop group {gid!r}: {key} is {value!r}, not a {'whole ' if whole else ''}number of {lowest:g} or more.")
         return int(found) if whole else found
 
-    try:
-        years = [int(y) for y in (raw.get("years") if isinstance(raw.get("years"), list) else [])]
-    except (TypeError, ValueError) as exc:
-        raise FlowValidationError(f"Loop group {gid!r}: years are whole numbers such as 2030 ({exc}).") from exc
+    given = raw.get("years") or []
+    if not isinstance(given, list):
+        raise FlowValidationError(f"Loop group {gid!r}: years is {given!r}, not a list of years such as [2030, 2035].")
+    years = [int(_stated_number(y, f"Loop group {gid!r}: a year", whole=True)) for y in given]
     return {
         "mode": mode,
         "years": years,
@@ -135,7 +164,7 @@ def default_flow() -> dict[str, Any]:
         ],
         "nodes": [
             {"id": "n-base", "groupId": "grp-base", "parentId": None, "order": 0, "name": "Working model", "kind": "base", "params": {}, "sideFeeds": [], "cache": {}},
-            {"id": "n-ref", "groupId": "grp-policy", "parentId": "n-base", "order": 0, "name": "Baseline", "kind": "policy", "params": {"carbonPrice": 0}, "sideFeeds": [], "cache": {}},
+            {"id": "n-ref", "groupId": "grp-policy", "parentId": "n-base", "order": 0, "name": "Baseline", "kind": "policy", "params": {}, "sideFeeds": [], "cache": {}},
             {"id": "n-solve-ref", "groupId": "grp-solve", "parentId": "n-ref", "order": 0, "name": "Solve baseline", "kind": "solve", "params": {}, "sideFeeds": [], "cache": {}},
         ],
     }
@@ -213,18 +242,14 @@ def normalize_flow(raw: dict[str, Any]) -> dict[str, Any]:
         side_feeds: list[dict[str, Any]] = []
         for sf in (n.get("sideFeeds") or []):
             if not isinstance(sf, dict):
-                continue
-            from_id = str(sf.get("fromNodeId") or "").strip()
-            var_name = str(sf.get("varName") or "").strip()
-            target_param = str(sf.get("targetParam") or "").strip()
-            if from_id and var_name and target_param:
-                side_feeds.append({
-                    "fromNodeId": from_id,
-                    "varName": var_name,
-                    "targetParam": target_param,
-                    "offset": float(sf.get("offset") or 0.0),
-                    "multiplier": float(sf.get("multiplier") if sf.get("multiplier") is not None else 1.0),
-                })
+                raise FlowValidationError(f"Node {nid!r}: each of its sideFeeds must be an object.")
+            side_feeds.append({
+                "fromNodeId": str(sf.get("fromNodeId") or "").strip(),
+                "varName": str(sf.get("varName") or "").strip(),
+                "targetParam": str(sf.get("targetParam") or "").strip(),
+                "offset": _stated_number(sf.get("offset"), f"Node {nid!r}: the offset of a sideFeed"),
+                "multiplier": _stated_number(sf.get("multiplier"), f"Node {nid!r}: the multiplier of a sideFeed", blank=1.0),
+            })
         raw_pos = n.get("pos")
         pos = (
             {"x": float(raw_pos["x"]), "y": float(raw_pos["y"])}
@@ -236,10 +261,10 @@ def normalize_flow(raw: dict[str, Any]) -> dict[str, Any]:
             "id": nid,
             "groupId": gid,
             "parentId": str(n["parentId"]).strip() if n.get("parentId") else None,
-            "order": int(n.get("order") or 0),
+            "order": int(_stated_number(n.get("order"), f"Node {nid!r}: order", whole=True)),
             "name": str(n.get("name") or nid),
             "kind": kind,
-            "params": copy.deepcopy(n.get("params") if isinstance(n.get("params"), dict) else {}),
+            "params": _params(nid, n.get("params")),
             "sideFeeds": side_feeds,
             **({"pos": pos} if pos is not None else {}),
             "cache": copy.deepcopy(n.get("cache") if isinstance(n.get("cache"), dict) else {}),
@@ -305,7 +330,9 @@ def missing_inputs(flow: dict[str, Any], node_ids: set[str]) -> list[str]:
         params = node.get("params") or {}
         for sf in node.get("sideFeeds") or []:
             box = by_id[sf["fromNodeId"]]
-            if box["kind"] != "extract" or str((box.get("params") or {}).get("targetVar") or "") != sf["varName"]:
+            if not (sf["varName"] and sf["targetParam"]):
+                need(node, [("the variable name", sf["varName"]), ("the field it sets", sf["targetParam"])], "Box editor > Dashed value references")
+            elif box["kind"] != "extract" or str((box.get("params") or {}).get("targetVar") or "") != sf["varName"]:
                 out.append(f"{node['name']}: the arrow from {box['name']} brings {sf['varName']!r}, which that box does not give. Correct the variable name (Box editor > Extract).")
         if node["kind"] == "edit":
             for i, adj in enumerate(params.get("adjustments") or [], start=1):

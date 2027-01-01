@@ -51,7 +51,11 @@ async def get_flow() -> Any:
         "In a yearly loop each solve takes the model of its year: units outside build_year and lifetime are off, the snapshots of that year are used where the "
         "model has them, else its snapshots stand for the year at the carbon price of the schedule for it; an override of an edit box with year: 2035 "
         "holds in that pass alone. An edit box holds adjustments: [{sheet, column, op: set|multiply|add, value, carrier, name, year}] (carrier, name of a row and year are optional); one that can change "
-        "nothing (no such sheet, row or carrier, an empty cell to multiply or add to, a year that is not solved) is refused by run_flow with the box, sheet, row and column. Nodes (edit, policy, solve, evaluate) may bind RAGNAROK_Assumptions via "
+        "nothing (no such sheet, row or carrier, an empty cell to multiply or add to, no such column or PyPSA input, a word where a number belongs, a year that is not solved) is refused by run_flow with the box, sheet, row and column. So is every part of a box that could not be used: "
+        "an unknown field, a feedback box outside a loop, an extract or feedback box without a solve box above it, a source of an evaluate box that is gone, boxes that wait for one another. "
+        "params of base: snapshotStart, snapshotEnd, snapshotWeight; policy: co2Cap, disableCo2Cap, carbonPrice, carbonPriceSchedule, discountRate, customDsl, options; solve: options, dryRun, or any run option by its name; "
+        "extract: source, metric, budgetName, targetVar, multiplier, offset; feedback: rules [{from, to, damping, offset}]; evaluate: sourceNodeIds, socialWacc, carbonValuationPrice, checks [{kind: optimal|zero_unserved|max_emissions, limit}]. "
+        "sideFeeds: [{fromNodeId, varName, targetParam, multiplier, offset}]. Nodes (edit, policy, solve, evaluate) may bind RAGNAROK_Assumptions via "
         "assumptionKey, assumptionBindings, ${assumption:<key>}, or @assumption:<key>. Open Flow screens refresh live."
     ),
 )
@@ -72,7 +76,7 @@ async def save_flow(flow: dict[str, Any], confirm: bool = False) -> Any:
         "(assumptionKey, assumptionBindings, ${assumption:<key>}, @assumption:<key>; folded into inputHash), "
         "representative deltas, which boxes are already cached vs. stale (a solve is stale too when the model or a project setting it uses has changed since), in loops how each loop stands, and in waitsFor of each step the boxes "
         "whose result it still needs. Optional flow previews an unsaved Flow; "
-        "target_node_ids narrows to one branch."
+        "target_node_ids narrows to one branch; an id that is not in the Flow is refused."
     ),
 )
 async def plan_flow(
