@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 import pandas as pd
@@ -36,6 +37,39 @@ UNUSUAL_BELOW_ZERO = {
     "start_up_cost", "shut_down_cost", "stand_by_cost",
     "co2_emissions",
 }
+
+
+#: What PyPSA reads from a snapshots row beside its label: the hours the row stands for.
+WEIGHTINGS = ("objective", "stores", "generators")
+_BOOLEAN_WORDS = frozenset({"true", "1", "1.0", "yes", "y", "t", "on", "false", "0", "0.0", "no", "n", "f", "off"})
+
+
+def _is_text(value: Any, boolean: bool = False) -> bool:
+    """Whether a cell of a number (or true/false) column holds a text that cannot be read as one. A blank and ``nan`` are no value."""
+    if not isinstance(value, str) or value.strip().lower() in ("", "nan"):
+        return False
+    if boolean:
+        return value.strip().lower() not in _BOOLEAN_WORDS
+    try:
+        float(value)
+    except ValueError:
+        return True
+    return False
+
+
+def _check_readable(sheet: str, rows: list[dict[str, Any]], errors: list[str]) -> None:
+    """A text where a number or true/false belongs is an error: the build would put PyPSA's default in its place."""
+    kinds = dict.fromkeys(WEIGHTINGS, "float") if sheet == "snapshots" else {
+        a["attribute"]: str(a.get("type")) for a in (component_schema(sheet) or {}).get("attributes", [])
+        if a.get("status") == "input" and a.get("storage") != "series" and a.get("type") != "string"}
+    for column in dict.fromkeys(c for row in rows for c in row):
+        kind = kinds.get(column) or kinds.get(re.sub(r"\d+$", "", column) if sheet == "links" else column)
+        if kind is None:
+            continue
+        bad = [(_row_name(row) or str(row.get("snapshot", "")), row[column]) for row in rows if _is_text(row.get(column), kind == "boolean")]
+        if bad:
+            errors.append(f"{sheet}.{column}: " + ", ".join(f"{name} is {value!r}" for name, value in bad[:3]) + (f" and {len(bad) - 3} more" if len(bad) > 3 else "")
+                          + f", which is not {'true or false' if kind == 'boolean' else 'a number'}. Correct it in the {sheet} sheet.")
 
 
 def _known_input_temporal_sheets() -> set[str]:
@@ -307,9 +341,17 @@ def _check_ts_sheets(
         for col in cols:
             if col not in component_names:
                 errors.append(f"{sheet}: time-series column '{col}' does not exist in sheet '{list_name}'.")
+        if sheet == "loads-p_set":
+            stated = {_row_name(row) for row in workbook_rows(model, "loads") if number(row.get("p_set"), 0.0)}
+            for col in cols:
+                holes = [_snapshot_label(row) for row in rows if _snapshot_label(row) and (row.get(col) in (None, "") or row[col] != row[col])]
+                if holes and col in component_names and col not in stated:
+                    errors.append(f"loads-p_set: {col} has no demand in {len(holes)} of {len(rows)} snapshots (the first is {holes[0]}). "
+                                  "Enter the demand in the sheet loads-p_set (0 = none), or one value for all in p_set of the sheet loads.")
         reported_pu: set[str] = set()
         reported_neg_note: set[str] = set()
         reported_nonpos_eff: set[str] = set()
+        reported_text: set[str] = set()
         for row in rows:
             for col in cols:
                 raw = row.get(col)
@@ -317,6 +359,9 @@ def _check_ts_sheets(
                     continue
                 value = number(raw, None)
                 if value is None:
+                    if col not in reported_text and _is_text(raw):
+                        errors.append(f"{sheet}: column '{col}' is {raw!r} at {_snapshot_label(row)}, which is not a number. Correct it in the {sheet} sheet.")
+                        reported_text.add(col)
                     continue
                 if attr.endswith("_pu") and col not in reported_pu and (value > 1 or (value < 0 and not _runs_both_ways(list_name, attr))):
                     warnings.append(f"{sheet}: column '{col}' has values outside [0, 1].")
@@ -462,8 +507,11 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
             continue
         _check_duplicate_names(sheet, rows, errors)
         _check_required_fields(sheet, rows, errors)
+        _check_readable(sheet, rows, errors)
         _check_numeric_sanity(sheet, rows, warnings, errors, notes)
         _check_output_columns(sheet, rows, notes)
+
+    _check_readable("snapshots", snapshot_rows, errors)
 
     missing_buses, missing_carriers = missing_references(model)
     if buses:

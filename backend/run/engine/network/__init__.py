@@ -78,8 +78,8 @@ fixed_cost = use("retirement_app.fixed_cost")
 
 __all__ = ["build_components", "build_network", "build_stored_network", "validate_model"]
 
-_TRUE_TOKENS = frozenset({"true", "1", "yes", "y", "t", "on"})
-_FALSE_TOKENS = frozenset({"false", "0", "no", "n", "f", "off"})
+_TRUE_TOKENS = frozenset({"true", "1", "1.0", "yes", "y", "t", "on"})
+_FALSE_TOKENS = frozenset({"false", "0", "0.0", "no", "n", "f", "off"})
 
 
 def _as_bool(value: Any, default: bool) -> bool:

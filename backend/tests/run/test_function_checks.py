@@ -434,3 +434,21 @@ def test_2_solver_options_that_are_a_list_are_refused(desk: Desk) -> None:
 def test_3_a_blank_lost_load_value_is_that_of_settings(desk: Desk) -> None:
     desk.store(one_day(generator={"p_nom": 60}), {"loadSheddingCost": 700})
     assert_allclose(cost(desk.solve({"enableLoadShedding": True, "loadSheddingCost": ""})), COST * (ENERGY - 240) + 700 * 240, rtol=1e-9)
+
+
+def test_2_losses_with_a_field_of_the_other_mode_are_refused(desk: Desk) -> None:
+    desk.store(one_day())
+    _refused(desk, {"transmissionLosses": {"mode": "secants", "segments": 3}}, "transmissionLosses.segments", "secants")
+
+
+def test_2_a_text_in_a_number_cell_of_the_model_is_refused(desk: Desk) -> None:
+    """The run took PyPSA's default, 0 MW, for it."""
+    desk.store(one_day(generator={"p_nom": "12,5"}))
+    _refused(desk, {}, "generators.p_nom", "'12,5'", "not a number")
+
+
+def test_2_a_blank_hour_of_demand_is_refused_before_the_queue(desk: Desk) -> None:
+    day = one_day()
+    day["loads-p_set"][3]["l"] = ""
+    desk.store(day)
+    _refused(desk, {}, "loads-p_set", "1 of 24 snapshots")

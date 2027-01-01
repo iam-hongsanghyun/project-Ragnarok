@@ -244,6 +244,8 @@ def _parse_losses(raw: Any) -> bool | dict[str, Any]:
         return True
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         # PyPSA deprecates the bare int; translate it to the equivalent tangents dict.
+        if raw != int(raw) or raw < 1:
+            raise HTTPException(status_code=400, detail=f"transmissionLosses is {raw!r}, which is not a whole number of segments above 0.")
         return {"mode": "tangents", "segments": int(raw)}
     if isinstance(raw, dict):
         mode = str(raw.get("mode", "secants")).lower()
@@ -253,6 +255,9 @@ def _parse_losses(raw: Any) -> bool | dict[str, Any]:
                 detail=f"transmissionLosses.mode must be 'secants' or 'tangents', got {mode!r}.",
             )
         out: dict[str, Any] = {"mode": mode}
+        other = ("atol", "rtol", "max_segments", "maxSegments") if mode == "tangents" else ("segments",)
+        if unused := [k for k in other if raw.get(k) is not None]:
+            raise HTTPException(status_code=400, detail=f"transmissionLosses.{', '.join(unused)} belongs to the mode {'secants' if mode == 'tangents' else 'tangents'}, and the mode is {mode}.")
         if mode == "tangents":
             if raw.get("segments") is None:
                 raise HTTPException(
