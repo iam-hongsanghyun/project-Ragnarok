@@ -428,7 +428,6 @@ function AppInner() {
           assetSwapConfig,
           essConfig,
         },
-        tab,
       );
 
   return (

@@ -11556,6 +11556,18 @@ section.data-import-filters__group {
   border-left: 2px solid rgba(220, 38, 38, 0.5);
 }
 
+/* The switch of the experimental functions is off: in its place, greyed, and it still opens. */
+.popup-menu-item.is-off .popup-menu-icon,
+.popup-menu-item.is-off .popup-menu-hint,
+.settings-nav-item.is-off > span:first-child,
+.subnav-btn.is-off > span:first-child {
+  opacity: 0.5;
+}
+
+.popup-menu-item.is-off .popup-menu-name {
+  color: var(--muted);
+}
+
 .experimental-notice {
   display: flex;
   align-items: center;

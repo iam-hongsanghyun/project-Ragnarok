@@ -73,7 +73,7 @@ interface ModuleEntry {
   steps: TutorialStep[];
 }
 
-/** The functions of these modules are experimental: with the switch off the screen hides them and a run that uses them is refused. */
+/** The functions of these modules are experimental: with the switch off the screen greys them and a run that uses them is refused. */
 const NEEDS_SWITCH = ' Before you start, turn on Settings → Project defaults → Experimental functions; do it again if a checkpoint you load has it off.';
 
 /**

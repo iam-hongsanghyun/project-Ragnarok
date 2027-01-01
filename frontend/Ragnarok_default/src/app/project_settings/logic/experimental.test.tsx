@@ -1,4 +1,4 @@
-/** Experimental functions: single-source sync, Settings default off, menu hiding/marking, and saved-project access. */
+/** Experimental functions: single-source sync, Settings default off, menu marking, and saved-project access. */
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
@@ -81,17 +81,15 @@ describe('menu bar and function page visibility', () => {
     'structure/day_ahead',
   ];
 
-  it('hides fully experimental functions when off and marks them when on', async () => {
-    const offIds = viewsOnOffer([], { showExperimental: false }).groups.flatMap(viewsOf).map((v) => v.id);
-    for (const id of FULLY_EXPERIMENTAL) expect(offIds).not.toContain(id);
-    // Mixed functions stay visible so their Core items remain accessible.
-    expect(offIds).toContain('analysis/bidding');
-    expect(offIds).toContain('analysis/company');
-    expect(offIds).toContain('analysis/contracts');
-    for (const id of ['market/reserves', 'policy/limits', 'policy/carbon', 'policy/constraints']) expect(offIds).toContain(id);
-    // What PyPSA does by itself is open: the horizon of a run, security of the network, its expansion in rounds and its clustering.
-    for (const id of ['structure/horizon', 'network/security', 'network/expansion', 'network/reduction']) expect(offIds).toContain(id);
-    expect(viewsOnOffer([], { showExperimental: false }).groups.map((g) => g.id)).toEqual(['file', 'model', 'component', 'market', 'tools', 'run', 'results']);
+  it('keeps every function in the menus when off, greyed where it is experimental, and only marks them when on', async () => {
+    const off = viewsOnOffer([], { showExperimental: false });
+    const on = viewsOnOffer([], { showExperimental: true });
+    const places = (v: typeof on) => v.groups.map((g) => [g.id, g.parts.map((p) => [p.id, p.views.map((x) => x.id)]), g.views.map((x) => x.id)]);
+    expect(places(off)).toEqual(places(on));
+    const offViews = off.groups.flatMap(viewsOf);
+    for (const id of FULLY_EXPERIMENTAL) expect(offViews.find((v) => v.id === id)?.off).toBe(true);
+    for (const id of ['analysis/bidding', 'policy/carbon', 'structure/horizon', 'network/security']) expect(offViews.find((v) => v.id === id)?.off).toBeUndefined();
+    expect(on.groups.flatMap(viewsOf).some((v) => v.off)).toBe(false);
 
     const onViews = viewsOnOffer([], { showExperimental: true }).groups.flatMap(viewsOf);
     for (const id of FULLY_EXPERIMENTAL) {
@@ -113,9 +111,8 @@ describe('menu bar and function page visibility', () => {
     expect(expMenu?.querySelector('.experimental-badge')?.textContent).toBe('Experimental');
   });
 
-  it('hides experimental items in mixed functions when off, and marks them when on', async () => {
+  it('greys experimental items in mixed functions when off, and marks them when on', async () => {
     window.localStorage.setItem('ui:app:tab', JSON.stringify('analysis/bidding'));
-    window.localStorage.setItem('ui:menu:analysis/bidding', JSON.stringify('bidding'));
 
     const sections = {
       model: { generators: [], buses: [], carriers: [], loads: [], lines: [], transformers: [], links: [], storage_units: [], stores: [], snapshots: [], global_constraints: [] },
@@ -144,7 +141,10 @@ describe('menu bar and function page visibility', () => {
     await settle();
     const offItems = Array.from(document.querySelectorAll('[data-settings-section]'))
       .map((el) => el.getAttribute('data-settings-section'));
-    expect(offItems).toEqual(['merchant']);
+    expect(offItems).toEqual(['merchant', 'bidding']);
+    expect(document.querySelector('[data-settings-section="bidding"]')?.classList.contains('is-off')).toBe(true);
+    // The page opens at an item that can be used.
+    expect(document.querySelector('[aria-current="page"]')?.getAttribute('data-settings-section')).toBe('merchant');
 
     await m.rerender(<Probe showExperimental />);
     await settle();
@@ -153,6 +153,7 @@ describe('menu bar and function page visibility', () => {
     expect(onItems).toEqual(['merchant', 'bidding']);
     const bidBtn = document.querySelector('[data-settings-section="bidding"]');
     expect(bidBtn?.classList.contains('is-experimental')).toBe(true);
+    expect(bidBtn?.classList.contains('is-off')).toBe(false);
     expect(bidBtn?.querySelector('.experimental-badge')?.textContent).toBe('Experimental');
     expect(isExperimentalItem('analysis/bidding', 'bidding')).toBe(true);
     expect(isExperimentalItem('analysis/bidding', 'merchant')).toBe(false);
@@ -212,7 +213,6 @@ describe('menu bar and function page visibility', () => {
     const used = experimentalEntriesUsedByProject(
       { RAGNAROK_SimActors: [{ name: 'A' }] },
       { outageMcConfig: { enabled: true } },
-      'Welcome',
     );
     expect(used.map((e) => e.id)).toEqual(['actor-market-stages', 'reliability-analysis']);
 

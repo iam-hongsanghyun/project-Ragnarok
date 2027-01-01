@@ -117,6 +117,7 @@ export function GroupMenus({ groups, tab, onOpen, ...badges }: GroupMenusProps) 
     badge: badgeOf(v, badges),
     current: holds(v, tab),
     experimental: v.experimental,
+    off: v.off,
     tourId: tourName(v),
     onSelect: () => onOpen(v),
   });

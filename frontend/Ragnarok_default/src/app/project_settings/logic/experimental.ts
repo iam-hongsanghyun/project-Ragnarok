@@ -463,12 +463,11 @@ function optionIsOn(key: string, value: unknown): boolean {
 
 /**
  * Experimental entries already used by the open project: non-empty experimental
- * sheets in `model`, enabled experimental run options, or an open experimental tab.
+ * sheets in `model`, or enabled experimental run options. To look at a page is not to use it; the page has a notice of its own.
  */
 export function experimentalEntriesUsedByProject(
   model: Record<string, unknown> | null | undefined,
   runOptions: Record<string, unknown> | null | undefined,
-  openTab?: string,
 ): ExperimentalEntry[] {
   const used: ExperimentalEntry[] = [];
   for (const entry of activeConfig.entries) {
@@ -481,10 +480,7 @@ export function experimentalEntriesUsedByProject(
     const hasOption = Boolean(
       runOptions && entry.options?.some((key) => optionIsOn(key, runOptions[key])),
     );
-    const onTab = Boolean(
-      openTab && (entry.items.includes(openTab) || entry.function === openTab),
-    );
-    if (hasSheet || hasOption || onTab) {
+    if (hasSheet || hasOption) {
       used.push(entry);
     }
   }

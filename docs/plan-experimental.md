@@ -1,4 +1,4 @@
-# Plan: experimental functions are marked and can be hidden
+# Plan: experimental functions are marked and can be switched off
 
 Status: **built (way B: in place, marked, with a switch in Settings).**
 
@@ -7,7 +7,7 @@ Status: **built (way B: in place, marked, with a switch in Settings).**
 1. **Single source of truth**: `backend/data/config/experimental.json` holds both `entries` (experimental functions, their UI items, project sheets, run options, study ids, MCP tools, and `routes`: the method and address of each route of the app that changes or calculates something for them) and `confirmed` (confirmation log: who, date, project, note). Served to the screen inside `GET /api/config` (`bundle.experimental`) and read by `backend/experimental.py` for the app and MCP.
 2. **Project setting**: `showExperimental` in Settings → Project defaults (`project_ragnarok_settings`), default `false` for new projects, persisted in `project.db` `_app_state` like every setting (`docs/project-file.md`).
 3. **Screen (way B — in place, marked)**:
-   - **Off**: fully experimental functions are hidden from the menu bar; experimental items inside mixed functions (`analysis/bidding`, `analysis/company`, `analysis/contracts`) are hidden from the function page.
+   - **Off** (owner, 2027-01-01: nothing disappears from the menus): every group, part, function and item stays in its place. An experimental one is greyed with its badge and can be opened; its page says that it is off and has the button to turn the switch on. Changes and runs are refused.
    - **Saved projects**: projects that already contain experimental sheets, enabled experimental options, or an open experimental tab still open without data loss. A run that uses an experimental function is refused until the user turns the switch on. A dismissible project banner and an inline notice explain this and offer one-click enabling.
    - **On**: every function stays in place, marked with an `Experimental` badge, a red accent border, and an inline confirmation notice on its page.
 4. **MCP**:
