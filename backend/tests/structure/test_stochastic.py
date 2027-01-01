@@ -102,20 +102,15 @@ def test_weights_that_do_not_sum_to_one_are_refused() -> None:
     assert "sum to 1" in str(exc.value.detail) and "a=0.6" in str(exc.value.detail)
 
 
-def test_single_scenario_falls_back_to_deterministic() -> None:
-    """A stochastic config with fewer than 2 scenarios must be ignored —
-    a single scenario is just a deterministic solve."""
-    result = run_pypsa(
-        _model(),
-        {"discountRate": 0.05},
-        {
-            "stochasticConfig": {
-                "enabled": True,
-                "scenarios": [{"name": "only", "weight": 1.0}],
-            }
-        },
-    )
-    assert result["stochastic"] is None
+def test_a_single_scenario_is_refused() -> None:
+    """One scenario is no stochastic run: it is refused by name, never solved as another kind of run."""
+    with pytest.raises(HTTPException, match="a run needs at least two, and 1 is given") as refused:
+        run_pypsa(
+            _model(),
+            {"discountRate": 0.05},
+            {"stochasticConfig": {"enabled": True, "scenarios": [{"name": "only", "weight": 1.0}]}},
+        )
+    assert refused.value.status_code == 400
 
 
 def test_marginal_cost_override_by_carrier_scales_per_scenario_cost() -> None:
@@ -297,8 +292,8 @@ def test_the_emissions_of_a_scenario_use_its_own_efficiency() -> None:
 @pytest.mark.parametrize(("override", "reason"), [
     (_efficiency(0), "the efficiency is not above 0 for g in scenario 'other' \\(0\\)"),
     (_efficiency(None), "it needs a number as value"),
-    (_efficiency(0.5, operation="add"), "operation is multiply or set, not 'add'"),
-    (_efficiency(0.5, scopeType="bus"), "scopeType is all, name or carrier, not 'bus'"),
+    (_efficiency(0.5, operation="add"), "operation is 'add', which is not one of multiply, set"),
+    (_efficiency(0.5, scopeType="bus"), "scopeType is 'bus', which is not one of all, name, carrier"),
     (_efficiency(0.5, attribute="efficency"), "'generators' has no attribute 'efficency'"),
     (_efficiency(0.5, sheet="generator_sets"), "no component sheet 'generator_sets'"),
 ])
