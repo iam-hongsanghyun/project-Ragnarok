@@ -55,4 +55,5 @@ New here? Start with [user-manual.md](./user-manual.md) (§1 launches the app in
 | [plan-confirm.md](./plan-confirm.md) | Design plan for pre-run project confirmation |
 | [plan-procurement.md](./plan-procurement.md) | Design plan for **Procurement**: offers, tariffs, renewable target, own equipment and electrification of an energy buyer |
 | [plan-run-choice.md](./plan-run-choice.md) | Design plan for the **choice before a run**: what a run solves, what goes together, and what belongs in a Flow |
+| [plan-flow-cases.md](./plan-flow-cases.md) | Design plan for **modules and cases in Flow**: drag and drop, cases that follow the project, popup and compare table |
 | [function-log-todo.md](./function-log-todo.md) | Tracking list for functions pending change-log integration |
