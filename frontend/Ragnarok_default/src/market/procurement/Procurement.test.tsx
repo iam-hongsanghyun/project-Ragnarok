@@ -151,12 +151,15 @@ describe('the pages', () => {
     const added: unknown[] = [];
     mounted = await mount(<EquipmentSection model={model(sheets)} onNavigate={() => undefined} onAddOnBus={() => undefined} onBuildOnBus={() => undefined} onApplyConversion={(f) => added.push(f)} discountRate={0.05} />);
     expect(mounted.container.querySelector('[data-table="procurement-equipment"] tbody')?.textContent).toContain('boilerlinksg, Plant heat10 MW');
+    await click(button(mounted.container, 'Heat pump, electric boiler or CHP'));
     const technology = mounted.container.querySelector<HTMLSelectElement>('.conversion-picker select')!;
     expect(Array.from(technology.options).map((o) => o.value)).toEqual(['heat_pump', 'chp']);
+    await click(button(mounted.container, 'Add Heat pump'));
+    expect(calls.filter((c) => c.url.endsWith('/conversion')).pop()!.body.carrierBuses).toEqual({ heat: 'Plant heat' });
     await setValue(technology as never, 'chp');
     await click(button(mounted.container, 'Add CHP'));
     expect(calls.filter((c) => c.url.endsWith('/conversion')).pop()!.body).toMatchObject({ templateId: 'chp', anchorBus: 'm', carrierBuses: { heat: 'Plant heat', gas: 'g' }, fuelSupply: false });
-    expect(added).toHaveLength(1);
+    expect(added).toHaveLength(2);
   });
 
   it('a certificate shows its own fields, and a changed kind clears what the new one does not use', () => {
@@ -196,6 +199,16 @@ describe('the pages', () => {
     await setValue(field('Longest call (hours)'), '2');
     await click(button(mounted.container, 'Save'));
     expect(calls.find((c) => c.url.endsWith('/rows'))!.body).toMatchObject({ table: 'programs', rows: [{ program: 'Program', available_price: 20, available_per: 'hour', call_hours: 2 }] });
+  });
+
+  it('Site: a site without heat shows no open point, and its heat is added on request', async () => {
+    const calls = stubFetch(() => ({ json: EMPTY }));
+    mounted = await mount(<SiteSection model={model({ RAGNAROK_BuySites: [{ site: 'Plant', buses: 'm' }], buses: [{ name: 'm' }] })} procurementConfig={{ enabled: true }} onProcurementConfigChange={() => undefined} />);
+    expect(mounted.container.querySelector('.section-tab-mark')).toBeNull();
+    await click(button(mounted.container, 'Add heat to the site'));
+    await setValue(field('Heat (MW)'), '9');
+    await click(button(mounted.container, 'Add the heat'));
+    expect(calls.find((c) => c.url.endsWith('/heat'))!.body).toMatchObject({ site: 'Plant', use: 'heat', mw: 9 });
   });
 
   it('Heat: the form gives the request, and names what is missing', () => {

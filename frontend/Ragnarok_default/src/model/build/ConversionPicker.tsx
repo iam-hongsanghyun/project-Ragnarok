@@ -8,7 +8,7 @@
  * the backend (`/api/build/conversions`, `/api/build/conversion`) — the same
  * code the MCP `add_conversion` tool runs; this is presentation + a live preview.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { WorkbookModel } from 'app/types';
 import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import {
@@ -48,7 +48,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply, start
   const [pNom, setPNom] = useState<number | null>(null);
   const [extendable, setExtendable] = useState(false);
   const [values, setValues] = useState<ConversionOptions['values']>({});
-  const [carrierBuses, setCarrierBuses] = useState<Record<string, string>>(start?.carrierBuses ?? {});
+  const [busesOfCarriers, setCarrierBuses] = useState<Record<string, string>>(start?.carrierBuses ?? {});
   const [fuelSupply, setFuelSupply] = useState(start?.fuelSupply ?? true);
   const [preview, setPreview] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -69,6 +69,9 @@ export function ConversionPicker({ model, busNames, discountRate, onApply, start
   const [resolvedAnchor, setResolvedAnchor] = useState('');
   const anchor = busNames.includes(anchorBus) ? anchorBus : resolvedAnchor;
 
+  const carriers = useMemo(() => [template?.input, template?.output, template?.output2].flatMap((end) => (end?.role === 'carrier' && end.carrier ? [end.carrier] : [])), [template]);
+  // a page may give the bus of a carrier that this technology does not have, which the server refuses
+  const carrierBuses = useMemo(() => Object.fromEntries(Object.entries(busesOfCarriers).filter(([c]) => carriers.includes(c))), [busesOfCarriers, carriers]);
   // only a conversion that burns fuel, and is no plant with a price of its own, can have its fuel from elsewhere
   const canLeaveFuel = Boolean(template?.input.fuel && !template.plantType);
   const supplied = fuelSupply || !canLeaveFuel;
@@ -118,8 +121,6 @@ export function ConversionPicker({ model, busNames, discountRate, onApply, start
       </div>
     );
   }
-
-  const carriers = [template.input, template.output, template.output2].flatMap((end) => (end?.role === 'carrier' && end.carrier ? [end.carrier] : []));
 
   return (
     <div className="conversion-picker">

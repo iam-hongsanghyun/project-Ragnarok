@@ -122,6 +122,8 @@ export function SiteSection({ procurementConfig, onProcurementConfigChange, ...r
   const { draft, change, names } = table;
   const [at, setAt] = usePersistedState<number>('ui:procurement:site', 0);
   const [making, setMaking] = useState(false);
+  // the form is opened on purpose: a site without heat has nothing to fill in, so its tab shows no open point
+  const [heating, setHeating] = useState<string | null>(null);
   const open = Math.min(Math.max(at, 0), draft.length - 1);
   const row = draft[open];
   const set = (key: string, value: string) => change(draft.map((r, i) => (i === open ? { ...r, [key]: value } : r)));
@@ -157,7 +159,9 @@ export function SiteSection({ procurementConfig, onProcurementConfigChange, ...r
               ? <p className="sg-setting-hint">Its heat is on the bus {row.site} heat. Demand and boiler are rows of the model: change them in Model → Editor, sheets loads and links.</p>
               : table.changed
                 ? <p className="sg-setting-hint">Save the site to add its heat.</p>
-                : <HeatForm key={row.site} {...props} site={row.site ?? ''} onMade={table.refresh} />}
+                : heating !== row.site
+                  ? <div className="forge-actions"><button type="button" className="tb-btn" onClick={() => setHeating(row.site ?? '')}>Add heat to the site</button></div>
+                  : <HeatForm key={row.site} {...props} site={row.site ?? ''} onMade={table.refresh} />}
           </SectionTab>
           <SectionTab id="series" label="Series"><SeriesEditor {...props} series={table.stored?.series ?? []} onChanged={table.refresh} /></SectionTab>
         </SectionTabs>

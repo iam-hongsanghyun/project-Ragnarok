@@ -1,5 +1,5 @@
 /** DER: what stands at the site, and the builders of the app opened on its bus. Nothing is edited here. */
-import React from 'react';
+import React, { useState } from 'react';
 import type { SheetName, WorkbookModel } from 'app/types';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
@@ -29,6 +29,7 @@ export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus, 
   const meter = site?.buses[0];
   const busNames = (model.buses ?? []).map((b) => String(b.name ?? '')).filter(Boolean);
   const made = site && busNames.includes(`${site.site} heat`) ? [`${site.site} heat`] : [];
+  const [building, setBuilding] = useState(false);
   const standing = site ? standingOn(model, [...site.buses, ...(site.gas ? [site.gas] : []), ...made]) : [];
   // the heat bus that the page Site made, or one of the carrier heat that the equipment of the site feeds
   const heat = made[0] ?? (model.buses ?? []).filter((b) => b.carrier === 'heat').map((b) => String(b.name ?? '')).find((b) => standing.some((r) => r.bus.split(', ').includes(b)));
@@ -77,12 +78,15 @@ export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus, 
               </>
             ) : (
               <>
-                <div className="forge-actions"><button type="button" className="tb-btn" onClick={() => onAddOnBus('stores', heat)}>Heat store</button></div>
+                <div className="forge-actions">
+                  <button type="button" className="tb-btn" onClick={() => onAddOnBus('stores', heat)}>Heat store</button>
+                  {!building && <button type="button" className="tb-btn" onClick={() => setBuilding(true)}>Heat pump, electric boiler or CHP</button>}
+                </div>
                 <p className="sg-setting-hint">A heat store opens as a new row in Model → Editor; fill in its size e_nom and its cost there.</p>
-                <ConversionPicker
+                {building && <ConversionPicker
                   key={`${meter}/${heat}/${site.gas}`} model={model} busNames={busNames} discountRate={discountRate ?? undefined} onApply={onApplyConversion}
                   start={{ templates: HEAT_MAKERS, anchorBus: meter, carrierBuses: { heat, ...(site.gas ? { gas: site.gas } : {}) }, fuelSupply: !site.gas }}
-                />
+                />}
               </>
             )}
           </SectionTab>

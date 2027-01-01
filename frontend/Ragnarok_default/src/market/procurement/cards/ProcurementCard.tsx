@@ -225,7 +225,7 @@ function Site({ site: s, money, one }: { site: ProcurementSiteResult; money: str
       {(s.targets ?? []).map((t) => <Target key={t.target} target={t} money={money} />)}
       {(s.programs ?? []).length > 0 && <Programs programs={s.programs!} money={money} />}
       {(s.demand ?? []).length > 0 && <Demand site={s} money={money} />}
-      {(s.tariffs ?? []).length > 1 && <Tariffs site={s} money={money} />}
+      {(s.tariffs ?? []).some((t) => !t.chosen) && <Tariffs site={s} money={money} />}
       {s.equipment.length > 0 && (
         <>
           <h4>Own equipment</h4>
