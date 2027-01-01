@@ -12,8 +12,23 @@ import numpy as np
 
 from backend.app.hook_registry.table import use
 
+from .flows import side_buses
 from .resolve import Series, axis
-from .tables import INDEX, OFFERS, SERIES, SITES, TARIFFS, Site, as_number, blank, names_in, read, rows_of, text
+from .tables import (
+    INDEX,
+    OFFERS,
+    SERIES,
+    SITES,
+    TARGETS,
+    TARIFFS,
+    Site,
+    as_number,
+    blank,
+    names_in,
+    read,
+    rows_of,
+    text,
+)
 
 run_store = use("history.run_store")
 snapshot_labels = use("session.snapshot_labels")
@@ -25,7 +40,7 @@ PRICES_OF_RUN = "buses-marginal_price"
 _NO_COMPONENT = ("buses", "carriers", "snapshots", "global_constraints", "shapes", "investment_periods")
 #: Columns in which a sheet of a module names a component.
 _NAMING = ("name", "bus", "bus0", "bus1", "unit", "asset", "component_name", "generator", "link", "line", "load", "storage_unit")
-_KEPT_SHEETS = (SITES, OFFERS, TARIFFS, SERIES, "RAGNAROK_AppState", "RAGNAROK_Schema", "RAGNAROK_Log")
+_KEPT_SHEETS = (SITES, OFFERS, TARIFFS, TARGETS, SERIES, "RAGNAROK_AppState", "RAGNAROK_Schema", "RAGNAROK_Log")
 
 
 def set_series(model: dict[str, Any], name: str, values: list[float], sheet: str = SERIES) -> list[dict[str, Any]]:
@@ -94,17 +109,8 @@ def _buses(model: dict[str, Any], sites: list[Site]) -> tuple[set[str], list[str
     keep = {b for s in sites for b in s.buses}
     carriers = {text(r.get("name")): _carrier(r) for r in rows_of(model, "buses")}
     power = {carriers[s.meter] for s in sites if s.meter in carriers}
-    beside: dict[str, set[str]] = {}
-    for sheet in _components(model):
-        for row in rows_of(model, sheet):
-            ends = _ends(row)
-            for end in ends if len(ends) > 1 else ():
-                beside.setdefault(end, set()).update(set(ends) - {end})
-    came: list[str] = []
-    while new := [b for b, others in beside.items() if b not in keep and carriers.get(b) not in {None, *power} and others <= keep | {b}]:
-        keep |= set(new)
-        came += new
-    return keep, came
+    came = side_buses(keep, carriers, power, (_ends(row) for sheet in _components(model) for row in rows_of(model, sheet)))
+    return keep | set(came), came
 
 
 def _components(model: dict[str, Any]) -> list[str]:

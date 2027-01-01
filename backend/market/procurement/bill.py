@@ -7,6 +7,7 @@ import numpy as np
 
 from backend.app.hook_registry.table import use
 
+from .flows import load
 from .resolve import OfferRun, SiteRun
 from .solve import EXPORT, OFFER, TARIFF, ProcurementRun
 from .tables import CAP, COLLAR, CONTRACTED, DEMAND_PART, FIXED, FLOOR, FOLLOWS, LAST_MONTHS, OF_METER, OF_TARIFF
@@ -34,6 +35,10 @@ DEMAND_COUNTS = {
     OF_TARIFF: "is taken on the power bought under the tariff; power from an offer does not count (demand_of = tariff).",
     OF_METER: "is taken on all power through the meter, that of the offers included (demand_of = meter).",
 }
+TARGET_NOTES = (
+    "The share of a target is that of all power the site uses: its loads, power that becomes heat or another energy, and the losses of storage. A year is the hours of the run.",
+    "Power that is sold is not counted in a target unless counts names sold, and it is taken to be renewable as far as it goes. Output that is not used is not counted either.",
+)
 AFTER_THE_RUN = "A peak near the end of the run also raises what is paid in the months after it. That is not in this run."
 COMPARED = ("Each tariff was solved again with the best purchases and equipment under it, not only billed on the same use. So the difference between two totals is what the choice of the tariff is worth.")
 RISING = "The price of the tiers rises with the quantity, so they fill in order by themselves and need no whole numbers."
@@ -41,7 +46,19 @@ FALLING = "The price of a tier falls with the quantity. To fill the tiers in ord
 _LISTS = {"Generator": "generators", "StorageUnit": "storage_units", "Store": "stores", "Link": "links"}
 
 
+def _certificate(run: ProcurementRun, x: OfferRun) -> dict[str, Any]:
+    o, bought = x.offer, float(run.targets.bought[x.offer.name].sum())
+    why = "It is in force." if o.signed else "It is taken." if bought > 0 else "The targets that count certificates are met at less cost without it, or there is none."
+    return {
+        "offer": o.name, "seller": o.seller, "kind": o.kind, "structure": o.structure, "signed": o.signed, "renewable": True, "mw": 0.0, "maxMw": 0.0, "maxMwh": o.max_mwh, "group": "",
+        "certificatesMwh": bought, "fixedCost": 0.0, "energyMwh": 0.0, "resoldMwh": 0.0, "unusedMwh": 0.0, "energyCost": run.certificate_cost(x), "deliveryCost": 0.0, "unusedCost": 0.0,
+        "resaleIncome": 0.0, "settlement": 0.0, "cost": run.certificate_cost(x), "renewableMwh": 0.0, "takenAt": None, "takenAtColumn": "price", "takenAtReason": why,
+    }
+
+
 def _offer(run: ProcurementRun, site: SiteRun, x: OfferRun) -> dict[str, Any]:
+    if x.offer.certificate:
+        return _certificate(run, x)
     o, mw = x.offer, run.size(x)
     row = {"offer": o.name, "seller": o.seller, "kind": o.kind, "structure": o.structure, "signed": o.signed, "renewable": o.renewable, "mw": mw, "maxMw": o.max_mw, "group": o.choose_one,
            "fixedCost": run.years * o.fixed_cost * mw}
@@ -91,6 +108,8 @@ def _lines(run: ProcurementRun, site: SiteRun, offers: list[dict[str, Any]]) -> 
 
     for row in offers:
         name = row["offer"]
+        if row.get("certificatesMwh"):
+            add("offer", name, "certificates", row["certificatesMwh"], "MWh", row["cost"])
         if row["mw"] <= 0:
             continue
         if row["energyMwh"] or row["resoldMwh"]:
@@ -103,6 +122,9 @@ def _lines(run: ProcurementRun, site: SiteRun, offers: list[dict[str, Any]]) -> 
                 add("offer", name, line, quantity, unit, cost)
     if (tariff := run.chosen.get(site.site.name)) is not None:
         out += run.tariff_bill(tariff)
+    for t in run.targets.all:
+        if t.site is site and t.shortfall:
+            add("target", t.target.name, "shortfall", t.shortfall, "MWh", t.shortfall * (t.target.shortfall_price or 0.0))
     if site.export is not None:
         sold = run.power(EXPORT + site.site.name)
         add("export", site.site.name, "sold", float(run.hours @ sold), "MWh", 0.0 - float(run.cost_hours @ (sold * site.export)))
@@ -141,7 +163,7 @@ def _equipment(run: ProcurementRun, site: SiteRun) -> list[dict[str, Any]]:
     n, fixed = run.n, fixed_cost_table(run.n)
     running = n.statistics.opex(groupby=False)
     carbon = emission_charges.carbon_cost_by_generator(n, emission_charges.plan_of(n))
-    buses = set(site.site.buses)
+    buses = run.buses(site)
     shed = set(shedding_names(n.generators))
     own = set(run.own_generators(site))
     out = []
@@ -176,11 +198,10 @@ def _energy(run: ProcurementRun, component: str, name: str) -> float:
 
 
 def _site(run: ProcurementRun, site: SiteRun) -> dict[str, Any]:
-    n, buses = run.n, list(site.site.buses)
+    n, buses = run.n, run.power_buses(site)
     offers = [_offer(run, site, x) for x in site.offers]
     lines, equipment = _lines(run, site, offers), _equipment(run, site)
-    loads = n.loads.index[n.loads["bus"].isin(buses) & (n.loads["carrier"].isin(["", "AC"]) | (n.loads["bus"] == site.site.meter))]
-    demand = float(run.hours @ n.get_switchable_as_dense("Load", "p_set")[loads].sum(axis=1).to_numpy(dtype=float))
+    demand = float(run.hours @ load(n, buses))
     shed = [g for g in shedding_names(n.generators) if n.generators.at[g, "bus"] in buses and g in n.generators_t.p.columns]
     unserved = float(run.hours @ n.generators_t.p[shed].sum(axis=1).to_numpy(dtype=float)) if shed else 0.0
     bill, own = sum(x["cost"] for x in lines), sum(x["cost"] for x in equipment)
@@ -190,8 +211,11 @@ def _site(run: ProcurementRun, site: SiteRun) -> dict[str, Any]:
         notes.append(f"{unserved:,.1f} MWh of the load are not served. Their cost is not part of this bill.")
     if standing := [x["name"] for x in equipment if not x["chosen"] and x["fixedCost"]]:
         notes.append(f"Counted in the total, and no part of the choice, for it stands already: {', '.join(standing)}.")
+    targets = [run.targets.result(t) for t in run.targets.all if t.site is site]
+    if site.targets and (unsaid := [x["name"] for x in equipment if x["component"] == "Generator" and site.renewable.get(("generators", x["name"])) is None]):
+        notes.append(f"Not counted in a target, for neither the row nor its carrier says whether it is renewable (column renewable, yes or no): {', '.join(unsaid)}.")
     return {
-        "site": site.site.name, "meter": site.site.meter, "demandMwh": demand, "boughtMwh": bought, "renewableMwh": sum(x["renewableMwh"] for x in offers), "unservedMwh": unserved,
+        "site": site.site.name, "targets": targets, "meter": site.site.meter, "demandMwh": demand, "boughtMwh": bought, "renewableMwh": sum(x["renewableMwh"] for x in offers), "unservedMwh": unserved,
         "offers": offers, "bill": lines, "billTotal": bill, "equipment": equipment, "equipmentTotal": own, "total": bill + own,
         "tariff": run.chosen[site.site.name].name if site.site.name in run.chosen else "", "tariffs": _tariffs(run, site, bill + own), "demand": _demand(run, site),
         "averageCost": (bill + own) / demand if demand > 0 else None, "notes": notes,
@@ -214,6 +238,8 @@ def results(run: ProcurementRun) -> dict[str, Any]:
         notes.append(AFTER_THE_RUN)
     if any(x.demand_basis == CONTRACTED for x in lines):
         notes.append("The contracted power is chosen by the run: the lowest that no hour exceeds.")
+    if run.targets.all:
+        notes += TARGET_NOTES
     if run.compared:
         notes.append(COMPARED)
     if len(run.compared) > 1:

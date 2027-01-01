@@ -67,6 +67,8 @@ class TariffRun:
     lines: list[Line]
     holds: dict[str, np.ndarray] = field(default_factory=dict)
     months: list[Month] = field(default_factory=list)
+    #: The constraints of the problem that hold a peak of all power through the meter, and the snapshots of each.
+    peaks: list[tuple[str, np.ndarray]] = field(default_factory=list)
 
     def part(self, part: str) -> list[Line]:
         return [x for x in self.lines if x.part == part]
@@ -204,6 +206,7 @@ class TariffRun:
             most_drawn: the most it can be [MW by snapshot]; needed where the price of a tier falls.
         """
         extra: list[Any] = []
+        self.peaks = []
         drawn = use.tariff
         for i, (month, stack, at) in enumerate(self.stacks()):
             prices = [x.price * self.factor(x) for x in stack]
@@ -232,6 +235,8 @@ class TariffRun:
 
         def not_below(variable: Any, at: np.ndarray, name: str) -> None:
             m.add_constraints(variable - drawn.isel(snapshot=np.flatnonzero(at)) >= 0, name=name)
+            if line.demand_of == OF_METER:
+                self.peaks.append((name, np.flatnonzero(at)))
 
         holds = self.holds[line.name]
         if line.demand_basis == CONTRACTED:

@@ -22,10 +22,12 @@ from .tables import (
     OF_TARIFF,
     SERIES,
     SITES,
+    TARGETS,
     TARIFFS,
     Offer,
     Site,
     Tables,
+    Target,
     as_number,
     blank,
     read,
@@ -37,6 +39,7 @@ from .tariff import TariffRun
 parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 series_index_col = use("session.series_index_col")
 snapshot_labels = use("session.snapshot_labels")
+carrier_renewable_class = use("utils.carrier_renewable_class")
 imported_weightings = use("network_engine.imported_weightings")
 
 FLAT = ""
@@ -68,6 +71,9 @@ class SiteRun:
     offers: list[OfferRun] = field(default_factory=list)
     #: The tariffs it can be under; with more than one, exactly one is taken.
     tariffs: list[TariffRun] = field(default_factory=list)
+    targets: list[Target] = field(default_factory=list)
+    #: (sheet, name) of an own generator or link -> whether its row, else its carrier, says it is renewable; ``None`` = neither says.
+    renewable: dict[tuple[str, str], bool | None] = field(default_factory=dict)
 
 
 def axis(labels: list[str]) -> pd.Index:
@@ -155,6 +161,12 @@ class Series:
         return np.array(factors, dtype=float)[self.index.hour]
 
 
+def renewable_own(model: dict[str, Any]) -> dict[tuple[str, str], bool | None]:
+    """Whether each generator and link of the model is renewable: the column ``renewable`` of its row (yes or no), else that of its carrier; never its name."""
+    carriers = {text(r.get("name")): carrier_renewable_class(r) for r in rows_of(model, "carriers")}
+    return {(sheet, text(r.get("name"))): carriers.get(text(r.get("carrier"))) if (said := carrier_renewable_class(r)) is None else said for sheet in ("generators", "links") for r in rows_of(model, sheet)}
+
+
 def _run_of(site: Site, tables: Tables, series: Series, hours: np.ndarray, thinned: str, problems: list[str]) -> SiteRun:
     out, count = SiteRun(site), len(series.index)
 
@@ -175,15 +187,23 @@ def _run_of(site: Site, tables: Tables, series: Series, hours: np.ndarray, thinn
         profile = tried(lambda offer=offer, label=label: series.profile(offer.profile, label))
         if offer.needs_market_price and out.market is None:
             if not site.has_market_price:
-                why = f"the structure {offer.structure}" if offer.structure != "fixed" else "the settlement" if not offer.delivered else "excess_share"
+                why = f"the structure {offer.structure}" if offer.structure != "fixed" else "the settlement" if offer.settled else "excess_share"
                 problems.append(f"{label}: {why} needs a market price, and the site {site.name!r} has none. Enter market_price, or price_run and price_bus, in {SITES}.")
             continue
         if profile is None:
             continue
         if offer.take_share and not profile.any():
             problems.append(f"{label}: take_share is {offer.take_share:g} and its profile is 0 in every snapshot of the run.")
-        price = terms.energy_price(offer, out.market, count) if offer.delivered else terms.payment(offer, out.market)
+        price = terms.energy_price(offer, out.market, count) if not offer.settled else terms.payment(offer, out.market)
         out.offers.append(OfferRun(offer, profile, price, offer.excess_share * out.market if offer.excess_share else None))
+    for target in (t for t in tables.targets if t.site == site.name):
+        years = sorted(set(series.index.year)) if isinstance(series.index, pd.DatetimeIndex) else []
+        if target.year is not None and years != [target.year]:
+            problems.append(f"{TARGETS}, target {target.name!r}: year is {target.year}, and the run is in {', '.join(map(str, years)) or 'no year (its snapshots have no dates)'}; "
+                            "a target for another year needs several years, which is not available yet. Clear year, or enter that of the run.")
+        out.targets.append(target)
+    if out.targets:
+        out.renewable = renewable_own(series.model)
     lines = [x for x in tables.lines if x.site == site.name]
     for name in dict.fromkeys(x.tariff for x in lines):
         tariff = TariffRun(name, [x for x in lines if x.tariff == name])

@@ -95,6 +95,18 @@ def _chooses(run: solve.ProcurementRun) -> bool:
     return any(len(s.tariffs) > 1 for s in run.sites)
 
 
+def _hint(ctx: mh.RunContext) -> str:
+    """A solve without a solution: how much of a target can be reached, when the targets are what keeps it from one."""
+    run = _run(ctx)
+    if run is None or not run.targets.all:
+        return ""
+    try:
+        return run.targets.reach(solver_name=ctx.oo.solver_name)
+    except Exception:  # noqa: BLE001 - advice never hides the message of the solver
+        _log.exception("procurement: the reach of the targets was not found")
+        return ""
+
+
 def _tariffs(ctx: mh.RunContext, solve_kwargs: dict[str, Any]) -> tuple[str, str, str] | None:
     """A solve for each tariff of a group."""
     run = _run(ctx)
@@ -140,6 +152,7 @@ mh.register("guard", "procurement", _guard, module=MODULE, order=45)
 mh.register("build_step", "procurement", _build, module=MODULE, order=25)
 mh.register("constraints", "procurement", _constraints, module=MODULE, order=33)
 mh.register("solve_loop", "procurement-tariffs", _tariffs, module=MODULE, order=20)
+mh.register("hint", "procurement", _hint, module=MODULE, order=44)
 mh.register("post_solve", "procurement", _costs, module=MODULE, order=43)
 mh.register("study", "procurement", _study, module=MODULE, order=62, payload_keys=("procurement",))
 mh.register("time_axis", "procurement-series", _realign, module=MODULE, order=25)

@@ -25,12 +25,13 @@ from itertools import pairwise
 from typing import Any
 
 SITES, OFFERS, TARIFFS, SERIES = "RAGNAROK_BuySites", "RAGNAROK_BuyOffers", "RAGNAROK_BuyTariffs", "RAGNAROK_BuySeries"
+TARGETS = "RAGNAROK_BuyTargets"
 INDEX = "snapshot"
 #: Run option: solve the sites only.
 OPTION = "procurementConfig"
 
-DELIVERED, SETTLED = "delivered", "settled"
-KINDS = (DELIVERED, SETTLED)
+DELIVERED, SETTLED, CERTIFICATE = "delivered", "settled", "certificate"
+KINDS = (DELIVERED, SETTLED, CERTIFICATE)
 FIXED, FOLLOWS, FLOOR, CAP, COLLAR = "fixed", "index", "floor", "cap", "collar"
 STRUCTURES = (FIXED, FOLLOWS, FLOOR, CAP, COLLAR)
 ENERGY_PART, DEMAND_PART, FIXED_PART, LEVY_PART = "energy", "demand", "fixed", "levy"
@@ -39,6 +40,10 @@ MONTH, LAST_MONTHS, CONTRACTED = "month", "last_months", "contracted"
 BASES = (MONTH, LAST_MONTHS, CONTRACTED)
 OF_TARIFF, OF_METER = "tariff", "meter"
 DEMAND_OF = (OF_TARIFF, OF_METER)
+YEAR, HOUR = "year", "hour"
+MATCHING = (YEAR, MONTH, HOUR)
+COUNT_OFFERS, COUNT_OWN, CERTIFICATES, COUNT_SOLD = "offers", "own", "certificates", "sold"
+COUNTS = (COUNT_OFFERS, COUNT_OWN, CERTIFICATES, COUNT_SOLD)
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 #: Column -> what it means (unit in brackets). The screen, the MCP tools and the manual say the same.
@@ -55,12 +60,13 @@ OFFER_COLUMNS = {
     "offer": "name",
     "site": "site; blank = the only one",
     "energy": "power; blank = power",
-    "kind": "delivered (energy arrives) or settled (money only)",
+    "kind": "delivered (energy arrives), settled (money only) or certificate (proof of renewable energy, no energy)",
     "seller": "text",
     "choose_one": "group of offers of which at most one is signed; blank = no group",
     "signed": "yes = in force today with max_mw: a fact, not a choice",
-    "structure": "fixed, index (market price plus margin), floor, cap or collar",
+    "structure": "fixed, index (market price plus margin), floor, cap or collar; a certificate has a fixed price and may leave it blank",
     "price": "fixed price, or the floor of a floor or collar [currency/MWh]",
+    "max_mwh": "for a certificate: the most that can be bought in a year [MWh]; blank = no limit",
     "cap_price": "the cap of a cap or collar [currency/MWh]",
     "margin": "on top of the market price of an index offer [currency/MWh]; blank = 0",
     "premium": "on top of the price of a floor, cap or collar [currency/MWh]; blank = 0",
@@ -94,6 +100,15 @@ TARIFF_COLUMNS = {
     "earlier_peaks": "for last_months: highest power of the months before the run [MW], the oldest first, one for each month of look_back_months; one number stands for all",
     "levy_on": "for levy: parts (energy, demand, fixed) or names of lines it is taken on, separated by a comma; blank = every line of the tariff that is no levy",
 }
+TARGET_COLUMNS = {
+    "target": "name",
+    "site": "site; blank = the only one",
+    "share": "renewable share of all power the site uses [0 to 1]",
+    "matching": "year (over the hours of the run), month (in each month) or hour (only renewable energy of the same hour counts)",
+    "counts": "what counts, separated by a comma: offers, own, certificates, and sold (renewable output of these offers and own equipment that is sold, where its certificates are kept); blank = offers, own, certificates (by hour: offers, own)",
+    "shortfall_price": "price of each MWh that is missing [currency/MWh]; blank = the target must be met",
+    "year": "the year of the run; blank = every run",
+}
 #: The columns of a tariff line that only some parts use.
 PART_USES = {
     ENERGY_PART: ("months", "days", "hours", "from_mwh", "to_mwh"), DEMAND_PART: ("months", "days", "hours", "demand_basis", "demand_of", "look_back_months", "floor_share", "earlier_peaks"),
@@ -109,21 +124,22 @@ LATER: dict[str, dict[str, str]] = {
     TARIFFS: {
         "from_year": "several years", "to_year": "several years", "change": "several years",
     },
-    SITES: {},
+    SITES: {}, TARGETS: {},
 }
 #: Later columns whose 0 says the same as a blank.
 _ZERO_IS_NONE = ("indexation", "change")
 _LATER_WORDS = {
-    "kind": {"certificate": "the renewable target"},
     "energy": {"gas": "heat and gas"},
 }
-COLUMNS = {SITES: SITE_COLUMNS, OFFERS: OFFER_COLUMNS, TARIFFS: TARIFF_COLUMNS}
-KEY = {SITES: ("site",), OFFERS: ("offer",), TARIFFS: ("tariff", "line")}
-NAMES = {SITES: "site", OFFERS: "offer", TARIFFS: "tariff"}
+COLUMNS = {SITES: SITE_COLUMNS, OFFERS: OFFER_COLUMNS, TARIFFS: TARIFF_COLUMNS, TARGETS: TARGET_COLUMNS}
+KEY = {SITES: ("site",), OFFERS: ("offer",), TARIFFS: ("tariff", "line"), TARGETS: ("target",)}
+NAMES = {SITES: "site", OFFERS: "offer", TARIFFS: "tariff", TARGETS: "target"}
 
 _USES = {FIXED: ("price",), FOLLOWS: ("margin",), FLOOR: ("price", "premium"), CAP: ("cap_price", "premium"), COLLAR: ("price", "cap_price", "premium")}
 _NEEDS = {FIXED: ("price",), FOLLOWS: (), FLOOR: ("price",), CAP: ("cap_price",), COLLAR: ("price", "cap_price")}
 _ONLY_DELIVERED = ("take_share", "excess_share", "delivery_charge")
+#: What a certificate, which is no power, does not use.
+_NO_CERTIFICATE = ("choose_one", "cap_price", "margin", "premium", "min_mw", "max_mw", "lot_mw", "profile", "take_share", "excess_share", "delivery_charge", "fixed_cost")
 _MONEY = ("price", "cap_price", "margin", "premium", "delivery_charge", "fixed_cost")
 _SIZES = ("min_mw", "max_mw", "lot_mw")
 _SHARES = ("take_share", "excess_share")
@@ -180,14 +196,23 @@ class Offer:
     fixed_cost: float = 0.0
     renewable: bool = False
     choose_one: str = ""
+    max_mwh: float | None = None  # certificates of a year; None = no limit
 
     @property
     def delivered(self) -> bool:
         return self.kind == DELIVERED
 
     @property
+    def settled(self) -> bool:
+        return self.kind == SETTLED
+
+    @property
+    def certificate(self) -> bool:
+        return self.kind == CERTIFICATE
+
+    @property
     def needs_market_price(self) -> bool:
-        return self.structure != FIXED or not self.delivered or self.excess_share > 0
+        return self.structure != FIXED or self.settled or self.excess_share > 0
 
 
 @dataclass(frozen=True)
@@ -221,11 +246,25 @@ class Line:
         return len(self.months) == 12 and len(self.days) == 7 and len(self.hours) == 24
 
 
+@dataclass(frozen=True)
+class Target:
+    """A renewable target. ``share`` of the power used [-], ``shortfall_price`` in currency/MWh; ``None`` = it must be met."""
+
+    name: str
+    site: str
+    share: float
+    matching: str
+    counts: tuple[str, ...]
+    shortfall_price: float | None = None
+    year: int | None = None
+
+
 @dataclass
 class Tables:
     sites: list[Site] = field(default_factory=list)
     offers: list[Offer] = field(default_factory=list)
     lines: list[Line] = field(default_factory=list)
+    targets: list[Target] = field(default_factory=list)
     problems: list[Problem] = field(default_factory=list)
 
 
@@ -369,13 +408,18 @@ class _Row:
 
 def offer_needs(kind: str, structure: str) -> tuple[str, ...]:
     """The columns an offer must state beside ``offer``, ``kind`` and ``structure``."""
-    return (*_NEEDS.get(structure, ()), "max_mw")
+    return ("price",) if kind == CERTIFICATE else (*_NEEDS.get(structure, ()), "max_mw")
 
 
 def _offer(row: dict[str, Any], number: int) -> tuple[Offer | None, list[Problem]]:
     r = _Row(OFFERS, row, number)
     r.word("energy", ("power",), "power")
-    kind, structure = r.word("kind", KINDS), r.word("structure", STRUCTURES)
+    kind = r.word("kind", KINDS)
+    structure = r.word("structure", STRUCTURES, FIXED if kind == CERTIFICATE else None)
+    if kind == CERTIFICATE:
+        return _certificate(r, row, structure)
+    if not blank(row.get("max_mwh")):
+        r.wrong("max_mwh is entered, and only a certificate uses it. Clear it or choose kind certificate.")
     if structure:
         for column in ("price", "cap_price", "margin", "premium"):
             if not blank(row.get(column)) and column not in _USES[structure]:
@@ -401,6 +445,39 @@ def _offer(row: dict[str, Any], number: int) -> tuple[Offer | None, list[Problem
         return None, r.problems
     return Offer(name=text(row["offer"]), site=text(row.get("site")), kind=kind, structure=structure, seller=text(row.get("seller")), signed=signed,
                  renewable=renewable, profile=text(row.get("profile")), choose_one=text(row.get("choose_one")), **values), []
+
+
+def _certificate(r: _Row, row: dict[str, Any], structure: str) -> tuple[Offer | None, list[Problem]]:
+    if structure and structure != FIXED:
+        r.wrong(f"structure is {structure}, and a certificate has a fixed price. Choose fixed or leave it blank.")
+    for column in _NO_CERTIFICATE:
+        if not blank(row.get(column)):
+            r.wrong(f"{column} is entered, and a certificate is no power and does not use it. Clear it{'; its most is max_mwh' if column == 'max_mw' else ''}.")
+    price, signed = r.number("price", needed=True, least=0.0), r.yes("signed")
+    most = None if blank(row.get("max_mwh")) else r.number("max_mwh", above=0.0)
+    if signed and most is None:
+        r.missing("max_mwh", "a certificate contract in force needs its quantity [MWh/year]")
+    r.yes("renewable")
+    if r.problems:
+        return None, r.problems
+    return Offer(name=text(row["offer"]), site=text(row.get("site")), kind=CERTIFICATE, structure=FIXED, max_mw=0.0, seller=text(row.get("seller")), signed=signed, price=price, renewable=True, max_mwh=most), []
+
+
+def _target(row: dict[str, Any], number: int) -> tuple[Target | None, list[Problem]]:
+    r = _Row(TARGETS, row, number)
+    share, matching = r.number("share", needed=True, least=0.0, most=1.0), r.word("matching", MATCHING)
+    counts = tuple(c.lower() for c in names_in(row.get("counts"))) or ((COUNT_OFFERS, COUNT_OWN) if matching == HOUR else (COUNT_OFFERS, COUNT_OWN, CERTIFICATES))
+    if wrong := [c for c in counts if c not in COUNTS]:
+        r.wrong(f"counts names {', '.join(map(repr, wrong))}, which is not one of {', '.join(COUNTS)}.")
+    if matching == HOUR and (papers := [c for c in (CERTIFICATES, COUNT_SOLD) if c in counts]):
+        r.wrong(f"counts names {' and '.join(papers)}, and a target by hour is met only by renewable energy that is used in the same hour. Take that out, or choose matching year or month.")
+    price = None if blank(row.get("shortfall_price")) else r.number("shortfall_price", least=0.0)
+    year = None if blank(row.get("year")) else r.number("year")
+    if year is not None and year != int(year):
+        r.wrong(f"year is {year:g}; it must be a whole number.")
+    if r.problems:
+        return None, r.problems
+    return Target(text(row["target"]), text(row.get("site")), share, matching, counts, price, None if year is None else int(year)), []
 
 
 def _line(row: dict[str, Any], number: int, name: str) -> tuple[Line | None, list[Problem]]:
@@ -526,12 +603,19 @@ def read(model: dict[str, Any] | None) -> Tables:
         lines += [line] if line else []
     out.problems += _twice([text(r.get("site")) for r in site_rows if text(r.get("site"))], SITES, "site")
     out.problems += _twice([o.name for o in offers], OFFERS, "offer")
+    targets: list[Target] = []
+    for i, row in enumerate(rows_of(model, TARGETS), start=1):
+        target, problems = _target(row, i)
+        out.problems += problems
+        targets += [target] if target else []
+    out.problems += _twice([t.name for t in targets], TARGETS, "target")
     out.problems += [Problem(f"{TARIFFS}, tariff {t!r}: the line {n!r} is there twice. Give each line a name of its own.")
                      for t, n in dict.fromkeys(k for k in [(x.tariff, x.name) for x in lines] if [(x.tariff, x.name) for x in lines].count(k) > 1)]
     names = list(dict.fromkeys(text(r.get("site")) for r in site_rows if text(r.get("site"))))
     out.offers, wrong_offers = _placed(offers, OFFERS, names, bool(site_rows))
     out.lines, wrong_lines = _placed(lines, TARIFFS, names, bool(site_rows))
-    out.problems += [*wrong_offers, *dict.fromkeys(wrong_lines)]
+    out.targets, wrong_targets = _placed(targets, TARGETS, names, bool(site_rows))
+    out.problems += [*wrong_offers, *dict.fromkeys(wrong_lines), *wrong_targets]
     owner: dict[str, str] = {}
     for site in out.sites:
         for bus in site.buses:

@@ -32,11 +32,11 @@ merge_rows = use("session.merge_rows")
 refuse_unknown = use("session.refuse_unknown")
 snapshot_labels = use("session.snapshot_labels")
 
-_SHORT = {"sites": "RAGNAROK_BuySites", "offers": "RAGNAROK_BuyOffers", "tariffs": "RAGNAROK_BuyTariffs"}
+_SHORT = {"sites": "RAGNAROK_BuySites", "offers": "RAGNAROK_BuyOffers", "tariffs": "RAGNAROK_BuyTariffs", "targets": "RAGNAROK_BuyTargets"}
 
 
 def sheet_of(table: str) -> str:
-    """The sheet of ``sites``, ``offers`` or ``tariffs``."""
+    """The sheet of a table of :data:`_SHORT`."""
     if table not in _SHORT:
         raise ValueError(f"table is {table!r}, which is not one of {', '.join(_SHORT)}.")
     return _SHORT[table]

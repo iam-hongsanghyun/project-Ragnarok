@@ -1,6 +1,6 @@
 """Procurement: the tables of a buyer.
 
-* ``GET  /api/procurement/tables`` - sites, offers, tariffs (with the price by hour) and series, and what is wrong; ``check=true`` also reads them on the snapshots of a run
+* ``GET  /api/procurement/tables`` - sites, offers, targets, tariffs (with the price by hour) and series, and what is wrong; ``check=true`` also reads them on the snapshots of a run
 * ``POST /api/procurement/site`` - make a site: its bus, its load and its row
 * ``POST /api/procurement/rows`` - set or delete rows of a table
 * ``POST /api/procurement/series`` - set or delete a series of prices or output
@@ -18,7 +18,7 @@ from backend.app.hook_registry.table import use
 
 from . import edit, resolve, site
 from .hooks import is_on
-from .tables import COLUMNS, OFFERS, SERIES, SITES, TARIFFS
+from .tables import COLUMNS, OFFERS, SERIES, SITES, TARGETS, TARIFFS
 
 model_store = use("session.model_store")
 load_system_defaults = use("project_settings.load_system_defaults")
@@ -46,7 +46,7 @@ def procurement_tables(session_id: str = "default", check: bool = False) -> dict
     """The tables and their problems. ``check``: as a run would read them, with the site taken out of the model and the window of the project's run."""
     model = _model(session_id, whole=check)
     _, options = run_settings.complete(model_store.get_app_state(session_id), None, None)
-    out = {**edit.summary(model), "enabled": is_on(options), "columns": {"sites": COLUMNS[SITES], "offers": COLUMNS[OFFERS], "tariffs": COLUMNS[TARIFFS]}}
+    out = {**edit.summary(model), "enabled": is_on(options), "columns": {"sites": COLUMNS[SITES], "offers": COLUMNS[OFFERS], "tariffs": COLUMNS[TARIFFS], "targets": COLUMNS[TARGETS]}}
     if check:
         out["check"] = {"ready": True, "problems": [], "notes": []}
         try:
@@ -91,7 +91,7 @@ def procurement_site(body: NewSite) -> dict[str, Any]:
 
 class Rows(BaseModel):
     sessionId: str = "default"
-    table: str  # sites | offers | tariffs
+    table: str  # sites | offers | tariffs | targets
     rows: list[dict[str, Any]]
     #: The given rows are the whole table.
     replace: bool = False

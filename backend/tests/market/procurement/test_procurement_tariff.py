@@ -202,5 +202,7 @@ def test_whose_power_a_demand_charge_counts(of: dict[str, Any], taken: float, bi
     by_tariff = not of
     close([site["offers"][0]["mw"], site["demand"][0]["billedMw"]], [taken if by_tariff else 0, billed])
     close([site["total"], result["runMeta"]["totalCost"]], [10 * 51 * JAN if by_tariff else 10 * 50 * JAN + 10_000] * 2)
+    if not by_tariff:
+        close(site["offers"][0]["takenAt"], 50)
     assert site["demand"][0]["of"] == (of.get("demand_of") or "tariff")
     assert any(("does not count" if by_tariff else "that of the offers included") in n for n in result["procurement"]["notes"])

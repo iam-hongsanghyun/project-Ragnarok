@@ -29,19 +29,19 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-import xarray as xr
 
 from backend.app.hook_registry.table import use
 
+from .flows import EXPORT, OFFER, RESALE, TARIFF, Problem, Term, efficiency, ports, side_buses
 from .resolve import OfferRun, SiteRun
 from .tables import TARIFFS
+from .target import Targets
 from .tariff import Drawn, TariffRun
 
 shedding_names = use("utils.shedding_names")
 
-OFFER, TARIFF, EXPORT = "Offer: ", "Tariff: ", "Export: "
 CARRIERS = {OFFER: "offer", TARIFF: "tariff", EXPORT: "export"}
-_RESALE, _UNUSED, _SIGNED = "procurement_resale", "procurement_unused", "procurement_signed"
+_UNUSED, _SIGNED = "procurement_unused", "procurement_signed"
 
 
 class ProcurementRun:
@@ -61,6 +61,10 @@ class ProcurementRun:
         #: Site -> tariff -> what a solve with it gave: ``cost`` [currency], up to a constant that is the same for all, and ``drawn`` (:class:`.tariff.Drawn`).
         self.compared: dict[str, dict[str, dict[str, Any]]] = {}
         self._most: dict[str, np.ndarray] = {}
+        self._peak_worth: dict[str, np.ndarray] = {}  # site -> what 1 MW through the meter adds to the demand charge by snapshot [currency/MWh]
+        self._on_meter: dict[str, list[tuple[str, np.ndarray]]] = {}  # site -> the constraints of a peak that counts all power through the meter
+        self._side = {s.site.name: self._side_buses(s) for s in sites}
+        self.targets = Targets(self)
         for site in sites:
             self._add(site)
 
@@ -91,7 +95,7 @@ class ProcurementRun:
         fixed = self.years * o.fixed_cost
         if o.delivered:
             self._generator(OFFER, o.name, run, **size, p_max_pu=x.profile, marginal_cost=x.price + o.delivery_charge, capital_cost=fixed)
-        else:
+        elif o.settled:
             self._generator(OFFER, o.name, run, **size, p_max_pu=0.0, capital_cost=fixed + self.settlement(x))
 
     def settlement(self, x: OfferRun) -> float:
@@ -110,21 +114,16 @@ class ProcurementRun:
     # ── the problem ──────────────────────────────────────────────────────────
 
     def contribute(self, n: Any, snapshots: Any) -> None:
-        m, index = n.model, n.snapshots
-        p, size = m["Generator-p"], m["Generator-p_nom"]
-
-        def over_time(values: np.ndarray) -> xr.DataArray:
-            return xr.DataArray(values, coords={"snapshot": index}, dims="snapshot")
-
-        def of(variable: Any, name: str) -> Any:
-            return variable.sel({next(d for d in variable.dims if d != "snapshot"): name}, drop=True)
+        problem = Problem(n)
+        m, index, of, over_time = problem.m, problem.index, problem.of, problem.over
+        p, size = "Generator-p", "Generator-p_nom"
 
         extra: list[Any] = []
         sold: dict[str, Any] = {}
         for i, x in enumerate(self.offers(resale=True)):
             name = OFFER + x.offer.name
-            s = sold[x.offer.name] = m.add_variables(lower=0.0, coords=[index], name=f"{_RESALE}_{i}")
-            m.add_constraints(of(p, name) + s - over_time(x.profile) * of(size, name) <= 0, name=f"{_RESALE}_limit_{i}")
+            s = sold[x.offer.name] = m.add_variables(lower=0.0, coords=[index], name=f"{RESALE}_{i}")
+            m.add_constraints(of(p, name) + s - over_time(x.profile) * of(size, name) <= 0, name=f"{RESALE}_limit_{i}")
             extra.append((s * over_time(self.cost_hours * (x.price - x.resale))).sum())
         for i, x in enumerate(self.offers(take=True)):
             name = OFFER + x.offer.name
@@ -135,7 +134,7 @@ class ProcurementRun:
             m.add_constraints(u + paid - x.offer.take_share * float(self.hours @ x.profile) * of(size, name) >= 0, name=f"{_UNUSED}_duty_{i}")
             extra.append(self.mean_price(x) * u)
         groups: dict[str, list[Any]] = {}
-        for i, x in enumerate(x for s in self.sites for x in s.offers if (x.offer.min_mw > 0 or x.offer.choose_one) and not x.offer.signed):
+        for i, x in enumerate(x for s in self.sites for x in s.offers if (x.offer.min_mw > 0 or x.offer.choose_one) and not x.offer.signed and not x.offer.certificate):
             z = m.add_variables(binary=True, name=f"{_SIGNED}_{i}")
             if x.offer.choose_one:
                 groups.setdefault(x.offer.choose_one, []).append(z)
@@ -155,10 +154,12 @@ class ProcurementRun:
                     meter = [*bought, *(of(p, OFFER + x.offer.name) for x in run.offers if x.offer.delivered)]
                     use = Drawn(bought[0] if bought else None, sum(meter[1:], 1.0 * meter[0]) if meter else None)
                     extra += tariff.contribute(m, use, over_time, self.cost_hours, self._most.get(run.site.name), f"procurement_tariff_{i}")
+                    self._on_meter[run.site.name] = tariff.peaks
         for run in self.sites:
             if run.export is not None:
-                own = self._own_output(run, over_time, of)
+                own = problem.sum(self.own_output(run))
                 m.add_constraints(of(p, EXPORT + run.site.name) + (0 if own is None else own) >= 0, name=f"procurement_export_{run.site.name}")
+        extra += self.targets.contribute(problem)
         for term in extra:
             m.objective.expression = m.objective.expression + term
 
@@ -168,14 +169,24 @@ class ProcurementRun:
             if any(t.falling() for t in run.tariffs):
                 self._most[run.site.name] = self._most_drawn(run)
 
-    def _power_buses(self, run: SiteRun) -> set[str]:
+    def _side_buses(self, run: SiteRun) -> set[str]:
+        n = self.n
+        ends = [tuple(row) for table in (n.links[ports(n.links)], n.lines[["bus0", "bus1"]], n.transformers[["bus0", "bus1"]]) for row in table.to_numpy()]
+        carriers = n.buses["carrier"].replace("", "AC").to_dict()
+        return set(side_buses(run.site.buses, carriers, {carriers[s.site.meter] for s in self.sites}, ([b for b in e if b in carriers] for e in ends)))
+
+    def buses(self, run: SiteRun) -> set[str]:
+        """The buses of the site, and those of a battery, heat or gas that lead to it only."""
+        return {*run.site.buses, *self._side[run.site.name]}
+
+    def power_buses(self, run: SiteRun) -> set[str]:
         """The buses of the site with the carrier of its meter."""
         carriers = self.n.buses["carrier"].replace("", "AC")
         return {b for b in run.site.buses if carriers[b] == carriers[run.site.meter]}
 
     def _most_drawn(self, run: SiteRun) -> np.ndarray:
         """The most the site can take at each snapshot [MW]: its loads, and everything on its power buses that can use power at its greatest size."""
-        n, buses = self.n, self._power_buses(run)
+        n, buses = self.n, self.power_buses(run)
         loads = n.loads.index[n.loads["bus"].isin(buses)]
         out = np.maximum(n.get_switchable_as_dense("Load", "p_set")[loads].to_numpy(dtype=float), 0.0).sum(axis=1)
         endless = []
@@ -200,27 +211,23 @@ class ProcurementRun:
                              "Enter its p_nom_max (a store: put it behind a link).")
         return out
 
-    def _own_output(self, run: SiteRun, over_time: Any, of: Any) -> Any | None:
+    def own_output(self, run: SiteRun) -> list[Term]:
         """Power that the site's own equipment puts on its power buses: generators, discharge of storage units, and links from another carrier (a battery, a CHP)."""
-        n, m = self.n, self.n.model
-        carriers, power = n.buses["carrier"].replace("", "AC"), self._power_buses(run)
-        parts = [of(m["Generator-p"], g) for g in self.own_generators(run) if n.generators.at[g, "bus"] in power]
-        if len(n.storage_units):
-            parts += [of(m["StorageUnit-p_dispatch"], u) for u in n.storage_units.index[n.storage_units["bus"].isin(power)]]
+        n = self.n
+        carriers, power = n.buses["carrier"].replace("", "AC"), self.power_buses(run)
+        parts = [Term("Generator-p", g) for g in self.own_generators(run) if n.generators.at[g, "bus"] in power]
+        parts += [Term("StorageUnit-p_dispatch", u) for u in n.storage_units.index[n.storage_units["bus"].isin(power)]]
         for link, row in n.links.iterrows():
             if carriers.get(row["bus0"]) == carriers[run.site.meter]:
                 continue
-            for column in (c for c in n.links.columns if c.startswith("bus") and c[3:].isdigit() and c != "bus0"):
-                if row[column] in power:
-                    attr = "efficiency" if column == "bus1" else f"efficiency{column[3:]}"
-                    parts.append(of(m["Link-p"], link) * over_time(n.get_switchable_as_dense("Link", attr)[link].to_numpy(dtype=float)))
-        return None if not parts else sum(parts[1:], 1.0 * parts[0])
+            parts += [Term("Link-p", link, efficiency(n, link, c)) for c in ports(n.links) if c != "bus0" and row[c] in power]
+        return parts
 
     def own_generators(self, run: SiteRun) -> list[str]:
         """The generators of the site that the user entered."""
         gens = self.n.generators
         ours = set(shedding_names(gens))
-        return [g for g in gens.index[gens["bus"].isin(run.site.buses)] if g not in ours and not g.startswith(tuple(CARRIERS))]
+        return [g for g in gens.index[gens["bus"].isin(self.buses(run))] if g not in ours and not g.startswith(tuple(CARRIERS))]
 
     # ── the solution ─────────────────────────────────────────────────────────
 
@@ -228,8 +235,13 @@ class ProcurementRun:
         """Keep the variables of this module, and give the tariff and the export, which have no size of their own, the highest power they had."""
         n, m = self.n, self.n.model
         self.whole_numbers = bool(len(m.binaries) or len(m.integers))
+        self.targets.collect(Problem(n))
+        for site, peaks in self._on_meter.items():
+            worth = self._peak_worth[site] = np.zeros(len(self.hours))
+            for name, at in peaks if not self.whole_numbers else ():
+                worth[at] += np.asarray(m.constraints[name].dual, dtype=float).reshape(-1) / self.cost_hours[at]
         for i, x in enumerate(self.offers(resale=True)):
-            self.resold[x.offer.name] = np.maximum(np.asarray(m.variables[f"{_RESALE}_{i}"].solution, dtype=float), 0.0)
+            self.resold[x.offer.name] = np.maximum(np.asarray(m.variables[f"{RESALE}_{i}"].solution, dtype=float), 0.0)
         for x in self.offers():
             if not (x.offer.signed or x.offer.fixed_cost or x.offer.take_share):  # nothing is paid for its size, so the solver may return any size that is large enough
                 n.generators.loc[OFFER + x.offer.name, "p_nom_opt"] = self._least_size(x)
@@ -275,7 +287,13 @@ class ProcurementRun:
                 for label, value in t.beyond_energy(self.tariff_bill(t)).items():
                     tariff[label] = tariff.get(label, 0.0) + value
         return [{"label": "Procurement: output sold on", "value": resale}, {"label": "Procurement: paid and not taken", "value": unused},
+                {"label": "Procurement: certificates", "value": sum(self.certificate_cost(x) for x in self.targets.offers)},
+                {"label": "Procurement: shortfall of a target", "value": sum(t.shortfall * (t.target.shortfall_price or 0.0) for t in self.targets.all)},
                 *({"label": f"Procurement: {label}", "value": value} for label, value in tariff.items())]
+
+    def certificate_cost(self, x: OfferRun) -> float:
+        """What the certificates of an offer cost in the run [currency]."""
+        return x.offer.price * float(self.targets.bought[x.offer.name].sum())
 
     def drawn(self, tariff: TariffRun) -> Drawn:
         """The power drawn in this solution, with ``tariff`` in force."""
@@ -296,7 +314,8 @@ class ProcurementRun:
             $$ \delta^* = \max_{Y} \frac{\sum_{t \le Y} w_t g_t m_t - (\theta G - Y)^+ \bar P - n f}{\max(Y, \theta G)}, \qquad m_t = \max(\lambda_t - P_t - c,\; \epsilon \pi_t - P_t) $$
             ASCII: d = max over Y of ( sum of w*g*m over the best hours up to Y - max(theta*G - Y, 0)*Pm - n*f ) / max(Y, theta*G)
 
-            The value of 1 MW at a price changed by d: the best hours are taken first. lambda: marginal price at the meter; G: energy of 1 MW of the
+            The value of 1 MW at a price changed by d: the best hours are taken first. lambda: marginal price at the meter, plus what renewable energy is worth to the
+            targets for a renewable offer, less what it adds to a demand charge that counts all power through the meter; G: energy of 1 MW of the
             profile [MWh]; Y: energy taken, at the end of each hour in the order of m, or theta*G. Settled: d = -(cost of 1 MW) / G.
         """
         o, made = x.offer, self.cost_hours * x.profile
@@ -306,7 +325,7 @@ class ProcurementRun:
         if not o.delivered:
             return min(0.0, -(self.settlement(x) + fixed) / total)
         marginal = self.n.buses_t.marginal_price[run.site.meter].to_numpy(dtype=float)
-        worth = marginal - x.price - o.delivery_charge
+        worth = marginal - x.price - o.delivery_charge - self._peak_worth.get(run.site.name, 0.0) + (self.targets.worth(run) if o.renewable else 0.0)
         if x.resale is not None:
             worth = np.maximum(worth, x.resale - x.price)
         order = [t for t in np.argsort(-worth) if made[t] > 0]
