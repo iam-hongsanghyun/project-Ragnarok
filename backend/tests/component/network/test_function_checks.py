@@ -316,3 +316,38 @@ def test_5_a_dispatch_is_read_from_the_project_and_not_from_the_run_before(desk:
     desk.store(day)
     assert_allclose(cost(desk.solve()), through(60), rtol=1e-6)
     assert desk.sent[-1].sessionId == SID
+
+
+def _refused(desk: Desk, options: dict[str, Any], *words: str) -> None:
+    dry, run = desk.dry_run(options), desk.submit(options)
+    assert dry.status_code == run.status_code == 400 and not desk.sent, (dry.text[:300], run.text[:300])
+    assert all(w in str(said.json()["detail"]) for w in words for said in (dry, run)), dry.text
+
+
+def test_2_a_contingency_study_names_the_branch_it_does_not_have(desk: Desk) -> None:
+    desk.store(two_buses())
+    _refused(desk, {"contingencyConfig": {"enabled": True, "branchOutages": ["nope"]}}, "nope")
+
+
+def test_2_a_secure_dispatch_without_a_branch_is_refused(desk: Desk) -> None:
+    """PyPSA fails there with an error of its own about an argument given twice."""
+    desk.store(one_day())
+    _refused(desk, {"securityConstrainedConfig": {"enabled": True}}, "securityConstrainedConfig", "no line or transformer")
+
+
+def test_2_a_unit_size_of_a_link_that_does_not_exist_is_refused(desk: Desk) -> None:
+    desk.store(two_buses())
+    _refused(desk, {"iterativeExpansion": {"enabled": True, "linkUnitSize": {"nope": 30}}}, "linkUnitSize", "'nope'")
+
+
+def test_4_the_unit_size_rounds_the_named_link_and_leaves_a_fixed_line_alone(desk: Desk) -> None:
+    """80 MW: 55 on the fixed line, 25 on the link in one unit of 30. Unrounded the line would become 40 or 80."""
+    day = two_buses(55)
+    day["lines"] = [{**day["lines"][0], "x": 1e-4}]
+    day["links"] = [{"name": "dc", "bus0": "a", "bus1": "b", "carrier": "hv", "p_nom_extendable": True, "p_nom_max": 300, "capital_cost": 1}]
+    day["carriers"].append({"name": "hv"})
+    desk.store(day)
+    found = desk.solve({"iterativeExpansion": {"enabled": True, "lineUnitSize": 40, "linkUnitSize": {"dc": 30}}})
+    assert {r["name"]: r["p_nom_opt_mw"] for r in found["expansionResults"]} == {"dc": 30}
+    assert 50 - 1e-6 <= max(series(found, "lines-p0", "ab")) <= 55 + 1e-6
+    assert_allclose(cost(found), COST * ENERGY + 30, rtol=1e-6)  # the 30 MW of the link at 1; a line cut to 40 would need the dear plant at b
