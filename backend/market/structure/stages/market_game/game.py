@@ -76,7 +76,32 @@ def look(day: Day, settings: dict[str, Any]) -> dict[str, Any]:
         markups = lists.setdefault(r["player"], [])
         if float(r["move"]) not in markups:
             markups.append(float(r["move"]))
+    _fits(lists, settings)
     return count(lists, settings, defaults)
+
+
+def _fits(lists: dict[str, list[float]], settings: dict[str, Any]) -> None:
+    """Refuse an order or a start that the companies of the day cannot follow; the search itself would stop at it."""
+    there, order = ", ".join(lists), str(settings.get("order") or "random").strip()
+    if order != "random" and sorted(n.strip() for n in order.split(",")) != sorted(lists):
+        raise ExchangeError(f"order: {order!r} must name each company that plays once ({there}), or be random")
+    begun: dict[str, set[str]] = {}
+    for r in settings.get("starts") or []:
+        start, player = str(r["start"]), str(r["player"])
+        if player not in lists:
+            raise ExchangeError(f"starts: start {start} names {player!r}, which does not play; there are {there}")
+        try:
+            fits = float(r["move"]) in lists[player]
+        except (TypeError, ValueError):
+            fits = False
+        if not fits:
+            raise ExchangeError(f"starts: start {start} gives {player} the markup {r['move']!r}, which is not in its list: {', '.join(f'{m:g}' for m in lists[player])}")
+        if player in begun.setdefault(start, set()):
+            raise ExchangeError(f"starts: start {start} names {player} twice")
+        begun[start].add(player)
+    for start, players in begun.items():
+        if lacking := [n for n in lists if n not in players]:
+            raise ExchangeError(f"starts: start {start} has no markup of {lacking[0]}")
 
 
 def _rows(known: list[Valued]) -> list[Row]:

@@ -621,8 +621,8 @@ Recipes:
 | `preview_flex_demand` | R | Preview what a run would add to the network for the flexible demand resources: the buses, links, stores and priced generators with their si… |
 | `remove_flex_demand` | W+confirm | Remove a flexible demand resource from the project by name, with its hourly limits |
 | `set_annual_budget` | W+confirm | Cap or floor the annual energy (MWh) of one generator, or change the annual limit of a row of the global_constraints sheet, such as a CO2 c… |
-| `set_carbon_price` | W+confirm | Set the carbon price (CO2 price / tax, currency per tCO2) of a saved scenario preset (the module's input): price (currency/tCO2, e.g. 50) a… |
-| `set_carbon_schedule` | W+confirm | Save a named carbon-price curve in the project's carbon-schedule library, the list on the screen's Carbon card: schedule = [{year, price}]… |
+| `set_carbon_price` | W+confirm | Set the carbon price (CO2 price / tax, currency per tCO2) of a saved scenario preset, a new scenario_id adds one (the module's input): pric… |
+| `set_carbon_schedule` | W+confirm | Save a named carbon-price curve in the project's carbon-schedule library, the list on the screen's Carbon card: schedule = [{year, month (1… |
 | `set_carrier_growth_limit` | W+confirm | Set a carrier's PyPSA growth limits on the carriers sheet: max_growth (MW of NEW capacity per investment period) and/or max_relative_growth… |
 | `set_custom_dsl` | W+confirm | Add custom constraints, e.g. a CO2 emissions cap or a generation limit per carrier: replace the model's custom-constraint DSL sheet (RAGNAR… |
 | `set_flex_demand` | W+confirm | Add a flexible demand resource to the project, or replace the one of the same name |

@@ -20,9 +20,10 @@ from backend.app.session import model_store, session_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
 from backend.mcp.tools.analysis import studies
-from backend.mcp.tools.market import fuel_costs
+from backend.mcp.tools.market import fuel_costs, market_rules
+from backend.mcp.tools.policy import annual_budgets, carbon_pricing, control_panel, emissions
 from backend.mcp.tools.run import queue
-from backend.mcp.tools.structure import chain, market_clock
+from backend.mcp.tools.structure import chain, market_clock, market_dispatch, market_price_outlook
 from backend.results.results.history import run_store
 from backend.tests._market_checks import ETA, RATE, Function, model, refused, run
 from backend.tests._market_run_checks import PROJECT, YEAR, invests, project
@@ -141,6 +142,32 @@ def test_a_scenario_fuel_price_that_changes_nothing_is_a_note_of_the_dry_run() -
     assert "fuel_price overrides change nothing" in json.dumps(dry(model(), {}, options))
 
 
+def test_a_column_or_a_unit_that_does_not_exist_is_not_stored() -> None:
+    load(model())
+    for ask, words in (
+        (lambda: emissions.set_pollutants(pollutants=[{"name": "SOx", "prise": 1}], confirm=True), "unknown column prise"),
+        (lambda: fuel_costs.set_fuel_contracts([{"name": "c", "carrier": "gas", "price": 1, "quantty": 1}], confirm=True), "unknown column quantty"),
+        (lambda: annual_budgets.set_annual_budget("generators", "zz", "e_sum_max", 5.0, confirm=True), "no row 'zz' in generators"),
+        (lambda: control_panel.get_column_values("generators", "zz"), "no column 'zz'"),
+    ):
+        with pytest.raises(RagnarokAPIError) as stopped:
+            asyncio.run(ask())
+        assert words in str(stopped.value.detail)
+
+
+def test_a_carbon_curve_keeps_its_months_and_a_wrong_one_is_refused() -> None:
+    load(model())
+    rows = [{"year": 2030, "month": 7, "price": 9.0}, {"year": 2030, "price": 5.0}]
+    asyncio.run(carbon_pricing.set_carbon_schedule("s", rows, confirm=True))
+    kept = asyncio.run(server.get_client().list_carbon_schedules())["schedules"][0]["schedule"]
+    assert [(r.get("month"), r["price"]) for r in kept] == [(None, 5.0), (7, 9.0)]
+    twice = [{"year": 2030, "price": 5.0}, {"year": 2030, "price": 6.0}]
+    for ask in (lambda: carbon_pricing.set_carbon_schedule("t", twice, confirm=True), lambda: carbon_pricing.get_carbon_price(schedule=twice),
+                lambda: carbon_pricing.set_carbon_price("a", 5.0, schedule=twice, confirm=True)):
+        with pytest.raises(RagnarokAPIError, match="both start in 2030"):
+            asyncio.run(ask())
+
+
 # ── the check of a market run ────────────────────────────────────────────────
 
 
@@ -206,3 +233,30 @@ def test_get_study_result_says_why_a_company_has_no_finance(client: RagnarokClie
     block = seen["result"]["companyFinance"]
     assert seen["ran"] and block["companies"] == []
     assert any("financeConfig.defaultLifetimeYears" in n and "Gen" in n for n in block["notes"]), block["notes"]
+
+
+def test_an_argument_a_tool_does_not_have_is_refused() -> None:
+    with pytest.raises(Exception, match=r"(?s)withPlan.*not permitted"):
+        asyncio.run(server.mcp.call_tool("check_market_inputs", {"withPlan": True}))
+
+
+def test_a_trial_refuses_a_policy_set_or_a_sheet_there_is_not() -> None:
+    """A trial of a day or of the prices ahead does not run without the policy or the table that was asked for, and a rule stated twice says it is there already."""
+    load(project(**invests()))
+    day = {"day": f"{YEAR}-01-01"}
+    with pytest.raises(RagnarokAPIError, match="no row with policy 'K'"):
+        asyncio.run(market_dispatch.try_market_day(**day, policy="K"))
+    with pytest.raises(RagnarokAPIError, match="there is no sheet 'RAGNAROK_SimMarkets'"):
+        asyncio.run(market_dispatch.try_market_day(**day, tables={"RAGNAROK_SimMarkets": []}))
+    with pytest.raises(RagnarokAPIError, match="no row with policy 'K'"):
+        asyncio.run(market_price_outlook.get_price_outlook(YEAR, policy="K", tables={"RAGNAROK_SimOutlookDays": [{"weight": 1}]}))
+    again = asyncio.run(market_rules.set_market_rule("offer_rule", "cost", confirm=True))
+    assert again["status"] == "unchanged" and "says this already" in again["notes"][0]
+
+
+def test_the_carbon_price_of_a_scenario_says_which_run_has_it() -> None:
+    """The price of a saved scenario is not the live one, which submit_solve takes; stated twice, the answer says it is there already."""
+    load(model())
+    first, again = (asyncio.run(carbon_pricing.set_carbon_price("taxed", 30.0, confirm=True))["notes"] for _ in range(2))
+    assert len(first) == 1 and "submit_solve and the screen use the live carbon price" in first[0]
+    assert again == ["The scenario 'taxed' has this carbon price already, so nothing changes.", *first]

@@ -275,6 +275,8 @@ def place_blocks(blocks: list[BlockRow], times: pd.DatetimeIndex) -> tuple[list[
             start, end = b.start + move, b.end + move
             hours = np.flatnonzero((times >= start) & (times <= end))
             if not len(hours):
+                if not b.repeat:  # the copies of a block that repeats are only made for the run
+                    outside.append(b.name)
                 continue
             tag = f" {start:%Y-%m-%d}" if b.repeat else ""
             # A block that starts before the run or ends after its last snapshot would be offered only in part.

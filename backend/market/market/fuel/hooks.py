@@ -132,6 +132,7 @@ def _build_step(ctx: mh.RunContext) -> None:
     if contracts.has_rows(ctx.model):
         _build_contracts(ctx, plan)
     if not plan.units:
+        ctx.notes.extend(plan.notes)
         return
     apply_plan(ctx.network, plan)
     setattr(ctx.network, PLAN_ATTR, plan)
@@ -151,6 +152,7 @@ def _build_step_stochastic(ctx: mh.RunContext) -> None:
     if not any(p.units for p in plans.values()):
         if any(c for c in stochastic_price_changes(ctx.stochastic)):
             ctx.notes.append("Fuel costs: carriers.fuel_price overrides found no priced unit; they change nothing.")
+        ctx.notes.extend(n for p in plans.values() for n in p.notes)
         return
     apply_stochastic_plans(ctx.network, plans)
     setattr(ctx.network, PLANS_ATTR, plans)

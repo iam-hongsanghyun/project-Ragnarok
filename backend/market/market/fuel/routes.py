@@ -34,6 +34,7 @@ emission_charges = use("emission_charges.package")
 limits = use("project_settings.limits")
 model_store = use("session.model_store")
 merge_rows = use("session.merge_rows")
+refuse_unknown = use("session.refuse_unknown")
 pollutants = use("emission_charges.pollutants")
 RunOption = use("options.RunOption")
 register_options = use("options.register_options")
@@ -283,6 +284,7 @@ class FuelContractsSet(BaseModel):
 def fuel_contracts_set(body: FuelContractsSet) -> dict[str, Any]:
     model = _static_model(body.sessionId)
     try:
+        refuse_unknown(body.contracts, fuel_contracts.COLUMNS, fuel_contracts.SHEET)
         rows = body.contracts if body.replace else merge_rows(_contract_rows(model), body.contracts, fuel_contracts.KEY, fuel_contracts.SHEET)
         known = {str(r.get("name")) for r in model.get("carriers") or [] if isinstance(r, dict)}
         missing = sorted({c.carrier for c in fuel_contracts.read({fuel_contracts.SHEET: rows})} - known)

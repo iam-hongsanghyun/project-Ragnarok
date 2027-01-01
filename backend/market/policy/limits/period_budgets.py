@@ -672,6 +672,21 @@ def _follow_plan(net: Any, budget: Budget, plan: chain_paths.Path, cap_share: fl
     )
 
 
+def _row_notes(budgets: list[Budget], *, over_periods: bool) -> list[str]:
+    """Rows that state a limit again, and periods of a pathway in a run that has none."""
+    notes: list[str] = []
+    first: dict[tuple[Any, ...], Budget] = {}
+    for b in budgets:
+        of = (b.component, b.measure, tuple(sorted(b.generators)), b.sense, b.start, b.end, b.investment_periods)
+        if of in first:
+            notes.append(f"{SHEET}: row {(b.row or 0) + 1} limits the same as row {(first[of].row or 0) + 1} ({first[of].sense} {first[of].value:g}). Both are applied, so the tighter one counts.")
+        first.setdefault(of, b)
+        if b.investment_periods and not over_periods:
+            periods = ", ".join(map(str, b.investment_periods))
+            notes.append(f"{SHEET}: {b.label} - investment_period {periods} counts only in a run over investment periods. This run has none, so the row holds for its dates.")
+    return notes
+
+
 def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     n = ctx.network
     if n is None:
@@ -684,6 +699,7 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
             guard(ctx)
         sheet = read_sheet(ctx.model, n.generators, n.storage_units)
         run_times = _times(n.snapshots) if sheet else None
+        ctx.notes.extend(_row_notes(sheet, over_periods=isinstance(n.snapshots, pd.MultiIndex)))
         for b in sheet:
             if isinstance(n.snapshots, pd.MultiIndex):
                 b = _on_periods(n, b)

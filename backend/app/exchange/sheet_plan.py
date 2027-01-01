@@ -36,7 +36,8 @@ class SheetPlan:
 
     def said(self) -> dict[str, Any]:
         ops = [*self.cells, *([{"op": "deleteRows", "rows": self.gone}] if self.gone else []), *({"op": "addRow", "values": r} for r in self.new)]
-        return {"sheet": self.sheet, "ops": ops, "changes": self.changes, "notes": self.notes}
+        return {"sheet": self.sheet, "ops": ops, "changes": self.changes,
+                "notes": self.notes if ops else [*self.notes, f"{self.sheet} says this already, so nothing changes"]}
 
 
 def only(given: dict[str, Any], *known: str) -> None:

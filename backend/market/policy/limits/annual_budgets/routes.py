@@ -96,6 +96,9 @@ def budgets_set(body: BudgetSet) -> dict[str, Any]:
         annual_budgets.read_rows({annual_budgets.SHEET: rows})
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    there = [str(r.get("name")) for r in model.get(body.component) or [] if isinstance(r, dict)]
+    if body.name not in there:
+        raise HTTPException(status_code=400, detail=f"{annual_budgets.SHEET}: the model has no row {body.name!r} in {body.component}. It has {', '.join(there) or 'none'}.")
     model_store.merge_static_model(body.sessionId, {annual_budgets.SHEET: rows})
     return {"rows": rows}
 

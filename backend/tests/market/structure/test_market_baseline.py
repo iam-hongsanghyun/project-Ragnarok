@@ -7,8 +7,10 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from backend.app.exchange import ExchangeError, Row, Tables, run_part
+from backend.app.main import app
 from backend.market.market.companies.project_finance import run as finance
 from backend.market.structure.stages.market_baseline.compare import compare
 from backend.market.structure.stages.market_baseline.results import InMemory
@@ -360,9 +362,6 @@ def test_days_that_were_not_simulated_are_filled_up_and_said() -> None:
 
 # ── routes ─────────────────────────────────────────────────────────────────────
 def test_the_api_decides_and_names_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    from fastapi.testclient import TestClient
-
-    from backend.app.main import app
     from backend.app.session import model_store
 
     sheets = system(RAGNAROK_SimBaseline=settings(last_year=2032))
@@ -376,3 +375,10 @@ def test_the_api_decides_and_names_what_is_missing(monkeypatch: pytest.MonkeyPat
     assert missing.status_code == 422 and missing.json()["detail"] == "RAGNAROK_SimBaseline: no row with name 'discount_rate'"
     none = client.post("/api/market/baseline/compare", json={"whole": "a", "yearly": "b"})
     assert none.status_code == 422 and isinstance(none.json()["detail"], str)
+
+
+def test_a_carrier_or_a_year_the_baseline_cannot_use_is_refused() -> None:
+    with pytest.raises(ExchangeError, match="curtailed_carriers names 'wnd', which no plant, project or carrier of the model has; it has gas, new"):
+        decide_year(system(RAGNAROK_SimBaseline=settings(curtailed_carriers="wnd")), 2030)
+    late = {"sessionId": "none", "way": "yearly", "year": 2099, "tables": system()}
+    assert "2099 is after last_year of RAGNAROK_SimBaseline, which is 2034" in TestClient(app).post("/api/market/baseline/decide", json=late).json()["detail"]

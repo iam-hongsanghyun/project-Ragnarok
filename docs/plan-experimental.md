@@ -18,6 +18,8 @@ Status: **built (way B: in place, marked, with a switch in Settings).**
    `modelOverrides`. One check does it (`backend/run/queue/options/experimental_use.py`), with one message that names the functions and where the switch is;
    `/api/validate` and MCP give the same text. The switch is read from the project, not from the request; an item of the queue that is
    started again and ST of a chain solved again read it from the open project, not from their snapshot. A request without a project has it off.
+   The actor market does not go through the queue: its check, start and continue, the game, a trial day, the price outlook and the baseline refuse with
+   `options.refuse_while_off` of the same file.
 6. **Initial experimental list (confirmed by user, 2026-12-26)**:
    - Actor market (Mago): `structure/stages` (`MarketSim`), `market/rules` (`actorRules`), `market/companies` (`actorCompanies`), `market/contracts` (`actorContracts`), `policy/support` (`actorPolicies`).
    - Non-PyPSA market simulation: `market/rules` (`marketsim`, auction / merit-order stack).

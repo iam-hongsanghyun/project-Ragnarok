@@ -15,6 +15,7 @@ from .inputs import PROJECTS
 from .project import compare, describe
 
 model_store = use("session.model_store")
+refuse_unknown_tables = use("exchange.refuse_unknown_tables")
 run_settings = use("market_clock.settings")
 is_blank = use("exchange.is_blank")
 registry = use("finance.registry")
@@ -51,6 +52,7 @@ def _tables(req: _Request) -> Tables:
 def tables_of(session: str, given: Tables) -> Tables:
     """The sheets of the working model, with the given tables in their place."""
     model = model_store.load_full_model(session, static_only=True) or {}
+    _answer(lambda: refuse_unknown_tables(given, model) or {})
     tables: Tables = {**model, **given}
     if not tables.get(PROJECTS):
         raise HTTPException(422, f"The model has no {PROJECTS}. Add the candidate projects first.")

@@ -16,6 +16,7 @@ from .reserves import (
     extract_reserve_results,
     infeasible_hint,
     objective_terms,
+    unknown_carriers,
     validate_reserve_config,
 )
 
@@ -44,16 +45,17 @@ def refuse_reserve(reserve_cfg: dict[str, Any], stochastic: Any) -> None:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
-def _guard_regions(ctx: mh.RunContext) -> None:
-    """Regions that the buses do not have, and electric buses with loads or units but without a region, before anything is built."""
+def _guard_model(ctx: mh.RunContext) -> None:
+    """Names that the model does not have (a carrier with a forecast error, a region), and electric buses with loads or units but without a region, before
+    anything is built; and what :func:`refuse_reserve` says."""
     cfg = ctx.options.get("reserveConfig") or {}
+    refuse_reserve(cfg, ctx.stochastic)
     if not cfg.get("enabled") or not (ctx.model or {}).get("buses"):
         return
-    try:
-        validate_reserve_config(cfg)
-    except ValueError:  # said by refuse_reserve
-        return
     for product in products.of(cfg):
+        if unknown := unknown_carriers(product.cfg, ctx.model or {}):
+            raise HTTPException(status_code=400, detail=f"Reserve product {product.name}: no generator has the carrier {', '.join(unknown)} of reserveConfig.carrierErrors. "
+                                                        "Correct the name, or remove the row (Market > Reserves > Operating reserve).")
         if regions.stated(product.cfg):
             try:
                 regions.check_model(product.cfg, ctx.model or {})
@@ -102,7 +104,7 @@ def _results(ctx: mh.RunContext) -> dict[str, Any]:
     return {PAYLOAD_KEY: ctx.state.get(PAYLOAD_KEY) or extract_reserve_results(ctx.network, ctx.options.get("reserveConfig") or {}, ctx.state.get(STATE_SOLVED), ctx.model, ctx.currency)}
 
 
-mh.register("guard", "reserves-regions", _guard_regions, module=MODULE, order=34)
+mh.register("guard", "reserves-regions", _guard_model, module=MODULE, order=34)
 # Added after the custom constraints so it sees their final dispatch/capacity variables.
 mh.register("constraints", "reserves", _prepare, module=MODULE, order=40)
 mh.register("post_solve", "reserves", _after_solve, module=MODULE, order=40)

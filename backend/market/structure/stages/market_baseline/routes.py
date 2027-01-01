@@ -12,13 +12,17 @@ from backend.app.exchange import Tables
 from backend.app.hook_registry.table import use
 
 from .compare import compare
-from .inputs import SETTINGS
+from .inputs import SETTINGS, settings_of
 from .results import Stored
 from .side_by_side import compare_runs
 from .solve import Task, check_hours
 from .ways import decide_all, decide_year, decisions
 
 model_store = use("session.model_store")
+refuse_while_off = use("options.refuse_while_off")
+ExchangeError = use("exchange.ExchangeError")
+refuse_unknown_tables = use("exchange.refuse_unknown_tables")
+refuse_unknown_set = use("support.refuse_unknown_set")
 
 router = APIRouter(prefix="/api/market/baseline", tags=["market"])
 
@@ -52,12 +56,18 @@ def _answer(work: Callable[[], dict[str, Any]]) -> dict[str, Any]:
 @router.post("/decide")
 def decide(req: DecideRequest) -> dict[str, Any]:
     """What an optimiser decides from the working model: builds, closures and wider lines with their reason, and what it expects of each year."""
-    tables: Tables = {**(model_store.load_full_model(req.sessionId) or {}), **req.tables}
+    refuse_while_off(req.sessionId, "actor-market-stages")
+    model = model_store.load_full_model(req.sessionId) or {}
+    _answer(lambda: refuse_unknown_tables(req.tables, model) or {})
+    tables: Tables = {**model, **req.tables}
+    _answer(lambda: refuse_unknown_set(tables, req.policy) or {})
     if not tables.get(SETTINGS):
         raise HTTPException(422, f"The model has no {SETTINGS}. State the settings of the baselines first.")
 
     def work() -> dict[str, Any]:
         step = {"step": "1", "stage": "LT", "start": f"{req.year}-01-01", "end": f"{req.year}-12-31", "run": "", "policy": req.policy, "seed": 0}
+        if (last := settings_of(tables).whole("last_year", 1)) < req.year:
+            raise ExchangeError(f"year: {req.year} is after last_year of {SETTINGS}, which is {last}, so nothing is decided")
         if req.way == "whole":
             answer = decide_all(tables, req.year, req.policy)
             answers, rows = {req.year: answer}, []

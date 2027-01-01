@@ -73,6 +73,8 @@ def close(tables: Tables, book: Book, money: list[Row], charges: dict[tuple[str,
         bases = _bases(tables, users, r, charges)
         whole = sum(bases.values())
         notes = []
+        if reasons and not any(came.values()):
+            notes.append(f"{r['refund']}: {payer} received nothing under {', '.join(reasons)} in {year}")
         if not bases and want > 0:
             want, _ = 0.0, notes.append(f"{r['refund']}: nobody of its group bought anything in {year}, so nothing is refunded")
         if r["way"] == "bill" and want > whole:

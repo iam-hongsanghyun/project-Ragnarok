@@ -127,6 +127,10 @@ def control_panel_preview(body: RulesBody) -> dict[str, Any]:
 @router.post("/api/control-panel/values")
 def control_panel_values(body: ValuesBody) -> dict[str, Any]:
     model = _model(body.sessionId)
+    if body.component not in cp.pypsa_schema.component_sheets():
+        raise HTTPException(status_code=400, detail=f"{body.component!r} is not a PyPSA component sheet")
+    if body.column not in {*cp.component_columns(model, body.component), *cp.input_attributes(body.component)}:
+        raise HTTPException(status_code=400, detail=f"{body.component} has no column {body.column!r}")
     return {"component": body.component, "column": body.column,
             "values": cp.column_values(model, body.component, body.column)}
 

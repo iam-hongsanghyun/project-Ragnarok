@@ -301,6 +301,10 @@ def compare(runs: dict[str, Results]) -> dict[str, Any]:
     ran = {way: tuple(getattr(r, "stages", STAGES)) for way, r in runs.items()}
     if without := [f"{runs[w].name} ({', '.join(s)})" for w, s in ran.items() if "ST" not in s]:
         raise ExchangeError(f"compare: the comparison is of what the days cost and were paid, so it needs runs with ST. Without ST: {'; '.join(without)}")
+    for way, run in runs.items():
+        did = getattr(run, "way", way)
+        if did != way:
+            raise ExchangeError(f"compare: {run.name} is given as {way} ({WAYS[way]}), and its decisions are those of {did} ({WAYS[did]}). Any runs can stand side by side with the comparison of runs")
     years = sorted(set.intersection(*(set(r.years()) for r in runs.values())))
     if not years:
         raise ExchangeError("compare: the runs have no finished year in common")

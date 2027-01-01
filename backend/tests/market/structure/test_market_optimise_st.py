@@ -139,7 +139,7 @@ def test_what_it_cannot_do_is_refused():
     tables = case({"A": [50.0] * 48}, [{"name": "g", "p_nom": 80, "marginal_cost": 10}], {"price_rule": "zonal"})
     offers = [{"name": "offer_rule", "value": "offer"}, {"name": "payment_rule", "value": "as_offered"}]
     with pytest.raises(ExchangeError, match="as_offered pays offers"):
-        st({**tables, "RAGNAROK_SimMarket": [*tables["RAGNAROK_SimMarket"], *offers]}, step_of(hours=48), 24, 0)
+        st({**tables, "RAGNAROK_SimMarket": [*(r for r in tables["RAGNAROK_SimMarket"] if r["name"] not in ("offer_rule", "payment_rule")), *offers]}, step_of(hours=48), 24, 0)
     late = [{"name": "price_rule", "value": "uniform", "from_date": "2030-01-02"}]
     with pytest.raises(ExchangeError, match="changes on 2030-01-02"):
         st({**tables, "RAGNAROK_SimMarket": [*tables["RAGNAROK_SimMarket"], *late]}, step_of(hours=48), 24, 0)

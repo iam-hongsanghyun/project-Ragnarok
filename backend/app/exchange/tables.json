@@ -29,7 +29,8 @@
     "name": "number",
     "unit": "-",
     "need": "no",
-    "meaning": "Number of real companies this row stands for. Blank = 1"
+    "meaning": "Number of real companies this row stands for. Blank = 1",
+    "number": true
    }
   ]
  },
@@ -53,7 +54,12 @@
     "name": "stage",
     "unit": "-",
     "need": "yes",
-    "meaning": "`LT`, `MT`, `ST`"
+    "meaning": "`LT`, `MT`, `ST`",
+    "choices": [
+     "LT",
+     "MT",
+     "ST"
+    ]
    },
    {
     "name": "decision",
@@ -71,13 +77,18 @@
     "name": "order",
     "unit": "-",
     "need": "no",
-    "meaning": "Order of deciding. A smaller number decides first. With the same number or blank, they do not know each other's decision of this step"
+    "meaning": "Order of deciding. A smaller number decides first. With the same number or blank, they do not know each other's decision of this step",
+    "number": true
    },
    {
     "name": "active",
     "unit": "-",
     "need": "no",
-    "meaning": "Off = it does not decide. Blank = on"
+    "meaning": "Off = it does not decide. Blank = on",
+    "choices": [
+     "yes",
+     "no"
+    ]
    }
   ]
  },
@@ -159,31 +170,38 @@
     "name": "capacity_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "Capacity of the equipment there. Blank = no limit"
+    "meaning": "Capacity of the equipment there. Blank = no limit",
+    "number": true,
+    "least": 0
    },
    {
     "name": "connection_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "Connection capacity. Blank = no limit"
+    "meaning": "Connection capacity. Blank = no limit",
+    "number": true,
+    "least": 0
    },
    {
     "name": "customers",
     "unit": "customers",
     "need": "no",
-    "meaning": "Number of customers. Needed when a refund is paid for each customer. 0 = none"
+    "meaning": "Number of customers. Needed when a refund is paid for each customer. 0 = none",
+    "number": true
    },
    {
     "name": "open_year",
     "unit": "year",
     "need": "no",
-    "meaning": "Exists from this year on"
+    "meaning": "Exists from this year on",
+    "number": true
    },
    {
     "name": "close_year",
     "unit": "year",
     "need": "no",
-    "meaning": "No longer exists from this year on"
+    "meaning": "No longer exists from this year on",
+    "number": true
    }
   ]
  },
@@ -217,7 +235,9 @@
     "name": "annual_mwh",
     "unit": "MWh/year",
     "need": "yes",
-    "meaning": "Energy used in a year, in the first year"
+    "meaning": "Energy used in a year, in the first year",
+    "number": true,
+    "least": 0
    },
    {
     "name": "shape",
@@ -229,19 +249,25 @@
     "name": "move_share",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Share that can be moved. Blank = 0"
+    "meaning": "Share that can be moved. Blank = 0",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "shift_hours",
     "unit": "h",
     "need": "no",
-    "meaning": "Hours by which it can be delayed or brought forward. Blank = 0"
+    "meaning": "Hours by which it can be delayed or brought forward. Blank = 0",
+    "number": true,
+    "least": 0
    },
    {
     "name": "shift_cost",
     "unit": "currency/MWh",
     "need": "no",
-    "meaning": "Cost of moving it in time. Blank = 0"
+    "meaning": "Cost of moving it in time. Blank = 0",
+    "number": true
    }
   ]
  },
@@ -292,19 +318,24 @@
     "name": "max_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "Most that can be moved in one snapshot. Measured at the site it leaves, before `factor` is applied"
+    "meaning": "Most that can be moved in one snapshot. Measured at the site it leaves, before `factor` is applied",
+    "number": true,
+    "least": 0
    },
    {
     "name": "cost",
     "unit": "currency/MWh",
     "need": "no",
-    "meaning": "Cost of moving. Blank = 0"
+    "meaning": "Cost of moving. Blank = 0",
+    "number": true
    },
    {
     "name": "factor",
     "unit": "MWh/MWh",
     "need": "no",
-    "meaning": "Power it takes there. Blank = 1"
+    "meaning": "Power it takes there. Blank = 1",
+    "number": true,
+    "least": 0
    }
   ]
  },
@@ -344,37 +375,48 @@
     "name": "max_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "Largest capacity that can be built"
+    "meaning": "Largest capacity that can be built",
+    "number": true,
+    "least": 0
    },
    {
     "name": "capex",
     "unit": "currency/MW",
     "need": "yes",
-    "meaning": "Investment cost, without the connection cost"
+    "meaning": "Investment cost, without the connection cost",
+    "number": true,
+    "least": 0
    },
    {
     "name": "connection_cost",
     "unit": "currency/MW",
     "need": "no",
-    "meaning": "Connection equipment paid by the company. Blank = 0"
+    "meaning": "Connection equipment paid by the company. Blank = 0",
+    "number": true,
+    "least": 0
    },
    {
     "name": "fixed_cost",
     "unit": "currency/MW/year",
     "need": "yes",
-    "meaning": "Fixed operating cost"
+    "meaning": "Fixed operating cost",
+    "number": true
    },
    {
     "name": "variable_cost",
     "unit": "currency/MWh",
     "need": "yes",
-    "meaning": "Variable cost"
+    "meaning": "Variable cost",
+    "number": true
    },
    {
     "name": "availability",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Fixed availability"
+    "meaning": "Fixed availability",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "availability_like",
@@ -386,13 +428,17 @@
     "name": "lead_years",
     "unit": "year",
     "need": "yes",
-    "meaning": "Years from decision to operation"
+    "meaning": "Years from decision to operation",
+    "number": true,
+    "least": 0
    },
    {
     "name": "life_years",
     "unit": "year",
     "need": "yes",
-    "meaning": "Life of the project"
+    "meaning": "Life of the project",
+    "number": true,
+    "least": 1
    },
    {
     "name": "finance",
@@ -404,25 +450,33 @@
     "name": "building_years",
     "unit": "year",
     "need": "no",
-    "meaning": "Number of years over which the investment cost is paid (a whole number, at most `lead_years`). The same share is paid in the middle of each year before the start-up day. Blank = all is paid on the start-up day and there is no interest during building"
+    "meaning": "Number of years over which the investment cost is paid (a whole number, at most `lead_years`). The same share is paid in the middle of each year before the start-up day. Blank = all is paid on the start-up day and there is no interest during building",
+    "number": true,
+    "least": 0
    },
    {
     "name": "debt_energy",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Energy sold in the case that sets the size of the loan (such as P90) ÷ expected energy sold. Needed when there is debt"
+    "meaning": "Energy sold in the case that sets the size of the loan (such as P90) ÷ expected energy sold. Needed when there is debt",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "co2",
     "unit": "t/MWh",
     "need": "no",
-    "meaning": "Emissions of 1 MWh of energy sold. Needed when a `carbon_price` holds for this project. `variable_cost` does not contain that carbon cost"
+    "meaning": "Emissions of 1 MWh of energy sold. Needed when a `carbon_price` holds for this project. `variable_cost` does not contain that carbon cost",
+    "number": true,
+    "least": 0
    },
    {
     "name": "priority",
     "unit": "-",
     "need": "no",
-    "meaning": "Order when the limit of a policy is shared out by `priority`. A smaller number comes first. Needed when there is such a policy"
+    "meaning": "Order when the limit of a policy is shared out by `priority`. A smaller number comes first. Needed when there is such a policy",
+    "number": true
    },
    {
     "name": "technical_like",
@@ -448,7 +502,12 @@
     "name": "kind",
     "unit": "-",
     "need": "yes",
-    "meaning": "`building`: limit on building of a carrier. `connection`: limit on connection at a bus. `total`: limit on the total"
+    "meaning": "`building`: limit on building of a carrier. `connection`: limit on connection at a bus. `total`: limit on the total",
+    "choices": [
+     "building",
+     "connection",
+     "total"
+    ]
    },
    {
     "name": "applies_to",
@@ -472,19 +531,23 @@
     "name": "mw",
     "unit": "MW/year. MW for `total`",
     "need": "yes",
-    "meaning": "Capacity that can begin to be built in that year. What is above it waits for the next year, in the order of the decisions. For `total`, the largest sum of what stands, what is being built and what is decided and waits. Room becomes free from the year of retirement on. If the sum is already above it, nothing is torn down and nothing new is built"
+    "meaning": "Capacity that can begin to be built in that year. What is above it waits for the next year, in the order of the decisions. For `total`, the largest sum of what stands, what is being built and what is decided and waits. Room becomes free from the year of retirement on. If the sum is already above it, nothing is torn down and nothing new is built",
+    "number": true,
+    "least": 0
    },
    {
     "name": "from_year",
     "unit": "year",
     "need": "no",
-    "meaning": "Begin. Blank = from the start"
+    "meaning": "Begin. Blank = from the start",
+    "number": true
    },
    {
     "name": "to_year",
     "unit": "year",
     "need": "no",
-    "meaning": "Last year. Blank = to the end"
+    "meaning": "Last year. Blank = to the end",
+    "number": true
    },
    {
     "name": "source",
@@ -496,7 +559,11 @@
     "name": "queue",
     "unit": "-",
     "need": "no",
-    "meaning": "Only for `building` and `connection`: who goes when the first that waits does not fit in what is left of the year. `in_order`: nobody behind it begins before it. `next_that_fits`: the next one that fits begins, and the first keeps its place. Needed when one waits and another behind it would fit"
+    "meaning": "Only for `building` and `connection`: who goes when the first that waits does not fit in what is left of the year. `in_order`: nobody behind it begins before it. `next_that_fits`: the next one that fits begins, and the first keeps its place. Needed when one waits and another behind it would fit",
+    "choices": [
+     "in_order",
+     "next_that_fits"
+    ]
    }
   ]
  },
@@ -518,91 +585,125 @@
     "name": "base_rate",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "Base rate"
+    "meaning": "Base rate",
+    "number": true
    },
    {
     "name": "spread",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Spread. Needed when `loan_terms` is `stated`. Not used with `from_risk`"
+    "meaning": "Spread. Needed when `loan_terms` is `stated`. Not used with `from_risk`",
+    "number": true
    },
    {
     "name": "max_debt_share",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "Largest debt share"
+    "meaning": "Largest debt share",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "dscr",
     "unit": "-",
     "need": "no",
-    "meaning": "Debt service cover ratio. Needed when `loan_terms` or `dscr_rule` is `stated`. Not used with `from_shortfall`"
+    "meaning": "Debt service cover ratio. Needed when `loan_terms` or `dscr_rule` is `stated`. Not used with `from_shortfall`",
+    "number": true,
+    "least": 1
    },
    {
     "name": "tenor_years",
     "unit": "year",
     "need": "yes",
-    "meaning": "Tenor of the loan"
+    "meaning": "Tenor of the loan",
+    "number": true,
+    "least": 1
    },
    {
     "name": "equity_return",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Required return of equity. Any value above -1. Needed when `equity_return_rule` is `stated`. A policy that has `equity_return` replaces it for the projects it reaches"
+    "meaning": "Required return of equity. Any value above -1. Needed when `equity_return_rule` is `stated`. A policy that has `equity_return` replaces it for the projects it reaches",
+    "number": true
    },
    {
     "name": "tax_rate",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "Tax rate"
+    "meaning": "Tax rate",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "terms",
     "unit": "-",
     "need": "yes",
-    "meaning": "`real` or `nominal`"
+    "meaning": "`real` or `nominal`",
+    "choices": [
+     "real",
+     "nominal"
+    ]
    },
    {
     "name": "contract_spread",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Spread of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract"
+    "meaning": "Spread of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract",
+    "number": true
    },
    {
     "name": "contract_dscr",
     "unit": "-",
     "need": "no",
-    "meaning": "DSCR of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract. Blank with `from_risk` = the same as `dscr`"
+    "meaning": "DSCR of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract. Blank with `from_risk` = the same as `dscr`",
+    "number": true,
+    "least": 1
    },
    {
     "name": "return_basis",
     "unit": "-",
     "need": "no",
-    "meaning": "Basis of `equity_return`: `after_tax` (after corporate tax) or `before_tax` (on the cash flow of the equity before it). Needed when the tax rate is above 0"
+    "meaning": "Basis of `equity_return`: `after_tax` (after corporate tax) or `before_tax` (on the cash flow of the equity before it). Needed when the tax rate is above 0",
+    "choices": [
+     "after_tax",
+     "before_tax"
+    ]
    },
    {
     "name": "depreciation_years",
     "unit": "year",
     "need": "no",
-    "meaning": "Years of straight-line depreciation for tax. If the life is shorter, all that is left is written off in the last year. Needed when the tax rate is above 0"
+    "meaning": "Years of straight-line depreciation for tax. If the life is shorter, all that is left is written off in the last year. Needed when the tax rate is above 0",
+    "number": true,
+    "least": 1
    },
    {
     "name": "tax_losses",
     "unit": "-",
     "need": "no",
-    "meaning": "Tax in a year with a loss. `carry`: taken off the profits of later years. `refund`: taken off other profit of that year, so the tax comes back. `none`: lost. Needed when the tax rate is above 0"
+    "meaning": "Tax in a year with a loss. `carry`: taken off the profits of later years. `refund`: taken off other profit of that year, so the tax comes back. `none`: lost. Needed when the tax rate is above 0",
+    "choices": [
+     "carry",
+     "refund",
+     "none"
+    ]
    },
    {
     "name": "inflation",
     "unit": "0-1/year",
     "need": "no",
-    "meaning": "Inflation rate. Needed with `nominal`, blank with `real`"
+    "meaning": "Inflation rate. Needed with `nominal`, blank with `real`",
+    "number": true
    },
    {
     "name": "money_year",
     "unit": "year",
     "need": "no",
-    "meaning": "The year at whose beginning the costs of the project are valued (money of that year). Needed with `nominal`"
+    "meaning": "The year at whose beginning the costs of the project are valued (money of that year). Needed with `nominal`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "lender",
@@ -614,103 +715,148 @@
     "name": "loan_terms",
     "unit": "-",
     "need": "no",
-    "meaning": "How the spread and the DSCR are set. `stated`: as typed. `from_risk`: worked out from the volatility of the cash flow. Blank = `stated`"
+    "meaning": "How the spread and the DSCR are set. `stated`: as typed. `from_risk`: worked out from the volatility of the cash flow. Blank = `stated`",
+    "choices": [
+     "stated",
+     "from_risk"
+    ]
    },
    {
     "name": "volatility",
     "unit": "-",
     "need": "no",
-    "meaning": "How the volatility of CFADS (standard deviation ÷ mean) is found. `stated`: the two `cv_` columns below are given. `from_market`: worked out from the volatility of price and energy sold. Needed with `from_risk` of the loan or of the equity"
+    "meaning": "How the volatility of CFADS (standard deviation ÷ mean) is found. `stated`: the two `cv_` columns below are given. `from_market`: worked out from the volatility of price and energy sold. Needed with `from_risk` of the loan or of the equity",
+    "choices": [
+     "stated",
+     "from_market"
+    ]
    },
    {
     "name": "cv_uncontracted",
     "unit": "-",
     "need": "no",
-    "meaning": "Volatility of the CFADS of a year without any contract. It is that of CFADS, not of revenue. Needed when `volatility` is `stated`"
+    "meaning": "Volatility of the CFADS of a year without any contract. It is that of CFADS, not of revenue. Needed when `volatility` is `stated`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "cv_contracted",
     "unit": "-",
     "need": "no",
-    "meaning": "Volatility of the CFADS of a year when all energy is under contract. At most `cv_uncontracted`. Needed when `volatility` is `stated`"
+    "meaning": "Volatility of the CFADS of a year when all energy is under contract. At most `cv_uncontracted`. Needed when `volatility` is `stated`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "price_cv",
     "unit": "-",
     "need": "no",
-    "meaning": "Volatility of the mean market price of a year (with REC income, of the price with it added). Needed when `volatility` is `from_market`"
+    "meaning": "Volatility of the mean market price of a year (with REC income, of the price with it added). Needed when `volatility` is `from_market`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "output_cv",
     "unit": "-",
     "need": "no",
-    "meaning": "Volatility of the energy sold in a year. Needed when `volatility` is `from_market`"
+    "meaning": "Volatility of the energy sold in a year. Needed when `volatility` is `from_market`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "price_output_correlation",
     "unit": "-",
     "need": "no",
-    "meaning": "Correlation of the mean price and the energy sold in a year (-1 to 1). Needed with `from_market`; with `stated`, needed when a contract covers only a part of the energy"
+    "meaning": "Correlation of the mean price and the energy sold in a year (-1 to 1). Needed with `from_market`; with `stated`, needed when a contract covers only a part of the energy",
+    "number": true,
+    "least": -1,
+    "most": 1
    },
    {
     "name": "default_calibration",
     "unit": "-",
     "need": "no",
-    "meaning": "Calibration factor k. Chance of default = k × chance of a year in which the debt service cannot be paid. That chance is not a chance of default, so the user sets k to fit real default rates or spreads. Needed with `from_risk`"
+    "meaning": "Calibration factor k. Chance of default = k × chance of a year in which the debt service cannot be paid. That chance is not a chance of default, so the user sets k to fit real default rates or spreads. Needed with `from_risk`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "loss_given_default",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Share lost in a default (LGD). Needed with `from_risk`"
+    "meaning": "Share lost in a default (LGD). Needed with `from_risk`",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "lender_margin",
     "unit": "0-1/year",
     "need": "no",
-    "meaning": "Margin of the bank on top of the mean loss. Needed with `from_risk`"
+    "meaning": "Margin of the bank on top of the mean loss. Needed with `from_risk`",
+    "number": true
    },
    {
     "name": "dscr_rule",
     "unit": "-",
     "need": "no",
-    "meaning": "How the required DSCR is set. `stated`: `dscr`. `from_shortfall`: worked out from the chance the bank accepts; `debt_energy` is not used. Needed with `from_risk`"
+    "meaning": "How the required DSCR is set. `stated`: `dscr`. `from_shortfall`: worked out from the chance the bank accepts; `debt_energy` is not used. Needed with `from_risk`",
+    "choices": [
+     "stated",
+     "from_shortfall"
+    ]
    },
    {
     "name": "accepted_shortfall",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Chance the bank accepts that the CFADS of a year is less than the debt service. Between 0 and 0.5. Needed when `dscr_rule` is `from_shortfall`"
+    "meaning": "Chance the bank accepts that the CFADS of a year is less than the debt service. Between 0 and 0.5. Needed when `dscr_rule` is `from_shortfall`",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "payer_discount_rate",
     "unit": "0-1/year",
     "need": "no",
-    "meaning": "Discount rate of those who bear the cost. Blank = who pays how much (`who_pays`) is not worked out"
+    "meaning": "Discount rate of those who bear the cost. Blank = who pays how much (`who_pays`) is not worked out",
+    "number": true,
+    "least": 0
    },
    {
     "name": "equity_return_rule",
     "unit": "-",
     "need": "no",
-    "meaning": "How the required return of equity is found. `stated`: `equity_return`. `from_risk`: r_e = `risk_free_rate` + `equity_risk_price` × volatility of the equity cash flow (standard deviation ÷ what is left after debt service). It is found together with the needed price and needs `volatility` and its columns. Blank = `stated`"
+    "meaning": "How the required return of equity is found. `stated`: `equity_return`. `from_risk`: r_e = `risk_free_rate` + `equity_risk_price` × volatility of the equity cash flow (standard deviation ÷ what is left after debt service). It is found together with the needed price and needs `volatility` and its columns. Blank = `stated`",
+    "choices": [
+     "stated",
+     "from_risk"
+    ]
    },
    {
     "name": "risk_free_rate",
     "unit": "0-1/year",
     "need": "no",
-    "meaning": "Risk-free rate r_f the owners start from, such as a long government bond yield in their currency. It is not the base rate of the loan (`base_rate`), and neither is read for the other. Needed when `equity_return_rule` is `from_risk`. A policy that has `risk_free_rate` replaces it for the projects it reaches"
+    "meaning": "Risk-free rate r_f the owners start from, such as a long government bond yield in their currency. It is not the base rate of the loan (`base_rate`), and neither is read for the other. Needed when `equity_return_rule` is `from_risk`. A policy that has `risk_free_rate` replaces it for the projects it reaches",
+    "number": true
    },
    {
     "name": "equity_risk_price",
     "unit": "0-1/year",
     "need": "no",
-    "meaning": "Price λ of one unit of volatility of the equity cash flow. Needed when `equity_return_rule` is `from_risk`"
+    "meaning": "Price λ of one unit of volatility of the equity cash flow. Needed when `equity_return_rule` is `from_risk`",
+    "number": true
    },
    {
     "name": "equity_risk_years",
     "unit": "-",
     "need": "no",
-    "meaning": "The years over which the volatility of the equity cash flow is taken. `operating`: mean of all operating years. `first`: the first operating year. `loan`: mean of the years in which a loan is paid back. Needed when `equity_return_rule` is `from_risk`"
+    "meaning": "The years over which the volatility of the equity cash flow is taken. `operating`: mean of all operating years. `first`: the first operating year. `loan`: mean of the years in which a loan is paid back. Needed when `equity_return_rule` is `from_risk`",
+    "choices": [
+     "operating",
+     "first",
+     "loan"
+    ]
    },
    {
     "name": "source",
@@ -738,43 +884,69 @@
     "name": "price",
     "unit": "-",
     "need": "yes",
-    "meaning": "`last_year`: mean price received last year. `mean_years`: mean of the past few years. `stated`: the value for the start-up year in `RAGNAROK_SimOutlookValues`"
+    "meaning": "`last_year`: mean price received last year. `mean_years`: mean of the past few years. `stated`: the value for the start-up year in `RAGNAROK_SimOutlookValues`",
+    "choices": [
+     "last_year",
+     "mean_years",
+     "stated"
+    ]
    },
    {
     "name": "years",
     "unit": "year",
     "need": "no",
-    "meaning": "Number of years that `mean_years` takes the mean of"
+    "meaning": "Number of years that `mean_years` takes the mean of",
+    "number": true,
+    "least": 1
    },
    {
     "name": "sells",
     "unit": "-",
     "need": "yes",
-    "meaning": "`available`: sells all the power it can give. `in_merit`: sells only in snapshots in which the price is at least the variable cost"
+    "meaning": "`available`: sells all the power it can give. `in_merit`: sells only in snapshots in which the price is at least the variable cost",
+    "choices": [
+     "available",
+     "in_merit"
+    ]
    },
    {
     "name": "curtailment",
     "unit": "-",
     "need": "yes",
-    "meaning": "Share that cannot be sold because of the grid. `ignored`: not looked at. `bus`: the share that plants at the bus had. `bus_carrier`: the share that plants of the same carrier at the bus had"
+    "meaning": "Share that cannot be sold because of the grid. `ignored`: not looked at. `bus`: the share that plants at the bus had. `bus_carrier`: the share that plants of the same carrier at the bus had",
+    "choices": [
+     "ignored",
+     "bus",
+     "bus_carrier"
+    ]
    },
    {
     "name": "building",
     "unit": "-",
     "need": "yes",
-    "meaning": "Plants that are being built. `ignored`: not looked at. `counted`: the price is lowered for the MW of the same carrier that come in by the start-up year. With one price for the whole market all buses are counted, with zonal prices the same bus"
+    "meaning": "Plants that are being built. `ignored`: not looked at. `counted`: the price is lowered for the MW of the same carrier that come in by the start-up year. With one price for the whole market all buses are counted, with zonal prices the same bus",
+    "choices": [
+     "ignored",
+     "counted"
+    ]
    },
    {
     "name": "building_effect",
     "unit": "currency/MWh/MW",
     "need": "no",
-    "meaning": "Fall of the price for 1 MW that comes in. Needed with `counted`"
+    "meaning": "Fall of the price for 1 MW that comes in. Needed with `counted`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "terms",
     "unit": "-",
     "need": "no",
-    "meaning": "Whether prices in `RAGNAROK_SimOutlookValues` are `real` (money of `money_year`) or `nominal` (money of each year). Blank = taken to be as in the finance terms. If they differ, the run stops"
+    "meaning": "Whether prices in `RAGNAROK_SimOutlookValues` are `real` (money of `money_year`) or `nominal` (money of each year). Blank = taken to be as in the finance terms. If they differ, the run stops",
+    "choices": [
+     "real",
+     "nominal"
+    ]
    },
    {
     "name": "source",
@@ -803,25 +975,33 @@
     "name": "year",
     "unit": "year",
     "need": "yes",
-    "meaning": "Year"
+    "meaning": "Year",
+    "number": true
    },
    {
     "name": "price",
     "unit": "currency/MWh",
     "need": "yes",
-    "meaning": "Mean price received for the energy sold"
+    "meaning": "Mean price received for the energy sold",
+    "number": true
    },
    {
     "name": "sold_share",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Of the energy it can give, the share for which the price is at least the variable cost. Needed with `in_merit`"
+    "meaning": "Of the energy it can give, the share for which the price is at least the variable cost. Needed with `in_merit`",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "curtailed_share",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Of the energy it would sell, the share that is not let out because of the grid. Needed when `curtailment` is not `ignored`"
+    "meaning": "Of the energy it would sell, the share that is not let out because of the grid. Needed when `curtailment` is not `ignored`",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "source",
@@ -855,7 +1035,8 @@
     "name": "weight",
     "unit": "day",
     "need": "yes",
-    "meaning": "Number of days that a day of the period stands for. 1 when all days are solved"
+    "meaning": "Number of days that a day of the period stands for. 1 when all days are solved",
+    "number": true
    },
    {
     "name": "source",
@@ -883,7 +1064,14 @@
     "name": "kind",
     "unit": "-",
     "need": "yes",
-    "meaning": "`tariff`, `ppa`, `cfd`, `capacity`, `reduction`"
+    "meaning": "`tariff`, `ppa`, `cfd`, `capacity`, `reduction`",
+    "choices": [
+     "tariff",
+     "ppa",
+     "cfd",
+     "capacity",
+     "reduction"
+    ]
    },
    {
     "name": "seller",
@@ -907,7 +1095,8 @@
     "name": "price",
     "unit": "column price_unit",
     "need": "yes",
-    "meaning": "Price"
+    "meaning": "Price",
+    "number": true
    },
    {
     "name": "price_unit",
@@ -919,7 +1108,9 @@
     "name": "quantity",
     "unit": "column quantity_unit",
     "need": "no",
-    "meaning": "Quantity. Blank = the real quantity"
+    "meaning": "Quantity. Blank = the real quantity",
+    "number": true,
+    "least": 0
    },
    {
     "name": "quantity_unit",
@@ -931,91 +1122,136 @@
     "name": "from_year",
     "unit": "year",
     "need": "no",
-    "meaning": "Begin"
+    "meaning": "Begin",
+    "number": true
    },
    {
     "name": "to_year",
     "unit": "year",
     "need": "no",
-    "meaning": "Last year"
+    "meaning": "Last year",
+    "number": true
    },
    {
     "name": "years",
     "unit": "year",
     "need": "no",
-    "meaning": "Number of years from the start-up of the project. Together with `to_year`, the one that ends first counts"
+    "meaning": "Number of years from the start-up of the project. Together with `to_year`, the one that ends first counts",
+    "number": true,
+    "least": 1
    },
    {
     "name": "terms",
     "unit": "-",
     "need": "no",
-    "meaning": "`real` (a price that rises with inflation) or `nominal` (a fixed amount). Blank = taken to be as in the finance terms. If they differ, the run stops"
+    "meaning": "`real` (a price that rises with inflation) or `nominal` (a fixed amount). Blank = taken to be as in the finance terms. If they differ, the run stops",
+    "choices": [
+     "real",
+     "nominal"
+    ]
    },
    {
     "name": "status",
     "unit": "-",
     "need": "no",
-    "meaning": "`offered`: it begins only with a `sign` decision. Blank = already signed"
+    "meaning": "`offered`: it begins only with a `sign` decision. Blank = already signed",
+    "choices": [
+     "offered"
+    ]
    },
    {
     "name": "take_or_pay",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Take-or-pay share. In a settlement period the buyer pays for at least this share of the contract quantity, even if it uses less. It does not pay for energy the seller did not offer. Blank = only what is used"
+    "meaning": "Take-or-pay share. In a settlement period the buyer pays for at least this share of the contract quantity, even if it uses less. It does not pay for energy the seller did not offer. Blank = only what is used",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "min_supply",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Minimum supply share. In a settlement period the seller must supply at least this share of `quantity`. Blank = no obligation"
+    "meaning": "Minimum supply share. In a settlement period the seller must supply at least this share of `quantity`. Blank = no obligation",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "shortfall_rule",
     "unit": "-",
     "need": "no",
-    "meaning": "What happens when the supply is below the minimum. `penalty` (a shortfall payment), `replace` (the seller buys in the market to fill it). Needed when there is a `min_supply`"
+    "meaning": "What happens when the supply is below the minimum. `penalty` (a shortfall payment), `replace` (the seller buys in the market to fill it). Needed when there is a `min_supply`",
+    "choices": [
+     "penalty",
+     "replace"
+    ]
    },
    {
     "name": "shortfall_price",
     "unit": "currency/MWh",
     "need": "no",
-    "meaning": "Shortfall payment for each MWh that is missing. Needed with `penalty`"
+    "meaning": "Shortfall payment for each MWh that is missing. Needed with `penalty`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "settlement",
     "unit": "-",
     "need": "no",
-    "meaning": "Settlement period: `hour`, `month`, `year`. Needed when there is a `take_or_pay` or a `min_supply`"
+    "meaning": "Settlement period: `hour`, `month`, `year`. Needed when there is a `take_or_pay` or a `min_supply`",
+    "choices": [
+     "hour",
+     "month",
+     "year"
+    ]
    },
    {
     "name": "untaken",
     "unit": "-",
     "need": "no",
-    "meaning": "Income from selling in the market the energy that was paid for but not used: `seller`, `buyer`, `carry_over` (the seller keeps it, and the buyer can use as much more without paying in the next period). Needed when there is a `take_or_pay`"
+    "meaning": "Income from selling in the market the energy that was paid for but not used: `seller`, `buyer`, `carry_over` (the seller keeps it, and the buyer can use as much more without paying in the next period). Needed when there is a `take_or_pay`",
+    "choices": [
+     "seller",
+     "buyer",
+     "carry_over"
+    ]
    },
    {
     "name": "curtailment_counts",
     "unit": "-",
     "need": "no",
-    "meaning": "Whether curtailed energy (kept back because of the grid) counts as supplied: `yes`, `no`. Needed when there is a `min_supply`"
+    "meaning": "Whether curtailed energy (kept back because of the grid) counts as supplied: `yes`, `no`. Needed when there is a `min_supply`",
+    "choices": [
+     "yes",
+     "no"
+    ]
    },
    {
     "name": "quantity_form",
     "unit": "-",
     "need": "no",
-    "meaning": "`as_produced` (as much as is produced, with the quantity as the upper limit), `fixed` (the fixed quantity is the basis of take-or-pay). Needed when there is a `take_or_pay`"
+    "meaning": "`as_produced` (as much as is produced, with the quantity as the upper limit), `fixed` (the fixed quantity is the basis of take-or-pay). Needed when there is a `take_or_pay`",
+    "choices": [
+     "as_produced",
+     "fixed"
+    ]
    },
    {
     "name": "min_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "Smallest size that can be signed. Blank = none"
+    "meaning": "Smallest size that can be signed. Blank = none",
+    "number": true,
+    "least": 0
    },
    {
     "name": "grid_charge",
     "unit": "currency/MWh",
     "need": "no",
-    "meaning": "Grid charge the buyer pays, only for energy that passed the grid. Blank = none"
+    "meaning": "Grid charge the buyer pays, only for energy that passed the grid. Blank = none",
+    "number": true,
+    "least": 0
    },
    {
     "name": "grid_charge_to",
@@ -1027,7 +1263,9 @@
     "name": "other_charge",
     "unit": "currency/MWh",
     "need": "no",
-    "meaning": "Other charges the buyer pays, for all energy it receives. Blank = none"
+    "meaning": "Other charges the buyer pays, for all energy it receives. Blank = none",
+    "number": true,
+    "least": 0
    },
    {
     "name": "other_charge_to",
@@ -1045,19 +1283,23 @@
     "name": "escalation",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Yearly rise of the price as a share (0.02 = 2 % a year, below 0 = it falls). The price of year y is `price` x (1 + escalation)^(y - price_year). Not for a tariff with rows in `RAGNAROK_SimTariffs`. Blank = the same price every year"
+    "meaning": "Yearly rise of the price as a share (0.02 = 2 % a year, below 0 = it falls). The price of year y is `price` x (1 + escalation)^(y - price_year). Not for a tariff with rows in `RAGNAROK_SimTariffs`. Blank = the same price every year",
+    "number": true
    },
    {
     "name": "price_year",
     "unit": "year",
     "need": "no",
-    "meaning": "The year `price` is stated for. Needed with `escalation` when `from_year` is blank. Blank = `from_year`"
+    "meaning": "The year `price` is stated for. Needed with `escalation` when `from_year` is blank. Blank = `from_year`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "priority",
     "unit": "-",
     "need": "no",
-    "meaning": "Turn in the settlement of a day, the smallest number first. What an earlier contract covers is not there for a later one. Blank = 2 for a ppa, 3 for a reduction, 4 for a tariff, 5 for a cfd, 6 for a capacity contract; equal numbers go in the order of the table. The part of an on-site ppa that its site uses always comes first"
+    "meaning": "Turn in the settlement of a day, the smallest number first. What an earlier contract covers is not there for a later one. Blank = 2 for a ppa, 3 for a reduction, 4 for a tariff, 5 for a cfd, 6 for a capacity contract; equal numbers go in the order of the table. The part of an on-site ppa that its site uses always comes first",
+    "number": true
    }
   ]
  },
@@ -1107,13 +1349,15 @@
     "name": "from_year",
     "unit": "year",
     "need": "no",
-    "meaning": "Begin"
+    "meaning": "Begin",
+    "number": true
    },
    {
     "name": "to_year",
     "unit": "year",
     "need": "no",
-    "meaning": "Last year"
+    "meaning": "Last year",
+    "number": true
    },
    {
     "name": "source",
@@ -1125,13 +1369,21 @@
     "name": "terms",
     "unit": "-",
     "need": "no",
-    "meaning": "Basis of instruments that change a rate: `real` or `nominal`. Blank = taken to be as in the finance terms. If they differ, the run stops"
+    "meaning": "Basis of instruments that change a rate: `real` or `nominal`. Blank = taken to be as in the finance terms. If they differ, the run stops",
+    "choices": [
+     "real",
+     "nominal"
+    ]
    },
    {
     "name": "active",
     "unit": "-",
     "need": "no",
-    "meaning": "Off = the value stays and does nothing, and a contract that the row opens is closed too. Blank = on"
+    "meaning": "Off = the value stays and does nothing, and a contract that the row opens is closed too. Blank = on",
+    "choices": [
+     "yes",
+     "no"
+    ]
    },
    {
     "name": "region",
@@ -1149,7 +1401,8 @@
     "name": "priority",
     "unit": "-",
     "need": "no",
-    "meaning": "Which row holds where several fit: the smallest number first, before how narrow the rows are. Blank = after every row with a number, and among those the narrowest holds"
+    "meaning": "Which row holds where several fit: the smallest number first, before how narrow the rows are. Blank = after every row with a number, and among those the narrowest holds",
+    "number": true
    }
   ]
  },
@@ -1230,19 +1483,29 @@
     "name": "kind",
     "unit": "-",
     "need": "yes",
-    "meaning": "`min_units` (least number of units kept on), `min_mw` (least total output), `max_mw` (largest total output), `max_share` (largest total output as a share of the total capacity)"
+    "meaning": "`min_units` (least number of units kept on), `min_mw` (least total output), `max_mw` (largest total output), `max_share` (largest total output as a share of the total capacity)",
+    "choices": [
+     "min_units",
+     "min_mw",
+     "max_mw",
+     "max_share"
+    ]
    },
    {
     "name": "value",
     "unit": "units, MW, 0-1",
     "need": "yes",
-    "meaning": "Value of `kind`"
+    "meaning": "Value of `kind`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "miss_cost",
     "unit": "currency/unit/h or currency/MWh",
     "need": "no",
-    "meaning": "Cost of what is not kept. Blank = it must be kept, and the run stops if it cannot be"
+    "meaning": "Cost of what is not kept. Blank = it must be kept, and the run stops if it cannot be",
+    "number": true,
+    "least": 0
    },
    {
     "name": "months",
@@ -1284,7 +1547,11 @@
     "name": "include_links",
     "unit": "-",
     "need": "no",
-    "meaning": "Yes = `units` also picks the links that turn a fuel into electricity; their MW are those at the electric bus. Blank = no"
+    "meaning": "Yes = `units` also picks the links that turn a fuel into electricity; their MW are those at the electric bus. Blank = no",
+    "choices": [
+     "yes",
+     "no"
+    ]
    }
   ]
  },
@@ -1389,13 +1656,15 @@
     "name": "value",
     "unit": "currency",
     "need": "yes",
-    "meaning": "Balance"
+    "meaning": "Balance",
+    "number": true
    },
    {
     "name": "rate",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Interest rate of the `debt` account. If there is debt and this is blank, the run stops"
+    "meaning": "Interest rate of the `debt` account. If there is debt and this is blank, the run stops",
+    "number": true
    }
   ]
  },
@@ -1782,7 +2051,8 @@
     "name": "step",
     "unit": "-",
     "need": "yes",
-    "meaning": "Number of the step that asked"
+    "meaning": "Number of the step that asked",
+    "number": true
    },
    {
     "name": "actor",
@@ -1818,7 +2088,9 @@
     "name": "quantity",
     "unit": "column unit",
     "need": "yes",
-    "meaning": "Quantity"
+    "meaning": "Quantity",
+    "number": true,
+    "least": 0
    },
    {
     "name": "unit",
@@ -1830,7 +2102,8 @@
     "name": "price",
     "unit": "currency/MWh",
     "need": "no",
-    "meaning": "Offer price. For `apply`, the bid for the policy in `needs_bid` (a lower one comes first), in the unit `policy_options.bid_unit`. If `pays` of that policy is `own_bid` or `last_bid`, it is the value it wants to receive"
+    "meaning": "Offer price. For `apply`, the bid for the policy in `needs_bid` (a lower one comes first), in the unit `policy_options.bid_unit`. If `pays` of that policy is `own_bid` or `last_bid`, it is the value it wants to receive",
+    "number": true
    },
    {
     "name": "reason",
@@ -1848,13 +2121,15 @@
     "name": "rank",
     "unit": "-",
     "need": "no",
-    "meaning": "`apply`: which choice this is for the same project. A smaller number comes first. Blank if there is only one"
+    "meaning": "`apply`: which choice this is for the same project. A smaller number comes first. Blank if there is only one",
+    "number": true
    },
    {
     "name": "least_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "`apply`: smallest capacity it accepts. Blank = it takes any reduced amount"
+    "meaning": "`apply`: smallest capacity it accepts. Blank = it takes any reduced amount",
+    "number": true
    }
   ]
  },
@@ -2248,37 +2523,49 @@
     "name": "max_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "Most that can be added to the capacity given in `lines` or `links`. The plan is within it too"
+    "meaning": "Most that can be added to the capacity given in `lines` or `links`. The plan is within it too",
+    "number": true,
+    "least": 0
    },
    {
     "name": "capex",
     "unit": "currency/MW",
     "need": "yes",
-    "meaning": "Investment cost, without the connection cost that companies pay. Money of the same year as the costs of the projects"
+    "meaning": "Investment cost, without the connection cost that companies pay. Money of the same year as the costs of the projects",
+    "number": true,
+    "least": 0
    },
    {
     "name": "fixed_cost",
     "unit": "currency/MW/year",
     "need": "yes",
-    "meaning": "Fixed operating cost"
+    "meaning": "Fixed operating cost",
+    "number": true,
+    "least": 0
    },
    {
     "name": "rate",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "Discount rate that turns the investment cost into a yearly cost. Without inflation"
+    "meaning": "Discount rate that turns the investment cost into a yearly cost. Without inflation",
+    "number": true,
+    "least": 0
    },
    {
     "name": "life_years",
     "unit": "year",
     "need": "yes",
-    "meaning": "Years over which the investment cost is spread"
+    "meaning": "Years over which the investment cost is spread",
+    "number": true,
+    "least": 1
    },
    {
     "name": "lead_years",
     "unit": "year",
     "need": "yes",
-    "meaning": "Years from decision to operation. 1 or more"
+    "meaning": "Years from decision to operation. 1 or more",
+    "number": true,
+    "least": 1
    },
    {
     "name": "source",
@@ -2307,13 +2594,17 @@
     "name": "year",
     "unit": "year",
     "need": "yes",
-    "meaning": "Start-up year"
+    "meaning": "Start-up year",
+    "number": true,
+    "least": 0
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "Capacity newly added in that year"
+    "meaning": "Capacity newly added in that year",
+    "number": true,
+    "least": 0
    },
    {
     "name": "source",
@@ -2343,19 +2634,23 @@
     "name": "year",
     "unit": "year",
     "need": "yes",
-    "meaning": "Year of the use"
+    "meaning": "Year of the use",
+    "number": true
    },
    {
     "name": "annual_mwh",
     "unit": "MWh/year",
     "need": "yes",
-    "meaning": "Energy used in that year"
+    "meaning": "Energy used in that year",
+    "number": true,
+    "least": 0
    },
    {
     "name": "known_from",
     "unit": "year",
     "need": "no",
-    "meaning": "Year in which this value becomes known. Decisions use the latest value known by the year of the decision, and the latest of all is what really happens. Blank = known from the start"
+    "meaning": "Year in which this value becomes known. Decisions use the latest value known by the year of the decision, and the latest of all is what really happens. Blank = known from the start",
+    "number": true
    },
    {
     "name": "source",
@@ -2423,7 +2718,8 @@
     "name": "weight",
     "unit": "day",
     "need": "yes",
-    "meaning": "Number of days that a day of the period stands for. All together they must make the days of a year"
+    "meaning": "Number of days that a day of the period stands for. All together they must make the days of a year",
+    "number": true
    },
    {
     "name": "source",
@@ -2758,13 +3054,15 @@
     "name": "from_year",
     "unit": "year",
     "need": "no",
-    "meaning": "From this year on. Blank = from the start"
+    "meaning": "From this year on. Blank = from the start",
+    "number": true
    },
    {
     "name": "to_year",
     "unit": "year",
     "need": "no",
-    "meaning": "To this year. Blank = to the end"
+    "meaning": "To this year. Blank = to the end",
+    "number": true
    },
    {
     "name": "months",
@@ -2788,7 +3086,8 @@
     "name": "price",
     "unit": "currency/MWh",
     "need": "yes",
-    "meaning": "Price for each MWh"
+    "meaning": "Price for each MWh",
+    "number": true
    },
    {
     "name": "source",
@@ -2834,85 +3133,121 @@
     "name": "years",
     "unit": "year",
     "need": "yes",
-    "meaning": "Length of the contract. For a project from the start-up year, for a standing plant from the year of signing"
+    "meaning": "Length of the contract. For a project from the start-up year, for a standing plant from the year of signing",
+    "number": true,
+    "least": 1
    },
    {
     "name": "from_year",
     "unit": "year",
     "need": "no",
-    "meaning": "Can be signed from this year on"
+    "meaning": "Can be signed from this year on",
+    "number": true
    },
    {
     "name": "to_year",
     "unit": "year",
     "need": "no",
-    "meaning": "Can be signed up to this year"
+    "meaning": "Can be signed up to this year",
+    "number": true
    },
    {
     "name": "renewable_value",
     "unit": "currency/MWh",
     "need": "no",
-    "meaning": "Value the buyer puts on using renewable energy. Blank = 0"
+    "meaning": "Value the buyer puts on using renewable energy. Blank = 0",
+    "number": true
    },
    {
     "name": "discount_rate",
     "unit": "1/year",
     "need": "no",
-    "meaning": "Discount rate of the buyer. Needed only when the values differ between the years of the contract"
+    "meaning": "Discount rate of the buyer. Needed only when the values differ between the years of the contract",
+    "number": true
    },
    {
     "name": "take_or_pay",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Take-or-pay share. In a settlement period the buyer pays for at least this share of the contract quantity, even if it uses less. It does not pay for energy the seller did not offer. Blank = only what is used"
+    "meaning": "Take-or-pay share. In a settlement period the buyer pays for at least this share of the contract quantity, even if it uses less. It does not pay for energy the seller did not offer. Blank = only what is used",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "min_supply",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Minimum supply share. In a settlement period the seller must supply at least this share of the quantity signed. Blank = no obligation"
+    "meaning": "Minimum supply share. In a settlement period the seller must supply at least this share of the quantity signed. Blank = no obligation",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "shortfall_rule",
     "unit": "-",
     "need": "no",
-    "meaning": "What happens when the supply is below the minimum. `penalty` (a shortfall payment), `replace` (the seller buys in the market to fill it). Needed when there is a `min_supply`"
+    "meaning": "What happens when the supply is below the minimum. `penalty` (a shortfall payment), `replace` (the seller buys in the market to fill it). Needed when there is a `min_supply`",
+    "choices": [
+     "penalty",
+     "replace"
+    ]
    },
    {
     "name": "shortfall_price",
     "unit": "currency/MWh",
     "need": "no",
-    "meaning": "Shortfall payment for each MWh that is missing. Needed with `penalty`"
+    "meaning": "Shortfall payment for each MWh that is missing. Needed with `penalty`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "settlement",
     "unit": "-",
     "need": "no",
-    "meaning": "Settlement period: `hour`, `month`, `year`. Needed when there is a `take_or_pay` or a `min_supply`"
+    "meaning": "Settlement period: `hour`, `month`, `year`. Needed when there is a `take_or_pay` or a `min_supply`",
+    "choices": [
+     "hour",
+     "month",
+     "year"
+    ]
    },
    {
     "name": "untaken",
     "unit": "-",
     "need": "no",
-    "meaning": "Income from selling in the market the energy that was paid for but not used: `seller`, `buyer`, `carry_over` (the seller keeps it, and the buyer can use as much more without paying in the next period). Needed when there is a `take_or_pay`"
+    "meaning": "Income from selling in the market the energy that was paid for but not used: `seller`, `buyer`, `carry_over` (the seller keeps it, and the buyer can use as much more without paying in the next period). Needed when there is a `take_or_pay`",
+    "choices": [
+     "seller",
+     "buyer",
+     "carry_over"
+    ]
    },
    {
     "name": "curtailment_counts",
     "unit": "-",
     "need": "no",
-    "meaning": "Whether curtailed energy (kept back because of the grid) counts as supplied: `yes`, `no`. Needed when there is a `min_supply`"
+    "meaning": "Whether curtailed energy (kept back because of the grid) counts as supplied: `yes`, `no`. Needed when there is a `min_supply`",
+    "choices": [
+     "yes",
+     "no"
+    ]
    },
    {
     "name": "min_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "Smallest size that can be signed. Blank = none"
+    "meaning": "Smallest size that can be signed. Blank = none",
+    "number": true,
+    "least": 0
    },
    {
     "name": "grid_charge",
     "unit": "currency/MWh",
     "need": "no",
-    "meaning": "Grid charge the buyer pays, only for energy that passed the grid. Blank = none"
+    "meaning": "Grid charge the buyer pays, only for energy that passed the grid. Blank = none",
+    "number": true,
+    "least": 0
    },
    {
     "name": "grid_charge_to",
@@ -2924,7 +3259,9 @@
     "name": "other_charge",
     "unit": "currency/MWh",
     "need": "no",
-    "meaning": "Other charges the buyer pays, for all energy it receives. Blank = none"
+    "meaning": "Other charges the buyer pays, for all energy it receives. Blank = none",
+    "number": true,
+    "least": 0
    },
    {
     "name": "other_charge_to",
@@ -2970,13 +3307,20 @@
     "name": "share",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "Share of the obligation"
+    "meaning": "Share of the obligation",
+    "number": true,
+    "least": 0
    },
    {
     "name": "base",
     "unit": "-",
     "need": "yes",
-    "meaning": "What the share is multiplied by: `generation` (energy generated), `use` (energy used), `sales` (energy sold under supply tariff contracts)"
+    "meaning": "What the share is multiplied by: `generation` (energy generated), `use` (energy used), `sales` (energy sold under supply tariff contracts)",
+    "choices": [
+     "generation",
+     "use",
+     "sales"
+    ]
    },
    {
     "name": "left_out",
@@ -2988,19 +3332,23 @@
     "name": "from_year",
     "unit": "year",
     "need": "no",
-    "meaning": "From this year on"
+    "meaning": "From this year on",
+    "number": true
    },
    {
     "name": "to_year",
     "unit": "year",
     "need": "no",
-    "meaning": "To this year"
+    "meaning": "To this year",
+    "number": true
    },
    {
     "name": "penalty_price",
     "unit": "currency/certificate",
     "need": "yes",
-    "meaning": "Penalty for each certificate that is missing. It is the upper limit of the certificate price"
+    "meaning": "Penalty for each certificate that is missing. It is the upper limit of the certificate price",
+    "number": true,
+    "least": 0
    },
    {
     "name": "penalty_to",
@@ -3035,43 +3383,61 @@
     "name": "weight",
     "unit": "certificate/MWh",
     "need": "yes",
-    "meaning": "Weight"
+    "meaning": "Weight",
+    "number": true,
+    "least": 0
    },
    {
     "name": "ask_price",
     "unit": "currency/certificate",
     "need": "no",
-    "meaning": "Lowest price at which the owner sells. Needed when `certificate_price_rule` is `found`"
+    "meaning": "Lowest price at which the owner sells. Needed when `certificate_price_rule` is `found`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "valid_years",
     "unit": "year",
     "need": "no",
-    "meaning": "Number of years after the year of issue in which it can still be used. 0 or blank = only in the year of issue"
+    "meaning": "Number of years after the year of issue in which it can still be used. 0 or blank = only in the year of issue",
+    "number": true,
+    "least": 0
    },
    {
     "name": "under_ppa",
     "unit": "-",
     "need": "no",
-    "meaning": "Certificates of energy sold under a `ppa`: `none`, `seller`, `buyer`. Needed when there is such a contract"
+    "meaning": "Certificates of energy sold under a `ppa`: `none`, `seller`, `buyer`. Needed when there is such a contract",
+    "choices": [
+     "none",
+     "seller",
+     "buyer"
+    ]
    },
    {
     "name": "under_long_contract",
     "unit": "-",
     "need": "no",
-    "meaning": "Certificates of energy sold under a `cfd`: `none`, `seller`, `buyer`. Needed when there is such a contract"
+    "meaning": "Certificates of energy sold under a `cfd`: `none`, `seller`, `buyer`. Needed when there is such a contract",
+    "choices": [
+     "none",
+     "seller",
+     "buyer"
+    ]
    },
    {
     "name": "from_year",
     "unit": "year",
     "need": "no",
-    "meaning": "From this year on"
+    "meaning": "From this year on",
+    "number": true
    },
    {
     "name": "to_year",
     "unit": "year",
     "need": "no",
-    "meaning": "To this year"
+    "meaning": "To this year",
+    "number": true
    },
    {
     "name": "source",
@@ -3106,61 +3472,99 @@
     "name": "applies",
     "unit": "-",
     "need": "no",
-    "meaning": "`mandatory`: applied to every project it is for. `automatic`: received if allowed. `chosen`: the company applies for it. Blank = `mandatory`"
+    "meaning": "`mandatory`: applied to every project it is for. `automatic`: received if allowed. `chosen`: the company applies for it. Blank = `mandatory`",
+    "choices": [
+     "mandatory",
+     "automatic",
+     "chosen"
+    ],
+    "any_case": true
    },
    {
     "name": "order",
     "unit": "-",
     "need": "no",
-    "meaning": "Order when automatic policies clash. A smaller number comes first. Blank = after the policies with a number, in the order of the list of policies"
+    "meaning": "Order when automatic policies clash. A smaller number comes first. Blank = after the policies with a number, in the order of the list of policies",
+    "number": true
    },
    {
     "name": "allocation",
     "unit": "-",
     "need": "no",
-    "meaning": "How the limit is shared out when the requests are above it: `bids` (lowest bid first), `priority` (smallest `RAGNAROK_SimProjects.priority` first), `pro_rata` (all reduced by the same share). Needed when there is a limit"
+    "meaning": "How the limit is shared out when the requests are above it: `bids` (lowest bid first), `priority` (smallest `RAGNAROK_SimProjects.priority` first), `pro_rata` (all reduced by the same share). Needed when there is a limit",
+    "choices": [
+     "bids",
+     "priority",
+     "pro_rata"
+    ],
+    "any_case": true
    },
    {
     "name": "budget_counts",
     "unit": "-",
     "need": "no",
-    "meaning": "What the limit on cost counts: `spending` (money paid out in that year) or `commitment` (total promised to what was selected in that year). Needed when there is a limit on cost"
+    "meaning": "What the limit on cost counts: `spending` (money paid out in that year) or `commitment` (total promised to what was selected in that year). Needed when there is a limit on cost",
+    "choices": [
+     "spending",
+     "commitment"
+    ],
+    "any_case": true
    },
    {
     "name": "carry_over",
     "unit": "-",
     "need": "no",
-    "meaning": "Whether what is left of the limit goes over to the next year (`yes`, `no`). Needed when there is a limit"
+    "meaning": "Whether what is left of the limit goes over to the next year (`yes`, `no`). Needed when there is a limit",
+    "choices": [
+     "yes",
+     "no"
+    ],
+    "any_case": true
    },
    {
     "name": "pays",
     "unit": "-",
     "need": "no",
-    "meaning": "What a project selected by bids receives: `stated` (the value in the policy), `own_bid` (its own bid), `last_bid` (the last bid selected, the same for all). Blank = `stated`. `own_bid` and `last_bid` need a limit whose allocation is `bids`, and are only for policies whose value is money (`investment_subsidy`, `public_connection`, `long_contract`, `rec_income`)"
+    "meaning": "What a project selected by bids receives: `stated` (the value in the policy), `own_bid` (its own bid), `last_bid` (the last bid selected, the same for all). Blank = `stated`. `own_bid` and `last_bid` need a limit whose allocation is `bids`, and are only for policies whose value is money (`investment_subsidy`, `public_connection`, `long_contract`, `rec_income`)",
+    "choices": [
+     "stated",
+     "own_bid",
+     "last_bid"
+    ],
+    "any_case": true
    },
    {
     "name": "highest_bid",
     "unit": "unit of the bid",
     "need": "no",
-    "meaning": "Highest bid allowed. A higher bid is refused. Blank = none"
+    "meaning": "Highest bid allowed. A higher bid is refused. Blank = none",
+    "number": true
    },
    {
     "name": "max_policies",
     "unit": "-",
     "need": "no",
-    "meaning": "Most policies one project can have. Only in the row where `block` is `all`. Mandatory policies are not counted. Blank = no limit"
+    "meaning": "Most policies one project can have. Only in the row where `block` is `all`. Mandatory policies are not counted. Blank = no limit",
+    "number": true,
+    "least": 0
    },
    {
     "name": "fallback_worth",
     "unit": "currency/MW",
     "need": "no",
-    "meaning": "What a seller who weighs a `ppa` expects from this policy where it is paid by a bid, as worth of the equity on the start-up day: the way out it gives up by signing. Blank = 0"
+    "meaning": "What a seller who weighs a `ppa` expects from this policy where it is paid by a bid, as worth of the equity on the start-up day: the way out it gives up by signing. Blank = 0",
+    "number": true
    },
    {
     "name": "cost_basis",
     "unit": "-",
     "need": "no",
-    "meaning": "What a limit on cost counts of what the policy pays: `gross` (money that goes out; what comes back is not taken off) or `net` (less what a contract pays back, what a policy loan repays with interest, and the guarantee fee). Blank = `gross`"
+    "meaning": "What a limit on cost counts of what the policy pays: `gross` (money that goes out; what comes back is not taken off) or `net` (less what a contract pays back, what a policy loan repays with interest, and the guarantee fee). Blank = `gross`",
+    "choices": [
+     "gross",
+     "net"
+    ],
+    "any_case": true
    }
   ]
  },
@@ -3196,7 +3600,12 @@
     "name": "relation",
     "unit": "-",
     "need": "no",
-    "meaning": "`apart`: the two do not go together. `needs`: `first` is only had together with `second`. Blank = `apart`"
+    "meaning": "`apart`: the two do not go together. `needs`: `first` is only had together with `second`. Blank = `apart`",
+    "choices": [
+     "apart",
+     "needs"
+    ],
+    "any_case": true
    }
   ]
  },
@@ -3226,31 +3635,40 @@
     "name": "year",
     "unit": "year",
     "need": "no",
-    "meaning": "Year of the limit. Blank = every year without a row of its own"
+    "meaning": "Year of the limit. Blank = every year without a row of its own",
+    "number": true
    },
    {
     "name": "cost",
     "unit": "currency",
     "need": "no",
-    "meaning": "Cost. Blank = no limit on cost"
+    "meaning": "Cost. Blank = no limit on cost",
+    "number": true,
+    "least": 0
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "Capacity newly selected in that year. Blank = none"
+    "meaning": "Capacity newly selected in that year. Blank = none",
+    "number": true,
+    "least": 0
    },
    {
     "name": "mwh",
     "unit": "MWh",
     "need": "no",
-    "meaning": "Energy in a year that this policy covers, from the plants newly selected in that year (as in their first year of operation). Blank = none"
+    "meaning": "Energy in a year that this policy covers, from the plants newly selected in that year (as in their first year of operation). Blank = none",
+    "number": true,
+    "least": 0
    },
    {
     "name": "projects",
     "unit": "-",
     "need": "no",
-    "meaning": "Number of projects newly selected in that year. Blank = none"
+    "meaning": "Number of projects newly selected in that year. Blank = none",
+    "number": true,
+    "least": 0
    }
   ]
  },
@@ -4233,31 +4651,42 @@
     "name": "margin",
     "unit": "-",
     "need": "yes",
-    "meaning": "Share added to the cost. 0 = none"
+    "meaning": "Share added to the cost. 0 = none",
+    "number": true
    },
    {
     "name": "energy_share",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "Share of the cost that is collected by energy (MWh). The rest is collected by the highest MW of the year"
+    "meaning": "Share of the cost that is collected by energy (MWh). The rest is collected by the highest MW of the year",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "follow",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "Share of the difference from cost that is followed each year. 0: the stated tariff stays. 1: all of it"
+    "meaning": "Share of the difference from cost that is followed each year. 0: the stated tariff stays. 1: all of it",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "recover_years",
     "unit": "year",
     "need": "no",
-    "meaning": "Number of following years over which the deficit or surplus of a year is made good. Blank = it is not made good and stays with the seller"
+    "meaning": "Number of following years over which the deficit or surplus of a year is made good. Blank = it is not made good and stays with the seller",
+    "number": true,
+    "least": 1
    },
    {
     "name": "most_change",
     "unit": "1/year",
     "need": "no",
-    "meaning": "Largest share by which it can change in a year. Blank = none"
+    "meaning": "Largest share by which it can change in a year. Blank = none",
+    "number": true,
+    "least": 0
    },
    {
     "name": "source",
@@ -4294,7 +4723,15 @@
     "name": "by",
     "unit": "-",
     "need": "yes",
-    "meaning": "`use`, `voltage`, `site`, `actor`, `type`, `all`"
+    "meaning": "`use`, `voltage`, `site`, `actor`, `type`, `all`",
+    "choices": [
+     "use",
+     "voltage",
+     "site",
+     "actor",
+     "type",
+     "all"
+    ]
    },
    {
     "name": "value",
@@ -4306,7 +4743,9 @@
     "name": "weight",
     "unit": "-",
     "need": "yes",
-    "meaning": "Relative cost that 1 MWh or 1 MW of this group bears. If all are equal, all pay the same price"
+    "meaning": "Relative cost that 1 MWh or 1 MW of this group bears. If all are equal, all pay the same price",
+    "number": true,
+    "least": 0
    },
    {
     "name": "source",
@@ -4353,13 +4792,18 @@
     "name": "share",
     "unit": "0-1",
     "need": "no",
-    "meaning": "Share of that income that is paid back. Either this or `amount`"
+    "meaning": "Share of that income that is paid back. Either this or `amount`",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "amount",
     "unit": "currency/year",
     "need": "no",
-    "meaning": "Amount paid back. If it is more than what came in, only what came in"
+    "meaning": "Amount paid back. If it is more than what came in, only what came in",
+    "number": true,
+    "least": 0
    },
    {
     "name": "rest_payer",
@@ -4371,7 +4815,15 @@
     "name": "by",
     "unit": "-",
     "need": "yes",
-    "meaning": "Group that receives it: `use`, `voltage`, `site`, `actor`, `type`, `all`"
+    "meaning": "Group that receives it: `use`, `voltage`, `site`, `actor`, `type`, `all`",
+    "choices": [
+     "use",
+     "voltage",
+     "site",
+     "actor",
+     "type",
+     "all"
+    ]
    },
    {
     "name": "value",
@@ -4383,25 +4835,37 @@
     "name": "way",
     "unit": "-",
     "need": "yes",
-    "meaning": "`customer` (the same amount for each customer, `customers` of `RAGNAROK_SimSites`), `site` (the same amount for each site), `mwh` (by the energy bought), `bill` (by the bill, and at most the bill)"
+    "meaning": "`customer` (the same amount for each customer, `customers` of `RAGNAROK_SimSites`), `site` (the same amount for each site), `mwh` (by the energy bought), `bill` (by the bill, and at most the bill)",
+    "choices": [
+     "customer",
+     "site",
+     "mwh",
+     "bill"
+    ]
    },
    {
     "name": "pay",
     "unit": "-",
     "need": "yes",
-    "meaning": "`year_end` (at the end of that year), `next_year` (in the next year; by energy, at a fixed price for each MWh until the money is used up)"
+    "meaning": "`year_end` (at the end of that year), `next_year` (in the next year; by energy, at a fixed price for each MWh until the money is used up)",
+    "choices": [
+     "year_end",
+     "next_year"
+    ]
    },
    {
     "name": "from_year",
     "unit": "year",
     "need": "no",
-    "meaning": "First year of the income. Blank = from the start"
+    "meaning": "First year of the income. Blank = from the start",
+    "number": true
    },
    {
     "name": "to_year",
     "unit": "year",
     "need": "no",
-    "meaning": "Last year of the income. Blank = to the end"
+    "meaning": "Last year of the income. Blank = to the end",
+    "number": true
    },
    {
     "name": "source",
@@ -4994,7 +5458,8 @@
     "name": "from_year",
     "unit": "year",
     "need": "no",
-    "meaning": "For investments begun in this year or later. With several years, the latest that has passed. Blank = from the start"
+    "meaning": "For investments begun in this year or later. With several years, the latest that has passed. Blank = from the start",
+    "number": true
    },
    {
     "name": "source",
@@ -5006,25 +5471,36 @@
     "name": "kind",
     "unit": "-",
     "need": "yes",
-    "meaning": "`loan` (a loan of the grid owner), `own` (its own money). Public grants and loans are `grid_grant_*` and `grid_loan_*` in the policy set"
+    "meaning": "`loan` (a loan of the grid owner), `own` (its own money). Public grants and loans are `grid_grant_*` and `grid_loan_*` in the policy set",
+    "choices": [
+     "loan",
+     "own"
+    ]
    },
    {
     "name": "share",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "Share of the investment cost that is left after the public part"
+    "meaning": "Share of the investment cost that is left after the public part",
+    "number": true,
+    "least": 0,
+    "most": 1
    },
    {
     "name": "rate",
     "unit": "1/year",
     "need": "yes",
-    "meaning": "Interest rate of the loan, or the return its own money must earn. Without inflation, as costs are used as stated"
+    "meaning": "Interest rate of the loan, or the return its own money must earn. Without inflation, as costs are used as stated",
+    "number": true,
+    "least": 0
    },
    {
     "name": "years",
     "unit": "year",
     "need": "no",
-    "meaning": "Tenor of the loan. It is repaid in equal amounts from the start-up year on. Needed with `loan`"
+    "meaning": "Tenor of the loan. It is repaid in equal amounts from the start-up year on. Needed with `loan`",
+    "number": true,
+    "least": 1
    },
    {
     "name": "provider",
@@ -5064,25 +5540,32 @@
     "name": "value",
     "unit": "currency",
     "need": "yes",
-    "meaning": "Value not yet recovered on the first day of `value_year`"
+    "meaning": "Value not yet recovered on the first day of `value_year`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "value_year",
     "unit": "year",
     "need": "yes",
-    "meaning": "Year of that value. Not later than the first year of the run"
+    "meaning": "Year of that value. Not later than the first year of the run",
+    "number": true
    },
    {
     "name": "life_years",
     "unit": "year",
     "need": "yes",
-    "meaning": "Number of years of recovery left from that year on"
+    "meaning": "Number of years of recovery left from that year on",
+    "number": true,
+    "least": 1
    },
    {
     "name": "fixed_cost",
     "unit": "currency/year",
     "need": "no",
-    "meaning": "Operating cost. Blank = `fom_cost` × capacity of the line. Needed for a name that is not in `lines` or `links`"
+    "meaning": "Operating cost. Blank = `fom_cost` × capacity of the line. Needed for a name that is not in `lines` or `links`",
+    "number": true,
+    "least": 0
    },
    {
     "name": "source",
@@ -5111,13 +5594,16 @@
     "name": "from_year",
     "unit": "year",
     "need": "no",
-    "meaning": "From this year on. Blank = from the start"
+    "meaning": "From this year on. Blank = from the start",
+    "number": true
    },
    {
     "name": "debt_limit",
     "unit": "currency",
     "need": "yes",
-    "meaning": "Most of the `debt` account, the principal of the loans and what is still to be drawn on them. A plant or line that would exceed it is not begun, with the reason in a note"
+    "meaning": "Most of the `debt` account, the principal of the loans and what is still to be drawn on them. A plant or line that would exceed it is not begun, with the reason in a note",
+    "number": true,
+    "least": 0
    },
    {
     "name": "source",

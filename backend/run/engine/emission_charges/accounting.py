@@ -191,7 +191,8 @@ def fuel_rate_frame(network: pypsa.Network, factors: Mapping[str, float]) -> pd.
     zero_cols = (eta_v == 0).any(axis=0)
     if zero_cols.any():
         bad = ", ".join(f"'{col}' (0)" for col in eta_k.columns[zero_cols])
-        raise ValueError(f"Cannot divide non-zero emission factor by efficiency=0 for Generator: {bad}.")
+        raise ValueError(f"Cannot divide non-zero emission factor by efficiency=0 for Generator: {bad}. "
+                         "Enter the efficiency in the generators sheet, or remove co2_emissions from its carrier.")
     return pd.DataFrame(factor[keep][None, :] / eta_v, index=eta.index, columns=eta_k.columns)
 
 

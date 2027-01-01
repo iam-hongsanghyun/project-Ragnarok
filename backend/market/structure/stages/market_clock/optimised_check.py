@@ -32,6 +32,7 @@ from ..market_optimise.st import market_of
 from .calendar import Entry
 from .optimised import PLANS, needing, with_series_year
 from .settings import (
+    LT_PLANS,
     ORDERS,
     WHOLE,
     ahead,
@@ -62,14 +63,19 @@ def check(sheets: Tables, settings: dict[str, Any], entries: list[Entry], found:
     for stage, look in (("LT", _lt), ("PASA", _pasa), ("MT", _mt), ("ST", _st)):
         if stage in solved:
             look(sheets, settings, entries, found)
+    if "LT" in simulated(settings) and settings.get("actors") in LT_PLANS:  # the baselines as the source of decisions solve LT with the same settings
+        _lt(sheets, settings, entries, found)
     if "PASA" not in solved and (names := needing(sheets)):
         found.notes.append(f"{', '.join(names)}: maintainable is on, and nobody places this maintenance, because only an optimised PASA does. The outages of the run are those that "
                            "companies decide in MT and those of RAGNAROK_MaintenanceSchedule")
 
 
 def _lt(sheets: Tables, settings: dict[str, Any], entries: list[Entry], found: Found) -> None:
-    whole, first = lt_plan(settings) == WHOLE, settings["fromYear"]
-    own = found.attempt(lambda: settings_of(with_series_year(sheets, settings)))
+    actors = "LT" not in optimised(settings)
+    whole, first = (settings["actors"] if actors else lt_plan(settings)) == WHOLE, settings["fromYear"]
+    given = sheets if actors else with_series_year(sheets, settings)
+    who = f"LT (actors: {settings['actors']})" if actors else "LT optimised"
+    own = found.attempt(lambda: settings_of(given))
     if own is None:
         return
     # Every setting the solve reads, asked for in the way it asks.
@@ -92,7 +98,7 @@ def _lt(sheets: Tables, settings: dict[str, Any], entries: list[Entry], found: F
     if said("demand") == "run":
         if not sheets.get(FIXED):
             found.problems.append(f"{FIXED}: no rows, and demand is run. Put the demand table of the run there whose hourly demand LT plans with")
-        found.notes.append(f"LT optimised: demand is run in {BASELINE}, so LT plans with the hourly demand of that run. MT and ST have the yearly use of LT in its shape, and what companies move")
+        found.notes.append(f"{who}: demand is run in {BASELINE}, so LT plans with the hourly demand of that run. MT and ST have the yearly use of LT in its shape, and what companies move")
     if last is None:
         return
     decided = max(min(e.year + every(settings, "LT") - 1, settings["toYear"]) for e in entries if e.stage == "LT")
@@ -101,20 +107,20 @@ def _lt(sheets: Tables, settings: dict[str, Any], entries: list[Entry], found: F
     elif last < first:
         found.problems.append(f"{BASELINE}: last_year is {last}, before {first}")
     else:
-        found.notes.append(f"LT optimised: {'all years are solved together in ' + str(first) if whole else 'solved at every LT with what is known then'}; what comes online after "
-                           f"last_year ({last}, {BASELINE}) is not decided" + (f". ltPlan is not stated, and order is {settings.get('order', ORDERS[0])}" if "ltPlan" not in settings else ""))
-        given = {"snapshots": sheets.get("snapshots", [])}
+        found.notes.append(f"{who}: {'all years are solved together in ' + str(first) if whole else 'solved at every LT with what is known then'}; what comes online after "
+                           f"last_year ({last}, {BASELINE}) is not decided" + (f". ltPlan is not stated, and order is {settings.get('order', ORDERS[0])}" if "ltPlan" not in settings and not actors else ""))
+        labels = {"snapshots": sheets.get("snapshots", [])}
         for year in range(first, last + 1):
-            if found.attempt(lambda year=year: year_of_series(given, settings_of(with_series_year(sheets, settings)), year)) is None:  # type: ignore[misc]
+            if found.attempt(lambda year=year: year_of_series(labels, own, year)) is None:  # type: ignore[misc]
                 break
         for d in rows_of(sheets, DEMANDS) if said("demand") != "run" else ():  # the first LT asks for all of them, as they are known then
             for year in range(first, last + 1):
                 if found.attempt(lambda d=d, year=year: yearly_use(sheets, d, year, first)) is None:  # type: ignore[misc]
                     break
     if settings.get("seriesYear") and said("series_year") is not None and float(said("series_year")) != settings["seriesYear"]:
-        found.notes.append(f"LT optimised: it plans with the series of {float(said('series_year')):g} (series_year in {BASELINE}), and the run has those of {settings['seriesYear']}")
+        found.notes.append(f"{who}: it plans with the series of {float(said('series_year')):g} (series_year in {BASELINE}), and the run has those of {settings['seriesYear']}")
     if every(settings, "LT") > 1:
-        found.notes.append(f"LT optimised decides {every(settings, 'LT')} years at a time with what is known in the first; what it decides for a later one begins in that year")
+        found.notes.append(f"{who} decides {every(settings, 'LT')} years at a time with what is known in the first; what it decides for a later one begins in that year")
 
 
 def _pasa(sheets: Tables, settings: dict[str, Any], entries: list[Entry], found: Found) -> None:

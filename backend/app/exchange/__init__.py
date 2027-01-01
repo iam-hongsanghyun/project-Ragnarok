@@ -17,6 +17,8 @@ Tables = dict[str, list[Row]]
 
 #: Outside the model: fuel suppliers, builders. The other side of a payment that leaves the model.
 OUTSIDE = "outside"
+#: How a cell says yes or no.
+YES, NO = ("true", "yes", "1", "1.0"), ("false", "no", "0", "0.0")
 #: Which part writes which table. ``seen`` is put together by the clock; project_finance gives its rows of it.
 WRITES: dict[str, tuple[str, ...]] = {
     "market_clock": ("step", "seen", "demand", "fleet", "loans"),
@@ -43,7 +45,11 @@ class Part(Protocol):
 
 @lru_cache(maxsize=1)
 def definitions() -> dict[str, dict[str, Any]]:
-    """Every table by name: ``part``, ``row``, ``key`` and ``columns`` (``name``, ``unit``, ``need``, ``meaning``)."""
+    """Every table by name: ``part``, ``row``, ``key`` and ``columns`` (``name``, ``unit``, ``need``, ``meaning``).
+
+    A column may also say what a cell can hold: ``number``, with ``least`` and ``most`` (the limit itself is allowed), or ``choices``
+    (``any_case``: in capitals too). ``choices`` of yes and no are every way a cell says so.
+    """
     rows = json.loads(Path(__file__).with_name("tables.json").read_text(encoding="utf-8"))
     return {t["name"]: t for t in rows}
 
@@ -53,8 +59,36 @@ def is_blank(value: Any) -> bool:
     return value is None or value == "" or (isinstance(value, float) and math.isnan(value))
 
 
+def _unfit(column: dict[str, Any], value: Any) -> str | None:
+    """Why a cell that is not blank cannot hold this; ``None``: it can."""
+    name = column["name"]
+    if choices := column.get("choices"):
+        said, yes_or_no = str(value).strip(), choices == ["yes", "no"]
+        if (said.lower() if yes_or_no or column.get("any_case") else said) in ((*YES, *NO) if yes_or_no else choices):
+            return None
+        return f"{name} is {value!r}; it can be {(' or ' if yes_or_no else ', ').join(choices)}"
+    try:
+        number = math.nan if isinstance(value, bool) else float(value)
+    except (TypeError, ValueError):
+        number = math.nan
+    if not math.isfinite(number):
+        return f"{name} is {value!r}, not a number"
+    least, most = column.get("least", -math.inf), column.get("most", math.inf)
+    if least <= number <= most:
+        return None
+    return f"{name} is {number:g}; it must be " + " and ".join(
+        t for t in (f"at least {least:g}" if least > -math.inf else "", f"at most {most:g}" if most < math.inf else "") if t)
+
+
+def unfit_cells(name: str, rows: list[Row]) -> list[str]:
+    """Every cell of a table that holds what its column cannot: no number, out of its limits, or an unknown word. Blank cells are left out."""
+    ruled = [c for c in definitions()[name]["columns"] if c.get("number") or c.get("choices")]
+    return [f"{name}, row {i}: {why}" for i, row in enumerate(rows, start=1) for c in ruled
+            if not is_blank(value := row.get(c["name"])) and (why := _unfit(c, value))]
+
+
 def check(name: str, rows: list[Row]) -> None:
-    """Raise :class:`ExchangeError` where rows break the table: unknown or missing column, or a key used twice."""
+    """Raise :class:`ExchangeError` where rows break the table: unknown or missing column, a key used twice, or a cell that holds what it cannot."""
     table = definitions().get(name)
     if table is None:
         raise ExchangeError(f"{name}: no such table")
@@ -73,6 +107,28 @@ def check(name: str, rows: list[Row]) -> None:
         if key in seen:
             raise ExchangeError(f"{name}, row {i}: same {', '.join(table['key'])} as row {seen[key]}")
         seen[key] = i
+    if wrong := unfit_cells(name, rows):
+        raise ExchangeError(wrong[0])
+
+
+@lru_cache(maxsize=1)
+def _components() -> frozenset[str]:
+    """The names of the PyPSA component sheets."""
+    from pypsa.components import types  # a network lists only the components that have rows
+
+    return frozenset(types.get(name).list_name for name in types.all_components)
+
+
+def refuse_unknown_tables(given: Tables, model: Tables) -> None:
+    """Refuse a table of a trial that is no sheet of this model nor one a part reads: it would stand for nothing.
+
+    Raises:
+        ExchangeError: A name is not known.
+    """
+    known = {*definitions(), *model, "network", "snapshots", *_components()}
+    odd = [n for n in given if n.split("-", 1)[0] not in known and n.removeprefix("RAGNAROK_Sim_") not in known and ("_Sim" in n or not n.startswith("RAGNAROK_"))]
+    if odd:
+        raise ExchangeError(f"tables: there is no sheet {', '.join(map(repr, odd))}; give a sheet of the model or of the market by its name")
 
 
 def run_part(part: str, run: Part, tables: Tables, step: Row) -> Tables:

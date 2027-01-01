@@ -44,6 +44,7 @@ SHEET = "RAGNAROK_FuelContracts"
 KEY = ("name", "from_year")
 _NUMBERS = ("price", "transport", "quantity", "take_or_pay", "unused_price")
 _SIGNED = ("price", "transport", "unused_price")  # an amount of money may be below 0, a quantity of fuel not
+COLUMNS = (*KEY, "to_year", "carrier", *_NUMBERS, "beyond")
 SPOT, NONE = "spot", "none"
 _BURNS = (ROLE_GENERATOR, ROLE_SUPPLIER, ROLE_LINK_DIRECT)  # a supplied Link burns what its supply generator already counts
 

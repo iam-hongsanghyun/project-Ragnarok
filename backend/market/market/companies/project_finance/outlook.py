@@ -314,6 +314,13 @@ def unstated(tables: Tables, year: int, there: dict[str, float], known: Collecti
     return out
 
 
+def without_outlook(tables: Tables, year: int, there: dict[str, float]) -> list[str]:
+    """The projects that can still be built and for which no row of ``RAGNAROK_SimOutlooks`` says what to expect."""
+    rows = rows_of(tables, OUTLOOKS)
+    return [str(p.row["project"]) for p in rows_of(tables, PROJECTS) if p.number_in("max_mw", 0) > there.get(str(p.row["project"]), 0.0)
+            and any(narrowest(rows, Case(tables, p, actor, kind, year).places()) is None for actor, kind in actors_of(tables, p))]
+
+
 def _in_outlook(asset: Row, history: History, case: Case) -> bool:
     """Whether a price outlook for the start-up year already knew the plant: it runs in it, or it was decided before this year and comes later."""
     return history.ran(str(asset["asset"]), case.start) or is_blank(asset.get("decided_year")) or float(asset["decided_year"]) < case.year

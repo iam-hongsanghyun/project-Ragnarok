@@ -19,6 +19,9 @@ def option_problems(options: dict[str, Any], model: dict[str, Any] | None = None
     """What the options state and a run could not use as stated, and what they lack (empty = none). ``model``: the workbook rows, for the inputs
     that are needed only with some models. ``scenario``: for the choices of its constraints."""
     problems = [f"Carbon price schedule, {p}" for p in schedule_problems(options.get("carbonPriceSchedule"))] if options.get("carbonPriceSchedule") else []
+    flat = (scenario or {}).get("carbonPrice")
+    if flat not in (None, "") and (number(flat, None) is None or isinstance(flat, bool)):
+        problems.append(f"Carbon price (scenario.carbonPrice) {flat!r} is not a number (0 is one).")
     pathway = options.get("pathwayConfig") or {}
     if parse_pathway_config(pathway).enabled:
         for i, row in enumerate(pathway.get("periods") or []):

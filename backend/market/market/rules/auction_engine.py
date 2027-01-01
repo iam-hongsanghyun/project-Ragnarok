@@ -41,6 +41,7 @@ input_of = use("required_inputs.input_of")
 _log = logging.getLogger("pypsa.solver")
 _INF = highspy.kHighsInf
 _TOL = 1e-6  # relative tolerance for "at its limit"
+_SEEN = 1e-6  # MW from which a shortage counts
 
 
 class AuctionError(ValueError):
@@ -176,6 +177,8 @@ class Auction:
     reserves: list[Reserve] = field(default_factory=list)
     reserve_caps: list[ReserveCap] = field(default_factory=list)
     stable_load: np.ndarray | None = None  # (G,) least output as a share of what is available, for spinning reserve without commitment
+    times: list[str] = field(default_factory=list)  # (T,) and (Z,): how a message calls a snapshot and a zone; empty = by number
+    zones: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -714,8 +717,23 @@ def _prices(a: Auction, cols: _Columns, x: np.ndarray, duals: np.ndarray, proble
     return found[cols.balance] / a.weights[:, None], np.maximum(found[cols.need], 0.0) / a.weights[:, None]
 
 
-def _needs_voll() -> str:
-    return str(input_of("marketSimConfig", "voll").error(why="demand cannot be met in some hours, so those hours have no price"))
+def _when(a: Auction, short: np.ndarray, unit: str = "MW") -> str:
+    """Where ``short`` (T,) is above 0: the hour, or the first, the last and the worst of several."""
+    at = np.flatnonzero(short > _SEEN)
+    called = [a.times[t] if a.times else f"snapshot {t + 1}" for t in (at[0], at[-1], int(np.argmax(short)))]
+    if len(at) == 1:
+        return f"{short[at[0]]:,.6g} {unit} at {called[0]}"
+    return f"{len(at)} snapshots from {called[0]} to {called[1]}, the most {short.max():,.6g} {unit} at {called[2]}"
+
+
+def _needs_voll(a: Auction, short: list[tuple[set[int], np.ndarray]]) -> str:
+    """The value of lost load is asked for. ``short``: zones and the MW (T,) that are missing in them together."""
+    Z = a.load.shape[1]
+    parts = []
+    for zones, mw in short:
+        names = [a.zones[z] if a.zones else str(z + 1) for z in sorted(zones)]
+        parts.append(("" if len(zones) == Z else f"{'zone' if len(zones) == 1 else 'zones'} {', '.join(names)}: ") + _when(a, mw))
+    return str(input_of("marketSimConfig", "voll").error(why=f"demand cannot be met in some hours, so those hours have no price. Missing: {'; '.join(parts)}"))
 
 
 def check_voll(a: Auction) -> None:
@@ -757,19 +775,57 @@ def _refuse_shortage(a: Auction, supply: np.ndarray, zones: set[int]) -> None:
             gain = gain + (np.asarray(share, dtype=float) if zone in zones else 0.0)
         used = np.abs(gain) > 1e-12  # a connection without a limit brings nothing where nothing of it stays
         most[used] += np.maximum(gain[used] * np.broadcast_to(e.low, gain.shape)[used], gain[used] * np.broadcast_to(e.high, gain.shape)[used])
-    if (a.load[:, at].sum(axis=1) > most + 1e-6).any():
-        raise AuctionError(_needs_voll())
+    short = a.load[:, at].sum(axis=1) - most
+    if (short > _SEEN).any():
+        raise AuctionError(_needs_voll(a, [(zones, short)]))
+
+
+def _least_missing(a: Auction, load: bool, reserve: bool) -> tuple[np.ndarray, np.ndarray] | None:
+    """The least MW of ``load`` (T, Z) and of ``reserve`` that must hold (T, K) that have to be missing for the limits to agree; ``None`` when no such amount does."""
+    p, cols = _build(replace(a, voll=1.0 if load else a.voll, reserves=[replace(k, penalty=1.0) if reserve and k.penalty is None else k for k in a.reserves]))
+    cost, lo, hi, whole, row_lo, row_hi = p.arrays()
+    cost = np.zeros(len(cost))
+    hard = [k for k, x in enumerate(a.reserves) if x.penalty is None]
+    if load:
+        cost[cols.shed] = 1.0
+    if reserve:
+        cost[cols.missing[:, hard]] = 1.0
+    status, x, _, _ = _solve(cost, lo, hi, p.matrix(), row_lo, row_hi, whole)
+    if status != "optimal":
+        return None
+    lost = np.zeros((len(a.weights), len(a.reserves)))
+    if reserve:
+        lost[:, hard] = x[cols.missing[:, hard]]
+    return x[cols.shed] if load else np.zeros(a.load.shape), lost
+
+
+def _tied(a: Auction) -> str:
+    """What binds the hours or the units of this auction beside the capacity of each hour: the possible causes of a shortage."""
+    found = [name for name, there in (("ramps", a.ramps), ("minimum output and minimum times", a.commitments), ("blocks", a.blocks),
+                                      ("the energy of the storage units", a.storages), ("the connections between the zones", a.edges)) if there]
+    said = f" It comes from {', '.join(found)}: the capacity of each hour alone would do." if found else ""
+    if over := [f"{b.name} ({b.quantity * b.min_accept:,.6g} MW)" for b in a.blocks if (a.available[b.hours, b.unit] < b.quantity * b.min_accept - _TOL).any()]:
+        said += f" Blocks that ask for more than their unit can give are never accepted: {', '.join(over)}."
+    return said
 
 
 def _why_not(a: Auction, status: str) -> str:
-    if a.voll is None:
-        p, _ = _build(replace(a, voll=1.0))
-        cost, lo, hi, whole, row_lo, row_hi = p.arrays()
-        if _solve(cost, lo, hi, p.matrix(), row_lo, row_hi, whole, 1.0)[0] == "optimal":
-            return _needs_voll()
+    hard = [k.name for k in a.reserves if k.penalty is None and k.required.max(initial=0.0) > 0]
+    for load, reserve in ((True, False), (False, True), (True, True)):
+        if (load and a.voll is not None) or (reserve and not hard) or (found := _least_missing(a, load, reserve)) is None:
+            continue
+        lost, unheld = found
+        said = []
+        if (lost > _SEEN).any():
+            said.append(_needs_voll(a, [({z}, lost[:, z]) for z in np.flatnonzero((lost > _SEEN).any(axis=0))]) + _tied(a))
+        for k in np.flatnonzero((unheld > _SEEN).any(axis=0)):
+            said.append(f"The reserve {a.reserves[k].name} cannot be held. Missing: {_when(a, unheld[:, k])}. Offer more of it, ask for less, or set a shortfall price in "
+                        "Market > Reserves > Operating reserve (reserveConfig.shortfallPrice).")
+        if said:
+            return " ".join(said)
     text = ("The auction cannot be cleared: units that must run (minimum output, minimum up time, ramps) produce more than the demand and "
             f"the connections can take, or they need more than they offer ({status}).")
-    if hard := [k.name for k in a.reserves if k.penalty is None and k.required.max(initial=0.0) > 0]:
+    if hard:
         text += (f" Or the reserve cannot be held in every hour ({', '.join(hard)}): demand that is not served frees no reserve. Set a shortfall price in the "
                  "reserve settings to see when and how much is missing.")
     if drained := [s.name for s in a.storages if (s.inflow < 0).any()]:

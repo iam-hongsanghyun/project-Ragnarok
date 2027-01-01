@@ -93,7 +93,16 @@ class Stored:
         self.policy = str(meta["settings"].get("policy") or "")
         self.series_year = meta["settings"].get("seriesYear")
         self.stages = store.stages()
+        self.way = self._way()
         self._steps: list[dict[str, Any]] = store.steps()
+
+    def _way(self) -> str:
+        """Who decided what is built: ``whole`` and ``yearly`` are an optimiser, as the source of decisions or as an optimised LT; anything else is ``actors``."""
+        from ..market_clock.settings import LT_PLANS, lt_plan, optimised
+
+        if "LT" in optimised(self._settings):
+            return lt_plan(self._settings)
+        return self._settings["actors"] if self._settings.get("actors") in LT_PLANS else "actors"
 
     def years(self) -> list[int]:
         """Years that ended; a run still at work has fewer."""

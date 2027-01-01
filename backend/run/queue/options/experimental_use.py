@@ -8,8 +8,18 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from fastapi import HTTPException
+
 from backend.app.hook_registry.table import use
-from backend.experimental import SETTINGS_KEY, experimental_run_uses, parsed, run_refusal, switch_is_on
+from backend.experimental import (
+    SETTINGS_KEY,
+    experimental_run_uses,
+    function_refusal,
+    load_experimental_config,
+    parsed,
+    run_refusal,
+    switch_is_on,
+)
 
 
 def experimental_problem(model: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:
@@ -28,6 +38,21 @@ def experimental_problem(model: dict[str, Any] | None, options: dict[str, Any] |
     if not uses or switch_is_on(app_state.from_rows((model or {}).get(app_state.SHEET) or [])):
         return None
     return run_refusal(uses)
+
+
+def refuse_while_off(session_id: str, entry_id: str) -> None:
+    """Refuse a solve that does not go through the queue (the actor market) while the switch of the project is off.
+
+    Args:
+        session_id: the session whose project holds the switch. One without a project has it off.
+        entry_id: the function, by its ``id`` in the register. One that is confirmed is no longer there, and is never refused.
+
+    Raises:
+        HTTPException: 400 with the function and where the switch is.
+    """
+    registered = any(e.get("id") == entry_id for e in load_experimental_config()["entries"])
+    if registered and not switch_is_on(use("session.model_store").get_app_state(session_id)):
+        raise HTTPException(400, function_refusal(entry_id))
 
 
 def with_switch_of(session_id: str, model: dict[str, Any] | None) -> dict[str, Any]:

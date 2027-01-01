@@ -35,6 +35,7 @@ from backend.tests._market_checks import (  # noqa: F401 - no_solve is a fixture
     needing,
     no_solve,
     price,
+    refused,
     run,
     series,
     stamps_of,
@@ -254,3 +255,46 @@ def test_link_project_currency_to_the_results(monkeypatch: pytest.MonkeyPatch) -
     """The currency is stated once, in the Settings of the project; no run and no module states one."""
     monkeypatch.setattr(model_store, "get_app_state", lambda _: {app_state.SETTINGS_KEY: json.dumps({"currencyCode": "KRW"})})
     assert run(model(None, **GAS))["fuelCosts"]["currency"] == run(model(), **market())["marketSimulation"]["currency"] == symbols()["KRW"]
+
+
+# ── what a user gets wrong is said, in the dry run where it can be known ─────
+
+
+def said(result: Run) -> str:
+    return " ".join(result["narrative"])
+
+
+def test_an_operation_cost_or_fuel_price_that_finds_no_unit_is_said_and_a_second_row_is_refused() -> None:
+    row = {"component": "Generator", "vom": VOM}
+    notes = " ".join(dry_run(model(None, **GAS, RAGNAROK_VariableOM=[{**row, "name": "zz"}], RAGNAROK_FuelPrices=[{"snapshot": STAMPS[0], "gas": None}]))["built"]["notes"])
+    assert "no Generator zz" in notes and "the column gas is empty" in notes
+    assert "row 2: Generator g already has a row" in refused(dry_run, model(None, RAGNAROK_VariableOM=[{**row, "name": "g"}, {**row, "name": "g"}]))
+
+
+def test_a_forecast_error_of_a_carrier_nobody_has_is_refused() -> None:
+    assert "no generator has the carrier zz" in refused(dry_run, model(), **reserve(requirementType="fixed", requirementMw=5.0, carrierErrors={"zz": 0.1}))
+
+
+def test_offers_of_the_market_simulation_that_are_no_number_are_refused() -> None:
+    found = refused(dry_run, model(), **market(bids={"g": "x"}, withheldMw={"g": -5}, clearingModel="twoSided", demandBids=[{"fraction": "a", "wtp": 5}]))
+    assert all(x in found for x in ("bids.g", "withheldMw.g is -5", "demandBids, step 1: fraction"))
+    assert "No bus has the carrier zz" in refused(dry_run, model(), **market(busCarriers=["zz"]))
+
+
+def test_a_strategic_company_that_owns_nothing_is_refused() -> None:
+    bids = {"enabled": True, "owner": "ZZ", "strategy": "markup", "maxAdder": 30.0}
+    assert "no generator belongs to 'ZZ'" in refused(dry_run, model({"owner": "O"}), **market(voll=VOLL, strategic=bids))
+
+
+def test_an_auction_says_what_is_short_when_and_by_how_much() -> None:
+    """The load rises by 1 MW an hour and the unit by 0.5 MW: of 61, 62 and 63 MW at most 1 MW is missing."""
+    slow = refused(run, model({"ramp_limit_up": 0.005}, 3), **market(engine="auction", auction={"unitCommitment": True, "ramps": True}))
+    assert "marketSimConfig.voll" in slow and "MW at 2030-01-01" in slow and "ramps" in slow
+    few = model(None, RAGNAROK_AuctionReserves=[{"product": "Reserve", "unit": "g", "price": 3.0, "quantity": 2.0}])
+    assert "The reserve Reserve cannot be held. Missing: 3 MW at 2030-01-01" in refused(run, few, **market(engine="auction"), **reserve(requirementType="fixed", requirementMw=5.0))
+
+
+def test_auction_rows_of_another_time_are_named() -> None:
+    late = {"from": "2035-01-01", "to": "2035-01-02"}
+    notes = said(run(model(None, RAGNAROK_AuctionOffers=[{"generator": "g", "price": 25.0, "quantity": SIZE, **late}], RAGNAROK_AuctionBlocks=[BLOCK | late]), **market(engine="auction")))
+    assert "RAGNAROK_AuctionOffers: rows of g are not used" in notes and "Blocks not offered" in notes

@@ -19,6 +19,9 @@ from .figures import figures
 from .remarks import remarks
 
 model_store = use("session.model_store")
+refuse_while_off = use("options.refuse_while_off")
+refuse_unknown_tables = use("exchange.refuse_unknown_tables")
+refuse_unknown_set = use("support.refuse_unknown_set")
 ExchangeError = use("exchange.ExchangeError")
 run_part = use("exchange.run_part")
 finance = use("project_finance.run")
@@ -58,16 +61,19 @@ def _projects(tables: Tables, step: Row, found: OutlookFound) -> tuple[list[Row]
 @router.post("")
 def price_outlook(req: OutlookRequest) -> dict[str, Any]:
     """Dispatch the years ahead at cost and give prices, who sets them, what each technology sells, and what the projects can expect."""
+    refuse_while_off(req.sessionId, "actor-market-stages")
     begun = time.perf_counter()
     model = model_store.load_full_model(req.sessionId) or {}
     if not model and not req.tables:
         raise HTTPException(409, f"No model in session {req.sessionId!r}.")
     sheets: Tables = {k: v for k, v in model.items() if isinstance(v, list) and v} | req.tables
     try:
+        refuse_unknown_tables(req.tables, model)
         settings = stored(model_store.get_app_state(req.sessionId))
         tables = year_sheets(sheets, req.year, settings.get("seriesYear"))
         tables |= {k: v for k, v in opening(tables)["tables"].items() if k not in req.tables}
         policy = settings.get("policy") if req.policy is None else req.policy or None
+        refuse_unknown_set(sheets, policy)
         labels = [str(r["snapshot"]) for r in tables["snapshots"]]
         step: Row = {"step": 1, "stage": "LT", "start": labels[0], "end": labels[-1], "run": "outlook", "policy": policy, "seed": 0, "weight": 1.0}
         found = look_ahead(tables, step, req.years)

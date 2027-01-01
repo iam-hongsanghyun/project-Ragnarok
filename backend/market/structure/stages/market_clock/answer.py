@@ -69,6 +69,8 @@ class _Check:
         units = KINDS[stage][r["kind"]]
         if units is not None and unit_of(r["unit"]) not in units:
             raise ExchangeError(f"{say}: unit is {r['unit']!r}, not {' or '.join(units)}")
+        if stage == "LT" and not is_blank(r.get("time")) and not str(r["time"])[:4].isdigit():
+            raise ExchangeError(f"{say}: time is {r['time']!r}; it must be a year")
         getattr(self, f"_{r['kind']}")(say, r)
 
     def _owner(self, say: str, r: Row, owner: Any) -> None:

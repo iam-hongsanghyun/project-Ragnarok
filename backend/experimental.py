@@ -159,6 +159,12 @@ def switch_is_on(state: dict[str, Any] | None) -> bool:
     return isinstance(settings, dict) and settings.get("showExperimental") is True
 
 
+def function_refusal(entry_id: str) -> str:
+    """The message for a function with a start of its own (the actor market) while the switch is off."""
+    label = next(str(e.get("label") or entry_id) for e in _entries() if e.get("id") == entry_id)
+    return f"{label} is an experimental function, and they are off in this project. Turn on Settings > Project defaults > Experimental functions to use it."
+
+
 def run_refusal(uses: list[tuple[str, str, dict[str, Any]]]) -> str:
     """The one message for a run that uses experimental functions (:func:`experimental_run_uses`) while the switch is off."""
     order = [e.get("id") for e in _entries()]

@@ -15,11 +15,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from . import NO, YES
+
 SHEET = "RAGNAROK_SimMarket"
 #: ``reserve.<item>`` and ``reserve.<product>.<item>``: settings of the reserves module.
 RESERVE = "reserve."
-#: How a cell says yes or no.
-YES, NO = ("true", "yes", "1", "1.0"), ("false", "no", "0", "0.0")
 #: The kind of a setting of the reserves module that is a list, which a cell cannot hold.
 ROWS = "rows"
 

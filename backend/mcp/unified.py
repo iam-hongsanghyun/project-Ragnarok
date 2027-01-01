@@ -720,6 +720,7 @@ def _register_call_tool(target: FastMCP) -> None:
         )
 
     call_tool_obj = target._tool_manager._tools["call"]  # noqa: SLF001
+    server.refuse_unknown_arguments([call_tool_obj])
 
 
 def build_unified_server() -> FastMCP:

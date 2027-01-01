@@ -28,7 +28,7 @@ async def get_carbon_price(price: float = 0.0, schedule: list[dict[str, Any]] | 
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Set the carbon price (CO2 price / tax, currency per tCO2) of a saved scenario preset (the module's input): price (currency/tCO2, e.g. 50) and optionally a year -> price schedule that supersedes it. "
+    "Set the carbon price (CO2 price / tax, currency per tCO2) of a saved scenario preset, a new scenario_id adds one (the module's input): price (currency/tCO2, e.g. 50) and optionally a year -> price schedule that supersedes it. "
     "submit_scenario runs it; submit_solve and the screen use the live carbon price instead: set_active_scenario(load=true) moves the scenario there, "
     "set_run_settings({carbonPrice}) sets the flat price alone."))
 async def set_carbon_price(scenario_id: str, price: float, schedule: list[dict[str, Any]] | None = None, confirm: bool = False) -> Any:
@@ -37,7 +37,15 @@ async def set_carbon_price(scenario_id: str, price: float, schedule: list[dict[s
         fields["carbonPriceSchedule"] = schedule
     if _needs_confirm(cheap=True) and not confirm:
         return _preview(f"Set the carbon price of scenario {scenario_id!r}.", {"scenario_id": scenario_id, "fields": fields})
-    return await get_client().save_scenario(scenario_id, fields, activate=False)
+    client = get_client()
+    there = {r.get("id") for r in (await client.list_scenarios()).get("scenarios") or []}
+    before = (await client.get_scenario(scenario_id))["scenario"] if scenario_id in there else {}
+    saved = await client.save_scenario(scenario_id, fields, activate=False)
+    notes = [f"Saved in the scenario {scenario_id!r} only: submit_scenario runs it. submit_solve and the screen use the live carbon price, which this does not change; "
+             "set_run_settings with carbonPrice sets that one."]
+    if before and all(before.get(k) == saved["scenario"].get(k) for k in fields):
+        notes.insert(0, f"The scenario {scenario_id!r} has this carbon price already, so nothing changes.")
+    return {**saved, "notes": notes}
 
 
 LIBRARY_SHEET = "RAGNAROK_CarbonSchedules"
@@ -53,8 +61,8 @@ async def _write_library(profiles: list[dict[str, Any]]) -> None:
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Save a named carbon-price curve in the project's carbon-schedule library, the list on the screen's Carbon card: schedule = [{year, price}] in "
-    "currency per tCO2 (each price holds from its year until the next one). schedule_id: an id from list_scenarios carbonSchedules to change that curve, or a new id to "
+    "Save a named carbon-price curve in the project's carbon-schedule library, the list on the screen's Carbon card: schedule = [{year, month (1-12, leave out = January), price}] in "
+    "currency per tCO2 (each price holds from its year and month until the next one). schedule_id: an id from list_scenarios carbonSchedules to change that curve, or a new id to "
     "add one; name: its label (default: the present name, or the id). A run uses it with submit_scenario(carbon_schedule_id=...), or after set_carbon_price(schedule=...)."))
 async def set_carbon_schedule(
     schedule_id: str, schedule: list[dict[str, Any]] | None = None, name: str | None = None, confirm: bool = False
@@ -63,10 +71,11 @@ async def set_carbon_schedule(
     present = next((p for p in profiles if p["id"] == schedule_id), None)
     if present is None and not schedule:
         return {"error": f"there is no curve {schedule_id!r}; give schedule=[{{year, price}}] to add it.", "known": [p["id"] for p in profiles]}
-    try:
-        rows = sorted(({"year": int(r["year"]), "price": float(r["price"])} for r in schedule or []), key=lambda r: r["year"])
-    except (KeyError, TypeError, ValueError):
-        return {"error": "every row of schedule needs a number in 'year' and in 'price'."}
+    if schedule:
+        await _post("/api/carbon-price/preview", {"carbonPriceSchedule": schedule})  # refuses a row that a run would refuse
+    rows = sorted(
+        ({"year": int(float(r["year"])), **({"month": int(float(r["month"]))} if r.get("month") else {}), "price": float(r["price"])} for r in schedule or []),
+        key=lambda r: (r["year"], r.get("month", 1)))
     profile = {
         "id": schedule_id,
         "name": name or (present or {}).get("name") or schedule_id,

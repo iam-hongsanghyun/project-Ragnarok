@@ -100,6 +100,16 @@ def rows_of_set(tables: Tables, policy: object) -> list[tuple[int, Row]]:
     return [] if is_blank(policy) else [(i, r) for i, r in enumerate(tables.get(SHEET) or [], start=1) if str(r.get("policy")) == str(policy)]
 
 
+def refuse_unknown_set(tables: Tables, policy: object) -> None:
+    """Refuse a policy set that has no row. Blank is the case without one.
+
+    Raises:
+        ExchangeError: There is none of this name.
+    """
+    if not is_blank(policy) and not rows_of_set(tables, policy):
+        raise ExchangeError(f"{SHEET}: no row with policy {policy!r}. Leave the policy blank for the case without one")
+
+
 def acting(tables: Tables, policy: object, instrument: str | None = None) -> list[tuple[int, Row]]:
     """The rows of a policy set that are switched on, or those of one instrument: what every part reads."""
     return [(i, r) for i, r in rows_of_set(tables, policy) if (instrument is None or r.get("instrument") == instrument) and is_on(r, i)]

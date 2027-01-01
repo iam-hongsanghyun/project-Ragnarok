@@ -678,7 +678,7 @@ def read_scenario_catalog(model: dict[str, list[dict[str, Any]]]) -> dict[str, A
 
 
 def clean_carbon_schedule(schedule: Any) -> list[dict[str, Any]]:
-    """Port of ``cloneSchedule`` in carbonLibrary.ts: numeric entries only, year-sorted."""
+    """Port of ``cloneSchedule`` in carbonLibrary.ts: numeric entries only, sorted by year and month."""
     rows: list[dict[str, Any]] = []
     for row in schedule or []:
         if not isinstance(row, dict):
@@ -686,8 +686,9 @@ def clean_carbon_schedule(schedule: Any) -> list[dict[str, Any]]:
         year = _js_number(row.get("year", _MISSING))
         price = _js_number(row.get("price", _MISSING))
         if _is_finite(year) and _is_finite(price):
-            rows.append({"year": _num_out(year), "price": _num_out(price)})
-    rows.sort(key=lambda r: r["year"])
+            month = _js_number(row.get("month") or 0)
+            rows.append({"year": _num_out(year), **({"month": _num_out(month)} if _is_finite(month) and month else {}), "price": _num_out(price)})
+    rows.sort(key=lambda r: (r["year"], r.get("month", 1)))
     return rows
 
 
@@ -784,6 +785,11 @@ def upsert_scenario(
     scenarios = list(catalog["scenarios"])
     idx = next((i for i, sc in enumerate(scenarios) if sc["id"] == sid), None)
     base = dict(scenarios[idx]) if idx is not None else {"id": sid}
+    price = fields.get("carbonPrice")
+    if price not in (None, "") and (isinstance(price, bool) or use("utils.number")(price, None) is None):
+        raise ScenarioResolveError(f"carbonPrice {price!r} is not a number (0 is one)")
+    if problems := use("emission_charges.schedule_problems")(fields.get("carbonPriceSchedule")):
+        raise ScenarioResolveError("carbonPriceSchedule, " + " ".join(problems))
     base.update(fields)
     base["id"] = sid
     preset = build_scenario_preset(base)
