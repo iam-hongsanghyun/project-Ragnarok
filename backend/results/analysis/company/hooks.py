@@ -12,6 +12,7 @@ from .asset_swap import matches_all, normal_filters
 from .cashflow import finance_terms
 from .company import _owner_map
 from .options import OPTIONS
+from .run_setting import SETTINGS
 
 required_inputs = use("required_inputs.package")
 is_given = use("required_inputs.is_given")
@@ -21,8 +22,6 @@ number = use("utils.number")
 
 MODULE = "company"
 UNIT_SHEETS = ("generators", "storage_units", "stores", "processes", "links")
-ESS_PLACE = required_inputs.input_of("essConfig", "maxHours").place
-SWAP_PLACE = required_inputs.input_of("assetSwapConfig", "addCarrier").place
 mh.register("option_choices", "company", lambda: OPTIONS, module=MODULE)
 
 
@@ -47,14 +46,14 @@ def _refuse_unknown_names(block: str, cfg: dict[str, Any], model: dict[str, Any]
     if block == "essConfig":
         bus = str(cfg.get("bus") or "").strip()
         if bus and bus not in {str(r.get("name")) for r in model.get("buses") or []}:
-            raise ValueError(f"The bus {bus!r} of the ESS business case is not a bus of the model. Correct it in {ESS_PLACE} (essConfig.bus); blank = the electricity bus with the most volatile price.")
+            raise ValueError(f"The bus {bus!r} of the ESS business case is not a bus of the model. Correct it in {required_inputs.input_of('essConfig', 'maxHours').place} (essConfig.bus); blank = the electricity bus with the most volatile price.")
         return
     filters, rows = normal_filters(cfg.get("removeFilters"), str(cfg.get("removeCarrier") or "")), model.get("generators") or []
     if absent := [f["field"] for f in filters if not any(f["field"] in r for r in rows)]:
-        raise ValueError(f"The generators sheet has no column {', '.join(absent)} to choose what is retired. Correct it in {SWAP_PLACE} (assetSwapConfig.removeFilters).")
+        raise ValueError(f"The generators sheet has no column {', '.join(absent)} to choose what is retired. Correct it in {required_inputs.input_of('assetSwapConfig', 'addCarrier').place} (assetSwapConfig.removeFilters).")
     if not any(matches_all(r, filters) for r in rows):
         asked = " and ".join(f"{f['field']} = {' or '.join(f['values'])}" for f in filters) or "nothing"
-        raise ValueError(f"No generator matches what the asset swap is to retire ({asked}). Correct it in {SWAP_PLACE} (assetSwapConfig.removeFilters).")
+        raise ValueError(f"No generator matches what the asset swap is to retire ({asked}). Correct it in {required_inputs.input_of('assetSwapConfig', 'addCarrier').place} (assetSwapConfig.removeFilters).")
 
 
 def _guard_inputs(ctx: mh.RunContext) -> None:
@@ -246,3 +245,4 @@ mh.register("run_choice", "company", lambda: [
     mh.RunChoice("ess", "add", "ESS business case", "Income and cost of a battery at the prices of the run.",
                  place="Results > Company > ESS business case", item="ess", option="essConfig"),
 ], module=MODULE, order=180)
+mh.register("run_setting", "company", lambda: SETTINGS, module=MODULE)

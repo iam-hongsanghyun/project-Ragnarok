@@ -13,6 +13,7 @@ from backend.app.hook_registry.table import use
 
 from .merchant import refuse_unknown_owner
 from .options import OPTIONS
+from .run_setting import SETTINGS
 
 required_inputs = use("required_inputs.package")
 is_given = use("required_inputs.is_given")
@@ -173,3 +174,4 @@ mh.register("run_choice", "bidding", lambda: [
     mh.RunChoice("bid-strategy", "add", "Bid strategy (market power)", "What an owner gains by offering above cost.",
                  place="Results > Bidding > Bid strategy (market power)", item="bidding", option="bidStrategyConfig"),
 ], module=MODULE, order=140)
+mh.register("run_setting", "bidding", lambda: SETTINGS, module=MODULE)

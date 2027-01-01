@@ -51,6 +51,8 @@ Hook kinds, in the order a run reaches them:
     Not a step of a run: ``fn() -> [RunChoice]``, what the module lets a run solve, how, or what it adds.
 ``flow_module``
     Not a step of a run: ``fn() -> FlowModule``, what the module offers to Flow: its inputs, of which a Flow holds cases (:mod:`backend.run.flow.cases`).
+``run_setting`` and ``inputs``
+    Not steps of a run: what a module states about itself, its run settings and its sheets (:mod:`.statements`).
 ``option_choices``
     ``fn() -> [row]``: options of a run as rows with ``path`` and, where only some words are allowed, ``allowed``; ``backend/app/required_inputs/choices.py`` refuses
     any other word.
@@ -98,16 +100,9 @@ _log = logging.getLogger(__name__)
 
 #: Where the engine asks the parts besides the kinds above: see :mod:`.engine_hooks`, which also runs them.
 ENGINE_KINDS = ("workbook_upgrade", "model_check", "horizon_step", "solve_loop", "after_solve", "time_axis", "stored_results")
-KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", "outage_part", "log_part", "option_choices", "health", "run_choice", "submit_check", "flow_module", *ENGINE_KINDS)
+KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", "outage_part", "log_part", "option_choices", "health", "run_choice", "submit_check", "flow_module", "run_setting", "inputs", *ENGINE_KINDS)
 #: Kinds whose hooks return keys of the result.
 PAYLOAD_KINDS = ("study", "post_solve", "after_solve")
-
-
-#: Studies that solve again without the run's own constraints, so a module's yearly limit would be left out there: option key -> its name.
-STUDIES_WITHOUT_RUN_LIMITS = {
-    "mgaConfig": "near-optimal alternatives (MGA)", "bidStrategyConfig": "bid-strategy simulation", "assetSwapConfig": "asset swap",
-    "merchantConfig": "merchant analysis", "marketSimConfig": "market simulation", "stochasticConfig": "stochastic scenarios",
-}
 
 
 class HookConflict(ValueError):

@@ -11,6 +11,8 @@ from backend.component.network.expansion.iterative_expansion import (
     run_iterative_expansion,
 )
 
+from .run_setting import SETTINGS
+
 Part = use("expansion_app.Part")
 between_electric = use("expansion_app.between_electric")
 register = use("expansion_app.register")
@@ -43,3 +45,4 @@ mh.register("run_choice", "line-expansion", lambda: [
     mh.RunChoice("iterative-expansion", "how", "Line expansion in rounds", "Solve again with the impedance of the lines as they were sized, until it no longer changes.",
                  place="Component > Network > Expansion > Iterative expansion", item="iterativeExpansion", option="iterativeExpansion"),
 ], module=MODULE, order=80)
+mh.register("run_setting", "expansion", lambda: SETTINGS, module=MODULE)

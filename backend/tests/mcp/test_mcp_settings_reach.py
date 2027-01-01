@@ -38,15 +38,14 @@ def test_every_screen_setting_can_be_read_and_set_by_an_agent() -> None:
     # showExperimental is a user-only Settings approval gate that agents must not toggle themselves.
     screen = _interface("app/project_settings/logic/types.ts", "AppSettings") - {"advancedSolve", "limits", "thresholds", "showExperimental"}
     assert screen <= set(rs._SETTINGS_FIELDS.values())
-    assert _interface("app/project_settings/logic/advancedSolve.ts", "AdvancedSolveOptions") == set(rs.ADVANCED_FIELDS)
-    assert set(rs.ADVANCED_FIELDS) == set(sp.ADVANCED_OPTION_KEYS)
-    assert set(rs.ADVANCED_FIELDS) | set(rs._SETTINGS_FIELDS) <= set(rs.BY_KEY)
+    assert _interface("app/project_settings/logic/advancedSolve.ts", "AdvancedSolveOptions") == set(rs.advanced_fields())
+    assert set(rs.advanced_fields()) | set(rs._SETTINGS_FIELDS) <= set(rs.by_key())
 
 
 def test_settings_tool_text_names_every_setting() -> None:
     text = next(line for line in (ROOT / "backend/mcp/tools/run/run_settings.py").read_text(encoding="utf-8").splitlines()
                 if "run settings as one table" in line)
-    missing = [k for k in rs.BY_KEY if not re.search(rf"\b{k}\b", text.replace("windowStart/windowEnd", "windowStart windowEnd"))]
+    missing = [k for k in rs.by_key() if not re.search(rf"\b{k}\b", text.replace("windowStart/windowEnd", "windowStart windowEnd"))]
     assert not missing
 
 
@@ -63,7 +62,7 @@ def test_advanced_settings_round_trip_and_reach_a_run() -> None:
     assert options["iterativeExpansion"]["maxIterations"] == 4 and options["iterativeExpansion"]["msqThreshold"] == 0.05
     assert options["iterativeExpansion"]["linkUnitSize"] == {"dc": 500} and options["iterativeExpansion"]["linkThreshold"] == {"dc": 0.3}
     assert options["cofiringConfig"]["maxShare"] == 0.3
-    assert set(options) >= set(rs.ADVANCED_FIELDS) - {"solverName"}
+    assert set(options) >= set(rs.advanced_fields()) - {"solverName"}
     # the workbook sheet carries them too
     again = rs.read(rs.apply({}, rs.from_rows(rs.sheet_rows(state))))
     assert {k: again[k] for k in VALUES} == {k: read[k] for k in VALUES}
@@ -122,12 +121,12 @@ def test_every_result_the_screen_shows_is_readable_by_an_agent() -> None:
 
 def test_every_run_mode_block_and_table_can_be_set_directly() -> None:
     """The screen keeps a block per mode and study in the live scenario; an agent sets each of them by name."""
-    assert set(rs.run_modes.MODE_KEYS) | {"rollingConfig"} == set(sp.CONFIG_BLOCKS)
-    assert set(rs.run_modes.MODE_KEYS) <= set(rs.BY_KEY)
+    assert set(rs.run_modes.mode_keys()) | {"rollingConfig"} == set(sp.config_blocks())
+    assert set(rs.run_modes.mode_keys()) <= set(rs.by_key())
     controls = {"window": {"snapshotStart", "snapshotEnd", "snapshotWeight"}, "rolling": {"rollingConfig"}}
     from backend.mcp.tools.run import live
 
-    settable = set(rs.BY_KEY) | {"enableLoadShedding"} | set().union(*controls.values())  # window: windowStart / windowEnd; weight is always 1
+    settable = set(rs.by_key()) | {"enableLoadShedding"} | set().union(*controls.values())  # window: windowStart / windowEnd; weight is always 1
     assert set(live.FIELDS) <= settable
 
 
@@ -170,7 +169,7 @@ def test_the_defaults_an_agent_reads_are_those_of_the_app() -> None:
     root = REPO_ROOT
     app = json.loads((root / "frontend/Ragnarok_default/src/app/config/app_config.json").read_text(encoding="utf-8"))["settings"]["defaults"]
     pairs = {"loadShedding": "enableLoadShedding", "loadSheddingCost": "loadSheddingCost", "objectiveAutoScale": "objectiveAutoScale", "discountRate": "discountRate"}
-    assert {s: run_settings.BY_KEY[s].default for s in pairs} == {s: app[a] for s, a in pairs.items()}
+    assert {s: run_settings.by_key()[s].default for s in pairs} == {s: app[a] for s, a in pairs.items()}
 
 
 def test_the_numbers_of_the_modules_are_settings_with_their_default_in_one_place() -> None:

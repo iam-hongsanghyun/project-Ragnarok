@@ -9,7 +9,7 @@ def _o(path: str, kind: str, meaning: str, unit: str | None = None, reader: str 
             "reader": f"backend/results/analysis/reliability/{reader}.py"}
 
 
-#: Fields of ``RunOption``; ``backend/app/main.py`` adds them to the reference of the run options.
+#: Fields of ``RunOption``; the hook ``option_choices`` adds them to the reference of the run options.
 OPTIONS: list[dict[str, Any]] = [
     _o("outageMcConfig.electricityOnly", "boolean", "For all reliability studies, also when the outage Monte Carlo is off: count the demand and the units of the electricity buses only, with the "
        "links that bring other carriers there as units. Absent = every bus on one node."),

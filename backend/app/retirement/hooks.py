@@ -10,6 +10,7 @@ from backend.app.hook_registry import module_hooks as mh
 from . import units
 from .config import COMPONENTS, OPTION_KEY, chooses, is_on, parse, settled
 from .fixed_cost import replaced_note, unused_note
+from .run_setting import settings
 
 MODULE = "retirement"
 PAYLOAD_KEY = "retirement"
@@ -103,3 +104,4 @@ mh.register("run_choice", "retirement", lambda: [
                  place="Component > Generation > Retirement > Economic retirement", item="retirement", option=OPTION_KEY,
                  notes=("Which units may retire, and whether whole units go with a relaxed unit commitment, is known only when the network is built; a run where none may stops and says so.",)),
 ], module=MODULE, order=120)
+mh.register("run_setting", "retirement", settings, module=MODULE)

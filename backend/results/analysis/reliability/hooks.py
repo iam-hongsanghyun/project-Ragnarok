@@ -10,6 +10,7 @@ from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
 from .options import OPTIONS
+from .run_setting import SETTINGS
 
 required_inputs = use("required_inputs.package")
 _guard_partial_outages = use("outages_app.guard")
@@ -128,3 +129,4 @@ mh.register("run_choice", "reliability", lambda: [
     mh.RunChoice("convergence", "add", "Convergence sampling", "How many samples the reliability figures need.",
                  place="Results > Reliability > Convergence sampling", item="convergence", option="convergenceConfig"),
 ], module=MODULE, order=150)
+mh.register("run_setting", "reliability", lambda: SETTINGS, module=MODULE)

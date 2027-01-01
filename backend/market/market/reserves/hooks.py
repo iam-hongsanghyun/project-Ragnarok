@@ -19,6 +19,7 @@ from .reserves import (
     unknown_carriers,
     validate_reserve_config,
 )
+from .run_setting import SETTINGS
 
 MODULE = "reserves"
 STATE_SOLVED = "reserveSolved"
@@ -114,3 +115,4 @@ mh.register("run_choice", "reserves", lambda: [
     mh.RunChoice("reserve", "add", "Operating reserve", "Capacity is held back for reserve, beside the energy.",
                  place="Market > Reserves > Operating reserve", item="reserve", option="reserveConfig"),
 ], module=MODULE, order=100)
+mh.register("run_setting", "reserves", lambda: SETTINGS, module=MODULE)

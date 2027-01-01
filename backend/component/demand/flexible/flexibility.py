@@ -36,9 +36,11 @@ _log = logging.getLogger(__name__)
 SINGLE, LMP = "single", "lmp"
 #: Share of the bill within which two schedules cost the same: the tolerance of the solver.
 _NOTHING = 1e-9
-#: Run options that belong to the solve or to other studies: the network is built only for its loads and its time axis.
-_NOT_BUILT = ("mgaConfig", "merchantConfig", "bidStrategyConfig", "assetSwapConfig", "essConfig", "marketSimConfig", "powerFlowConfig", "contingencyConfig",
-              "rollingConfig", "securityConstrainedConfig", "demandResponseConfig", "flexDemandFixed")
+
+
+def _not_built() -> set[str]:
+    """Run options that belong to the solve or to other studies: the network is built only for its loads and its time axis."""
+    return {*use("hook_registry.labels")("not_built"), "demandResponseConfig", "flexDemandFixed"}
 
 
 def _run_network(bundle: dict[str, Any]) -> tuple[pypsa.Network, list[flex.FlexResource]]:
@@ -48,7 +50,8 @@ def _run_network(bundle: dict[str, Any]) -> tuple[pypsa.Network, list[flex.FlexR
         raise ValueError("The value of flexibility is worked out for one series of prices. This run has several investment periods or scenarios; choose a run without them.")
     model = {k: v for k, v in (bundle.get("model") or {}).items() if k not in (flex.SHEET, flex.SHEET_MIN, flex.SHEET_MAX)}
     resources = flex.read(bundle.get("model"))
-    network, _ = build_stored_network(model, dict(bundle.get("scenario") or {}), {k: v for k, v in options.items() if k not in _NOT_BUILT})
+    left_out = _not_built()
+    network, _ = build_stored_network(model, dict(bundle.get("scenario") or {}), {k: v for k, v in options.items() if k not in left_out})
     prices = {"series": {"buses-marginal_price": ((outputs.get("series") or {}).get("buses-marginal_price") or [])}, "static": {}}
     _attach_outputs(network, prices)
     if not network.buses_t.marginal_price.to_numpy(float).any():

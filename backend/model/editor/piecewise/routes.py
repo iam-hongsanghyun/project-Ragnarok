@@ -55,7 +55,7 @@ register_options(
             "options.piecewiseOptions[].method", "string",
             "linopy formulation. auto: LP for convex cost curves, else incremental binaries. sos2 is "
             "reformulated with binaries on HiGHS (no native SOS2).",
-            "auto", allowed=["auto", "lp", "incremental", "sos2"], reader=_NETWORK, source="api",
+            "auto", any_case=True, allowed=["auto", "lp", "incremental", "sos2"], reader=_NETWORK, source="api",
         ),
         RunOption(
             "options.piecewiseOptions[].name", "string[]",

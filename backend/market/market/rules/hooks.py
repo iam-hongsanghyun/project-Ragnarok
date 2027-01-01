@@ -11,6 +11,8 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
+from .run_setting import SETTINGS
+
 refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
 day_ahead_config = use("engine.day_ahead_config")
 
@@ -129,3 +131,4 @@ mh.register("run_choice", "market-sim", lambda: [
                  notes=("The clearing takes the place of the optimisation, so a study that reads the result of an optimisation is not in the result.",),
                  without={"exportLp": "It solves no optimisation problem, so there is no LP file."}),
 ], module=MODULE, order=30)
+mh.register("run_setting", "rules", lambda: SETTINGS, module=MODULE)

@@ -30,6 +30,7 @@ from backend.app.hook_registry.table import use
 from .entry import GENERATORS, rows
 from .sheets import text
 
+stated_labels = use("hook_registry.labels")
 split_mw = use("utils.split_mw")
 
 MODULE = "siting"
@@ -46,7 +47,7 @@ def copies(model: dict[str, list[dict[str, Any]]] | None) -> dict[str, list[str]
 
 
 def _guard(ctx: mh.RunContext) -> None:
-    studies = [name for key, name in mh.STUDIES_WITHOUT_RUN_LIMITS.items() if (ctx.options.get(key) or {}).get("enabled")]
+    studies = [name for key, name in stated_labels("solves_again").items() if (ctx.options.get(key) or {}).get("enabled")]
     if studies and copies(ctx.model):
         raise HTTPException(status_code=400, detail=f"Siting: plants with a copy for each building year share their potential, which cannot be kept in {', '.join(studies)}. "
                             "Switch the study off, or add the potential again without years.")

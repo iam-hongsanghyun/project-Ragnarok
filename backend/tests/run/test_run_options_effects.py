@@ -122,7 +122,7 @@ def test_load_shedding_serves_excess_load_at_custom_voll() -> None:
 
 
 def test_load_shedding_cost_defaults_from_the_project_settings() -> None:
-    default_voll = float(run_settings.BY_KEY["loadSheddingCost"].default)
+    default_voll = float(run_settings.by_key()["loadSheddingCost"].default)
     options = {"snapshotStart": 0, "snapshotCount": 2, "enableLoadShedding": True}
     n, _ = build_network(_model(2), SCENARIO, options)
     assert float(n.generators.at["b load shedding", "marginal_cost"]) == pytest.approx(default_voll)

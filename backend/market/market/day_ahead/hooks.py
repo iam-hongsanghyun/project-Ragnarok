@@ -9,6 +9,7 @@ from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
 from . import results
+from .run_setting import SETTINGS
 
 STATE_SOLVED = use("reserves.STATE_SOLVED")
 chain_settings = use("chain.settings")
@@ -69,3 +70,4 @@ mh.register("run_choice", "day-ahead", lambda: [
     mh.RunChoice("day-ahead", "how", "Day-ahead and real time", "Each window of a rolling run is decided twice: the day before, and again in real time.",
                  place="Market > Day-ahead > Day-ahead and real time", item="dayAhead", option="dayAheadConfig"),
 ], module=MODULE, order=40)
+mh.register("run_setting", "day-ahead", lambda: SETTINGS, module=MODULE)

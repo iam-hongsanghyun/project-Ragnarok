@@ -5,6 +5,7 @@ from typing import Any
 
 from backend.app.hook_registry import module_hooks as mh
 
+from .run_setting import SETTINGS
 from .scenarios import (
     apply_scenarios,
     collapse_to_representative_scenario,
@@ -59,3 +60,4 @@ mh.register("run_choice", "stochastic", lambda: [
     mh.RunChoice("stochastic", "how", "Stochastic scenarios", "One decision for several weighted scenarios.",
                  place="Structure > Horizon > Stochastic", item="stochastic", option="stochasticConfig"),
 ], module=MODULE, order=50)
+mh.register("run_setting", "stochastic", lambda: SETTINGS, module=MODULE)

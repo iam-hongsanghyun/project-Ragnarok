@@ -31,6 +31,7 @@ from . import (
 from .inputs import VomTable, read_vom
 from .plan import PLAN_ATTR
 
+stated_labels = use("hook_registry.labels")
 limits = use("project_settings.limits")
 paths = use("chain.paths")
 
@@ -95,7 +96,7 @@ def _guard_contracts(ctx: mh.RunContext) -> None:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     if _contracts_off(ctx):
         return
-    studies = [label for key, label in mh.STUDIES_WITHOUT_RUN_LIMITS.items() if (ctx.options.get(key) or {}).get("enabled")]
+    studies = [label for key, label in stated_labels("solves_again").items() if (ctx.options.get(key) or {}).get("enabled")]
     given = [label for on, label in ((ctx.pf_enabled, "power flow"), (ctx.contingency_enabled, "contingency analysis")) if on]
     if studies or given:
         raise contract_solve.refuse(f"the contracts ({', '.join(c.name for c in found)}) cannot be kept in {', '.join(studies + given)}. "

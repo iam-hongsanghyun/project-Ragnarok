@@ -165,7 +165,9 @@ def _bus_load_matrix(network: pypsa.Network, snapshots: pd.Index, buses: list[st
 
 
 #: Where the reference bus is entered, as the messages say it.
-REFERENCE_BUS = required_inputs.input_of("lmpDecompositionConfig", "referenceBus")
+def reference_bus_input() -> Any:
+    """The statement of the reference bus, for the messages."""
+    return required_inputs.input_of("lmpDecompositionConfig", "referenceBus")
 
 
 def _energy_component(
@@ -194,9 +196,9 @@ def _energy_component(
 
     if reference_mode == "bus":
         if not reference_bus:
-            raise REFERENCE_BUS.error()
+            raise reference_bus_input().error()
         if reference_bus not in lmp.columns:
-            raise ValueError(f"The reference bus {reference_bus!r} has no price in this run. Choose another in {REFERENCE_BUS.where}.")
+            raise ValueError(f"The reference bus {reference_bus!r} has no price in this run. Choose another in {reference_bus_input().where}.")
         return lmp[reference_bus].to_numpy(), reference_bus
 
     # load-weighted

@@ -19,6 +19,7 @@ from .rows import (
     shift_kwargs,
     workbook_rows,
 )
+from .run_setting import SETTINGS
 from .shift import (
     apply_demand_response,
     apply_price_elastic,
@@ -243,3 +244,4 @@ mh.register("run_choice", "demand-response", lambda: [
     mh.RunChoice("demand-response", "add", "Demand response", "Loads may shift or give up part of their energy.",
                  place="Component > Demand > Flexible demand > Demand response", item="demandResponse", option="demandResponseConfig"),
 ], module=MODULE, order=230)
+mh.register("run_setting", "flexible", lambda: SETTINGS, module=MODULE)

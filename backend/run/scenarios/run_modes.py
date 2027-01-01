@@ -17,19 +17,24 @@ from fastapi import HTTPException
 from backend.app.hook_registry.table import use
 from backend.run.scenarios import presets
 
-#: Settings that are a whole run-mode block, named as in a run's options.
-#: ``rollingConfig`` is not one: it has a setting per field, with the window in hours.
-MODE_KEYS = ("pathwayConfig", "stochasticConfig", "reserveConfig", "dayAheadConfig", "retirementConfig", "capacityMarketConfig", "marketSimConfig", "essConfig", "securityConstrainedConfig",
-             "samplingConfig", "rampConfig", "demandResponseConfig", "contingencyConfig", "powerFlowConfig", "mgaConfig", "outageMcConfig",
-             "correlatedSamplingConfig", "elccConfig", "convergenceConfig", "lmpDecompositionConfig", "merchantConfig", "bidStrategyConfig",
-             "assetSwapConfig", "ppaConfig", "procurementConfig", "financeConfig")
+statements = use("hook_registry.statements")
+
+
+def mode_keys() -> tuple[str, ...]:
+    """Settings that are a whole run-mode block, named as in a run's options, as the modules state them.
+
+    ``rollingConfig`` is not one: it has a setting per field, with the window in hours.
+    """
+    return tuple(key for key, s in statements.blocks().items() if s.text)
+
+
 #: Settings that are a table: rows with the fields of the run-options entry of this path.
 ROW_KEYS = {"constraints": "scenario.constraints[]", "carbonPriceSchedule": "options.carbonPriceSchedule[]"}
 
 
 def default(key: str) -> dict[str, Any]:
     """The block with the mode off, as a new project holds it."""
-    return presets.CONFIG_BLOCKS[key][0]()
+    return statements.run_settings()[key].default()
 
 
 def _refuse(key: str, message: str) -> HTTPException:
@@ -207,7 +212,7 @@ def _check_branches(outages: Any, model: dict[str, Any]) -> None:
 
 
 def _check_types(options: dict[str, Any]) -> None:
-    for key in MODE_KEYS:
+    for key in mode_keys():
         block = options.get(key)
         if isinstance(block, dict) and block.get("enabled"):
             _check_fields(key, block, unknown_too=False)

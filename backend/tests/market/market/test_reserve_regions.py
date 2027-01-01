@@ -400,7 +400,7 @@ def test_the_settings_are_kept_in_the_project_and_a_scenario_has_its_own_copy() 
     state = run_settings.apply({}, {"reserveConfig": cfg})
     kept = run_settings.read(state)["reserveConfig"]
     assert {k: kept[k] for k in cfg} == cfg
-    copied = presets._clone_reserve(cfg)
+    copied = presets.config_blocks()["reserveConfig"][1](cfg)
     copied["regions"][0]["requirementMw"] = 1
     copied["products"][0]["regionSharing"][0]["mostMw"] = 1
     assert cfg["regions"][0]["requirementMw"] == 60 and cfg["products"][0]["regionSharing"][0]["mostMw"] == 3

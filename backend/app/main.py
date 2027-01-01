@@ -121,11 +121,6 @@ app.add_middleware(CORSMiddleware, **_cors_kwargs())
 use("log_app.store")  # hands itself to the journal
 _journal.wrap_model_store()
 
-
-# Run options that their module states as data (no default: blank keeps what the study does without them).
-_RunOption = use("options.RunOption")
-use("options.register_options")([_RunOption(default=None, **row) for unit in (use("bidding.options"), use("company.options"), use("contracts.options"), use("prices.options"), use("reliability.options")) for row in unit.OPTIONS])
-
 # The server itself: health, start-up status, log, identity.
 _server_routes = use("server.routes")
 app.include_router(_server_routes.router)

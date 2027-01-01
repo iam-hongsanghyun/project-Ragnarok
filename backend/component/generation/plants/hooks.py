@@ -12,7 +12,9 @@ from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
 from . import catalog
+from .run_setting import SETTINGS
 
+stated_labels = use("hook_registry.labels")
 types = use("composites.types")
 day_ahead = use("engine.day_ahead")
 STATE_HAND_OVER = use("engine.STATE_HAND_OVER")
@@ -171,7 +173,7 @@ def _guard_configurations(ctx: mh.RunContext) -> None:
     if not plans:
         return
     named = ", ".join(p.plant for p in plans)
-    if studies := [label for key, label in mh.STUDIES_WITHOUT_RUN_LIMITS.items() if (ctx.options.get(key) or {}).get("enabled")]:
+    if studies := [label for key, label in stated_labels("solves_again").items() if (ctx.options.get(key) or {}).get("enabled")]:
         raise HTTPException(status_code=400, detail=(
             f"Operating configurations ({named}) cannot be combined with {', '.join(studies)}: it solves the network again without the rows of the configurations, "
             "so the plant would run as one unit with one efficiency. Switch it off, or clear the configurations of the plant."))
@@ -252,3 +254,4 @@ mh.register("run_choice", "ramp", lambda: [
     mh.RunChoice("ramp", "add", "Ramp-rate limits", "The output of a unit changes only as fast as the unit states.",
                  place="Component > Generation > Plants > Ramp-rate limits", item="ramp", option="rampConfig"),
 ], module=MODULE, order=220)
+mh.register("run_setting", "plants", lambda: SETTINGS, module=MODULE)

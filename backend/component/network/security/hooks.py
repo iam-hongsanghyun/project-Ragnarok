@@ -17,6 +17,8 @@ from backend.component.network.security.contingency import (
 from backend.component.network.security.phase_shift import build_phase_shifters
 from backend.component.network.security.power_flow import run_power_flow, unrated_note
 
+from .run_setting import SETTINGS
+
 module_configs = use("project_settings.module_configs")
 
 MODULE = "network-security"
@@ -107,3 +109,4 @@ mh.register("run_choice", "network-security", lambda: [
     mh.RunChoice("sclopf", "how", "N-1 constraints (SCLOPF)", "The dispatch must hold after the loss of any one branch.",
                  place="Component > Network > Security > Security-constrained (SCLOPF)", item="sclopf", option="securityConstrainedConfig"),
 ], module=MODULE, order=50)
+mh.register("run_setting", "security", lambda: SETTINGS, module=MODULE)

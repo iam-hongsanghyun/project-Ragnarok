@@ -31,7 +31,12 @@ number = use("utils.number")
 input_of = use("required_inputs.input_of")
 
 #: Run options that sample outages with a rate of their own for units that state none.
-_STUDIES = tuple(use("required_inputs.OUTAGE_STUDIES"))
+with_field = use("hook_registry.with_field")
+
+
+def _studies() -> tuple[str, ...]:
+    """The studies that draw outages: their settings have a rate and a time to repair for the units that state none."""
+    return with_field("forcedOutageRate", "mttrHours")
 
 
 def _blank(value: Any) -> bool:
@@ -120,7 +125,7 @@ def refuse_blank(model: dict[str, Any], options: dict[str, Any]) -> None:
 
     A value that is stated and wrong is not looked at here: the study says so in the notes of the run.
     """
-    for key in _STUDIES:
+    for key in _studies():
         cfg = options.get(key) or {}
         if not cfg.get("enabled"):
             continue
@@ -144,7 +149,7 @@ def guard(ctx: mh.RunContext) -> None:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     if not described(ctx.model):
         return
-    studies = [ctx.options.get(k) or {} for k in _STUDIES]
+    studies = [ctx.options.get(k) or {} for k in _studies()]
     rates = [float(c["forcedOutageRate"]) for c in studies if c.get("enabled") and not _blank(c.get("forcedOutageRate"))]
     chain = ctx.options.get("chainSettings") or {}
     draws = chain.get("outages", "off") != "off" or chain.get("adequacyLoop") == "on"

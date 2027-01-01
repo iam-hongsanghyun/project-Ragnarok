@@ -7,6 +7,7 @@ from backend.app.hook_registry.table import use
 
 from . import run_settings
 from .overrides import apply_model_overrides, override_problems
+from .run_setting import SETTINGS
 
 mh = use("hook_registry.module_hooks")
 core_run_settings = use("project_settings.run_settings")
@@ -38,3 +39,4 @@ mh.register("run_choice", "core", lambda: [
     mh.RunChoice("mga", "add", "Near-optimal alternatives (MGA)", "Other plans that cost little more than the cheapest.",
                  place="Structure > Horizon > Near-optimal (MGA)", item="mga", option="mgaConfig"),
 ], module="core", order=0)
+mh.register("run_setting", "scenarios", lambda: SETTINGS, module="core")
