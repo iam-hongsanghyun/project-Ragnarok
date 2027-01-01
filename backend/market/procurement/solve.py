@@ -117,6 +117,17 @@ class ProcurementRun:
         found = [x for s in self.sites for x in s.offers if x.offer.delivered]
         return [x for x in found if (not resale or x.resale is not None) and (not take or x.offer.take_share > 0)]
 
+    def size_is_free(self, x: OfferRun) -> bool:
+        """Whether a larger size of an offer would cost the same: it is chosen, and nothing is paid for its size."""
+        o = x.offer
+        if o.signed or o.certificate or (o.delivered and o.take_share and self.mean_price(x)):
+            return False
+        return self.cost_of_size("Generator", OFFER + o.name) == 0
+
+    def cost_of_size(self, component: str, name: str) -> float:
+        """Investment and fixed cost of 1 MW (a store: 1 MWh) in the run, as the problem charges it [currency]."""
+        return float(self.n.components[component].periodized_cost.sel(name=name))
+
     def mean_price(self, x: OfferRun) -> float:
         """The price of energy that is paid for and not taken [currency/MWh]: the mean over the profile; a price below 0 is not paid out for it."""
         made = self.cost_hours * x.profile
@@ -271,7 +282,7 @@ class ProcurementRun:
         for i, x in enumerate(self.offers(resale=True)):
             self.resold[x.offer.name] = np.maximum(np.asarray(m.variables[f"{RESALE}_{i}"].solution, dtype=float), 0.0)
         for x in self.offers():
-            if not (x.offer.signed or x.offer.fixed_cost or x.offer.take_share):  # nothing is paid for its size, so the solver may return any size that is large enough
+            if self.size_is_free(x):  # the solver keeps to its tolerance: take the noise off
                 n.generators.loc[OFFER + x.offer.name, "p_nom_opt"] = self._least_size(x)
         for x in self.offers(take=True):
             due = x.offer.take_share * float(self.hours @ x.profile) * self.size(x)

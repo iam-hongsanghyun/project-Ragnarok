@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
-from . import bill, choice, resolve, site, solve
+from . import bill, choice, least, resolve, site, solve
 from .series import realign
 from .tables import ENERGIES, OPTION, SERIES, SITES, has_rows, rows_of
 
@@ -114,6 +114,14 @@ def _tariffs(ctx: mh.RunContext, solve_kwargs: dict[str, Any]) -> tuple[str, str
     return choice.solve(run, solve_kwargs) if run is not None and _chooses(run) else None
 
 
+def _least(ctx: mh.RunContext, solve_kwargs: dict[str, Any]) -> dict[str, Any]:
+    """The least of the sizes that cost nothing, by a second solve."""
+    run = _run(ctx)
+    if run is not None and (said := least.take_least(run, **solve_kwargs)):
+        ctx.notes.append(said)
+    return {}
+
+
 def _costs(ctx: mh.RunContext) -> dict[str, Any]:
     run = _run(ctx)
     if run is not None:
@@ -154,6 +162,7 @@ mh.register("build_step", "procurement", _build, module=MODULE, order=25)
 mh.register("constraints", "procurement", _constraints, module=MODULE, order=33)
 mh.register("solve_loop", "procurement-tariffs", _tariffs, module=MODULE, order=20)
 mh.register("hint", "procurement", _hint, module=MODULE, order=44)
+mh.register("after_solve", "procurement-least-sizes", _least, module=MODULE, order=5)
 mh.register("post_solve", "procurement", _costs, module=MODULE, order=43)
 mh.register("study", "procurement", _study, module=MODULE, order=62, payload_keys=("procurement",))
 mh.register("time_axis", "procurement-series", _realign, module=MODULE, order=25)

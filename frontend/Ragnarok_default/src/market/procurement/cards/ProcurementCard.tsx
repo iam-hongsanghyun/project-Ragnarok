@@ -10,6 +10,7 @@ const PRICE_NAME: Record<string, string> = { price: 'price', margin: 'margin', p
 
 /** Whether an offer is taken, and if not at what price it would be. */
 export function takenText(o: ProcurementOfferResult): string {
+  if (o.sameCostUpToMw) return `${o.takenAtReason ?? ''} ${num(o.mw)} MW is the least for this plan; up to ${num(o.sameCostUpToMw)} MW costs the same.`.trim();
   if (o.takenAt === null) return o.takenAtReason ?? '-';
   return `Not taken. It would be at a ${PRICE_NAME[o.takenAtColumn] ?? o.takenAtColumn} of ${num(o.takenAt)} per MWh.`;
 }
@@ -238,7 +239,7 @@ function Site({ site: s, money, one }: { site: ProcurementSiteResult; money: str
               <tbody>
                 {s.equipment.map((e) => (
                   <tr key={`${e.component}/${e.name}`}>
-                    <td>{e.name}</td><td>{e.carrier}</td><td className="sg-table__num">{e.size === null ? '-' : `${num(e.size)} ${e.unit}`}</td><td>{e.chosen ? 'the run' : 'the model'}</td>
+                    <td>{e.name}</td><td>{e.carrier}</td><td className="sg-table__num">{e.size === null ? '-' : `${num(e.size)} ${e.unit}`}</td><td>{e.chosen ? 'the run' : 'the model'}{e.sameCostAbove ? `, the least; ${e.sameCostUpTo ? `up to ${num(e.sameCostUpTo)} ${e.unit}` : 'a larger one'} costs the same` : ''}</td>
                     <td className="sg-table__num">{num(e.energyMwh)}</td><td className="sg-table__num">{num(e.fixedCost)}</td><td className="sg-table__num">{num(e.runningCost)}</td>
                   </tr>
                 ))}

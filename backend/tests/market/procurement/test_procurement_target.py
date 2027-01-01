@@ -87,3 +87,35 @@ def test_a_target_out_of_reach_says_how_much_can_be_reached() -> None:
 ])
 def test_a_wrong_or_missing_value_of_a_target_is_named(offers: tuple[dict[str, Any], ...], target: dict[str, Any], said: str) -> None:
     assert said in refused(year(*offers, target=target))
+
+
+# ── a size that costs nothing ────────────────────────────────────────────────
+
+def day(*offers: dict[str, Any], target: dict[str, Any], **sheets: Any) -> dict[str, Any]:
+    """24 hours with 10 MW, a tariff of 50 and a target for half of the power."""
+    hours = [(f"2030-01-01T{h:02d}:00:00", 1.0) for h in range(24)]
+    return {**over(hours, [10] * 24, *offers, tariff=[TARIFF], **sheets), TARGETS: [{**GREEN, "share": 0.5, **target}]}
+
+
+def test_the_least_size_that_gives_the_plan_is_stated() -> None:
+    """Half of 240 MWh at 70 and half at 50 = 14,400. 6 MW in 20 hours cost the same as 5 MW in 24, and 5 is the advice."""
+    result = solve(day({"offer": "green", "price": 70, "max_mw": 6, "renewable": "yes"}, PAPER, target={"matching": "hour"}))
+    site = site_of(result)
+    green = site["offers"][0]
+    close([green["mw"], green["sameCostUpToMw"], green["energyMwh"], site["total"], result["runMeta"]["totalCost"]], [5, 6, 120, 14_400, 14_400])
+    assert any("costs the same" in n for n in result["procurement"]["notes"])
+
+
+@pytest.mark.parametrize(("row", "mw", "more"), [({"min_mw": 5.5}, 5.5, 6), ({"lot_mw": 2}, 6, None), ({"fixed_cost": 365}, 5, None), ({"take_share": 1}, 5, None)])
+def test_least_power_lots_and_sizes_that_cost_something_are_kept(row: dict[str, Any], mw: float, more: float | None) -> None:
+    site = site_of(solve(day({"offer": "green", "price": 70, "max_mw": 6, "renewable": "yes", **row}, target={"matching": "hour"})))
+    close(site["offers"][0]["mw"], mw)
+    assert site["offers"][0]["sameCostUpToMw"] == more
+
+
+def test_own_equipment_without_a_cost_has_its_least_size() -> None:
+    """Solar that costs nothing and may be up to 30 MW serves 10 MW."""
+    roof = {"generators": [{"name": "roof", "bus": "b", "carrier": "solar", "p_nom_extendable": True, "p_nom_max": 30}]}
+    item = site_of(solve(day(target={"shortfall_price": 0}, **roof)))["equipment"][0]
+    close([item["size"], item["sameCostUpTo"]], [10, 30])
+    assert item["sameCostAbove"]

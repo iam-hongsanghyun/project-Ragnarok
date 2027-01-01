@@ -62,6 +62,11 @@ PROGRAM_NOTES = (
     "The run knows the calls that are entered before they come. Storage keeps the energy for one call of call_hours in every hour in which it can be called.",
 )
 AFTER_THE_RUN = "A peak near the end of the run also raises what is paid in the months after it. That is not in this run."
+LEAST = (
+    "Where a size costs nothing (an offer without a fixed cost and without take-or-pay, equipment without an investment cost), the run states the least that gives this plan at this cost. "
+    "A larger one, up to what is shown, costs the same.",
+    "Nothing is paid for power that is kept ready in {names}, so the run states the least promise that earns this much.",
+)
 COMPARED = ("Each tariff was solved again with the best purchases and equipment under it, not only billed on the same use. So the difference between two totals is what the choice of the tariff is worth.")
 RISING = "The price of the tiers rises with the quantity, so they fill in order by themselves and need no whole numbers."
 FALLING = "The price of a tier falls with the quantity. To fill the tiers in order the problem has whole numbers, so there are no prices by hour."
@@ -72,7 +77,7 @@ def _certificate(run: ProcurementRun, x: OfferRun) -> dict[str, Any]:
     o, bought = x.offer, float(run.targets.bought[x.offer.name].sum())
     why = "It is in force." if o.signed else "It is taken." if bought > 0 else "The targets that count certificates are met at less cost without it, or there is none."
     return {
-        "offer": o.name, "seller": o.seller, "kind": o.kind, "structure": o.structure, "energy": POWER, "signed": o.signed, "renewable": True, "mw": 0.0, "maxMw": 0.0, "maxMwh": o.max_mwh, "group": "",
+        "offer": o.name, "seller": o.seller, "kind": o.kind, "structure": o.structure, "energy": POWER, "signed": o.signed, "renewable": True, "mw": 0.0, "maxMw": 0.0, "sameCostUpToMw": None, "maxMwh": o.max_mwh, "group": "",
         "certificatesMwh": bought, "fixedCost": 0.0, "energyMwh": 0.0, "resoldMwh": 0.0, "unusedMwh": 0.0, "energyCost": run.certificate_cost(x), "deliveryCost": 0.0, "unusedCost": 0.0,
         "resaleIncome": 0.0, "settlement": 0.0, "cost": run.certificate_cost(x), "renewableMwh": 0.0, "takenAt": None, "takenAtColumn": "price", "takenAtReason": why,
     }
@@ -83,7 +88,7 @@ def _offer(run: ProcurementRun, site: SiteRun, x: OfferRun) -> dict[str, Any]:
         return _certificate(run, x)
     o, mw = x.offer, run.size(x)
     row = {"offer": o.name, "seller": o.seller, "energy": o.energy, "kind": o.kind, "structure": o.structure, "signed": o.signed, "renewable": o.renewable, "mw": mw, "maxMw": o.max_mw, "group": o.choose_one,
-           "fixedCost": run.years * o.fixed_cost * mw}
+           "fixedCost": run.years * o.fixed_cost * mw, "sameCostUpToMw": o.max_mw if 0 < mw < o.max_mw * (1 - 1e-6) and run.size_is_free(x) else None}
     if o.delivered:
         power = run.power(OFFER + o.name)
         for_resale, resale = run.resale_cost(x)
@@ -212,15 +217,23 @@ def _equipment(run: ProcurementRun, site: SiteRun) -> list[dict[str, Any]]:
             if not ends & buses or (component == "Generator" and (name not in own or name in shed)):
                 continue
             chosen = bool(row[f"{size}_extendable"])
+            free = chosen and float(row[f"{size}_opt"]) > 1e-6 and not _held_open(n, component, str(name)) and run.cost_of_size(component, str(name)) == 0
             costs = fixed_cost_of(fixed, component, name)
             invest = costs["capex_horizon"] + costs["fom_horizon"]
             run_cost = float(running.get((component, name), 0.0)) + (float(carbon.get(name, 0.0)) if component == "Generator" else 0.0)
             out.append({
                 "component": component, "name": str(name), "carrier": str(row.get("carrier") or ""), "chosen": chosen, "size": float(row[f"{size}_opt"]) if chosen else float(row[size]),
                 "before": float(row[size]), "unit": "MWh" if component == "Store" else "MW", "fixedCost": invest, "runningCost": run_cost, "cost": invest + run_cost,
+                "sameCostAbove": free, "sameCostUpTo": most if free and np.isfinite(most := float(row[f"{size}_max"])) else None,
                 "energyMwh": _energy(run, component, str(name)),
             })
     return out
+
+
+def _held_open(n: Any, component: str, name: str) -> bool:
+    """Whether its size sets a least output or a least content, so that a larger one is not free."""
+    column = "e_min_pu" if component == "Store" else "p_min_pu"
+    return component != "StorageUnit" and bool((n.get_switchable_as_dense(component, column)[name] > 0).any())
 
 
 def _energy(run: ProcurementRun, component: str, name: str) -> float:
@@ -316,6 +329,10 @@ def results(run: ProcurementRun) -> dict[str, Any]:
         notes.append(AFTER_THE_RUN)
     if any(x.demand_basis == CONTRACTED for x in lines):
         notes.append("The contracted power is chosen by the run: the lowest that no hour exceeds.")
+    if any(x["sameCostUpToMw"] for s in sites for x in s["offers"]) or any(x["sameCostAbove"] for s in sites for x in s["equipment"]):
+        notes.append(LEAST[0])
+    if unpaid := [x.program.name for _, x in run.programs.all if x.payment == 0 and run.programs.promised(x) > 0]:
+        notes.append(LEAST[1].format(names=", ".join(unpaid)))
     if run.targets.all:
         notes += TARGET_NOTES
     if run.programs.all:

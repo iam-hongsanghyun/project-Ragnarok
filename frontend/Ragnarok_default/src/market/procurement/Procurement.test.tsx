@@ -252,5 +252,6 @@ describe('the pages', () => {
     expect(mounted.container.textContent).toContain('co2_emissions is not stated for the carrier gas');
     expect(takenText(offer)).toBe('Not taken. It would be at a price of 62.5 per MWh.');
     expect(takenText({ ...offer, takenAt: null, takenAtReason: 'It is taken.' })).toBe('It is taken.');
+    expect(takenText({ ...offer, mw: 5, takenAt: null, takenAtReason: 'It is taken.', sameCostUpToMw: 6 })).toBe('It is taken. 5 MW is the least for this plan; up to 6 MW costs the same.');
   });
 });

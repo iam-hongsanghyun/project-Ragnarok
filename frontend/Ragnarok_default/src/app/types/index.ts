@@ -1573,6 +1573,8 @@ export interface ProcurementOfferResult {
   mw: number; maxMw: number; energyMwh: number; resoldMwh: number; unusedMwh: number; settlement: number; cost: number;
   /** Certificates bought [MWh], of an offer of the kind certificate; `energy`: power or gas. */
   certificatesMwh?: number; energy?: string;
+  /** The size is the least of this plan, and a larger one up to this costs the same [MW]; null = the size is decided by the cost. */
+  sameCostUpToMw?: number | null;
   /** The price (of the column `takenAtColumn`) at which an offer that is not taken would be; null with the reason. */
   takenAt: number | null; takenAtColumn: string; takenAtReason: string | null;
 }
@@ -1609,7 +1611,7 @@ export interface ProcurementSiteResult {
   bill: ProcurementBillLine[];
   tariff: string; tariffs: ProcurementTariffResult[]; demand: ProcurementDemandResult[];
   billTotal: number;
-  equipment: { component: string; name: string; carrier: string; chosen: boolean; size: number | null; unit: string; fixedCost: number; runningCost: number; cost: number; energyMwh: number | null }[];
+  equipment: { component: string; name: string; carrier: string; chosen: boolean; size: number | null; unit: string; fixedCost: number; runningCost: number; cost: number; energyMwh: number | null; sameCostAbove?: boolean; sameCostUpTo?: number | null }[];
   equipmentTotal: number; total: number; averageCost: number | null; notes: string[];
   targets?: ProcurementTargetResult[]; programs?: ProcurementProgramResult[];
   /** Energy used on buses of another carrier, such as heat; the two bills; CO2 where the carriers say it. Runs before them have none. */
