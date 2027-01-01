@@ -3,7 +3,7 @@
  * the functions are the folders below. A group without parts holds its functions directly. This file holds the order and the names of the groups and
  * parts and nothing else: each function states its entry itself, in the `menu.tsx` of its folder (`registry.ts` collects them).
  */
-export type GroupId = 'file' | 'model' | 'component' | 'market' | 'tools' | 'run' | 'results';
+export type GroupId = 'file' | 'model' | 'component' | 'market' | 'structure' | 'tools' | 'run' | 'results';
 /** The id of a part does not name its group: saved projects and external modules hold it. A group without parts is a part itself. */
 export type PartId = 'file' | 'model' | 'network' | 'generation' | 'renewables' | 'storage' | 'demand' | 'market' | 'policy' | 'structure'
   | 'tools' | 'run' | 'results' | 'analysis';
@@ -29,9 +29,9 @@ export const GROUPS: readonly { id: GroupId; label: string; parts: readonly Part
     parts: [
       { id: 'market', label: 'Market' },
       { id: 'policy', label: 'Policy' },
-      { id: 'structure', label: 'Structure' },
     ],
   },
+  { id: 'structure', label: 'Structure', parts: [] },
   { id: 'tools', label: 'Tools', parts: [] },
   { id: 'run', label: 'Run', parts: [] },
   {

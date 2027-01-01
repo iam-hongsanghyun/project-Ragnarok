@@ -10,7 +10,7 @@ expansion-08	run/engine/results	analysis/company	generators p_nom_opt, capex and
 expansion-09	run/engine/results	run/engine/results	generators p_nom_opt, capex and fom -> generatorEconomics	backend/run/engine/results/__init__.py:1442	yes	yes	no: one stored run	no: no limit
 expansion-10	generation/expansion	app/expansion_view, solver	generators.p_nom, p_nom_min, p_nom_max	backend/app/expansion_view/listing.py:48	yes	yes	yes	yes
 expansion-11	app/discounting	run/engine	fill_discount_rate -> generators.discount_rate	backend/run/engine/results/expansion.py:104	yes	yes	no: one route	no: no limit
-expansion-12	structure/stages/chain	generation/expansion	chainCapacities -> generators.p_nom, p_nom_extendable	backend/market/structure/stages/chain/capacities.py:68	yes	yes	no: one route	no: no limit
+expansion-12	structure/stages/chain	generation/expansion	chainCapacities -> generators.p_nom, p_nom_extendable	backend/structure/stages/chain/capacities.py:68	yes	yes	no: one route	no: no limit
 expansion-13	policy/constraints	app/utils/capacity	scenario carrier_max_cap -> fixed + new MW	backend/market/policy/constraints/native_routing.py:273	yes	yes	no: scenario only	no: the limit is the case
 expansion-14	policy/constraints	app/utils/capacity	RAGNAROK_CustomDSL cap() -> fixed + new MW	backend/market/policy/constraints/constraint_dsl.py:281	yes	yes	no: one sheet	no: the limit is the case
 expansion-15	market/capacity	app/utils/capacity	capacityMarketConfig.credits -> fixed + new MW, price, income	backend/market/market/capacity/market.py:136	yes	yes	no: option of a run	no: the limit is the case
@@ -22,9 +22,9 @@ expansion-20	run/engine/results	run/engine/results	fom of a run with periods -> 
 expansion-21	run/engine/results	run/engine/results	expansionResults.capex_by_period -> pathway.summaries.capexAnnual	backend/run/engine/results/summaries.py:133	yes	yes	no: one stored run	no: no limit
 expansion-22	renewables/siting	app/utils/capacity	RAGNAROK_SitingPotential -> copies of a plant share p_nom_max	backend/component/renewables/siting/hooks.py:72	yes	yes	no: one sheet	no: the limit is the case
 expansion-23	app/expansion	app/expansion_view	RAGNAROK_SimBuildLimits.mw -> limits and room of the projects	backend/app/expansion_view/listing.py:70	yes	yes	yes	yes
-expansion-24	app/expansion	structure/stages/market_optimise	RAGNAROK_SimBuildLimits kind total -> LT	backend/market/structure/stages/market_baseline/solve.py:323	yes	yes	no: the run reads the sheet	yes
-expansion-25	app/expansion	structure/stages/market_optimise	RAGNAROK_SimBuildLimits kind building -> LT	backend/market/structure/stages/market_baseline/solve.py:313	yes	no: one row	no: the run reads the sheet	no: the limit is the case
-expansion-26	app/expansion	structure/stages/market_optimise	RAGNAROK_SimBuildLimits kind connection -> LT	backend/market/structure/stages/market_baseline/solve.py:313	yes	yes	no: the run reads the sheet	no: the limit is the case
+expansion-24	app/expansion	structure/stages/market_optimise	RAGNAROK_SimBuildLimits kind total -> LT	backend/structure/stages/market_baseline/solve.py:323	yes	yes	no: the run reads the sheet	yes
+expansion-25	app/expansion	structure/stages/market_optimise	RAGNAROK_SimBuildLimits kind building -> LT	backend/structure/stages/market_baseline/solve.py:313	yes	no: one row	no: the run reads the sheet	no: the limit is the case
+expansion-26	app/expansion	structure/stages/market_optimise	RAGNAROK_SimBuildLimits kind connection -> LT	backend/structure/stages/market_baseline/solve.py:313	yes	yes	no: the run reads the sheet	no: the limit is the case
 expansion-27	structure/stages/market_clock	app/expansion_view	state_assets of a run -> room of the next	backend/app/expansion_view/listing.py:61	yes	yes	yes	yes
 expansion-28	generation, renewables, storage, network (expansion/hooks.py)	app/expansion_view	parts -> whose candidate, limit and growth	backend/app/expansion_view/listing.py:44	yes	yes	yes	no: no limit
 expansion-29	file/files/project_file	app/expansion_view	project file -> room	backend/app/expansion_view/routes.py:20	yes	no: no parts	yes	no: no limit

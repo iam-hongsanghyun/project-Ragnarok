@@ -459,7 +459,7 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
             if snapshot_periods:
                 observed = sorted(set(snapshot_periods))
                 if unread := [i for i, row in enumerate((options.get("pathwayConfig") or {}).get("periods") or [], start=1) if number(row.get("period"), None) is None]:
-                    errors.append(f"Investment periods, row {unread[0]}: the year (pathwayConfig.periods.period) is not given. Enter it in Market > Horizon > Multi-year planning.")
+                    errors.append(f"Investment periods, row {unread[0]}: the year (pathwayConfig.periods.period) is not given. Enter it in Structure > Horizon > Multi-year planning.")
                 elif observed != configured_periods:
                     errors.append("Snapshot periods must match the configured investment periods exactly.")
         elif raw_snapshot_count == 0:

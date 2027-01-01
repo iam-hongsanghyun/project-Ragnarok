@@ -25,13 +25,13 @@ from backend.market.policy.support import policy_instruments as listed
 from backend.market.policy.support.market_policies import edit, view
 from backend.market.policy.support.policy_instruments import cell
 from backend.market.policy.support.policy_reach import Reach, Subject, standing
-from backend.market.structure.stages.market_baseline.costs import project_cost
-from backend.market.structure.stages.market_baseline.system import charge_of, policy_charge
-from backend.market.structure.stages.market_baseline.ways import decide_year
-from backend.market.structure.stages.market_clock.inputs import check_inputs
-from backend.market.structure.stages.market_clock.runner import Simulation
-from backend.market.structure.stages.market_dispatch import run as dispatch_run
 from backend.paths import REPO_ROOT
+from backend.structure.stages.market_baseline.costs import project_cost
+from backend.structure.stages.market_baseline.system import charge_of, policy_charge
+from backend.structure.stages.market_baseline.ways import decide_year
+from backend.structure.stages.market_clock.inputs import check_inputs
+from backend.structure.stages.market_clock.runner import Simulation
+from backend.structure.stages.market_dispatch import run as dispatch_run
 from backend.tests._market_dispatch_case import case, smp, step_of
 from backend.tests._market_example import day_step, day_tables
 from backend.tests._market_example import sheets as example
@@ -44,12 +44,12 @@ from backend.tests.market.market.test_market_project_finance import (
     with_policies,
     world,
 )
-from backend.tests.market.structure.test_market_baseline import FULL, annuity, path, project, system
-from backend.tests.market.structure.test_market_clock import PARTS, SETTINGS
+from backend.tests.structure.test_market_baseline import FULL, annuity, path, project, system
+from backend.tests.structure.test_market_clock import PARTS, SETTINGS
 
 SHEET = listed.SHEET
 MARKET = [REPO_ROOT / "backend" / name for name in (
-    "app/exchange", "app/expansion", "app/finance", "market/market", "market/policy/carbon", "market/policy/support", "market/structure/stages")]
+    "app/exchange", "app/expansion", "app/finance", "market/market", "market/policy/carbon", "market/policy/support", "structure/stages")]
 
 
 def choose(tables: Tables, kind: str, **given: Any) -> Tables:

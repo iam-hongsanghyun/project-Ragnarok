@@ -30,7 +30,7 @@ from backend.tests._market_run_checks import PROJECT, YEAR, invests, project
 from backend.tests.market.market import test_function_checks as market_cases
 from backend.tests.market.market import test_function_checks_companies as company_cases
 from backend.tests.market.policy import test_function_checks as policy_cases
-from backend.tests.market.structure import test_function_checks as chain_cases
+from backend.tests.structure import test_function_checks as chain_cases
 
 SID = "test-mcp-market-checks"
 P = "RAGNAROK_Sim"

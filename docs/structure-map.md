@@ -117,16 +117,16 @@ backend/
     reserves/             reserve products and regions
     capacity/             capacity market
     contracts/            market_contracts/ (PPA), market_tariffs/, their rules
+    day_ahead/            day-ahead and real time
   market/policy/
     carbon/               carbon_pricing/, emissions/ (pollutant limits and report), carbon price of the market simulation
     limits/               annual_budgets/, period budgets, limits by investment period, output cap and floor
     support/              certificates, instruments, market_policies/ (policy sets), policy_choice/
     constraints/          user constraints and the constraint language; control_panel/
-  market/structure/       how the problem is solved
+  structure/              how the problem is solved
     horizon/              stochastic/ and, on the screen, window, multi-year, rolling
     stages/               chain/ (LT, PASA, MT, ST) and the stages of the market simulation: market_clock/, market_dispatch/,
                           market_pasa/, market_optimise/, market_baseline/, market_price_outlook/, market_game/
-    day_ahead/            day-ahead and real time
   run/
     scenarios/            scenarios and the run settings they store
     engine/               build, solve, read: all that is left of backend/pypsa, and engines/ (the registry)
@@ -189,7 +189,7 @@ The area register in `mcp/catalogue.py` can then follow the same parts; its orde
 
 ## 3. The menu bar
 
-Three levels since 2026-12-25: group, part, function. The folders of `src/` are the same three levels.
+Three levels since 2026-12-25: group, part, function. Structure is a group of its own since 2027-01-01, because how a problem is solved is not part of the market; Day-ahead went from it to Market / Market. The folders of `src/` are the same three levels.
 
 | Group | Part | Functions |
 |---|---|---|
@@ -201,15 +201,15 @@ Three levels since 2026-12-25: group, part, function. The folders of `src/` are 
 | | Storage | Plants, Outages, Retirement, Expansion |
 | | Demand | Forecast, Flexible demand, EV, Power-to-X |
 | | | All composites |
-| **Market** | Market | Fuel, Rules, Companies, Reserves, Capacity, Contracts |
+| **Market** | Market | Fuel, Rules, Companies, Reserves, Capacity, Contracts, Day-ahead |
 | | Policy | Carbon, Limits, Support, Constraints |
-| | Structure | Horizon, Stages, Day-ahead |
+| **Structure** | | Horizon, Stages |
 | **Tools** | | Data, Forge, Master model |
 | **Run** | | Queue, Scenarios |
 | **Results** | Results | History, Analytics, Reporting |
 | | Analysis | Reliability, Prices, Company, Bidding, Contracts, Climate risk |
 
-At the right: **Training, Plugins, Settings**. File, Model, Tools and Run have no parts, so they open their functions directly.
+At the right: **Training, Plugins, Settings**. File, Model, Structure, Tools and Run have no parts, so they open their functions directly.
 The id of a function stays `<part>/<function>`, because saved projects hold it (`ui:menu:policy/carbon`, tab `policy/carbon`); its folder is a field of its own in `menu.tsx`.
 In the tables below, "Policy / Carbon" names the part and the function, without the group.
 
@@ -219,7 +219,7 @@ or a section. `app/shell/tabs/registry.ts` lists the menus, `parts.ts` holds the
 `app/shell/FunctionPage.tsx` draws a function: its items beside the open one, or above it when one of them is a whole view.
 
 Old tabs and old section keys are known by one file, `app/shell/tabs/savedPlace.ts`: it is asked for every tab that comes from a saved project, a
-link, an embedding host or an agent. `savedPlace.test.ts` goes through all 46 sections and all old tabs.
+link, an embedding host or an agent. `savedPlace.test.ts` goes through all 46 sections and all old tabs. Day-ahead had the id `structure/day_ahead` until 2027-01-01; it is now `market/day_ahead`, and the old id opens it.
 
 External modules name a part in `tabmodule.json`. The old words still work: `setup` goes to Structure, `risk` to Analysis, any unknown word to Tools.
 
@@ -287,7 +287,7 @@ Settings, Market & Policy and Post-analysis were one component cut three ways by
 | `window` | Simulation window; sampled blocks are an item of their own (`sampling`) | Setup | Structure / Horizon |
 | `planning` | Multi-year planning | Setup | Structure / Horizon |
 | `rolling` | Rolling horizon | Setup | Structure / Horizon |
-| `dayAhead` | Day-ahead and real time | Setup | Structure / Day-ahead |
+| `dayAhead` | Day-ahead and real time | Setup | Market / Day-ahead |
 | `retirement` | Economic retirement | Setup | Generation, Renewables, Storage / Retirement: each its own units, the common values at the foot of each |
 | `capacityMarket` | Capacity market | Setup | Market / Capacity |
 | `demandResponse` | Demand response | Setup | Demand / Flexible |

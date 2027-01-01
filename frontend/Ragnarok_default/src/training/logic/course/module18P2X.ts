@@ -64,7 +64,7 @@ export const MODULE_18_P2X: TutorialStep[] = [
       + 'Step 7 comes back to this.',
     ],
     explain: [
-      'Load the prebuilt model. Market → Structure → Horizon → Simulation window should cover all 168 snapshots at 1 h. Press Run '
+      'Load the prebuilt model. Structure → Horizon → Simulation window should cover all 168 snapshots at 1 h. Press Run '
       + 'and Run model; one week of a one-bus LP solves in about a second.',
 
       'Read it. Total cost 1,163,072. The KPI strip\'s Min · Max price reads 70 · 70, peak load 200 MW, and '

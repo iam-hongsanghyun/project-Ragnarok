@@ -38,7 +38,7 @@ def option_problems(options: dict[str, Any], model: dict[str, Any] | None = None
     if stochastic.get("enabled"):
         names = [str(s.get("name") or "").strip() for s in stochastic.get("scenarios") or [] if isinstance(s, dict)]
         if len(names) < 2:
-            problems.append(f"Stochastic scenarios: a run needs at least two, and {len(names)} is given. Enter them in Market > Horizon > Stochastic (stochasticConfig.scenarios).")
+            problems.append(f"Stochastic scenarios: a run needs at least two, and {len(names)} is given. Enter them in Structure > Horizon > Stochastic (stochasticConfig.scenarios).")
         if twice := sorted({n for n in names if n and names.count(n) > 1}):
             problems.append(f"Stochastic scenarios: {', '.join(twice)} is there more than once. Give each scenario a name of its own (stochasticConfig.scenarios).")
     return [*missing_inputs(options, model, scenario), *problems]

@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
-import type { MarketSettings } from 'market/structure/stages/market_clock/api';
+import type { MarketSettings } from 'structure/stages/market_clock/api';
 import { Fold } from 'market/market/rules/market_rules/MarketRulesCard';
 import { text, type OnEdit, type Sheets as Model } from 'market/market/rules/market_rules/ruleEdits';
 import { getContracts, planContract, type Sheets } from './api';

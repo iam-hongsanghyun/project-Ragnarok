@@ -16,18 +16,18 @@ from fastapi import HTTPException
 from backend.component.demand.flexible import flex
 from backend.file.files.project_file import workbook as pw
 from backend.market.market.reserves import regions, reserves
-from backend.market.structure.stages.chain import adequacy_loop
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
 from backend.run.engine.results.derive_outputs import derive_results_from_outputs
 from backend.run.scenarios import presets, run_settings
+from backend.structure.stages.chain import adequacy_loop
 from backend.tests._chain_small import HALF, STAMPS, _capacity
 from backend.tests._chain_small import _total as _chain_total
 from backend.tests.market.market.test_reserves import SCENARIO
-from backend.tests.market.structure.test_chain_reserve_share import _model as _pasa_model
-from backend.tests.market.structure.test_chain_reserve_share import _set
-from backend.tests.market.structure.test_chain_reserves import RESERVE, _runs
-from backend.tests.market.structure.test_chain_run import store  # noqa: F401 - a fixture
+from backend.tests.structure.test_chain_reserve_share import _model as _pasa_model
+from backend.tests.structure.test_chain_reserve_share import _set
+from backend.tests.structure.test_chain_reserves import RESERVE, _runs
+from backend.tests.structure.test_chain_run import store  # noqa: F401 - a fixture
 
 HOLD = "carrier=main"
 ONE = {"enabled": True, "requirementType": "fixed", "providerSelector": HOLD, "regionColumn": "region"}

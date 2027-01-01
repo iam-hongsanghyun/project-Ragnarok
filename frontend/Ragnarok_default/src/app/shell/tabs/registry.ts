@@ -39,13 +39,13 @@ import { menu as marketCompanies } from 'market/market/companies/menu';
 import { menu as marketReserves } from 'market/market/reserves/menu';
 import { menu as marketCapacity } from 'market/market/capacity/menu';
 import { menu as marketContracts } from 'market/market/contracts/menu';
+import { menu as marketDayAhead } from 'market/market/day_ahead/menu';
 import { menu as policyCarbon } from 'market/policy/carbon/menu';
 import { menu as policyLimits } from 'market/policy/limits/menu';
 import { menu as policySupport } from 'market/policy/support/menu';
 import { menu as policyConstraints } from 'market/policy/constraints/menu';
-import { menu as structureHorizon } from 'market/structure/horizon/menu';
-import { menu as structureStages } from 'market/structure/stages/menu';
-import { menu as structureDayAhead } from 'market/structure/day_ahead/menu';
+import { menu as structureHorizon } from 'structure/horizon/menu';
+import { menu as structureStages } from 'structure/stages/menu';
 import { menu as toolsData } from 'tools/data/menu';
 import { menu as toolsForge } from 'tools/forge/menu';
 import { menu as toolsMaster } from 'tools/master/menu';
@@ -76,9 +76,9 @@ export const FUNCTIONS: readonly FunctionMenu[] = [
   storagePlants, storageOutages, storageRetirement, storageExpansion,
   demandForecast, demandFlexible, demandEv, demandP2x,
   modelComposites,
-  marketFuel, marketRules, marketCompanies, marketReserves, marketCapacity, marketContracts,
+  marketFuel, marketRules, marketCompanies, marketReserves, marketCapacity, marketContracts, marketDayAhead,
   policyCarbon, policyLimits, policySupport, policyConstraints,
-  structureHorizon, structureStages, structureDayAhead,
+  structureHorizon, structureStages,
   toolsData, toolsForge, toolsMaster,
   runQueue, runScenarios, runFlow,
   resultsHistory, resultsAnalytics, resultsReporting,

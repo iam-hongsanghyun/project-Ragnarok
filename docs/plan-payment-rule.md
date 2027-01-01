@@ -93,7 +93,7 @@ Three more callers matter:
 |---|---|
 | Where are they parsed, checked and evaluated? | Not in Ragnarok. `market_clock/pack.py` hands them to the power pack: `market_rules` checks and lists, `decide` evaluates |
 | Where is the format defined? | Outside this repository. The table definition points to a document of the pack |
-| What can they express? | From one test (`backend/tests/market/structure/test_market_pack.py`, `test_a_rule_of_the_user_runs`) and the text of the rules shipped with the pack installed on this machine: named lines (`let`), arithmetic, comparisons, `IF THEN ELSE`, `MIN`, `MAX`, sums and lookups over a set. A present value function was not found in the shipped rules; the language of the engine itself was not searched to the end |
+| What can they express? | From one test (`backend/tests/structure/test_market_pack.py`, `test_a_rule_of_the_user_runs`) and the text of the rules shipped with the pack installed on this machine: named lines (`let`), arithmetic, comparisons, `IF THEN ELSE`, `MIN`, `MAX`, sums and lookups over a set. A present value function was not found in the shipped rules; the language of the engine itself was not searched to the end |
 | What do they answer? | Decisions: a build, an outage, an offer, a price asked. There is no decision "a payment" |
 | How does a user write one? | By editing the sheet. `set_company_rule` chooses a rule by name and does not write a document. No editor was found on the screen |
 | What if the pack is not installed or switched off (`mago_gate.py`, off by default)? | The list is empty with a reason. A run in which a company decides by rule stops with a message. Runs with a decision table or with optimised stages still work, and the ledger needs no pack |

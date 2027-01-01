@@ -47,7 +47,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       note:
         'Module 16 starts from a new system rather than module 15\'s: one bus, three investment periods '
         + '(2030, 2040, 2050) and nothing configured — no pathway settings and no CO2 cap. The finished '
-        + 'checkpoint also restores the Market → Structure → Horizon → Multi-year planning table and the three caps. Do not start '
+        + 'checkpoint also restores the Structure → Horizon → Multi-year planning table and the three caps. Do not start '
         + 'from the single-period year of modules 7 to 15: its snapshots have no period column, and a pathway '
         + 'needs one.',
     },
@@ -131,7 +131,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     section: SECTION,
     title: 'Periods, objective weights and years',
     tab: 'structure/horizon',
-    where: 'Market → Structure → Horizon → Multi-year planning',
+    where: 'Structure → Horizon → Multi-year planning',
     concept: [
       'The objective weight answers one question: how much does a unit of cost in this period count '
       + 'against a unit of cost in the first? It is a discounting device. Cost in period p is multiplied '
@@ -153,7 +153,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       + 'discounting out.',
     ],
     explain: [
-      'Market → Structure → Horizon → Multi-year planning. Click Pathway. Ragnarok fills in two periods for you — 2030 '
+      'Structure → Horizon → Multi-year planning. Click Pathway. Ragnarok fills in two periods for you — 2030 '
       + 'and 2040, weight 1 — with years of 5 and 10. Those are placeholders and neither is right for this '
       + 'model: the 2030 row\'s years are 5, not 10, and a weight of 1 is no discounting at all.',
 
@@ -200,7 +200,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Market → Structure → Horizon → Multi-year planning → Mode',
+        field: 'Structure → Horizon → Multi-year planning → Mode',
         label: 'planning mode',
         value: 'Pathway',
         why: 'Switches the solve from one period to a set of investment periods optimised together. It '
@@ -208,7 +208,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
           + 'is not yet built or already retired is masked.',
       },
       {
-        field: 'Market → Structure → Horizon → Multi-year planning → period 1 (Period / Obj. weight / Years)',
+        field: 'Structure → Horizon → Multi-year planning → period 1 (Period / Obj. weight / Years)',
         label: 'first period',
         value: '2030 / 8.1078 / 10',
         why: 'Ten years starting at the base year, discounted at 5%: 1 + 1.05^-1 + ... + 1.05^-9 = 8.1078. '
@@ -216,14 +216,14 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
           + 'period, it would halve the cap\'s grip on it.',
       },
       {
-        field: 'Market → Structure → Horizon → Multi-year planning → period 2',
+        field: 'Structure → Horizon → Multi-year planning → period 2',
         label: 'second period',
         value: '2040 / 4.9775 / 10',
         why: 'The same ten-year sum, started a decade later: 8.1078 x 1.05^-10 = 4.9775. A cost in 2040 is '
           + 'worth about 61% of the same cost in 2030 — the single number discounting boils down to.',
       },
       {
-        field: 'Market → Structure → Horizon → Multi-year planning → period 3 (Add period)',
+        field: 'Structure → Horizon → Multi-year planning → period 3 (Add period)',
         label: 'third period',
         value: '2050 / 3.0558 / 10',
         why: 'Another decade later: 4.9775 x 1.05^-10 = 3.0558. Add period inserts 2050 with weight 1 and '
@@ -231,7 +231,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
           + 'for a third of a year.',
       },
       {
-        field: 'Market → Structure → Horizon → Multi-year planning → Snapshot mapping',
+        field: 'Structure → Horizon → Multi-year planning → Snapshot mapping',
         label: 'how snapshots map to periods',
         value: 'Use snapshots.period column',
         why: 'The example carries a period on every snapshot row, so each timestamp already belongs to one '
@@ -917,7 +917,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     section: SECTION,
     title: 'The years weight scales the cap, in both directions',
     tab: 'structure/horizon',
-    where: 'Market → Structure → Horizon → Multi-year planning, then run again',
+    where: 'Structure → Horizon → Multi-year planning, then run again',
     concept: [
       'A cap constant and a years weight are one decision. The constraint reads (annual emissions) x '
       + '(years) <= constant. Move either and you have moved the cap, and nothing flags it.',
@@ -939,7 +939,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       + 'times off is the signature.',
     ],
     explain: [
-      'First the loose direction. Market → Structure → Horizon → Multi-year planning: set the Years column to 1 in all three '
+      'First the loose direction. Structure → Horizon → Multi-year planning: set the Years column to 1 in all three '
       + 'rows and run, with the caps from step 9 still in the model. Run total 589,565,227 — exactly the '
       + 'no-policy number. The period views read Emissions 1,189 / 967 / 59 kt and the CO2 shadow card '
       + 'says the constraint is slack.',
@@ -973,7 +973,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Market → Structure → Horizon → Multi-year planning → Years (all rows), experiment 1',
+        field: 'Structure → Horizon → Multi-year planning → Years (all rows), experiment 1',
         label: 'years, set too low',
         value: '1',
         unit: 'years',
@@ -1014,7 +1014,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     section: SECTION,
     title: 'Objective weights: only the ratios matter',
     tab: 'structure/horizon',
-    where: 'Market → Structure → Horizon → Multi-year planning, then run again',
+    where: 'Structure → Horizon → Multi-year planning, then run again',
     concept: [
       'The objective weights are multipliers on every cost in a period. Multiply all three by the same '
       + 'number and the optimiser\'s answer does not move — the same plan, a total cost scaled by that number. '
@@ -1032,7 +1032,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       + 'down, because Ragnarok will accept any three numbers and give a plausible-looking answer.',
     ],
     explain: [
-      'Market → Structure → Horizon → Multi-year planning. Set all three objective weights to 1 (keep Years at 10) and run '
+      'Structure → Horizon → Multi-year planning. Set all three objective weights to 1 (keep Years at 10) and run '
       + 'with the module caps. Run total reads 128,682,062; solar_2030 is 85.9 MW and the 2050 period emits '
       + 'less than its cap (about 112 kt against 300).',
 
@@ -1062,21 +1062,21 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Market → Structure → Horizon → Multi-year planning → Obj. weight (all rows), experiment 1',
+        field: 'Structure → Horizon → Multi-year planning → Obj. weight (all rows), experiment 1',
         label: 'objective weights, no discounting',
         value: '1 / 1 / 1',
         why: 'Every period counts as one undiscounted year. The plan changes only because the ratios did: '
           + 'the future is no longer cheaper than the present. It is also what the pre-filled rows hold.',
       },
       {
-        field: 'Market → Structure → Horizon → Multi-year planning → Obj. weight (all rows), experiment 2',
+        field: 'Structure → Horizon → Multi-year planning → Obj. weight (all rows), experiment 2',
         label: 'objective weights, scaled by ten',
         value: '10 / 10 / 10',
         why: 'The same ratios as 1 / 1 / 1, ten times the size: identical capacities, a Total cost exactly '
           + 'ten times larger. Proof that only the ratios between periods change the decision.',
       },
       {
-        field: 'Market → Structure → Horizon → Multi-year planning → Obj. weight (restore)',
+        field: 'Structure → Horizon → Multi-year planning → Obj. weight (restore)',
         label: 'the discounted weights, back',
         value: '8.1078 / 4.9775 / 3.0558',
         why: 'The checkpoint\'s values. Leaving 1 / 1 / 1 would hand step 12 a different plan.',
@@ -1251,7 +1251,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
         selector: '.topbar-file',
         title: 'Export before you leave',
         note: 'Model → Export project. The pathway periods and the carbon schedule library travel with '
-          + 'it, so a re-opened project restores the Market → Structure → Horizon → Multi-year planning table.',
+          + 'it, so a re-opened project restores the Structure → Horizon → Multi-year planning table.',
       },
     ],
     verify: [

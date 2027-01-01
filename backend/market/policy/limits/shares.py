@@ -2,7 +2,7 @@ r"""What every limit over a period works out the same way: the part of a yearly 
 so far.
 
 A limit whose unused part carries over (:mod:`.period_budgets`, the contracts in :mod:`backend.market.market.fuel.contract_solve`, the market simulation in
-:mod:`backend.market.structure.stages.market_dispatch.limits`) takes :func:`window_share` of what is left. A flat share of the whole run, without carry-over, is another
+:mod:`backend.structure.stages.market_dispatch.limits`) takes :func:`window_share` of what is left. A flat share of the whole run, without carry-over, is another
 rule with other results and is not here: ``ModelContext.window_fraction`` of :mod:`backend.market.policy.constraints.custom_constraints`.
 
 Algorithm:

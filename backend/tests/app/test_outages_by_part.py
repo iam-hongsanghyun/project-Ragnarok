@@ -23,12 +23,12 @@ from backend.app.outages import (
 )
 from backend.app.outages.outage_rates import PartialOutages
 from backend.app.session import model_store
-from backend.market.structure.stages.chain import adequacy_loop, settings
 from backend.paths import BACKEND_DIR, PART_FOLDERS
+from backend.structure.stages.chain import adequacy_loop, settings
 from backend.tests import _import_graph as graph
 from backend.tests import _outages_case as case
 from backend.tests._outage_data import with_outages
-from backend.tests.market.structure.test_chain_run import store  # noqa: F401 - a fixture
+from backend.tests.structure.test_chain_run import store  # noqa: F401 - a fixture
 
 client = TestClient(app)
 OWN = {

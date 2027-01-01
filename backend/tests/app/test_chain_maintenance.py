@@ -11,8 +11,8 @@ from fastapi import HTTPException
 from backend.app.outages import maintenance as mt
 from backend.app.outages import maintenance_schedule as ms
 from backend.app.outages import pasa
-from backend.market.structure.stages.chain import settings as chain_settings
 from backend.run.engine.network import build_network
+from backend.structure.stages.chain import settings as chain_settings
 
 D0 = pd.Timestamp("2030-01-01")
 

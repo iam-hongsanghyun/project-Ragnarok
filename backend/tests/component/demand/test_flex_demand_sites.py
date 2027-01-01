@@ -201,7 +201,7 @@ def test_an_unusable_site_stops_the_run_with_the_reason(rows: list[dict[str, Any
 def test_a_chain_with_sites_costs_what_one_solve_costs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.app.session import session_store
     from backend.results.results.history import run_store
-    from backend.tests.market.structure import test_chain_run as chain
+    from backend.tests.structure import test_chain_run as chain
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")

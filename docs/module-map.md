@@ -118,6 +118,7 @@ backend/
     contracts/               terms of contracts and tariffs
       market_contracts/      PPAs: price range of each pair of seller and buyer, who signs, and the edits of their sheets
       market_tariffs/        the sheets of grid finance, tariffs that follow cost and refunds, and edits of them
+    day_ahead/               day-ahead plan on a forecast, then real time with the actual values
   market/policy/             what the state asks for
     carbon/                  the carbon price of the market simulation
       carbon_pricing/        declares the carbon price of a run as an objective term, and its preview
@@ -130,7 +131,7 @@ backend/
     constraints/             user constraints and the constraint language
       control_panel/         switch PyPSA limits off by rule
     log/                     whose entries stand in the log of this part: global constraints
-  market/structure/          how the problem is solved
+  structure/                 how the problem is solved
     horizon/                 the window and what is uncertain in it
       stochastic/            weighted scenarios inside one solve
     stages/                  linked stages LT, PASA, MT, ST
@@ -142,7 +143,6 @@ backend/
       market_baseline/       optimisation in the place of the actors, and the three ways side by side
       market_price_outlook/  the price a yearly decision expects from costs, where no day was simulated
       market_game/           the offers of a day as a game between companies
-    day_ahead/               day-ahead plan on a forecast, then real time with the actual values
   run/                       send, follow and keep runs
     scenarios/               saved scenarios, their overrides, carbon library, constraint sheet, run settings
     flow/                    graphical project process, layered scenario tree, yearly feedback loops, import/export
@@ -355,6 +355,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `market/companies` | `structure/stages` | the ledger and the limits on new capacity read the state and settings of a market run; the rules name the parts that decide |
 | `market/contracts` | `policy/carbon`, `policy/support` | the price range of a PPA counts the carbon price, certificates and obligations |
 | `market/contracts` | `structure/stages` | its routes read the state of a market run |
+| `market/day_ahead` | `structure/stages` | reads the price cap share of the chain settings |
 | `market/fuel` | `policy/limits` | hours of a year, for the yearly amount of a contract |
 | `market/fuel` | `structure/horizon`, `structure/stages` | fuel prices by scenario; contracts over the windows of a rolling run |
 | `market/rules` | `analysis/bidding`, `analysis/contracts`, `analysis/prices` | loads the hooks of the studies that were cut from this module; the simulation gives the strategic bids |
@@ -378,7 +379,6 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `run/flow` | `results/history` | Flow reads stored runs to extract duals/KPIs and cache solved branches |
 | `results/history` | `run/queue` | the files of the queue |
 | `run/scenarios` | `market/reserves`, `policy/constraints` | which run modes fit together; the constraint sheet |
-| `structure/day_ahead` | `market/reserves` | the reserve payments of both stages |
 | `structure/stages` | `analysis/reliability` | PASA measures reliability, and uses the cuts between regions |
 | `structure/stages` | `model/time`, `network/reduction` | a stage cuts its window out of the model and takes longer time steps |
 | `structure/stages` | `generation/plants` | plans and inflow scenarios of dams in a cascade |
@@ -387,7 +387,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `structure/stages` | `results/history`, `run/scenarios` | a stage is a stored run, with the run settings of the project |
 | `tools/data` | `settings` | the stored keys of the importers |
 | `tools/master` | `file/files` | the project workbook of the full model |
-| `demand/p2x`, `file/files`, `generation/plants`, `market/fuel`, `model`, `policy`, `structure` | `run/queue` | they describe their run options, submit runs or use the run guards |
+| `demand/p2x`, `file/files`, `generation/plants`, `market/day_ahead`, `market/fuel`, `model`, `policy`, `structure` | `run/queue` | they describe their run options, submit runs or use the run guards |
 
 ## 2. Every file and its target
 

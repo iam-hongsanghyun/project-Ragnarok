@@ -14,9 +14,9 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.exchange import Row, Tables, definitions
-from backend.market.structure.stages.market_clock import jobs, routes
-from backend.market.structure.stages.market_clock.parts import resolve
-from backend.market.structure.stages.market_clock.runner import Simulation
+from backend.structure.stages.market_clock import jobs, routes
+from backend.structure.stages.market_clock.parts import resolve
+from backend.structure.stages.market_clock.runner import Simulation
 from backend.tests._market_checks import HOURS, LOAD, load_of, model, stamps_of
 from backend.tests._market_dispatch_case import WORDS
 

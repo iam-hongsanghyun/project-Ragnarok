@@ -23,16 +23,16 @@ from backend.app.outages import samples as outages
 from backend.app.outages import units as chain_outages
 from backend.app.outages.outage_rates import PartialOutages
 from backend.app.session import model_store
-from backend.market.structure.stages.chain import adequacy_loop, ranking, report, settings
 from backend.results.analysis.reliability.convergence import run_convergence_sampling
 from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
+from backend.structure.stages.chain import adequacy_loop, ranking, report, settings
 from backend.tests.app.test_chain_outages import ON, _system
 from backend.tests.app.test_outage_rates import OPTIONS, SCENARIO, _studies
 from backend.tests.app.test_outage_rates import _model as _small
-from backend.tests.market.structure.test_chain_adequacy import _settings
-from backend.tests.market.structure.test_chain_adequacy import _two as _two_units
-from backend.tests.market.structure.test_chain_run import _work, store  # noqa: F401 - store is a fixture
+from backend.tests.structure.test_chain_adequacy import _settings
+from backend.tests.structure.test_chain_adequacy import _two as _two_units
+from backend.tests.structure.test_chain_run import _work, store  # noqa: F401 - store is a fixture
 
 client = TestClient(app)
 Unit = outages.Unit

@@ -41,10 +41,10 @@ from backend.market.policy.support.policy_choice.allocate import Request, Wish, 
 from backend.market.policy.support.policy_choice.outlay import outlay
 from backend.market.policy.support.policy_reach import Certificates, Reach, Subject
 from backend.market.policy.support.policy_rules import blocks_in, rules_of
-from backend.market.structure.stages.market_clock.inputs import check_inputs
-from backend.market.structure.stages.market_clock.parts import Parts
-from backend.market.structure.stages.market_clock.runner import Simulation
-from backend.market.structure.stages.market_clock.store import RunStore, run_path
+from backend.structure.stages.market_clock.inputs import check_inputs
+from backend.structure.stages.market_clock.parts import Parts
+from backend.structure.stages.market_clock.runner import Simulation
+from backend.structure.stages.market_clock.store import RunStore, run_path
 from backend.tests._market_example import actors, dispatch, sheets
 from backend.tests.market.market.test_market_project_finance import LOAN, rule, step, world
 from backend.tests.market.policy.test_market_policies import choose

@@ -146,10 +146,10 @@ _PPA = "Results > Contracts > PPA contract"
 _BID = "Results > Bidding > Bid strategy (market power)"
 _RAMP = "Component > Generation > Plants > Ramp-rate limits"
 _DAY_AHEAD = "Market > Day-ahead > Day-ahead and real time"
-_RISK = "Market > Horizon > Risk (CVaR)"
+_RISK = "Structure > Horizon > Risk (CVaR)"
 _FLEXIBLE = "Component > Demand > Flexible demand > Demand response"
-_SAMPLING = "Market > Horizon > Sampled blocks (or Write sample, for a sample written into the workbook)"
-_ROLLING = "Market > Horizon > Rolling horizon, or in the run setting"
+_SAMPLING = "Structure > Horizon > Sampled blocks (or Write sample, for a sample written into the workbook)"
+_ROLLING = "Structure > Horizon > Rolling horizon, or in the run setting"
 #: Studies that draw outages: block -> its section.
 OUTAGE_STUDIES = {"outageMcConfig": "Outage Monte Carlo", "elccConfig": "ELCC / capacity credit", "convergenceConfig": "Convergence sampling"}
 _OWN_RAMP = "Time units (sheet RAGNAROK_TimeUnits) for each unit, where the unit 'unlimited' says that it has no limit"
@@ -187,7 +187,7 @@ INPUTS: tuple[Input, ...] = (
     Input("samplingConfig", ("blockSize",), "The size of a sampled block (snapshots)", _SAMPLING),
     Input("samplingConfig", ("blockCount",), "The number of sampled blocks", _SAMPLING, _is("mode", "count")),
     Input("samplingConfig", ("gapSnapshots",), "The gap between sampled blocks (snapshots; 0 = none)", _SAMPLING, _is("mode", "gap")),
-    Input("mgaConfig", ("slack",), "The cost slack (share of the least cost, 0 or more: 0.02 = up to 2 % dearer)", "Market > Horizon > Near-optimal (MGA)"),
+    Input("mgaConfig", ("slack",), "The cost slack (share of the least cost, 0 or more: 0.02 = up to 2 % dearer)", "Structure > Horizon > Near-optimal (MGA)"),
     Input("riskPreference", ("alpha",), "The confidence level of the CVaR (0 to 1)", _RISK, switch=""),
     Input("riskPreference", ("omega",), "The weight of the CVaR (0 to 1)", _RISK, switch=""),
     Input("rampConfig", ("rampLimitUp",), "The upward ramp limit (ramp_limit_up, share of the capacity per hour)", _RAMP, None, _OWN_RAMP),

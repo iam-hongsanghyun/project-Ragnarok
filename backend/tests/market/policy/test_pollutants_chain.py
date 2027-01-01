@@ -10,14 +10,14 @@ from typing import Any
 
 import pytest
 
-from backend.market.structure.stages.chain import definition
-from backend.tests.market.structure.test_chain_periods import (
+from backend.structure.stages.chain import definition
+from backend.tests.structure.test_chain_periods import (
     _built,
     _limited,
     _lt_binds,
     _use,
 )
-from backend.tests.market.structure.test_chain_run import store  # noqa: F401
+from backend.tests.structure.test_chain_run import store  # noqa: F401
 
 PER_YEAR = 8760.0 / 24.0
 

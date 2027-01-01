@@ -78,7 +78,7 @@ describe('menu bar and function page visibility', () => {
     'demand/p2x',
     'market/fuel',
     'market/capacity',
-    'structure/day_ahead',
+    'market/day_ahead',
   ];
 
   it('hides fully experimental functions when off and marks them when on', async () => {
@@ -91,7 +91,7 @@ describe('menu bar and function page visibility', () => {
     for (const id of ['market/reserves', 'policy/limits', 'policy/carbon', 'policy/constraints']) expect(offIds).toContain(id);
     // What PyPSA does by itself is open: the horizon of a run, security of the network, its expansion in rounds and its clustering.
     for (const id of ['structure/horizon', 'network/security', 'network/expansion', 'network/reduction']) expect(offIds).toContain(id);
-    expect(viewsOnOffer([], { showExperimental: false }).groups.map((g) => g.id)).toEqual(['file', 'model', 'component', 'market', 'tools', 'run', 'results']);
+    expect(viewsOnOffer([], { showExperimental: false }).groups.map((g) => g.id)).toEqual(['file', 'model', 'component', 'market', 'structure', 'tools', 'run', 'results']);
 
     const onViews = viewsOnOffer([], { showExperimental: true }).groups.flatMap(viewsOf);
     for (const id of FULLY_EXPERIMENTAL) {
@@ -183,9 +183,9 @@ describe('menu bar and function page visibility', () => {
     expect(enabled).toBe(true);
   });
 
-  it('marks every item of the components, market and policy but the ones that are open', () => {
+  it('marks every item of the components, market, policy and structure but the ones that are open', () => {
     const open = FUNCTIONS
-      .filter((f) => /^(component|market)\//.test(f.folder))
+      .filter((f) => /^(component|market|structure)\//.test(f.folder))
       .flatMap((f) => f.items.filter((i) => !isExperimentalItem(f.id, i.id)).map((i) => `${f.id}:${i.id}`));
     expect(open.sort()).toEqual([
       'market/reserves:reserve', 'network/expansion:iterativeExpansion', 'network/reduction:forge:cluster',

@@ -57,7 +57,7 @@ parts = ("backend.run.scenarios", "backend.run.queue", "backend.results", "backe
 assert not [m for m in sys.modules if m.startswith(parts)]
 """
 
-#: The same, but the folder ``backend/market`` is not there. ``model`` is 1 bus, 1 generator at 20 per MWh, 1 load of 50 MW and 24 hours.
+#: The same, but the folders ``backend/market`` and ``backend/structure`` are not there: the stages of ``structure`` use the market. ``model`` is 1 bus, 1 generator at 20 per MWh, 1 load of 50 MW and 24 hours.
 NO_MARKET = """
 import sys
 from importlib.machinery import PathFinder
@@ -66,7 +66,7 @@ from importlib.machinery import PathFinder
 class Without(PathFinder):
     @classmethod
     def find_spec(cls, name, path=None, target=None):
-        return None if (name + ".").startswith("backend.market.") else PathFinder.find_spec(name, path, target)
+        return None if (name + ".").startswith(("backend.market.", "backend.structure.")) else PathFinder.find_spec(name, path, target)
 
 
 sys.meta_path[:] = [Without if f is PathFinder else f for f in sys.meta_path]
@@ -98,11 +98,11 @@ model_store.save_model("no-market", model, filename="a.xlsx")
 server._client = RagnarokClient(Config("http://test", "no-market", 30.0), transport=httpx.ASGITransport(app=app))
 options = {"snapshotStart": 0, "snapshotCount": 24, "snapshotWeight": 1, "dryRun": True}
 assert asyncio.run(queue.submit_solve(scenario={"discountRate": 0.05}, options=options, confirm=True))["status"] == "checked"
-assert not [m for m in sys.modules if m.startswith("backend.market")]
+assert not [m for m in sys.modules if m.startswith(("backend.market", "backend.structure"))]
 """
 
 
-@pytest.mark.parametrize("code", [ALONE, NO_MARKET], ids=["nothing registered", "no market folder"])
+@pytest.mark.parametrize("code", [ALONE, NO_MARKET], ids=["nothing registered", "no market and no structure folder"])
 def test_the_core_starts_and_works_with_nothing_registered(tmp_path: Path, code: str) -> None:
     done = subprocess.run([sys.executable, "-X", "utf8", "-c", code], cwd=REPO_ROOT, capture_output=True, encoding="utf-8",
                           env={**os.environ, "RAGNAROK_DATA_DIR": str(tmp_path)})

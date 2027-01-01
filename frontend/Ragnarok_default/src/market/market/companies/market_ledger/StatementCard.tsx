@@ -1,7 +1,7 @@
 /** What an actor or a parent company received, paid and has at the end of a year, and the payments behind it. */
 import React from 'react';
-import type { RunCardProps } from 'market/structure/stages/market_clock/cards';
-import { RunTable } from 'market/structure/stages/market_clock/RunTable';
+import type { RunCardProps } from 'structure/stages/market_clock/cards';
+import { RunTable } from 'structure/stages/market_clock/RunTable';
 import { getStatements, type Statement, type YearStatements } from './api';
 
 const money = (v: number | null) => (v === null ? '-' : v.toLocaleString('en-US', { maximumFractionDigits: 2 }));

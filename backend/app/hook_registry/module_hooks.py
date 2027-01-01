@@ -277,7 +277,7 @@ def _part_dirs(roots: Iterable[str] | None) -> Iterator[tuple[str, Path]]:
 
 
 def _module_key(package: str) -> str:
-    """``backend.market.structure.stages.chain`` -> ``structure/stages/chain``; ``backend.component.storage.plants`` -> ``storage/plants``."""
+    """``backend.structure.stages.chain`` -> ``structure/stages/chain``; ``backend.component.storage.plants`` -> ``storage/plants``."""
     return "/".join(without_menu_folder(tuple(package.removeprefix("backend.").split(".")))).removeprefix("app/")
 
 

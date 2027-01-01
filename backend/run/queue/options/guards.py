@@ -65,7 +65,7 @@ def window_problem(options: dict[str, Any] | None, model: dict[str, Any] | None 
     opts = options or {}
     rows = len((model or {}).get("snapshots") or [])
     if rows and _num(opts.get("snapshotStart"), 0.0) >= rows:
-        return f"the snapshot window begins at row {opts['snapshotStart']} (snapshotStart, counted from 0), and the model has {rows} snapshots. Set the window in Market > Horizon > Window."
+        return f"the snapshot window begins at row {opts['snapshotStart']} (snapshotStart, counted from 0), and the model has {rows} snapshots. Set the window in Structure > Horizon > Window."
     start, end, count = opts.get("snapshotStart"), opts.get("snapshotEnd"), opts.get("snapshotCount")
     # Same precedence as network.build_network: snapshotCount wins, else end - start.
     if count in (None, ""):
@@ -195,7 +195,7 @@ def start_problems(model: dict[str, Any] | None, scenario: dict[str, Any] | None
         if modes.mga_enabled and (options.get("mgaConfig") or {}).get("slack") not in (None, ""):  # without one: a missing input
             attempt(use("engine.mga_slack"), options["mgaConfig"])
         if extras is not None and extras.risk_alpha is not None and not modes.stochastic.enabled:
-            problems.append("riskPreference (Risk, CVaR) weighs the scenarios of a stochastic run, and stochasticConfig is off. Turn it on in Market > Horizon > Stochastic or leave riskPreference out.")
+            problems.append("riskPreference (Risk, CVaR) weighs the scenarios of a stochastic run, and stochasticConfig is off. Turn it on in Structure > Horizon > Stochastic or leave riskPreference out.")
         attempt(module_hooks.run_guards, module_hooks.RunContext(
             model=model or {}, scenario=scenario, options=options, oo=extras, pathway=modes.pathway, rolling=modes.rolling,
             stochastic=modes.stochastic, sampling=modes.sampling, sclopf_enabled=modes.sclopf_enabled, pf_enabled=modes.pf_enabled,

@@ -2,7 +2,7 @@ import React from 'react';
 import { lineIcon } from 'app/components/lineIcon';
 import type { FunctionMenu } from 'app/shell/tabs/types';
 import { MarketSimulationSection } from './sections/MarketSimulation';
-import { MarketSimView } from 'market/structure/stages/market_clock/MarketSimView';
+import { MarketSimView } from 'structure/stages/market_clock/MarketSimView';
 
 export const menu: FunctionMenu = {
   id: 'market/rules',

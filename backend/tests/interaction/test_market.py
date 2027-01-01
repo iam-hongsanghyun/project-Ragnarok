@@ -521,10 +521,10 @@ def test_stages_leave_the_base_day_as_it_is() -> None:
     """One year of one day in which no one builds, retires, services or offers away from cost: ST gives the base, whatever is planned before it."""
     ways = MIXES[4]
     pytest.importorskip("mago", reason="the stages need the mago power pack")
-    from backend.market.structure.stages.market_clock.inputs import check_inputs
-    from backend.market.structure.stages.market_clock.parts import resolve
-    from backend.market.structure.stages.market_clock.runner import Simulation
-    from backend.market.structure.stages.market_clock.settings import (
+    from backend.structure.stages.market_clock.inputs import check_inputs
+    from backend.structure.stages.market_clock.parts import resolve
+    from backend.structure.stages.market_clock.runner import Simulation
+    from backend.structure.stages.market_clock.settings import (
         deciding,
         missing,
         optimised,

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it } from '@jest/globals';
 import { applyOps } from 'model/editor/sheetOps';
 import type { GridRow } from 'app/types';
 import { click, mount, setValue, settle, stubFetch, type Mounted } from 'app/testing/dom';
-import type { MarketRunDetail } from 'market/structure/stages/market_clock/api';
+import type { MarketRunDetail } from 'structure/stages/market_clock/api';
 import type { FormulaRegistry } from 'market/market/companies/project_finance/api';
 import type { Tariffs } from './api';
 import { GridResultsCard, TariffResultsCard } from './TariffResultsCard';

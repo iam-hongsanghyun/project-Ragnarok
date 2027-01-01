@@ -18,7 +18,7 @@ from backend.run.engine.results.derive_outputs import derive_results_from_output
 from backend.tests.component.demand.test_flex_demand import SNAPS, _model
 from backend.tests.component.demand.test_flex_demand_time import _days, _run
 from backend.tests.component.demand.test_flex_demand_time import _series as _any_series
-from backend.tests.market.structure.test_chain_run import store  # noqa: F401 - a fixture
+from backend.tests.structure.test_chain_run import store  # noqa: F401 - a fixture
 
 WORK = {"name": "job", "kind": "serve", "bus": "b", "p_max_mw": 20, "energy_mwh": 40}
 MOVES = {"name": "move", "kind": "shift", "load": "L", "p_min_mw": 85, "p_max_mw": 115, "energy_mwh": 20}
@@ -274,7 +274,7 @@ def test_a_name_that_holds_nothing_stops_the_run() -> None:
 
 
 def test_every_stage_of_a_chain_holds_it(store: Path) -> None:  # noqa: F811
-    from backend.tests.market.structure.test_chain_reserves import RESERVE, _fleet, _runs
+    from backend.tests.structure.test_chain_reserves import RESERVE, _fleet, _runs
 
     job = {"name": "job", "kind": "serve", "bus": "b", "p_max_mw": 20, "energy_mwh": 200, "per": "day"}
     cut = {"name": "cut", "kind": "reduce", "load": "L", "p_min_mw": 1, "p_max_mw": 5, "cost": 500, "max_calls": 2, "per": "week", "max_call_h": 2}

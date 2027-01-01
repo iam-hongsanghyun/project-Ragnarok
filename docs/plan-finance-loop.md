@@ -40,7 +40,7 @@ Nothing was run except `needed_price`, to check the example of section 3.2.
 | Accounts → risk of not paying | **nothing** | - | - | **Missing** | read |
 | Buyer's risk → loan spread | **nothing**; [`risk.spread_of`](../backend/market/market/companies/project_finance/risk.py) knows the project's own shortfall only | - | - | **Missing.** Contracted income counts as certain | read |
 | Spread → WACC, needed price | [`project.solve_needed`](../backend/market/market/companies/project_finance/project.py), [`cashflow.needed_price`, `wacc`](../backend/market/market/companies/project_finance/cashflow.py) | finance row, policy, contracts, project | `project_finance` rows: needed and expected price, WACC, loan rate, DSCR | Yes | read |
-| WACC → what is built | simulated LT: the actors compare the needed and expected price in `seen`. Optimised LT: [`ways.decide_year`](../backend/market/structure/stages/market_baseline/ways.py) and [`costs.project_cost`](../backend/market/structure/stages/market_baseline/costs.py) | the terms of that year | decisions, then `state_assets`, `state_loans` | Yes, see 1.6 | read |
+| WACC → what is built | simulated LT: the actors compare the needed and expected price in `seen`. Optimised LT: [`ways.decide_year`](../backend/structure/stages/market_baseline/ways.py) and [`costs.project_cost`](../backend/structure/stages/market_baseline/costs.py) | the terms of that year | decisions, then `state_assets`, `state_loans` | Yes, see 1.6 | read |
 | Built → mix | ST days | `state_assets` | `dispatch`, `prices` | Yes, once `online_year` is reached | read |
 | Mix → purchase cost, grid investment | `daily.settle`, `yearly.close` | dispatch, prices, contracts, `state_grid` | `ledger`, `state_accounts`, `state_grid_years` | Yes, but see 1.2 | read |
 
@@ -111,7 +111,7 @@ From [`engine.py`](../backend/run/flow/engine.py) (read):
 
 ### 1.7 The hand-over moment exists
 
-[`runner.py`](../backend/market/structure/stages/market_clock/runner.py): `_year_ends` closes year y, the states are carried, and
+[`runner.py`](../backend/structure/stages/market_clock/runner.py): `_year_ends` closes year y, the states are carried, and
 `_year_begins` of y+1 puts them among the tables it gives to project finance. Today project finance reads only `cash` and `debt`
 from them, for the debt limit. (read)
 
@@ -216,7 +216,7 @@ year repays the account). This changes the ledger, so it is a step of its own (q
 
 **Screen.** Market → Market → Companies: input card "Borrowing rate of actors" with a small chart of the points, and a result card
 "Accounts and rate by year" beside Statements. Both are one line each in
-[`cards.ts`](../frontend/Ragnarok_default/src/market/structure/stages/market_clock/cards.ts).
+[`cards.ts`](../frontend/Ragnarok_default/src/structure/stages/market_clock/cards.ts).
 
 ### (b) The buyer's payment risk in a project's loan
 

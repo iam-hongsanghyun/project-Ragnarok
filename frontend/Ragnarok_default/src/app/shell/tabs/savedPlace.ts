@@ -24,6 +24,9 @@ const OLD_SECTION: Readonly<Record<string, [string, string]>> = {
 /** Every part had a Log page of its own before File, Log showed them all. */
 const OLD_LOG_TABS = LOG_PARTS.map(({ id }) => ({ id, tab: `${id}/log` }));
 
+/** A function that went to another part, by the id it had: that was its tab, and named the key of its open item. */
+const OLD_FUNCTIONS: Readonly<Record<string, string>> = { 'structure/day_ahead': 'market/day_ahead' };
+
 export function stored(key: string): unknown {
   try { return JSON.parse(window.localStorage.getItem(key) ?? 'null'); } catch { return null; }
 }
@@ -41,6 +44,8 @@ export function savedPlace(tab: WorkspaceTab): Place {
   if (name === 'screening') return { tab: 'Siting', set: [['ui:siting:view', 'screening']] };
   const log = OLD_LOG_TABS.find((l) => l.tab === name);
   if (log) return { tab: 'file/log', set: [[LOG_PART_KEY, log.id]] };
+  const moved = OLD_FUNCTIONS[name];
+  if (moved) return placeOfItem(String(stored(`ui:menu:${name}`)), moved) ?? placeOfFunction(moved)!;
   if (OLD_SECTION[name]) {
     const [key, first] = OLD_SECTION[name];
     return placeOfItem(String(stored(key))) ?? placeOfItem(first)!;
@@ -79,4 +84,4 @@ export function placeOfFunction(id: string): Place | null {
 
 export const isKnownTab = (tab: WorkspaceTab): boolean => tab === 'Welcome' || functionOfTab(tab) !== undefined;
 /** Tabs an embedding host may name: every built-in one, and the old ones. */
-export const NAVIGABLE_TABS: readonly string[] = ['Welcome', 'Market', 'PostAnalysis', 'Screening', 'P2X', ...OLD_LOG_TABS.map((l) => l.tab), ...FUNCTIONS.flatMap(tabsOf)];
+export const NAVIGABLE_TABS: readonly string[] = ['Welcome', 'Market', 'PostAnalysis', 'Screening', 'P2X', ...OLD_LOG_TABS.map((l) => l.tab), ...Object.keys(OLD_FUNCTIONS), ...FUNCTIONS.flatMap(tabsOf)];

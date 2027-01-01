@@ -15,11 +15,11 @@ from typing import Any
 
 import pandas as pd
 
-from backend.market.structure.stages.chain import paths, settings
 from backend.run.engine.results import run_pypsa
-from backend.tests.market.structure import test_chain_run, test_chain_stages
-from backend.tests.market.structure.test_chain_paths import SCENARIO, _energy
-from backend.tests.market.structure.test_chain_run import _chain, store
+from backend.structure.stages.chain import paths, settings
+from backend.tests.structure import test_chain_run, test_chain_stages
+from backend.tests.structure.test_chain_paths import SCENARIO, _energy
+from backend.tests.structure.test_chain_run import _chain, store
 
 __all__ = ["BASE", "END", "HALF", "MID", "ROLLING", "SCENARIO", "STAMPS", "START", "STEP4", "TWO", "_built", "_capacity", "_chain", "_cost", "_energy", "_limit_plan", "_lt",
            "_model", "_mt", "_pathway", "_prepared", "_run", "_sized", "_storage_plan", "_total", "_work", "_years", "store"]

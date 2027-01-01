@@ -16,7 +16,7 @@ Algorithm:
 Rolling windows: each window gets what is left of Q and T, times its hours over the hours left in the year, so the year as a whole keeps both. A
 real-time
 interval uses what its day-ahead window has left (:class:`backend.run.engine.rolling.Share`). A window that follows a plan of the MT stage
-(:mod:`backend.market.structure.stages.chain.paths`, names ``<contract> maximum <year>`` and ``<contract> take <year>``)
+(:mod:`backend.structure.stages.chain.paths`, names ``<contract> maximum <year>`` and ``<contract> take <year>``)
 is guided by the plan's price instead, and may still never pass Q. The payment is computed once, from what the whole year used.
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ import xarray as xr
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use as from_table
-from backend.market.structure.stages.chain import paths as chain_paths
+from backend.structure.stages.chain import paths as chain_paths
 
 from .contracts import NONE, SHEET, Term, fuel_use
 from .plan import FuelPlan

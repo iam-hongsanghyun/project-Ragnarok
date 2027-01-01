@@ -5,7 +5,7 @@
 import React from 'react';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { usePersistedState } from 'app/hooks/usePersistedState';
-import { setsOf, withSets, type MarketSettings } from 'market/structure/stages/market_clock/api';
+import { setsOf, withSets, type MarketSettings } from 'structure/stages/market_clock/api';
 import { Fold, OtherRows } from 'market/market/rules/market_rules/MarketRulesCard';
 import { removeRows, rowsOf, text, type OnEdit, type Row, type Sheets as Model } from 'market/market/rules/market_rules/ruleEdits';
 import { getFormulas, type FormulaRegistry } from 'market/market/companies/project_finance/api';

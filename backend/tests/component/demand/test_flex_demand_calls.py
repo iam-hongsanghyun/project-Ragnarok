@@ -156,7 +156,7 @@ def test_force_lp_relaxes_the_calls_and_says_so() -> None:
 def test_a_chain_keeps_the_calls_in_st(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.app.session import session_store
     from backend.results.results.history import run_store
-    from backend.tests.market.structure import test_chain_run as chain
+    from backend.tests.structure import test_chain_run as chain
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")

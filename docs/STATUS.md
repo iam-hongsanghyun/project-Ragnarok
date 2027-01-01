@@ -189,7 +189,7 @@ Seen in this run (not defects):
 
 ## 6. Findings from the check on model S
 
-Compared with the answer of solving the whole in one go (`backend/tests/market/structure/test_chain_model_s.py`, about 6 minutes).
+Compared with the answer of solving the whole in one go (`backend/tests/structure/test_chain_model_s.py`, about 6 minutes).
 
 | Stage | Result |
 |---|---|

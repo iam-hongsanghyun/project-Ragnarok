@@ -18,7 +18,7 @@ retirement-16	run/engine/network	run/engine/results	fom of a period -> fixedCost
 retirement-17	run/engine/network	run/engine/results	fom of the periods -> fixedCostHorizon	run/engine/results/stat_metrics.py:236	yes	yes	no: a run result has one door	no: covered by the list rows
 retirement-18	app/retirement	structure/stages/chain	LT closings and kept MW -> ST run and chain cost	app/retirement/units.py:200	yes	yes	no: a run result has one door	no: covered by the list rows
 retirement-19	structure/stages/chain	structure/stages/chain	stored LT closings -> ST again	app/retirement/units.py:200	yes	no: one value only	no: a run result has one door	no: covered by the list rows
-retirement-20	structure/stages/chain	app/exchange	LT capacities -> generators.p_nom	market/structure/stages/chain/routes.py:363	yes	no: one value only	no: same route behind the tool	yes
-retirement-21	structure/stages/chain	structure/stages/chain	LT periods: fixedCost, gone -> each year's run and the report	market/structure/stages/chain/report.py:139	yes	yes	no: a run result has one door	yes
+retirement-20	structure/stages/chain	app/exchange	LT capacities -> generators.p_nom	structure/stages/chain/routes.py:363	yes	no: one value only	no: same route behind the tool	yes
+retirement-21	structure/stages/chain	structure/stages/chain	LT periods: fixedCost, gone -> each year's run and the report	structure/stages/chain/report.py:139	yes	yes	no: a run result has one door	yes
 retirement-22	structure/stages/market_clock	market/companies	retire_year -> ledger and retirements	market/market/companies/market_ledger/yearly.py:94	yes	no: one value only	no: a run result has one door	yes
-retirement-23	app/exchange	structure/stages/market_clock	build_year, lifetime -> opening fleet	market/structure/stages/market_clock/state.py:55	yes	no: one value only	no: a run result has one door	yes
+retirement-23	app/exchange	structure/stages/market_clock	build_year, lifetime -> opening fleet	structure/stages/market_clock/state.py:55	yes	no: one value only	no: a run result has one door	yes

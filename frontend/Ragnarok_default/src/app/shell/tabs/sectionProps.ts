@@ -42,7 +42,7 @@ import type { Limits } from 'app/project_settings/logic/limits';
 import type { ModuleConfigKey, ModuleConfigs } from 'app/project_settings/logic/moduleConfigs';
 import type { Thresholds } from 'app/project_settings/logic/thresholds';
 import type { ForgeViewProps } from 'tools/forge/ForgeView';
-import type { MarketSimViewProps } from 'market/structure/stages/market_clock/MarketSimView';
+import type { MarketSimViewProps } from 'structure/stages/market_clock/MarketSimView';
 import type { QueueViewProps } from 'run/queue/QueueView';
 import type { FileToolbarProps } from 'file/files/project_file/FileToolbar';
 import type { ExternalModulesApi } from './external/useExternalModules';

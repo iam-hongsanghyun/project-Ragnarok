@@ -97,9 +97,9 @@ frontend/Ragnarok_default/src/
   model/                     build, check, editor (grid, sld, piecewise), time.
   component/                 network: reduction, line_rating, security, outages, expansion. generation, storage: plants, outages, retirement,
                              expansion. renewables: siting (with screening) and the same. demand: forecast, flexible, ev, p2x. composites.
-  market/market/             fuel, rules, companies, reserves, capacity, contracts.
+  market/market/             fuel, rules, companies, reserves, capacity, contracts, day_ahead.
   market/policy/             carbon, limits, support, constraints.
-  market/structure/          horizon (window, pathway, rolling, sampling, stochastic), stages (chain, market simulation), day_ahead.
+  structure/                 horizon (window, pathway, rolling, sampling, stochastic), stages (chain, market simulation).
   tools/                     data (importers), forge, master.
   run/                       queue (with options), scenarios.
   results/results/           history, reporting, analytics: dashboard/ (grid and presets), cards/, comparison/, logic/, api/.
@@ -462,8 +462,8 @@ in place. Used by both `BuildView` and `ModelView` for per-sheet CSV imports.
 
 **File:** `app/shell/MenuBar.tsx`, with `app/shell/PopupMenu.tsx`, `app/shell/FunctionPage.tsx` and `app/shell/tabs/`
 
-The menu bar is the folder tree of `src`: one menu for each of the seven groups, in it the parts of the group (`tabs/parts.ts`: order and
-names), and one entry for each function folder. File, Model, Tools and Run have no parts and open their functions directly; a part unfolds its functions
+The menu bar is the folder tree of `src`: one menu for each of the eight groups, in it the parts of the group (`tabs/parts.ts`: order and
+names), and one entry for each function folder. File, Model, Structure, Tools and Run have no parts and open their functions directly; a part unfolds its functions
 in the same menu. Training, Plugins and Settings have an entry of their own at the right.
 
 - A function states its entry itself, in the `menu.tsx` of its folder: id, folder, name, hint, icon and its items. An item is a whole view (`tab`,

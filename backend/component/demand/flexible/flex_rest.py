@@ -1,4 +1,4 @@
-r"""What flexible demand has done so far, for a new MT plan over the rest of a rolling run (:mod:`backend.market.structure.stages.chain.mt_update`).
+r"""What flexible demand has done so far, for a new MT plan over the rest of a rolling run (:mod:`backend.structure.stages.chain.mt_update`).
 
 :func:`so_far` reads the results of the windows before snapshot :math:`t_0`; :class:`Rest` is what the build of the new run knows of one resource.
 

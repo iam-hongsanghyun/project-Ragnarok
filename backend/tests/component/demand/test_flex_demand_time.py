@@ -12,9 +12,9 @@ import pytest
 from fastapi import HTTPException
 
 from backend.component.demand.flexible import flex
-from backend.market.structure.stages.chain import figures
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
+from backend.structure.stages.chain import figures
 from backend.tests.component.demand.test_flex_demand import CUT, JOB, MOVE, PRICES, SNAPS, _model
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
@@ -231,7 +231,7 @@ def test_a_chain_paces_work_by_its_plan(tmp_path: Path, monkeypatch: pytest.Monk
     """MT plans the 2,000 MWh of work into the first 100 hours, where the load is low, and ST follows it: the cost of one solve of the whole run."""
     from backend.app.session import session_store
     from backend.results.results.history import run_store
-    from backend.tests.market.structure import test_chain_run as chain
+    from backend.tests.structure import test_chain_run as chain
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")

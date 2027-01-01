@@ -4,8 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { ReserveConfig, ReserveRegionResult, ReserveResult, StochasticConfig, WorkbookModel } from 'app/types';
 import { ReserveSection } from '../sections/Reserve';
 import { regionColumns, regionNames, setRegion } from '../sections/Regions';
-import { defaultPathwayConfig } from 'market/structure/horizon/logic/pathway';
-import { defaultRollingConfig } from 'market/structure/horizon/logic/rolling';
+import { defaultPathwayConfig } from 'structure/horizon/logic/pathway';
+import { defaultRollingConfig } from 'structure/horizon/logic/rolling';
 import { buildScenarioPreset } from 'run/scenarios/logic/scenarios';
 import { ReserveCard } from './ReserveCard';
 

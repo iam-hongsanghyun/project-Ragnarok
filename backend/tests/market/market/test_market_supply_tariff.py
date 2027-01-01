@@ -10,10 +10,10 @@ from backend.app.exchange import ExchangeError, Row, Tables, run_part
 from backend.market.market.companies import market_ledger
 from backend.market.market.companies.market_ledger.book import net_payments
 from backend.market.market.contracts.tariff_rules import Found, lacking
-from backend.market.structure.stages.market_clock import seen
-from backend.market.structure.stages.market_clock.inputs import check_inputs
+from backend.structure.stages.market_clock import seen
+from backend.structure.stages.market_clock.inputs import check_inputs
 from backend.tests._market_example import sheets
-from backend.tests.market.structure.test_market_clock import SETTINGS, _go, _rows
+from backend.tests.structure.test_market_clock import SETTINGS, _go, _rows
 
 RULE: Row = {"seller": "Seller", "costs": "purchases", "margin": 0, "energy_share": 1, "follow": 1, "recover_years": 1}
 

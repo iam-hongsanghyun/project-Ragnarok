@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { SliceNetworkPanel } from './SliceNetworkPanel';
 import { MergeNetworkPanel, parseSkipList } from 'model/build/MergeNetworkPanel';
 import { WriteSamplePanel, sampleInputError } from 'model/time/WriteSamplePanel';
-import { defaultSamplingConfig } from 'market/structure/horizon/logic/sampling';
+import { defaultSamplingConfig } from 'structure/horizon/logic/sampling';
 import type { SamplingConfig } from 'app/types';
 import { button, click, mount, setValue, stubFetch, type Mounted } from 'app/testing/dom';
 

@@ -1,7 +1,7 @@
 """The settings of a stochastic run (``options.stochasticConfig``): scenarios with a probability and their overrides.
 
 The engine reads them, because they decide the shape of the problem. What it does with the scenarios (the overrides, the results of each) is in
-:mod:`backend.market.structure.horizon.stochastic`.
+:mod:`backend.structure.horizon.stochastic`.
 """
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def is_scenario_invariant(attribute: str) -> bool:
 
 
 def _refused(where: str, why: str) -> HTTPException:
-    return HTTPException(status_code=400, detail=f"Stochastic {where}: {why}. Enter it in Market > Horizon > Stochastic.")
+    return HTTPException(status_code=400, detail=f"Stochastic {where}: {why}. Enter it in Structure > Horizon > Stochastic.")
 
 
 def parse_stochastic_config(raw: dict[str, Any] | None) -> StochasticConfig:

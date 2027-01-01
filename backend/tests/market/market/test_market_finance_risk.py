@@ -35,8 +35,8 @@ from backend.market.market.companies.project_finance.risk import (
     shortfall_chance,
 )
 from backend.market.policy.support.market_policies import view as policies_view
-from backend.market.structure.stages.market_baseline.costs import project_cost
 from backend.paths import REPO_ROOT
+from backend.structure.stages.market_baseline.costs import project_cost
 from backend.tests.market.market.test_market_project_finance import (
     POLICIES,
     decide,

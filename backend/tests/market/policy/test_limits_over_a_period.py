@@ -100,7 +100,7 @@ def test_day_ahead_and_real_time_keep_the_limits_of_a_period() -> None:
 
 def test_a_stretch_of_the_market_simulation_gets_its_share_of_the_year() -> None:
     """Half of the 24 hours, solved in windows of 6: coal may give 600 MWh in the 24 hours, so 600 * 12 / 24 = 300 in these."""
-    from backend.market.structure.stages.market_optimise import st
+    from backend.structure.stages.market_optimise import st
     from backend.tests._market_dispatch_case import case, step_of
 
     units = [{"name": "coal", "carrier": "coal", "p_nom": 100, "marginal_cost": 10}, {"name": "gas", "p_nom": 100, "marginal_cost": 50}]

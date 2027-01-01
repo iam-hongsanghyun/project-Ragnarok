@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { COMPOSITES_TABS } from 'app/composites/menuItem';
 import { EXPANSION_PLACES } from 'app/expansion/places';
-import { HOME_LABEL } from 'market/structure/stages/market_clock/cards';
+import { HOME_LABEL } from 'structure/stages/market_clock/cards';
 import { OPERATIONS } from 'tools/forge/operations';
 import { MOVED_TOOLS } from './movedTools';
 import { TUTORIALS } from 'training/logic/catalog';
@@ -27,8 +27,8 @@ describe('the folders and the menu', () => {
 
   it('has the groups and their parts in order, and a folder for each', () => {
     expect(GROUPS.map((g) => [g.label, ...g.parts.map((p) => p.label)])).toEqual([
-      ['File'], ['Model'], ['Component', 'Network', 'Generation', 'Renewables', 'Storage', 'Demand'], ['Market', 'Market', 'Policy', 'Structure'],
-      ['Tools'], ['Run'], ['Results', 'Results', 'Analysis'],
+      ['File'], ['Model'], ['Component', 'Network', 'Generation', 'Renewables', 'Storage', 'Demand'], ['Market', 'Market', 'Policy'],
+      ['Structure'], ['Tools'], ['Run'], ['Results', 'Results', 'Analysis'],
     ]);
     expect(single.map((v) => v.label)).toEqual(['Training', 'Plugins', 'Settings']);
     expect(folders('.')).toEqual(['app', ...GROUPS.map((g) => g.id), ...RIGHT_PARTS].sort());
@@ -59,10 +59,11 @@ describe('the folders and the menu', () => {
     for (const f of FUNCTIONS) expect(fs.readFileSync(path.join(SRC, f.folder, 'menu.tsx'), 'utf8')).toMatch(new RegExp(`id: '${f.id}',\\s+folder: '${f.folder}',`));
   });
 
-  it('opens the functions of File, Model, Tools and Run directly, and the composites of every kind below the parts of Component', () => {
+  it('opens the functions of File, Model, Structure, Tools and Run directly, and the composites of every kind below the parts of Component', () => {
     const named = Object.fromEntries(groups.map((g) => [g.id, g.views.map((v) => v.label)]));
     expect(named).toEqual({
       file: ['Files', 'Log'], model: ['Build', 'Check', 'Editor', 'Time'], component: ['All composites'], market: [],
+      structure: ['Horizon', 'Stages'],
       tools: ['Data', 'Forge', 'Master model'], run: ['Queue', 'Scenarios', 'Flow'], results: [],
     });
   });
@@ -108,7 +109,7 @@ describe('the folders and the menu', () => {
     };
     const drawn = files.flatMap((f) => named(/(?:<|\bCard: )([A-Z]\w+)\b/g, f).map((name) => ({ at: f, what: `${source(name, f)}#${name}` })));
     const sections = files.filter((f) => f.endsWith('/menu.tsx')).flatMap((f) => named(/<([A-Z]\w+) \{\.\.\.p\}/g, f).map((name) => `${source(name, f)}#${name}`));
-    const market = 'market/structure/stages/market_clock/cards.ts';
+    const market = 'structure/stages/market_clock/cards.ts';
     const cards = named(/\bCard: ([A-Z]\w+)(?= \})/g, market).map((name) => `${source(name, market)}#${name}`);
     expect(sections.length).toBeGreaterThan(0);
     expect(cards.length).toBeGreaterThan(0);

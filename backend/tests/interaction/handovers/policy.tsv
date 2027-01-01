@@ -15,12 +15,12 @@ policy-13	policy/constraints	run/engine	RAGNAROK_CustomDSL -> limit, flat share 
 policy-14	policy/constraints	run/engine	run setting constraints: co2_cap	backend/market/policy/constraints/hooks.py:94	yes	yes	no	no
 policy-15	policy/limits	run/engine	RAGNAROK_PeriodBudgets, single run and windows	backend/market/policy/limits/hooks.py:47	yes	yes	no	no
 policy-16	policy/limits	run/engine	RAGNAROK_CarrierOutputCap	backend/market/policy/limits/hooks.py:43	yes	yes	no	no
-policy-17	policy/support	structure/stages/market_dispatch	RAGNAROK_SimPolicies carbon_price, switched on and off	backend/market/structure/stages/market_dispatch/supply.py:42	yes	yes	yes	no
+policy-17	policy/support	structure/stages/market_dispatch	RAGNAROK_SimPolicies carbon_price, switched on and off	backend/structure/stages/market_dispatch/supply.py:42	yes	yes	yes	no
 policy-18	policy/support	structure/stages/market_dispatch	carbon_free_benchmark, carbon_paid_share	backend/market/policy/carbon/carbon.py	yes	yes	no	no
 policy-19	policy/support	structure/stages/market_dispatch	rec_price, rec_weight: no change of an offer	backend/market/policy/support/policy_reach.py	yes	yes	no	no
 policy-20	policy/support	market/companies/market_ledger	certificates, allowances, contracts paid = received	backend/market/market/companies/market_ledger/daily.py:36	no: needs a market run (market topic)	no	no	no
 policy-21	policy/support	market/companies/project_finance	subsidies, loans, grants, tax in a project	backend/market/market/companies/project_finance/inputs.py:14	no: needs projects (market topic)	no	no	no
 policy-22	run/engine/emission_charges	analysis/bidding, analysis/prices, market/rules, market/fuel	price added to the marginal cost of a study	backend/results/analysis/bidding/merchant.py:257	no: each study is its own mode or model (market, fuel topics)	no	no	no
-policy-23	run/engine/emission_charges	structure/day_ahead, structure/horizon/stochastic	carbon cost of a day-ahead or scenario run	backend/market/structure/day_ahead/results.py:58	no: no light case	no	no	no
-policy-24	policy/limits, policy/carbon	structure/stages/chain	budgets and price of a chain over periods	backend/market/structure/stages/chain/pathway.py:280	no: needs a chain (LT-MT-ST)	no	no	no
+policy-23	run/engine/emission_charges	market/day_ahead, structure/horizon/stochastic	carbon cost of a day-ahead or scenario run	backend/market/market/day_ahead/results.py:58	no: no light case	no	no	no
+policy-24	policy/limits, policy/carbon	structure/stages/chain	budgets and price of a chain over periods	backend/structure/stages/chain/pathway.py:280	no: needs a chain (LT-MT-ST)	no	no	no
 policy-25	policy/constraints/control_panel	run/engine	attributes switched off at submit	backend/market/policy/constraints/control_panel/hooks.py:57	no: the base has no ramp or commitment (plants topic)	no	no	no

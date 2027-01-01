@@ -363,7 +363,7 @@ const DEFAULT_EXPERIMENTAL_CONFIG: ExperimentalConfig = {
     },
     {
       id: 'structure-day-ahead',
-      function: 'structure/day_ahead',
+      function: 'market/day_ahead',
       items: ['dayAhead'],
       label: 'Day-ahead and real time',
       reason: 'The day-ahead plan against real time is not yet user-confirmed.',

@@ -7,7 +7,7 @@ import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } fro
 import type { AppSettings } from 'app/project_settings/logic/types';
 import { readCustomDslFromModel } from 'market/policy/constraints/logic/custom';
 import type { ShownRun } from 'results/results/analytics/useShownRun';
-import { normalizeRollingConfig } from 'market/structure/horizon/logic/rolling';
+import { normalizeRollingConfig } from 'structure/horizon/logic/rolling';
 import { readCarbonLibraryFromModel } from 'market/policy/carbon/carbon_pricing/logic/carbonLibrary';
 import { readScenarioCatalogFromModel } from 'run/scenarios/logic/scenarios';
 import type { RunControls } from 'run/scenarios/useRunControls';

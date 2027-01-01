@@ -443,7 +443,7 @@ SETTING_OF: dict[str, str] = {name: function for function, names in {
     "rollingTerminalSocPenalty rollingWindowMode rollingLookaheadDays pathwayConfig twoStage stochasticConfig riskPreference", "model/time": "samplingConfig",
     "model/check": "limitMatrixBranches cycleBasisMethod", "network/expansion": "transmissionLosses iterativeExpansion", "network/security": "securityConstrainedConfig contingencyConfig networkConfig",
     "generation/plants": "linearizedUnitCommitment committableBigM rampConfig cofiringConfig", "model/editor": "piecewiseOptions", "analysis/reliability": "adequacyReadout outageMcConfig correlatedSamplingConfig "
-    "elccConfig convergenceConfig", "app/outages": "", "demand/flexible": "flexDemandFixed demandResponseConfig", "market/reserves": "reserveConfig", "structure/day_ahead": "dayAheadConfig",
+    "elccConfig convergenceConfig", "app/outages": "", "demand/flexible": "flexDemandFixed demandResponseConfig", "market/reserves": "reserveConfig", "market/day_ahead": "dayAheadConfig",
     "app/retirement": "retirementConfig", "market/capacity": "capacityMarketConfig", "market/rules": "marketSimConfig", "analysis/company": "essConfig assetSwapConfig limitEssSteps ownerColumn",
     "app/finance": "financeConfig limitFinanceYears", "analysis/prices": "lmpDecompositionConfig", "analysis/bidding": "merchantConfig bidStrategyConfig limitBidSteps", "analysis/contracts": "ppaConfig",
     "policy/constraints": "constraints", "run/queue": "queuePollSeconds", "run/scenarios": "loadShedding loadSheddingCost", "app/journal": "limitJournalEntries limitJournalMb limitUndoSteps",

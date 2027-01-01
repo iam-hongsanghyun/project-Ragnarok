@@ -51,7 +51,7 @@ Algorithm:
     come back. Overlapping rows are re-solved by the next window and counted only once they are committed.
 
     A limit that has a plan in ``RAGNAROK_ChainPaths`` follows it instead of the hour share, with the same running total
-    ``U`` (:mod:`backend.market.structure.stages.chain.paths`).
+    ``U`` (:mod:`backend.structure.stages.chain.paths`).
 
 In a pathway (multi-period) run a row holds for the periods with snapshots in its dates, narrowed by ``investment_period``
 (:mod:`.investment_periods` has the equation); a stochastic run keeps every limit in each scenario
@@ -72,8 +72,8 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use as from_table
-from backend.market.structure.stages.chain import paths as chain_paths
 from backend.run.engine.rolling import Share
+from backend.structure.stages.chain import paths as chain_paths
 
 from .shares import use_on, window_share
 

@@ -116,7 +116,7 @@ class Functions:
         return self.of_file(inspect_file(fn))
 
     def of_place(self, text: str) -> str:
-        """``Structure / Day-ahead`` of the tables in section 3 of the map -> ``structure/day_ahead``. The first place named counts."""
+        """``Structure / Day-ahead`` of the tables in section 3 of the map -> ``market/day_ahead``. The first place named counts."""
         text = re.split(r"[;:(]", re.sub(r"\[.*?\]\(.*?\)", "", text).replace("opened from ", ""))[0].strip()
         part, _, name = text.partition("/")
         part = part.split(",")[0].strip().lower().replace(" ", "_")

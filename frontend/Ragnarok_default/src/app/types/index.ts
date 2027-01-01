@@ -1589,7 +1589,7 @@ export interface CapacityMarketResult {
 }
 
 /** Backend result block for operating-reserve co-optimization. */
-/** What two solves of the same rows, day-ahead and real time, cost and paid (backend/market/structure/day_ahead/results.py). */
+/** What two solves of the same rows, day-ahead and real time, cost and paid (backend/market/market/day_ahead/results.py). */
 export interface DayAheadResult {
   rows: number;
   realTimeSolves: number;

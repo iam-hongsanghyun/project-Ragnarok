@@ -24,7 +24,7 @@ TABLE_FILE = REPO_ROOT / 'backend' / 'app' / 'hook_registry' / 'table.py'
 LOADS_BY_VARIABLE = {
     'backend/app/hook_registry/module_hooks.py': 'finds every hooks.py by scan',
     'backend/app/hook_registry/table.py': 'the table itself',
-    'backend/market/structure/stages/market_clock/parts.py': 'the connections of a market run; an environment variable can name a function outside this repository',
+    'backend/structure/stages/market_clock/parts.py': 'the connections of a market run; an environment variable can name a function outside this repository',
 }
 
 
@@ -91,7 +91,7 @@ def test_an_unknown_name_says_where_the_table_is():
 
 
 def test_the_table_reads_the_place_at_every_call(monkeypatch):
-    from backend.market.structure.horizon.stochastic import scenarios
+    from backend.structure.horizon.stochastic import scenarios
     monkeypatch.setattr(scenarios, 'apply_scenarios', 'replaced')
     assert use('stochastic.apply_scenarios') == 'replaced'
 
@@ -204,7 +204,7 @@ def test_a_name_of_the_table_counts_in_the_import_graph_as_its_import_did(tmp_pa
 
 def test_names_follow_the_scheme():
     places = {
-        'backend.market.structure.horizon.stochastic.scenarios:apply_scenarios': 'stochastic.apply_scenarios',
+        'backend.structure.horizon.stochastic.scenarios:apply_scenarios': 'stochastic.apply_scenarios',
         'backend.component.generation.outages.routes': 'outages_generation.routes',
         'backend.app.outages:PartialOutages': 'outages_app.PartialOutages',
         'backend.app.outages.outage_rates:PartialOutages': 'outages_app.outage_rates_PartialOutages',

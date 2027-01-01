@@ -32,7 +32,7 @@ Algorithm:
 **Units whose size is fixed** stand on both sides of the requirement. They change neither what is built nor the price. They are counted so that the
 requirement is the whole one, and because they are paid too.
 
-**With the reliability target of the chain** (requirement ``target``) no second row is added. The row of :mod:`backend.market.structure.stages.chain.adequacy_loop` holds only the
+**With the reliability target of the chain** (requirement ``target``) no second row is added. The row of :mod:`backend.structure.stages.chain.adequacy_loop` holds only the
 units LT can size, because fixed ones add the same number to both sides, so its dual already is the price. The requirement shown adds the fixed units
 back, with PASA's credits.
 

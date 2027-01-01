@@ -92,9 +92,9 @@ pypsa_gui/
 │   ├── model/                       editor, build, time, files, check
 │   ├── network/                     reduction, line_rating, security, expansion
 │   ├── generation/ renewables/ demand/    plants, siting, flexible demand, EVs, power-to-X, …
-│   ├── market/                      fuel, rules, companies, reserves, capacity, contracts
+│   ├── market/                      fuel, rules, companies, reserves, capacity, contracts, day_ahead
 │   ├── policy/                      carbon, limits, support, constraints
-│   ├── structure/                   horizon, stages (the chain and the market simulation), day_ahead
+│   ├── structure/                   horizon, stages (the chain and the market simulation)
 │   ├── run/                         scenarios, queue, flow (experimental graphical scenario tree)
 │   │   └── engine/                  PyPSA reference engine (the only backend today)
 │   │       ├── adapter.py           PypsaBackend — implements the Backend protocol
@@ -956,7 +956,7 @@ or remote deployment must gate install behind auth/sandboxing.
 
 ## 10. The menu bar and external modules
 
-The menu bar is the folder tree of the screen: one menu for each of the seven groups (`src/<group>/`), in it the parts of the
+The menu bar is the folder tree of the screen: one menu for each of the eight groups (`src/<group>/`), in it the parts of the
 group, and one entry for each function folder. A function states its entry in the `menu.tsx` of its folder (name, hint, icon, items: whole views or sections);
 `src/app/shell/tabs/registry.ts` lists them, `parts.ts` holds the order of the groups and parts, and a test compares both with the folders. There is no
 "core tab" and no "module tab": every function is always in its menu. The table of the parts and the files is in

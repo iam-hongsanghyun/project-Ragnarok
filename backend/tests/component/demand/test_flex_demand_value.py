@@ -188,9 +188,9 @@ def test_a_run_without_flexibility_in_windows_with_sites_and_old_settings() -> N
 
 def test_new_plans_during_st_keep_the_schedule_of_the_whole_run(monkeypatch: pytest.MonkeyPatch) -> None:
     """160 MWh of work at 20 MW from hour 6 on: hours 6 to 13, in windows of 6 hours. A new MT that worked it out again would do all of it once more after its start."""
-    from backend.tests.market.structure.test_chain_update_state import EVERY, _at, _chain
-    from backend.tests.market.structure.test_chain_update_state import PRICES as BY_HOUR
-    from backend.tests.market.structure.test_chain_update_state import _model as by_hour
+    from backend.tests.structure.test_chain_update_state import EVERY, _at, _chain
+    from backend.tests.structure.test_chain_update_state import PRICES as BY_HOUR
+    from backend.tests.structure.test_chain_update_state import _model as by_hour
 
     job = {**JOB, "p_min_mw": 0, "energy_mwh": 160, "start": _at(6), "end": _at(22)}
     st, mts = _chain(monkeypatch, by_hour(job, {**MOVE, "energy_mwh": 100}, prices=BY_HOUR[:24]), step=3, window=6, options={"flexDemandFixed": True}, **EVERY)

@@ -153,10 +153,10 @@ def test_derive_equals_fresh_solve_for_pathway_outputs(kind: str) -> None:
     """Re-baselined for P28: multi-period outputs used to raise ("Multi-period ... not supported",
     the browser derived them). Rows keyed on (period, timestep) now rebuild the network, and the
     derived payload equals the solve's - the same identity the single-period cases pin."""
-    from backend.tests.market.structure.test_pathway_storage import (
+    from backend.tests.structure.test_pathway_storage import (
         _OPTIONS as PATHWAY_OPTIONS,
     )
-    from backend.tests.market.structure.test_pathway_storage import (
+    from backend.tests.structure.test_pathway_storage import (
         _model as pathway_model,
     )
 
@@ -194,10 +194,10 @@ def test_store_carrier_label_matches_between_solve_and_rebuild_on_a_non_ac_bus()
 def test_derive_rebuilds_a_bare_pathway_config_from_the_rows_and_the_stored_weights() -> None:
     """Outputs with a ``period`` column and no stored options still derive: the periods come from the rows and
     their weights from the model's RAGNAROK_PathwayPeriods sheet (D19: never an invented 1.0)."""
-    from backend.tests.market.structure.test_pathway_storage import (
+    from backend.tests.structure.test_pathway_storage import (
         _OPTIONS as PATHWAY_OPTIONS,
     )
-    from backend.tests.market.structure.test_pathway_storage import (
+    from backend.tests.structure.test_pathway_storage import (
         _model as pathway_model,
     )
 

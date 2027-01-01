@@ -12,7 +12,7 @@ const keep = (key: string, value: unknown) => window.localStorage.setItem(key, J
 
 /** The sections of the old Settings, Market & Policy and Post-analysis, with the function that shows each today. */
 const SETTINGS: Record<string, string> = {
-  scenarios: 'run/scenarios', window: 'structure/horizon', planning: 'structure/horizon', rolling: 'structure/horizon', dayAhead: 'structure/day_ahead',
+  scenarios: 'run/scenarios', window: 'structure/horizon', planning: 'structure/horizon', rolling: 'structure/horizon', dayAhead: 'market/day_ahead',
   retirement: 'generation/retirement', capacityMarket: 'market/capacity', demandResponse: 'demand/flexible', evFleets: 'demand/ev',
   stochastic: 'structure/horizon', sclopf: 'network/security', riskTwoStage: 'structure/horizon', iterativeExpansion: 'network/expansion', cofiring: 'generation/plants',
   reserve: 'market/reserves', outageMc: 'analysis/reliability', correlatedSampling: 'analysis/reliability', ramp: 'generation/plants', elcc: 'analysis/reliability',
@@ -98,6 +98,21 @@ describe('the old tabs', () => {
     expect(savedPlace('Forge')).toEqual({ tab: 'Forge', set: [] });
     expect(savedPlace('Settings')).toEqual({ tab: 'Settings', set: [] });
     expect(savedPlace('someModule')).toEqual({ tab: 'someModule', set: [] });
+  });
+});
+
+describe('Day-ahead, before it went from Structure to Market', () => {
+  it.each(['structure/day_ahead', 'Structure/Day_Ahead'])('a project saved on %s opens it in its new place, once', (tab) => {
+    keep('ui:menu:structure/day_ahead', 'dayAhead');
+    const place = savedPlace(tab);
+    expect(place).toEqual({ tab: 'market/day_ahead', set: [['ui:menu:market/day_ahead', 'dayAhead']] });
+    expect(functionOfTab(place.tab)?.folder).toBe('market/market/day_ahead');
+    expect(savedPlace(place.tab)).toEqual({ tab: 'market/day_ahead', set: [] });
+  });
+
+  it('opens without a stored item too, and a link or a host may still name it', () => {
+    expect(savedPlace('structure/day_ahead')).toEqual({ tab: 'market/day_ahead', set: [] });
+    expect(NAVIGABLE_TABS).toContain('structure/day_ahead');
   });
 });
 

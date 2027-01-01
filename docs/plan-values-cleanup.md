@@ -112,7 +112,7 @@ more row of `PAIRS`.
   owner once.
 - Not reached by the search: screen folders `src/app`, `src/component`, `src/file`,
   `src/market`, `src/model`, `src/plugins`, `src/settings` (searched by pattern
-  only); backend `market/structure`, `run`, `app`, `file`, `plugins`, `settings`,
+  only); backend `structure`, `run`, `app`, `file`, `plugins`, `settings`,
   `tools`, `mcp` (numbers scanned only); 106 rows with an unconfirmed line;
   `region_cuts.py`.
 
@@ -180,7 +180,7 @@ Examples: `docs/market-exchange/two_regions.json` (market words missing),
 
 - Flow evaluate step never runs on real results (`backend/run/flow/engine.py:706-716`).
 - An unknown merchant `priceSource`: see 1d.
-- `backend/market/structure/stages/chain/stages.py:170-171`: `rollingWindowAnchor`
+- `backend/structure/stages/chain/stages.py:170-171`: `rollingWindowAnchor`
   and `rollingMonthStartDay` have no effect in the stages chain.
 - `backend/run/run_modes.py:125-145` still refuses constraints in stochastic runs.
 

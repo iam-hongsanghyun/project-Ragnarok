@@ -23,7 +23,7 @@ REPO_ROOT: Path = BACKEND_DIR.parent
 PART_FOLDERS: tuple[str, ...] = (
     "app", "model", "file",
     "component/network", "component/generation", "component/renewables", "component/storage", "component/demand",
-    "market/market", "market/policy", "market/structure",
+    "market/market", "market/policy", "structure",
     "run", "results/results", "results/analysis", "tools", "settings", "plugins",
 )
 

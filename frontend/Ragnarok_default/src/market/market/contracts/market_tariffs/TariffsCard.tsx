@@ -4,7 +4,7 @@
  * Public money for lines is stated on the card of the policies.
  */
 import React from 'react';
-import type { InputCardProps } from 'market/structure/stages/market_clock/cards';
+import type { InputCardProps } from 'structure/stages/market_clock/cards';
 import type { Sheets } from '../market_contracts/api';
 import { SheetPart } from '../market_contracts/SheetPart';
 import { useSheetEdits, useSheets } from '../market_contracts/sheetEdits';

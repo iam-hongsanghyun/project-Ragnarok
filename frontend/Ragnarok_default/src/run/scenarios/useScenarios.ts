@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppSettings } from 'app/project_settings/logic/types';
 import { readCustomDslFromModel } from 'market/policy/constraints/logic/custom';
-import { defaultPathwayConfig } from 'market/structure/horizon/logic/pathway';
-import { defaultRollingConfig } from 'market/structure/horizon/logic/rolling';
-import { defaultSamplingConfig } from 'market/structure/horizon/logic/sampling';
+import { defaultPathwayConfig } from 'structure/horizon/logic/pathway';
+import { defaultRollingConfig } from 'structure/horizon/logic/rolling';
+import { defaultSamplingConfig } from 'structure/horizon/logic/sampling';
 import { DEFAULT_CONSTRAINTS, RUN_WINDOW } from 'app/constants';
 import { ScenarioCatalog, ScenarioPreset, WorkbookModel } from 'app/types';
 import { snapshotMaxFromWorkbook } from 'app/utils/helpers';

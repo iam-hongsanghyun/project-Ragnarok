@@ -287,7 +287,7 @@ def test_a_file_in_an_old_folder_waits_for_an_open_item() -> None:
     (f"{APP}/pypsa/something.py", f"{APP}/<part>/<function>/"),
     (f"{APP}/model/helpers.py", "The functions of 'model' are: editor"),
     (f"{APP}/something_new.py", f"{APP}/<part>/<function>/"),
-    (f"{APP}/market/structure/stages/market_auction/clear.py", "'market_auction' is no sub-function of structure/stages (known: chain"),
+    (f"{APP}/structure/stages/market_auction/clear.py", "'market_auction' is no sub-function of structure/stages (known: chain"),
     (f"{TOOLS}/tools_siting.py", f"{TOOLS}/renewables/siting.py"),
     (f"{TOOLS}/run/reserves.py", f"{TOOLS}/market/reserves.py"),
     (f"{TOOLS}/market/ledgers.py", "The functions of 'market' are: fuel"),

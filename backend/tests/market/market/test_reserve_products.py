@@ -13,18 +13,18 @@ from fastapi import HTTPException
 
 from backend.file.files.project_file import workbook as pw
 from backend.market.market.reserves import products, reserves
-from backend.market.structure.stages.chain import adequacy_loop, figures, reserve_share
 from backend.results.results.analytics.assets import details, metric_options
 from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
 from backend.run.engine.results.derive_outputs import derive_results_from_outputs
 from backend.run.scenarios import run_settings
+from backend.structure.stages.chain import adequacy_loop, figures, reserve_share
 from backend.tests.market.market.test_reserves import SCENARIO
-from backend.tests.market.structure.test_chain_reserve_share import HOURS, _set
-from backend.tests.market.structure.test_chain_reserve_share import C as OUT_C
-from backend.tests.market.structure.test_chain_reserve_share import _model as _pasa_model
-from backend.tests.market.structure.test_chain_reserves import RESERVE, WINDOWS, _fleet, _runs
-from backend.tests.market.structure.test_chain_run import store  # noqa: F401 - a fixture
+from backend.tests.structure.test_chain_reserve_share import HOURS, _set
+from backend.tests.structure.test_chain_reserve_share import C as OUT_C
+from backend.tests.structure.test_chain_reserve_share import _model as _pasa_model
+from backend.tests.structure.test_chain_reserves import RESERVE, WINDOWS, _fleet, _runs
+from backend.tests.structure.test_chain_run import store  # noqa: F401 - a fixture
 
 ONE = {"enabled": True, "requirementType": "fixed", "requirementMw": 30}
 

@@ -18,6 +18,7 @@ file/files <- results.history.media_types._XLSX_MEDIA_TYPE
 file/files <- results.history.media_types._ZIP_MEDIA_TYPE
 file/files <- run.queue.submit._model_with_session_series
 file/files <- run.queue.submit._session_series_only
+market/day_ahead <- market.reserves.reserves._number
 market/rules <- market.reserves.reserves._number
 market/rules <- run.engine.results.dispatch._snapshot_label
 model/check <- run.engine.network.validators._norm_snapshot
@@ -36,7 +37,6 @@ results/history <- run.queue.files._now_iso
 run/scenarios <- run.engine.network._has_name
 run/scenarios <- run.engine.network.snapshots._apply_pathway_config
 run/scenarios <- run.engine.network.snapshots._snapshots_index
-structure/day_ahead <- market.reserves.reserves._number
 structure/stages <- analysis.reliability.elcc._elcc_for_carrier
 structure/stages <- analysis.reliability.outage_mc._per_member_metrics
 structure/stages <- app.outages.maintenance._number

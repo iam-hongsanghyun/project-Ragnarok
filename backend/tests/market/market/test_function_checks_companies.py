@@ -18,8 +18,8 @@ from backend.market.market.contracts.market_contracts import match
 from backend.market.market.contracts.market_contracts.routes import PartnersRequest, partners
 from backend.market.market.contracts.market_contracts.view import sheets as contract_sheets
 from backend.market.market.contracts.market_tariffs.view import sheets as tariff_sheets
-from backend.market.structure.stages.market_baseline.costs import project_cost
-from backend.market.structure.stages.market_clock.inputs import check_inputs
+from backend.structure.stages.market_baseline.costs import project_cost
+from backend.structure.stages.market_clock.inputs import check_inputs
 from backend.tests._market_checks import COST, HOURS, LOAD, SIZE, model, run, series
 from backend.tests._market_run_checks import (
     DAY,

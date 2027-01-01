@@ -19,14 +19,14 @@ from backend.app.retirement import age, closings, fixed_cost, units
 from backend.component.demand.p2x.results import _Run
 from backend.component.renewables.siting.mix_plan import Mix, _around
 from backend.market.market.companies import market_ledger
-from backend.market.structure.stages.market_baseline.costs import avoidable
-from backend.market.structure.stages.market_baseline.ways import decide_year
 from backend.results.results.analytics.analysis.analysis import _active_in_period
 from backend.run.engine.network import build_network, build_stored_network
 from backend.run.engine.network import cost_basis as cb
 from backend.run.engine.results.pathway_periods import active_assets
+from backend.structure.stages.market_baseline.costs import avoidable
+from backend.structure.stages.market_baseline.ways import decide_year
 from backend.tests.app.test_retirement_capacity_market import _run
-from backend.tests.market.structure.test_market_baseline import settings, step, system
+from backend.tests.structure.test_market_baseline import settings, step, system
 from backend.tools.master.derive import derive_model
 
 FOM = {"cheap": 40_000.0, "middle": 100_000.0, "dear": 300_000.0}

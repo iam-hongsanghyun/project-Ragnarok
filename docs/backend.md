@@ -130,9 +130,9 @@ backend/
   generation/            plants/ outages/
   renewables/            siting/ (with screening/)
   demand/                forecast/ flexible/ ev/ p2x/
-  market/                fuel/ rules/ companies/ reserves/ capacity/ contracts/
+  market/                fuel/ rules/ companies/ reserves/ capacity/ contracts/ day_ahead/
   policy/                carbon/ limits/ support/ constraints/
-  structure/             horizon/ day_ahead/ stages/ (the chain and the market simulation)
+  structure/             horizon/ stages/ (the chain and the market simulation)
   run/                   scenarios/ (with run_settings.py) queue/ (with options/ and progress/)
     engine/
       adapter.py         PypsaBackend — wraps run_pypsa behind the Backend protocol
@@ -645,15 +645,15 @@ units of the sheet. `backend/app/outages/maintenance.py` makes the dates (`POST 
 **Partial outages.** `backend/app/outages/partial_outages.py` checks the columns `partial_outage_*` before every run and serves `GET` / `POST
 /api/chain/partial-outages`; `outage_rates.py` reads them for every sampler.
 
-**Regions of PASA.** `backend/market/structure/stages/chain/pasa_network.py` puts the buses into regions and reads what the lines, transformers and links between them carry
+**Regions of PASA.** `backend/structure/stages/chain/pasa_network.py` puts the buses into regions and reads what the lines, transformers and links between them carry
 (`POST /api/chain/pasa-regions` shows them); `backend/results/analysis/reliability/region_cuts.py` works out every cut, with storage and the operating reserve.
 Equations: [ALGORITHM.md](ALGORITHM.md#transmission-limits-in-pasa).
 
-**Water values from inflow scenarios.** `backend/market/structure/stages/chain/inflow_scenarios.py` reads the scenarios and makes the inflow of each; `stages.py` solves them inside the MT run
-(`ctx.solve_other`, `options.chainStage.scenario`); `backend/market/structure/stages/chain/water_values.py` takes the mean and the spread. They are stored in `chainPlan.water` of the MT run.
+**Water values from inflow scenarios.** `backend/structure/stages/chain/inflow_scenarios.py` reads the scenarios and makes the inflow of each; `stages.py` solves them inside the MT run
+(`ctx.solve_other`, `options.chainStage.scenario`); `backend/structure/stages/chain/water_values.py` takes the mean and the spread. They are stored in `chainPlan.water` of the MT run.
 `GET` / `POST /api/chain/inflow-scenarios` and `GET /api/chain/water-values` serve them. Equations: [ALGORITHM.md](ALGORITHM.md#water-values-from-inflow-scenarios).
 
-**SDDP.** With `inflowScenarios` = `sddp`, `stages.py` reads the LP of every scenario from its solver model and gives them to `backend/market/structure/stages/chain/sddp_model.py`, which cuts them into stages for
+**SDDP.** With `inflowScenarios` = `sddp`, `stages.py` reads the LP of every scenario from its solver model and gives them to `backend/structure/stages/chain/sddp_model.py`, which cuts them into stages for
 `sddp.py` (forward and backward passes with HiGHS, no knowledge of PyPSA). The plan of MT then has `chainPlan.cuts` (rows of `RAGNAROK_WaterCuts`) and `chainPlan.sddp` (convergence, values and levels).
 `water_cuts.py` checks the sheet before a run and adds the future cost to each window of ST. Equations:
 [ALGORITHM.md](ALGORITHM.md#water-values-when-the-next-inflow-is-not-known-sddp).
@@ -975,8 +975,8 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `hooks.py` 
 
 | Module package | Contents | Note |
 |---|---|---|
-| `structure/stages/chain/` | follows a plan for yearly limits and storage levels in a rolling run (`RAGNAROK_ChainPaths`); run notes on how far the run left it | `guard`, `constraints` and `post_solve` hooks; the rule is in `backend/market/structure/stages/chain/` ([optimisation-chain.md](./optimisation-chain.md)) |
-| `structure/day_ahead/` | day-ahead plan on a forecast, then real time; makes the runner of `backend/run/engine/day_ahead.py` and the `dayAhead` block (cost of both stages, forecast error, redispatch, settlement) | `constraints` hook (after the reserves) and `post_solve` hook; [ALGORITHM.md](./ALGORITHM.md#day-ahead-and-real-time) |
+| `structure/stages/chain/` | follows a plan for yearly limits and storage levels in a rolling run (`RAGNAROK_ChainPaths`); run notes on how far the run left it | `guard`, `constraints` and `post_solve` hooks; the rule is in `backend/structure/stages/chain/` ([optimisation-chain.md](./optimisation-chain.md)) |
+| `market/day_ahead/` | day-ahead plan on a forecast, then real time; makes the runner of `backend/run/engine/day_ahead.py` and the `dayAhead` block (cost of both stages, forecast error, redispatch, settlement) | `constraints` hook (after the reserves) and `post_solve` hook; [ALGORITHM.md](./ALGORITHM.md#day-ahead-and-real-time) |
 | `app/retirement/` | existing units that may lose capacity which no longer pays its yearly fixed cost; the `retirement` block. The one place for the age rule (`age.py`), the fixed cost per year (`fixed_cost.py`), who may close (`rule.py`) and a stated closing (`stated.py`); the parts register their assets (`parts.py`, `backend/<part>/retirement/hooks.py`); `POST /api/retirement/units` lists the units by part (`app/retirement_view/`) | `submit`, `guard`, `build_step` and `post_solve` hooks; the workbook is not changed; [ALGORITHM.md](./ALGORITHM.md#economic-retirement-and-the-capacity-market) |
 | `market/capacity/` | requirement on all credited capacity and its price, or a payment per credited MW; the `capacityMarket` block | `submit`, `guard`, `constraints`, `post_solve` and `hint` hooks; the payment is a transfer and not in the cost breakdown; [ALGORITHM.md](./ALGORITHM.md#economic-retirement-and-the-capacity-market) |
 | `market/reserves/` | spinning-reserve variable, headroom and requirement constraints (a fraction of load, the largest unit with the capacity the run chooses, a fixed MW); the spinning rule (`spinning`, `minStableLoad`: only a generating unit holds reserve, `r <= (1 - m) / m x p`, a committable unit on its status); a provider selector (`column=value`); per-unit columns `reserve_min_load_pu`, `reserve_max_pu`; storage units from standstill, also those the run sizes (`includeStorageUnits`); missing reserve at a penalty (`shortfallPrice`; blank = the requirement must hold); the `reserve` block; reserve by unit and hour in the output series `generators-r`, `storage_units-r`. `products.py`: further products, up and down, that share the headroom, ramp and stored energy of the units (`products`, series `-r2`, `-r3`, ...; the block then has `products`), the response time (`responseMinutes`); flexible demand as a holder (`includeFlexDemand`; `component/demand/flexible/flex_reserve.py` registers it under `STATE_PROVIDERS`, series `generators-r_flex`, `links-r_flex`); wind and solar forecast errors in a requirement (`windError`, `solarError`). `regions.py`: a requirement and a price per region (`regionColumn`, `regions`, `regionSharing`; the block then has `regions` and `sharing`), checked against the buses by a `guard` hook. Equations: [ALGORITHM.md](./ALGORITHM.md#operating-reserve) | `options.reserveConfig` |
@@ -1074,7 +1074,7 @@ alone. The deterministic path is unchanged. Scenario fuel prices, applied in thi
 1. `RAGNAROK_FuelPriceScenarios` rows `{scenario, carrier, snapshot (blank = all), price | multiplier}` (price replaces, then the multiplier scales; a blank base price stays blank under a multiplier). It is a second, LONG, static sheet, not a
    `scenario` column in `RAGNAROK_FuelPrices`: a key column would repeat the `snapshot` labels and put a text column among the values, which the wide-sheet contract (unique `snapshot` key, numeric columns: windowing, `merge_series_sheets`,
    Forge realign, transforms) does not allow. Rows are ignored (with a note) in a run that is not stochastic.
-2. stochastic override rows `carriers.fuel_price` (scope `name` / `carrier` = the carrier, or `all`; `multiply` | `set`), the same mechanism as every other override (`market/structure/horizon/stochastic/scenarios.py` skips them in `apply_scenarios`; the module reads them).
+2. stochastic override rows `carriers.fuel_price` (scope `name` / `carrier` = the carrier, or `all`; `multiply` | `set`), the same mechanism as every other override (`structure/horizon/stochastic/scenarios.py` skips them in `apply_scenarios`; the module reads them).
    They scale the fuel term only: neither the VOM nor the static `marginal_cost`.
 
 An `efficiency` override is honoured. A `marginal_cost` override whose scope reaches a unit the module prices (generators or links, by name, carrier or all rows) is **refused with HTTP 400** naming the scenario and unit (guard and build): the
@@ -1327,7 +1327,7 @@ Rolling cannot be combined with stochastic or SCLOPF.
 
 ### 7.3 Stochastic
 
-**Module:** `backend/market/structure/horizon/stochastic/scenarios.py` (hooks in `market/structure/horizon/stochastic/hooks.py`)
+**Module:** `backend/structure/horizon/stochastic/scenarios.py` (hooks in `structure/horizon/stochastic/hooks.py`)
 
 **Data classes (all frozen):**
 
@@ -1378,7 +1378,7 @@ Stochastic cannot be combined with rolling horizon or SCLOPF.
 the run is refused with HTTP 400. The GUI has no control for it. Use the API or the MCP
 `submit_solve` options.
 
-**Scenario-invariant attributes.** `is_scenario_invariant(attribute)` in `backend/market/structure/horizon/stochastic/scenarios.py`
+**Scenario-invariant attributes.** `is_scenario_invariant(attribute)` in `backend/structure/horizon/stochastic/scenarios.py`
 checks PyPSA's own `RE_INVARIANT_ATTRS`. An override on one of these attributes (for example
 `p_nom_set` or `carrier`) is refused with HTTP 400 naming the scenario and the attribute.
 PyPSA would raise a `ConsistencyError` at solve time, so the check runs first.
@@ -1586,8 +1586,8 @@ rule are in the module docstring; [project-file.md](./project-file.md) §3 lists
 * **Shared rules** (`market/policy/limits/shares.py`): `annual_to_run` (yearly amount x hours / 8760), `window_share` (share of what is left) and `use_on` (use so far),
   taken by the period budgets, the annual budgets (their `year_hours` column states the hours of a year: a number, or `calendar`; blank = 8760), the pollutant limits, the fuel contracts and the market simulation.
 * **With a plan** (`RAGNAROK_ChainPaths`): the window follows the plan instead of the hour share
-  ([optimisation-chain.md](./optimisation-chain.md) §1.6, `backend/market/structure/stages/chain/paths.py`). Storage plans are added by
-  `backend/market/structure/stages/chain/hooks.py`.
+  ([optimisation-chain.md](./optimisation-chain.md) §1.6, `backend/structure/stages/chain/paths.py`). Storage plans are added by
+  `backend/structure/stages/chain/hooks.py`.
 * **Chain over investment periods**: LT applies the rows, and each single year gets its part (`market/policy/limits/investment_periods.py`, [optimisation-chain.md](./optimisation-chain.md) step d).
 * **Investment periods and scenarios**: in a pathway run a row holds in each investment period whose hours it covers; in a stochastic run it holds in every scenario.
 * **Refused** (400): power-flow and contingency (neither has the rows of a dispatch to limit); a row that cannot be read.

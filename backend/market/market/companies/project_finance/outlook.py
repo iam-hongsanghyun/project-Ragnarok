@@ -2,7 +2,7 @@
 
 The ``prices`` and ``dispatch`` it reads are those of the years before the decision, as simulated or, where a year was not, as the user stated them. A
 project for which one of its years has neither takes the prices a price outlook worked out for the start-up year itself
-(:mod:`backend.market.structure.stages.market_price_outlook`), and then only that year is looked at. No simulated day can be at or after the decision, so rows of the
+(:mod:`backend.structure.stages.market_price_outlook`), and then only that year is looked at. No simulated day can be at or after the decision, so rows of the
 start-up year are always such an outlook.
 """
 

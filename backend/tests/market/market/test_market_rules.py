@@ -20,15 +20,15 @@ from backend.market.market.companies import rules_edit, rules_routes, rules_view
 from backend.market.market.reserves.products import DIRECTIONS
 from backend.market.market.reserves.reserves import REQUIREMENT_TYPES
 from backend.market.market.rules import market_edit, market_view
-from backend.market.structure.stages.market_clock import pack
-from backend.market.structure.stages.market_clock.inputs import check_inputs
-from backend.market.structure.stages.market_dispatch.settings import reserve_items
 from backend.paths import REPO_ROOT
+from backend.structure.stages.market_clock import pack
+from backend.structure.stages.market_clock.inputs import check_inputs
+from backend.structure.stages.market_dispatch.settings import reserve_items
 from backend.tests._market_dispatch_case import WORDS
 from backend.tests._market_example import EXAMPLE, sheets
 
 MARKET = [REPO_ROOT / "backend" / name for name in (
-    "app/exchange", "app/expansion", "app/finance", "market/market", "market/policy/carbon", "market/policy/support", "market/structure/stages")]
+    "app/exchange", "app/expansion", "app/finance", "market/market", "market/policy/carbon", "market/policy/support", "structure/stages")]
 MONEY = "currency/MWh"
 _installed, _install_reason = mago_gate.mago_installed()
 needs_pack = pytest.mark.skipif(not _installed, reason=str(_install_reason))
@@ -64,7 +64,7 @@ def _names_read() -> dict[str, set[str]]:
 
 
 def test_every_name_that_is_read_is_in_the_list_and_every_listed_one_is_read() -> None:
-    from backend.market.structure.stages.market_pasa import NAMES
+    from backend.structure.stages.market_pasa import NAMES
 
     read = {*_names_read(), *NAMES, "price_cap", "price_floor"}
     assert len(read) > 20

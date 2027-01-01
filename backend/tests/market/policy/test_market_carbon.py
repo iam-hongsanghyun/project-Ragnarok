@@ -16,17 +16,17 @@ from backend.market.market.companies.project_finance.inputs import lacking_carbo
 from backend.market.policy.carbon.carbon import Carbon, Terms
 from backend.market.policy.support.market_policies.view import policies
 from backend.market.policy.support.policy_reach import Subject
-from backend.market.structure.stages.market_baseline.ways import decide_year
-from backend.market.structure.stages.market_clock import seen
-from backend.market.structure.stages.market_clock.inputs import check_inputs
-from backend.market.structure.stages.market_clock.parts import resolve
-from backend.market.structure.stages.market_clock.runner import Simulation
-from backend.market.structure.stages.market_dispatch import run as dispatch
-from backend.market.structure.stages.market_optimise.st import settle, st
+from backend.structure.stages.market_baseline.ways import decide_year
+from backend.structure.stages.market_clock import seen
+from backend.structure.stages.market_clock.inputs import check_inputs
+from backend.structure.stages.market_clock.parts import resolve
+from backend.structure.stages.market_clock.runner import Simulation
+from backend.structure.stages.market_dispatch import run as dispatch
+from backend.structure.stages.market_optimise.st import settle, st
 from backend.tests._market_dispatch_case import by, case, smp, step_of
 from backend.tests._market_example import sheets as example_sheets
 from backend.tests.market.market import test_market_project_finance as finance
-from backend.tests.market.structure import test_market_baseline as baseline
+from backend.tests.structure import test_market_baseline as baseline
 
 COAL = Subject("coal", "", "Gen", "generator", "coal", "A")
 

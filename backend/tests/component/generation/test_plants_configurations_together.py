@@ -7,12 +7,12 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from backend.market.structure.stages.chain import definition
 from backend.results.results.history import run_store
+from backend.structure.stages.chain import definition
 from backend.tests._plants_fixtures import add_plant, grid, series, stamps
 from backend.tests.component.generation.test_plants_configurations import solve, spec_of
 from backend.tests.component.generation.test_plants_configurations_runs import GAS, case_of, model_of, on, paid, run
-from backend.tests.market.structure.test_chain_run import _work, store  # noqa: F401  (store is a fixture)
+from backend.tests.structure.test_chain_run import _work, store  # noqa: F401  (store is a fixture)
 
 
 def test_maintenance_takes_the_best_hours_as_if_they_were_stated() -> None:

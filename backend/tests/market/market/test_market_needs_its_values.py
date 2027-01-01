@@ -21,11 +21,11 @@ from backend.market.market.companies.build_limits import edit as build_limits
 from backend.market.market.contracts.contract_terms import read
 from backend.market.market.fuel import edit as fuel_edit
 from backend.market.policy.limits import period_budgets
-from backend.market.structure.stages.market_dispatch import run as run_day
 from backend.run.engine.results import run_pypsa
 from backend.run.queue import submit
+from backend.structure.stages.market_dispatch import run as run_day
 from backend.tests._market_dispatch_case import case, smp, step_of
-from backend.tests.market.structure.test_chain_run import (  # noqa: F401 - store is a fixture
+from backend.tests.structure.test_chain_run import (  # noqa: F401 - store is a fixture
     _work,
     store,
 )

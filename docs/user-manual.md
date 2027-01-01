@@ -127,9 +127,9 @@ above it, and opens the one that was open last.
 | | Storage | Plants (composites, hydro inflow), Outages, Retirement, Expansion |
 | | Demand | Forecast, Flexible (demand response, value of flexibility), EV, Power-to-X |
 | | | All composites (plants of every kind) |
-| Market | Market | Fuel, Rules, Companies, Reserves, Capacity, Contracts |
+| Market | Market | Fuel, Rules, Companies, Reserves, Capacity, Contracts, Day-ahead |
 | | Policy | Carbon (price, SOx, NOx and dust), Limits (annual budgets), Support, Constraints (standard, advanced, Control Panel) |
-| | Structure | Horizon (window, multi-year, rolling, stochastic, risk, near-optimal), Stages (Chain, Actor market), Day-ahead |
+| Structure | | Horizon (window, multi-year, rolling, stochastic, risk, near-optimal), Stages (Chain, Actor market) |
 | Tools | | Data (import), Forge (bulk changes of numbers), Master model |
 | Run | | Queue (with the solver settings), Scenarios, Flow *(Experimental — shown when Experimental functions is enabled)* |
 | Results | Results | History, Analytics (dashboard, validation, comparison), Reporting (printable reports) |
@@ -612,7 +612,7 @@ there, what comes from other regions, what is missing, the price and the income 
 
 #### Day-ahead and real time
 
-*Market → Structure → Day-ahead → Day-ahead and real time*. Needs rolling horizon: each window (for example 24 hours) is one day-ahead decision.
+*Market → Market → Day-ahead → Day-ahead and real time*. Needs rolling horizon: each window (for example 24 hours) is one day-ahead decision.
 
 1. Day-ahead solves the window with the **forecast** of load, wind and solar. It fixes which slow units are on.
 2. Real time solves the same hours again, one interval after the other, with the **actual** values, which are those of the model. Slow units keep their state; output, storage and
@@ -2004,7 +2004,7 @@ authored by `backend/scripts/make_examples.py`; regenerate one with
 
 A one-bus system over 2030, 2040 and 2050, each period one representative day (24 snapshots weighted 365) standing for a
 year. Existing coal retires through `build_year` + `lifetime`; wind, solar and a 4-hour battery are offered as one
-*vintage* per period at falling overnight cost; demand grows 20 % a decade. You set up **Market > Structure > Horizon > Multi-year
+*vintage* per period at falling overnight cost; demand grows 20 % a decade. You set up **Structure > Horizon > Multi-year
 planning** (objective weights 8.1078 / 4.9775 / 3.0558, Years 10), read the period selector in **Analytics > Result**, and
 then add a carbon-price schedule (**Market > Policy > Carbon > Carbon price**) and a per-period CO2 cap (**Market > Policy > Constraints > Standard Constraints**,
 one `global_constraints` row per period with `investment_period`).
@@ -2036,7 +2036,7 @@ A solar-heavy single bus over three summer days (the middle one overcast): 700 M
 - **Efficiency** — the round trip is the product of the two legs; typing a round-trip figure into both legs double-counts.
 - **Standing loss** — a per-hour fraction of the stock (`standing_loss` 0.01 is 21.4 % a day).
 - **State-of-charge edges** — non-cyclic with initial energy is free energy; short cyclic windows forbid carrying energy;
-  rolling horizon carries a soft **terminal state of charge** on its last window (default off; **Market > Structure > Horizon > Rolling horizon >
+  rolling horizon carries a soft **terminal state of charge** on its last window (default off; **Structure > Horizon > Rolling horizon >
   Terminal SOC target**, with its penalty beside it; `rollingConfig.terminalSoc` and `terminalSocPenalty` in the API/MCP).
 - **What a battery earns** — **Results > Analysis > Company > ESS business case** is a price-taker sweep on the base run's prices
   (equivalent full cycles, throughput, average charge and discharge price, spread, NPV/IRR); inside the model the same

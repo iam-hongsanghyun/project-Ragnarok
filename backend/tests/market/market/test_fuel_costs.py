@@ -470,7 +470,7 @@ def test_a_marginal_cost_override_of_a_priced_unit_is_refused_but_an_unpriced_on
 
 
 def _cfg(options: dict[str, Any]) -> Any:
-    from backend.market.structure.horizon.stochastic.scenarios import parse_stochastic_config
+    from backend.structure.horizon.stochastic.scenarios import parse_stochastic_config
 
     return parse_stochastic_config(options["stochasticConfig"])
 
