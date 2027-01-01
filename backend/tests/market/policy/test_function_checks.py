@@ -418,4 +418,4 @@ def test_a_budget_stated_twice_and_a_period_of_no_pathway_are_said() -> None:
 
 def test_a_limit_that_is_no_number_is_named() -> None:
     mine = {"enabled": True, "label": "mine", "metric": "carrier_max_gen", "carrier": "gas", "value": "x"}
-    assert "'x' is not a number" in refused_run(dry_run, model(), {"constraints": [mine]})
+    assert "'x', which is no number" in refused_run(dry_run, model(), {"constraints": [mine]})

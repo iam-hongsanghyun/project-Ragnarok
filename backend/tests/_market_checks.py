@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 from fastapi import HTTPException
 
+import backend.app.main  # noqa: F401  (loads the routes, where the modules name their run options)
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.session.payloads import RunPayload
 from backend.run.engine.results import run_pypsa
