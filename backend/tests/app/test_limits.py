@@ -333,7 +333,7 @@ def test_journal_keeps_every_edit_and_the_whole_diff(client: TestClient) -> None
 
 def test_frontiers_and_columns_have_no_cap(client: TestClient) -> None:
     r = client.post("/api/procurement/optimize", json={
-        "prices": [50.0, 80.0, 60.0, 90.0], "loadMw": 1.0, "frontierPoints": 30, "bootstrap": 20, "blockHours": 2,
+        "prices": [50.0, 80.0, 60.0, 90.0], "hours": [12.0] * 4, "loadMw": 1.0, "frontierPoints": 30, "bootstrap": 20, "blockHours": 12,
         "forward": {"enabled": True, "price": 72, "maxMw": 1}})  # dearer than the mean price of 70, and certain
     assert r.status_code == 200, r.text
     assert len(r.json()["frontier"]) > 24

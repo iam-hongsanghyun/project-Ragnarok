@@ -1,6 +1,6 @@
 # Plan: procurement, one module for the buyer of energy
 
-Status: **designed, not started** (2027-01-01). Nothing here is built.
+Status: **step 0 done** (2027-01-01). The module itself (steps 1 to 7) is designed, not started.
 
 The module answers one question for a company, a plant, a campus or a public body that buys energy:
 
@@ -43,7 +43,8 @@ Contents:
 
 **A fault found on the way [run].** `generate_scenarios` cuts the price into blocks that start at any hour and joins them, while load and PPA output stay
 where they are. Output of the day then meets prices of the night. Example: price 20 by day and 100 by night, output by day only. The captured price is 20; the
-mean over 200 scenarios is 67.9 (50.4 to 84.8). The value and the risk of a solar PPA are wrong by that. Step 0 corrects it.
+mean over 200 scenarios is 67.9 (50.4 to 84.8). The value and the risk of a solar PPA were wrong by that.
+**Corrected by step 0 (2027-01-01):** price, load and output are resampled together and each hour of the day stays where it is.
 
 ## 2. What goes where
 
@@ -52,7 +53,7 @@ mean over 200 scenarios is 67.9 (50.4 to 84.8). The value and the risk of a sola
 | From | To | Change |
 |---|---|---|
 | `procurement/__init__.py`: CVaR linear program, frontier | `procurement/risk.py` | takes any offer with its cash flow by scenario, not four fixed kinds |
-| `procurement/__init__.py`: `generate_scenarios` | `procurement/scenarios.py` | price, load and output are cut in the same blocks, and blocks keep the hour of the day |
+| `procurement/scenarios.py` in the present folder | `procurement/scenarios.py` | moves as it is; step 0 made the change: price, load and output are cut in the same blocks, and blocks keep the hour of the day |
 | `procurement/routes.py` | `procurement/routes.py` in the new folder | see 2.4 |
 | `ppa.py`: `seller_payment` (cfd, floor, cap, collar), `block_shape` | stay in `ppa.py`, taken through the hook table | one formula for a settlement, used by both |
 | `flexibility.py`: `Contract`, `_Buyer` (bill, excess output, matching by the hour) | `procurement/bill.py` | the one place that works out a bill |
@@ -326,7 +327,7 @@ Each step is usable on its own, with screen, MCP, manual and tests. Tests: one b
 
 | Step | Content | Done when |
 |---|---|---|
-| 0 | correct the scenarios of today's function | the example in part 1 gives 20 in every scenario |
+| 0 (done 2027-01-01) | correct the scenarios of today's function | the example in part 1 gives 20 in every scenario |
 | 1 | site, DER (solar, battery, and what the existing builders make on a site bus), offers for one year, market price, energy and fixed part of a tariff, experimental entry | each of these parts runs alone, without the tables of the others; the cheaper of two offers is taken up to its most; the bill equals the sum by hand |
 | 2 | demand charge, tiers, choice between tariffs and between terms | a battery lowers the peak only if the charge is above its cost; one row of a group is signed |
 | 3 | renewable target, certificates, heat and gas, programs that pay DER | a target by the hour costs at least as much as by the year; a heat pump is chosen on the right side of the break-even price |

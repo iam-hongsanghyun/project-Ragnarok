@@ -3315,11 +3315,20 @@ ASCII: `S = sum w*q*h(p); cfd K-p; floor max(K-p,0); cap -max(p-C,0); collar = f
 
 $\pi_t$ is the price at the bus of each unit (or the mean of all buses for a block), at a stated bus, or the load-weighted price of the electricity buses. A block may have 24 factors by hour of the day.
 
-**Procurement.** Besides PPA, forward and retail, any number of contracts of $x$ MW between a least and a most value (below 0 = sold). With profile $g_t$, strike $K$ and premium $m$ [currency/MWh] the cost of scenario $s$ gains
+**Procurement.** Besides PPA, forward and retail, any number of contracts of $x$ MW between a least and a most value (below 0 = sold). With profile $g_{st}$, strike $K$ and premium $m$ [currency/MWh] the cost of scenario $s$ gains
 
-$$ x \sum_t h_t\,g_t\,\{K + m - P_{st} \;(\text{swap}), \;\; m - (P_{st}-K)^+ \;(\text{cap}), \;\; m - (K-P_{st})^+ \;(\text{floor})\} $$
+$$ x \sum_t h_t\,g_{st}\,\{K + m - P_{st} \;(\text{swap}), \;\; m - (P_{st}-K)^+ \;(\text{cap}), \;\; m - (K-P_{st})^+ \;(\text{floor})\} $$
 
 ASCII: `x * sum h*g*(K+m-P | m-max(P-K,0) | m-max(K-P,0))`, with $h_t$ the hours each price stands for. All are linear in $x$, so the mix stays one linear program.
+
+*Scenarios* (`procurement/scenarios.py`). Price $P$, load $L$ and every profile $g$ are resampled together. The axis is cut into blocks of $B$ hours with first snapshot $a_j$ and $n_j$ snapshots; each is replaced by a
+block that starts at the same hour of the day and has the same steps:
+
+$$ \sigma_{sj} \sim U\{ i : \theta_i \equiv \theta_{a_j} \ (\mathrm{mod}\ 24),\ h_{i+k} = h_{a_j+k}\ \forall\, 0 \le k < n_j,\ i + n_j \le T \}, \quad \tau_s(a_j+k) = \sigma_{sj} + k, \quad (P, L, g)_{st} = (P, L, g)_{\tau_s(t)} $$
+
+ASCII: `tau[s, a_j+k] = sigma[s,j] + k, clock(sigma) = clock(a_j), equal steps; P[s,t] = P[tau[s,t]], same tau for L and g`
+
+$\theta_i$: hours from the first price to snapshot $i$ [h], $T$: number of snapshots. Observed and stress cases have $\tau_s(t) = t$. A series of one day or less has nothing to exchange; the notes of the result say so.
 
 **Who sets the price.** `marginalCarrier` is the most expensive generator that runs. `setterCarrier` is a unit strictly inside its limits, since only such a unit could give one MWh more or less:
 
