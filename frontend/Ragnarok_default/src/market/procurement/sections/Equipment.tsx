@@ -1,8 +1,11 @@
 /** DER: what stands at the site, and the builders of the app opened on its bus. Nothing is edited here. */
 import React from 'react';
 import type { SheetName, WorkbookModel } from 'app/types';
+import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
-import { SHEETS, standingOn } from '../logic/tables';
+import type { WorkbookFragment } from 'app/workbook/mergeFragment';
+import { ConversionPicker } from 'model/build/ConversionPicker';
+import { busesOf, SHEETS, standingOn } from '../logic/tables';
 import { Header } from './Parts';
 
 export interface EquipmentSectionProps {
@@ -12,14 +15,23 @@ export interface EquipmentSectionProps {
   onAddOnBus: (sheet: SheetName, bus: string) => void;
   /** Open "Add a composite" of a part with this bus. */
   onBuildOnBus: (tab: string, bus: string) => void;
+  onApplyConversion: (fragment: WorkbookFragment, label: string) => void;
+  discountRate: number | null;
 }
 
-export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus }: EquipmentSectionProps) {
-  const sites = (model[SHEETS.sites] ?? []).map((r) => ({ site: String(r.site ?? ''), buses: String(r.buses ?? '').split(',').map((b) => b.trim()).filter(Boolean) })).filter((s) => s.buses.length > 0);
+/** What makes heat from power or gas. */
+const HEAT_MAKERS = ['heat_pump', 'resistive_heater', 'chp'];
+
+export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus, onApplyConversion, discountRate }: EquipmentSectionProps) {
+  const sites = (model[SHEETS.sites] ?? []).map((r) => ({ site: String(r.site ?? ''), buses: busesOf(r), gas: String(r.gas_bus ?? '') })).filter((s) => s.buses.length > 0);
   const [at, setAt] = usePersistedState<number>('ui:procurement:equipment', 0);
   const site = sites[Math.min(at, sites.length - 1)];
-  const standing = site ? standingOn(model, site.buses) : [];
   const meter = site?.buses[0];
+  const busNames = (model.buses ?? []).map((b) => String(b.name ?? '')).filter(Boolean);
+  const made = site && busNames.includes(`${site.site} heat`) ? [`${site.site} heat`] : [];
+  const standing = site ? standingOn(model, [...site.buses, ...(site.gas ? [site.gas] : []), ...made]) : [];
+  // the heat bus that the page Site made, or one of the carrier heat that the equipment of the site feeds
+  const heat = made[0] ?? (model.buses ?? []).filter((b) => b.carrier === 'heat').map((b) => String(b.name ?? '')).find((b) => standing.some((r) => r.bus.split(', ').includes(b)));
   return (
     <section className="constraints-workspace-section" data-tour="procurement-equipment">
       <Header title="DER">
@@ -44,6 +56,8 @@ export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus }
               <tbody>{standing.map((r) => <tr key={`${r.sheet}/${r.name}`}><td>{r.name}</td><td>{r.sheet}</td><td>{r.carrier}</td><td>{r.bus}</td><td>{r.size}</td></tr>)}</tbody>
             </table>
           ) : <p className="sg-setting-hint">Nothing stands at the site yet.</p>}
+          <SectionTabs id="procurementEquipment" label={`Add at ${site.site}`}>
+          <SectionTab id="power" label="Power">
           <h4>Add on bus {meter}</h4>
           <div className="forge-actions">
             <button type="button" className="tb-btn" onClick={() => onAddOnBus('generators', meter)}>Solar or another generator</button>
@@ -54,6 +68,25 @@ export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus }
             A generator opens as a new row in Model → Editor; fill in its name, size and cost there. A battery and a plant open in the composite builder with this bus chosen. Solar needs its output by hour,
             from Component → Renewables → Siting or as the series p_max_pu. For a size the run chooses, set p_nom_extendable and its cost: overnight_cost with lifetime and discount_rate, or capital_cost for the hours of the run.
           </p>
+          </SectionTab>
+          <SectionTab id="heat" label="Heat and CHP">
+            {!heat ? (
+              <>
+                <p className="sg-setting-hint">The site has no heat demand yet, so there is no heat bus to put equipment on. Add it in Site, Heat and gas.</p>
+                <div className="forge-actions"><button type="button" className="tb-btn" onClick={() => onNavigate('procurementSite')}>Open Site</button></div>
+              </>
+            ) : (
+              <>
+                <div className="forge-actions"><button type="button" className="tb-btn" onClick={() => onAddOnBus('stores', heat)}>Heat store</button></div>
+                <p className="sg-setting-hint">A heat store opens as a new row in Model → Editor; fill in its size e_nom and its cost there.</p>
+                <ConversionPicker
+                  key={`${meter}/${heat}/${site.gas}`} model={model} busNames={busNames} discountRate={discountRate ?? undefined} onApply={onApplyConversion}
+                  start={{ templates: HEAT_MAKERS, anchorBus: meter, carrierBuses: { heat, ...(site.gas ? { gas: site.gas } : {}) }, fuelSupply: !site.gas }}
+                />
+              </>
+            )}
+          </SectionTab>
+          </SectionTabs>
         </>
       )}
     </section>

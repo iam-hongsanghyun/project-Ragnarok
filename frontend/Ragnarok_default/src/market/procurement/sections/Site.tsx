@@ -8,6 +8,7 @@ import { fetchReportRuns } from 'app/session/api/runs';
 import { getTables, makeSite, removeSeries, saveSeries, type NewSite, type SeriesSummary } from '../api';
 import { freeName, numbersIn, RESAMPLED, SHEETS, SITE_FIELDS, type Draft, type Field } from '../logic/tables';
 import { useJob, useTable, type TableProps } from '../useTable';
+import { HeatForm } from './Heat';
 import { Fields, Header, NameList, SaveBar, Suggestions } from './Parts';
 
 export interface SiteSectionProps extends TableProps {
@@ -150,6 +151,14 @@ export function SiteSection({ procurementConfig, onProcurementConfigChange, ...r
         <SectionTabs id="procurementSite" label={`Site ${row.site ?? ''}`}>
           <SectionTab id="place" label="Basics"><Fields row={row} onChange={set} fields={[{ key: 'site', label: 'Name', blank: 'needed' }, ...SITE_FIELDS.place, ...(row.resampled ? [RESAMPLED] : [])]} /></SectionTab>
           <SectionTab id="market" label="Market price"><Fields row={row} onChange={set} fields={SITE_FIELDS.market} /></SectionTab>
+          <SectionTab id="heat" label="Heat and gas">
+            <Fields row={row} onChange={set} fields={SITE_FIELDS.gas} />
+            {(props.model.buses ?? []).some((b) => String(b.name ?? '') === `${row.site ?? ''} heat`)
+              ? <p className="sg-setting-hint">Its heat is on the bus {row.site} heat. Demand and boiler are rows of the model: change them in Model → Editor, sheets loads and links.</p>
+              : table.changed
+                ? <p className="sg-setting-hint">Save the site to add its heat.</p>
+                : <HeatForm key={row.site} {...props} site={row.site ?? ''} onMade={table.refresh} />}
+          </SectionTab>
           <SectionTab id="series" label="Series"><SeriesEditor {...props} series={table.stored?.series ?? []} onChanged={table.refresh} /></SectionTab>
         </SectionTabs>
       )}

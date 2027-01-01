@@ -19,7 +19,7 @@ export function OffersSection(props: TableProps) {
   return (
     <section className="constraints-workspace-section" data-tour="procurement-offers">
       <Header title="Offers">
-        Contracts for electricity that the buyer could sign, or has signed. The run takes those that make the year cheapest, each between its least and its most power.
+        Contracts for power or gas that the buyer could sign, or has signed. The run takes those that make the year cheapest, each between its least and its most power.
       </Header>
       <NameList
         label="Offer" names={draft.map((r) => r.offer ?? '')} open={open} onOpen={setAt}
@@ -33,7 +33,7 @@ export function OffersSection(props: TableProps) {
             <Fields row={row} onChange={set} fields={[{ key: 'offer', label: 'Name', blank: 'needed' }, ...fields.basics, ...(sites.length > 1 || row.site ? [siteField] : [])]} />
           </SectionTab>
           <SectionTab id="price" label="Price">
-            <Fields row={row} onChange={set} fields={[{ key: 'structure', label: 'Structure', blank: 'needed', options: STRUCTURES }, ...fields.price]} />
+            <Fields row={row} onChange={set} fields={row.kind === 'certificate' ? fields.price : [{ key: 'structure', label: 'Structure', blank: 'needed', options: STRUCTURES }, ...fields.price]} />
           </SectionTab>
           <SectionTab id="volume" label="Volume">
             <Fields row={row} onChange={set} fields={fields.volume} />

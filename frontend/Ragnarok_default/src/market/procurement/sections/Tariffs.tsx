@@ -4,7 +4,7 @@ import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import type { TariffDay } from '../api';
 import {
-  daysText, demandFields, ENERGY_COLUMNS, FIXED_COLUMNS, freeName, LEVY_COLUMNS, monthsText, setDemand, SHEETS, SITE_OF, TARIFF_GROUP, TIER_COLUMNS, type Draft, type Field,
+  daysText, demandFields, ENERGY, ENERGY_COLUMNS, FIXED_COLUMNS, freeName, LEVY_COLUMNS, monthsText, setDemand, SHEETS, SITE_OF, TARIFF_GROUP, TIER_COLUMNS, type Draft, type Field,
 } from '../logic/tables';
 import { useTable, type TableProps } from '../useTable';
 import { Cell, Fields, Header, NameList, SaveBar, Suggestions } from './Parts';
@@ -95,12 +95,13 @@ export function TariffsSection(props: TableProps) {
   const name = names[open];
   const mine = draft.map((row, i) => ({ row, at: i })).filter(({ row }) => (row.tariff ?? '') === name);
   const site = mine[0]?.row.site ?? '';
+  const energy = mine.find(({ row }) => row.energy)?.row.energy ?? '';
   const group = mine.find(({ row }) => row.choose_one)?.row.choose_one ?? '';
   const tiers = tiersAsked === name || mine.some(({ row }) => isTier(row));
   const sites = (props.model[SHEETS.sites] ?? []).map((r) => String(r.site ?? ''));
   const set = (i: number, key: string, value: string) => change(draft.map((r, k) => (k === i ? { ...r, [key]: value } : r)));
   const setAll = (key: string, value: string) => change(draft.map((r) => ((r.tariff ?? '') === name ? { ...r, [key]: value } : r)));
-  const add = (part: string) => change([...draft, { tariff: name, part, ...(site ? { site } : {}), ...(group ? { choose_one: group } : {}) }]);
+  const add = (part: string) => change([...draft, { tariff: name, part, ...(site ? { site } : {}), ...(energy ? { energy } : {}), ...(group ? { choose_one: group } : {}) }]);
   const remove = (i: number) => change(draft.filter((_, k) => k !== i));
   // a line whose part cannot be read stands with the energy lines, so that it is seen
   const of = (part: string) => mine.filter(({ row }) => partOf(row) === part || (part === 'energy' && !OTHER_PARTS.includes(partOf(row))));
@@ -126,8 +127,8 @@ export function TariffsSection(props: TableProps) {
         <SectionTabs id="procurementTariffs" label={`Tariff ${name}`}>
           <SectionTab id="basics" label="Basics">
             <Fields
-              row={{ tariff: name, site, choose_one: group }} onChange={setAll}
-              fields={[{ key: 'tariff', label: 'Name', blank: 'needed' }, TARIFF_GROUP,
+              row={{ tariff: name, site, energy, choose_one: group }} onChange={setAll}
+              fields={[{ key: 'tariff', label: 'Name', blank: 'needed' }, { ...ENERGY, hint: 'A site can be under one tariff for each.' }, TARIFF_GROUP,
                 ...(sites.length > 1 || site ? [{ ...SITE_OF, blank: sites.length > 1 ? 'needed' : SITE_OF.blank, options: sites.map((s): [string, string] => [s, s]) }] : [])]}
             />
           </SectionTab>
@@ -143,7 +144,7 @@ export function TariffsSection(props: TableProps) {
             {!changed && days && days.length > 0 && <ByHour days={days} />}
           </SectionTab>
           <SectionTab id="demand" label="Demand charge">
-            <p className="sg-setting-hint">Paid for the highest power bought under this tariff, by month. Power from an offer does not count. A month that is only partly in the run is charged for that part.</p>
+            <p className="sg-setting-hint">Paid for the highest power, by month. A month that is only partly in the run is charged for that part.</p>
             <DemandLines rows={of('demand')} onRow={(i, row) => change(draft.map((r, k) => (k === i ? row : r)))} onAdd={() => add('demand')} onRemove={remove} />
           </SectionTab>
           <SectionTab id="fixed" label="Fixed part">

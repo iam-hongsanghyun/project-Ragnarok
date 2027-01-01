@@ -35,18 +35,21 @@ interface Props {
   /** Settings -> Discount rate: written to an extendable conversion as `discount_rate`. */
   discountRate?: number;
   onApply: (fragment: WorkbookFragment, label: string) => void;
+  /** Where another page opens it for its own buses: the technologies offered, the first bus, and the bus of each carrier. */
+  start?: { templates: string[]; anchorBus: string; carrierBuses: Record<string, string>; fuelSupply: boolean };
 }
 
-export function ConversionPicker({ model, busNames, discountRate, onApply }: Props) {
+export function ConversionPicker({ model, busNames, discountRate, onApply, start }: Props) {
   const [catalog, setCatalog] = useState<ConversionList | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [templateId, setTemplateId] = useState('');
-  const [anchorBus, setAnchorBus] = useState<string>('');
+  const [anchorBus, setAnchorBus] = useState<string>(start?.anchorBus ?? '');
   const [name, setName] = useState('');
   const [pNom, setPNom] = useState<number | null>(null);
   const [extendable, setExtendable] = useState(false);
   const [values, setValues] = useState<ConversionOptions['values']>({});
-  const [carrierBuses, setCarrierBuses] = useState<Record<string, string>>({});
+  const [carrierBuses, setCarrierBuses] = useState<Record<string, string>>(start?.carrierBuses ?? {});
+  const [fuelSupply, setFuelSupply] = useState(start?.fuelSupply ?? true);
   const [preview, setPreview] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -59,14 +62,17 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
     return () => { live = false; };
   }, []);
 
-  const templates = catalog?.items ?? [];
+  const templates = (catalog?.items ?? []).filter((t) => !start || start.templates.includes(t.id));
   const template = templates.find((t) => t.id === templateId) ?? templates[0];
   // The anchor: the user's pick, else the bus the backend resolved as the default
   // electricity bus of this model (returned by the preview call below).
   const [resolvedAnchor, setResolvedAnchor] = useState('');
   const anchor = busNames.includes(anchorBus) ? anchorBus : resolvedAnchor;
 
-  const options: ConversionOptions = { anchorBus: anchor, name, pNom, extendable, discountRate, values, carrierBuses };
+  // only a conversion that burns fuel, and is no plant with a price of its own, can have its fuel from elsewhere
+  const canLeaveFuel = Boolean(template?.input.fuel && !template.plantType);
+  const supplied = fuelSupply || !canLeaveFuel;
+  const options: ConversionOptions = { anchorBus: anchor, name, pNom, extendable, discountRate, values, carrierBuses, fuelSupply: supplied };
 
   /** The capacity is empty and nobody else sets it. */
   const needsCapacity = pNom === null && !extendable;
@@ -76,7 +82,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
     if (!template || busNames.length === 0 || needsCapacity) { setPreview(null); return undefined; }
     let live = true;
     const timer = window.setTimeout(() => {
-      buildConversion(template.id, { anchorBus: busNames.includes(anchorBus) ? anchorBus : undefined, name, pNom, extendable, discountRate, values, carrierBuses }, model)
+      buildConversion(template.id, { anchorBus: busNames.includes(anchorBus) ? anchorBus : undefined, name, pNom, extendable, discountRate, values, carrierBuses, fuelSupply: supplied }, model)
         .then((built) => {
           if (!live) return;
           setResolvedAnchor(built.anchorBus);
@@ -87,7 +93,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
         .catch((e: unknown) => { if (live) { setPreview(null); setWarnings([]); setLoadError(e instanceof Error ? e.message : 'could not build the conversion'); } });
     }, 150);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [template, anchorBus, busNames, name, pNom, needsCapacity, extendable, model, discountRate, values, carrierBuses]);
+  }, [template, anchorBus, busNames, name, pNom, needsCapacity, extendable, model, discountRate, values, carrierBuses, supplied]);
 
   const apply = async () => {
     if (!anchor || !template || busy) return;
@@ -122,7 +128,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
 
       <label className="conversion-picker__field">
         <span>Technology</span>
-        <select className="ss-input" value={templateId} onChange={(e) => { setTemplateId(e.target.value); setValues({}); setCarrierBuses({}); }}>
+        <select className="ss-input" value={template.id} onChange={(e) => { setTemplateId(e.target.value); setValues({}); setCarrierBuses(start?.carrierBuses ?? {}); }}>
           {templates.map((t) => (
             <option key={t.id} value={t.id}>{t.label}</option>
           ))}
@@ -173,7 +179,13 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
             </select>
           </label>
         ))}
-        {NUMBERS.filter(([key]) => (key !== 'efficiency2' || template.output2) && ((key !== 'fuelCost' && key !== 'co2') || template.input.fuel)).map(([key, label, blank]) => (
+        {canLeaveFuel && (
+          <label className="conversion-picker__check">
+            <input type="checkbox" checked={!fuelSupply} onChange={(e) => setFuelSupply(!e.target.checked)} />
+            <span>Its fuel is bought elsewhere, such as under a gas tariff of a site</span>
+          </label>
+        )}
+        {NUMBERS.filter(([key]) => (supplied || (key !== 'fuelCost' && key !== 'co2')) && (key !== 'efficiency2' || template.output2) && ((key !== 'fuelCost' && key !== 'co2') || template.input.fuel)).map(([key, label, blank]) => (
           <label key={key} className="conversion-picker__field">
             <span>{label}</span>
             <NumberDraftInput

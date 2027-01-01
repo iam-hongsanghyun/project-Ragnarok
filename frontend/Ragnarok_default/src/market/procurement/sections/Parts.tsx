@@ -28,6 +28,20 @@ const listId = (f: Field) => (f.suggest ? `procurement-${f.suggest}` : undefined
 
 /** The input of one cell. An empty one says what it counts as. */
 export function Cell({ field, label, value, onChange }: { field: Field; label: string; value: string; onChange: (value: string) => void }) {
+  if (field.options && field.many) {
+    const held = value.split(',').map((v) => v.trim()).filter(Boolean);
+    return (
+      <span className="forge-actions" role="group" aria-label={label}>
+        {field.options.map(([v, text]) => (
+          <button
+            key={v} type="button" className={`tb-btn${held.includes(v) ? '' : ' tb-btn--muted'}`} aria-pressed={held.includes(v)}
+            onClick={() => onChange((held.includes(v) ? held.filter((h) => h !== v) : [...held, v]).join(', '))}
+          >{text}</button>
+        ))}
+        {held.length === 0 && <span className="sg-setting-hint">{field.blank}</span>}
+      </span>
+    );
+  }
   if (field.options) {
     const needed = field.blank === 'needed';
     return (
@@ -46,7 +60,9 @@ export function Fields({ fields, row, onChange }: { fields: Field[]; row: Draft;
     <>
       {fields.map((f) => (
         <div className="sg-setting-row" key={f.key}>
-          <label className="sg-setting-label">{f.label} <Cell field={f} label={f.label} value={row[f.key] ?? ''} onChange={(v) => onChange(f.key, v)} /></label>
+          {f.many
+            ? <div className="sg-setting-label">{f.label} <Cell field={f} label={f.label} value={row[f.key] ?? ''} onChange={(v) => onChange(f.key, v)} /></div>
+            : <label className="sg-setting-label">{f.label} <Cell field={f} label={f.label} value={row[f.key] ?? ''} onChange={(v) => onChange(f.key, v)} /></label>}
           {f.hint && <p className="sg-setting-hint">{f.hint}</p>}
         </div>
       ))}
@@ -55,10 +71,10 @@ export function Fields({ fields, row, onChange }: { fields: Field[]; row: Draft;
 }
 
 /** Names that a cell may hold, offered while typing. */
-export function Suggestions({ model, series, runs = [], groups = [] }: { model: WorkbookModel; series: SeriesSummary[]; runs?: string[]; groups?: string[] }) {
+export function Suggestions({ model, series, runs = [], groups = [], equipment = [] }: { model: WorkbookModel; series: SeriesSummary[]; runs?: string[]; groups?: string[]; equipment?: string[] }) {
   const names = (sheet: string) => (model[sheet] ?? []).map((r) => String(r.name ?? '')).filter(Boolean);
   const lists: [string, string[]][] = [
-    ['series', series.map((s) => s.name)], ['profile', [...series.map((s) => s.name), ...names('generators')]], ['bus', names('buses')], ['run', runs], ['group', groups.filter(Boolean)],
+    ['series', series.map((s) => s.name)], ['profile', [...series.map((s) => s.name), ...names('generators')]], ['bus', names('buses')], ['run', runs], ['group', groups.filter(Boolean)], ['equipment', equipment],
   ];
   return <>{lists.map(([id, all]) => <datalist key={id} id={`procurement-${id}`}>{Array.from(new Set(all)).map((n) => <option key={n} value={n} />)}</datalist>)}</>;
 }

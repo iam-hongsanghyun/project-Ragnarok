@@ -10,6 +10,8 @@ export interface ProcurementTables {
   sites: Cells[];
   offers: Cells[];
   tariffs: Cells[];
+  targets: Cells[];
+  programs: Cells[];
   series: SeriesSummary[];
   tariffByHour: Record<string, TariffDay[]>;
   problems: string[];
@@ -23,6 +25,18 @@ export interface NewSite {
   load_series?: number[];
   yearly_mwh?: number;
   load_shape?: string;
+}
+
+/** Heat of a site, stated once: as the heat demand, or as the gas its boiler uses today. */
+export interface NewHeat {
+  site: string;
+  use: 'heat' | 'gas';
+  mw?: number;
+  series?: number[];
+  yearly_mwh?: number;
+  shape?: string;
+  boiler_efficiency?: number;
+  boiler_mw?: number;
 }
 
 async function answer<T>(resp: Response): Promise<T> {
@@ -42,6 +56,7 @@ export const getTables = async (check = false) =>
   answer<ProcurementTables>(await fetch(`${API_BASE}/api/procurement/tables?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}&check=${check}`));
 
 export const makeSite = (site: NewSite) => post<{ site: string; problems: string[] }>('site', site);
+export const addHeat = (heat: NewHeat) => post<{ problems: string[] }>('heat', heat);
 /** Replace a table. A wrong value is refused; a missing one is stored and named in `problems`. */
 export const saveRows = (table: TableId, rows: Cells[]) => post<{ rows: Cells[]; problems: string[] }>('rows', { table, rows, replace: true });
 export const saveSeries = (name: string, values: number[]) => post<{ series: SeriesSummary[] }>('series', { name, values });

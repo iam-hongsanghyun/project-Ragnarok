@@ -4,14 +4,17 @@ import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import type { ProcurementPlanResult, WorkbookModel } from 'app/types';
 import { button, click, mount, setValue, stubFetch, type Mounted } from 'app/testing/dom';
 import { takenText } from './cards/ProcurementCard';
-import { cellsOf, daysText, demandFields, monthsText, numbersIn, offerFields, setDemand, setOffer, standingOn } from './logic/tables';
+import { cellsOf, daysText, demandFields, monthsText, numbersIn, offerFields, programFields, setDemand, setOffer, setProgram, setTarget, standingOn, targetFields } from './logic/tables';
 import { EquipmentSection } from './sections/Equipment';
 import { OffersSection } from './sections/Offers';
+import { newHeatOf } from './sections/Heat';
+import { ProgramsSection } from './sections/Programs';
 import { ResultSection } from './sections/Result';
 import { newSiteOf, SiteSection } from './sections/Site';
+import { TargetSection } from './sections/Target';
 import { ByHour, TariffsSection } from './sections/Tariffs';
 
-const EMPTY = { sites: [], offers: [], tariffs: [], series: [], tariffByHour: {}, problems: [], enabled: false };
+const EMPTY = { sites: [], offers: [], tariffs: [], targets: [], programs: [], series: [], tariffByHour: {}, problems: [], enabled: false };
 const model = (sheets: Record<string, object[]>) => sheets as unknown as WorkbookModel;
 let mounted: Mounted | null = null;
 beforeEach(() => { localStorage.clear(); });
@@ -82,7 +85,7 @@ describe('the pages', () => {
   });
 
   it('Tariffs: a demand line shows what its basis needs, tiers and levies are lines, and a group goes to every line', async () => {
-    expect(keys(demandFields({ demand_basis: 'month' }))).toEqual(['line', 'demand_basis', 'price', 'months', 'days', 'hours']);
+    expect(keys(demandFields({ demand_basis: 'month' }))).toEqual(['line', 'demand_basis', 'demand_of', 'price', 'months', 'days', 'hours']);
     expect(setDemand({ demand_basis: 'last_months', floor_share: '0.8', price: '9' }, 'demand_basis', 'contracted')).toEqual({ demand_basis: 'contracted', price: '9' });
     const calls = stubFetch(() => ({ json: EMPTY }));
     mounted = await mount(<TariffsSection model={model({ RAGNAROK_BuyTariffs: [{ tariff: 'T', part: 'energy', price: 70 }] })} />);
@@ -130,10 +133,75 @@ describe('the pages', () => {
     };
     expect(standingOn(sheets, ['m']).map((r) => [r.name, r.size])).toEqual([['PV', 'chosen by the run, at most 4 MW'], ['B', '2 MWh'], ['charge', '1 MW'], ['line', '7 MW']]);
     const opened: string[][] = [];
-    mounted = await mount(<EquipmentSection model={model(sheets)} onNavigate={() => undefined} onAddOnBus={(s, b) => opened.push([s, b])} onBuildOnBus={(t, b) => opened.push([t, b])} />);
+    mounted = await mount(<EquipmentSection model={model(sheets)} onNavigate={() => undefined} onAddOnBus={(s, b) => opened.push([s, b])} onBuildOnBus={(t, b) => opened.push([t, b])} onApplyConversion={() => undefined} discountRate={null} />);
     await click(button(mounted.container, 'Solar or another generator'));
     await click(button(mounted.container, 'Battery'));
     expect(opened).toEqual([['generators', 'm'], ['storage/plants/composites', 'm']]);
+  });
+
+  it('DER: shows boiler and heat demand, and offers what makes heat on the buses of the site', async () => {
+    const sheets = {
+      RAGNAROK_BuySites: [{ site: 'Plant', buses: 'm', gas_bus: 'g' }], buses: [{ name: 'm' }, { name: 'g', carrier: 'gas' }, { name: 'Plant heat', carrier: 'heat' }],
+      loads: [{ name: 'warm', bus: 'Plant heat', p_set: 9 }], links: [{ name: 'boiler', bus0: 'g', bus1: 'Plant heat', p_nom: 10 }],
+    };
+    const end = { role: 'carrier', carrier: 'heat' };
+    const items = [{ id: 'ccgt', label: 'CCGT', input: { role: 'carrier', carrier: 'gas', fuel: true }, output: { role: 'power' } }, { id: 'heat_pump', label: 'Heat pump', input: { role: 'power' }, output: end },
+      { id: 'chp', label: 'CHP', input: { role: 'carrier', carrier: 'gas', fuel: true }, output: { role: 'power' }, output2: end }].map((t) => ({ description: '', capacityBasis: 'input', ...t }));
+    const calls = stubFetch((url) => ({ json: url.endsWith('/conversions') ? { items } : { fragment: { sheets: { links: [{}] } }, anchorBus: 'm' } }));
+    const added: unknown[] = [];
+    mounted = await mount(<EquipmentSection model={model(sheets)} onNavigate={() => undefined} onAddOnBus={() => undefined} onBuildOnBus={() => undefined} onApplyConversion={(f) => added.push(f)} discountRate={0.05} />);
+    expect(mounted.container.querySelector('[data-table="procurement-equipment"] tbody')?.textContent).toContain('boilerlinksg, Plant heat10 MW');
+    const technology = mounted.container.querySelector<HTMLSelectElement>('.conversion-picker select')!;
+    expect(Array.from(technology.options).map((o) => o.value)).toEqual(['heat_pump', 'chp']);
+    await setValue(technology as never, 'chp');
+    await click(button(mounted.container, 'Add CHP'));
+    expect(calls.filter((c) => c.url.endsWith('/conversion')).pop()!.body).toMatchObject({ templateId: 'chp', anchorBus: 'm', carrierBuses: { heat: 'Plant heat', gas: 'g' }, fuelSupply: false });
+    expect(added).toHaveLength(1);
+  });
+
+  it('a certificate shows its own fields, and a changed kind clears what the new one does not use', () => {
+    const fields = offerFields({ kind: 'certificate' });
+    expect([keys(fields.basics), keys(fields.price), keys(fields.volume)]).toEqual([['kind', 'seller', 'signed'], ['price'], ['max_mwh']]);
+    expect(setOffer({ offer: 'A', structure: 'fixed', price: '5', max_mw: '3', renewable: 'yes' }, 'kind', 'certificate')).toEqual({ offer: 'A', kind: 'certificate', price: '5' });
+    expect(keys(offerFields({ energy: 'gas' }).basics)).not.toContain('renewable');
+  });
+
+  it('Target: what counts follows the matching, and a generator is called renewable by its row', async () => {
+    expect(targetFields({ matching: 'hour' }).find((f) => f.key === 'counts')!.options!.map(([v]) => v)).toEqual(['offers', 'own']);
+    expect(setTarget({ counts: 'own, certificates' }, 'matching', 'hour')).toEqual({ matching: 'hour', counts: 'own' });
+    const calls = stubFetch(() => ({ json: EMPTY }));
+    const written: unknown[][] = [];
+    const sheets = { RAGNAROK_BuySites: [{ site: 'Plant', buses: 'm' }], generators: [{ name: 'far', bus: 'x' }, { name: 'PV', bus: 'm', carrier: 'solar' }], carriers: [{ name: 'solar', renewable: true }] };
+    mounted = await mount(<TargetSection model={model(sheets)} onUpdateRow={(...a) => written.push(a)} />);
+    await click(button(mounted.container, 'Add target'));
+    await setValue(field('Renewable share of all power the site uses (0 to 1)'), '0.5');
+    await setValue(field('Matched'), 'month');
+    await click(button(mounted.container, 'Own renewable equipment'));
+    await click(button(mounted.container, 'Certificates'));
+    await click(button(mounted.container, 'Save'));
+    expect(calls.find((c) => c.url.endsWith('/rows'))!.body).toMatchObject({ table: 'targets', rows: [{ target: 'Target', share: 0.5, matching: 'month', counts: 'own, certificates' }] });
+    expect(field('Renewable, PV')!.textContent).toContain('As its carrier (renewable)');
+    await setValue(field('Renewable, PV'), 'no');
+    expect(written).toEqual([['generators', 1, 'renewable', 'no']]);
+  });
+
+  it('Programs: the unit of the payment is asked with the payment, and the table is saved', async () => {
+    expect(keys(programFields({}).payment)).toEqual(['available_price', 'delivered_price', 'penalty']);
+    expect(setProgram({ available_price: '9', available_per: 'year' }, 'available_price', '')).toEqual({ available_price: '' });
+    const calls = stubFetch(() => ({ json: EMPTY }));
+    mounted = await mount(<ProgramsSection model={model({})} />);
+    await click(button(mounted.container, 'Add program'));
+    await setValue(field('Payment for power kept ready (currency/MW)'), '20');
+    await setValue(field('Paid for each'), 'hour');
+    await setValue(field('Longest call (hours)'), '2');
+    await click(button(mounted.container, 'Save'));
+    expect(calls.find((c) => c.url.endsWith('/rows'))!.body).toMatchObject({ table: 'programs', rows: [{ program: 'Program', available_price: 20, available_per: 'hour', call_hours: 2 }] });
+  });
+
+  it('Heat: the form gives the request, and names what is missing', () => {
+    expect(newHeatOf('S', 'gas', 'flat', { mw: '10', boiler_efficiency: '0.9' })).toEqual({ site: 'S', use: 'gas', mw: 10, boiler_efficiency: 0.9 });
+    expect(newHeatOf('S', 'heat', 'yearly', { yearly_mwh: '100', shape: 'day' })).toEqual({ site: 'S', use: 'heat', yearly_mwh: 100, shape: 'day' });
+    expect(() => newHeatOf('S', 'gas', 'flat', { mw: '10' })).toThrow('Efficiency of the boiler');
   });
 
   it('Result: the plan, the bill and the price at which an offer would be taken', async () => {
@@ -153,12 +221,22 @@ describe('the pages', () => {
         ],
       }],
     };
+    const figures = (gasMwh: number, total: number) => ({ powerMwh: 24, gasMwh, powerBill: 1200, gasBill: 9 * gasMwh, equipment: 0, total, tonnes: null });
+    Object.assign(data.sites[0], {
+      gasMwh: 5, bills: { power: 1200, gas: 45 }, emissions: { tonnes: null, missing: ['gas'] }, compared: { today: figures(10, 1290), plan: figures(5, 1245), change: figures(-5, -45), reason: '' },
+      targets: [{ target: 'Green', share: 0.5, matching: 'year', counts: ['own'], shortfallPrice: 20, usedMwh: 24, dueMwh: 12, renewableMwh: 6, certificatesMwh: 3, shortfallMwh: 3, shortfallCost: 60, reached: 0.375, shareYear: 0.375, shareMonth: 0.375, shareHour: 0.25, months: [], hoursOfDay: [] }],
+      programs: [{ program: 'Ready', mw: 2, availablePayment: 48, deliveredMwh: 0, deliveredPayment: 0, missedMwh: 0, penalty: 0, income: 48, calls: 0, callableHours: 24, readyHours: 24, equipment: [{ name: 'B', readyMw: 2, deliveredMwh: 0 }], how: 'No calls are entered.' }],
+    });
     mounted = await mount(<ResultSection procurementResult={data} procurementConfig={{ enabled: true }} currencySymbol="$" onNavigate={() => undefined} />);
     expect(mounted.container.querySelector('[data-table="bill"]')?.textContent).toContain('energy 1 (tier from 0 MWh a month)24 MWh');
     expect(mounted.container.textContent).toContain('No demand charge is entered');
     expect(mounted.container.querySelector('[data-table="demand"] tbody')?.textContent).toBe('2030-01peak42030-01-01 09:00:0080.8 of 10 MW in 2029-120.54,000');
     expect(mounted.container.querySelector('[data-table="tariffs"] tbody')?.textContent).toBe('Tchosen1,2001,200-U1,3001,350150');
-    expect(mounted.container.querySelector('details')?.textContent).toContain('Bill under U');
+    expect(Array.from(mounted.container.querySelectorAll('details')).map((d) => d.textContent).join()).toContain('Bill under U');
+    expect(mounted.container.querySelector('[data-table="target"]')?.textContent).toContain('Reached37.5 %');
+    expect(mounted.container.querySelector('[data-table="programs"] tbody')?.textContent).toBe('Ready248000048B');
+    expect(mounted.container.querySelector('[data-table="compared"] tbody')?.textContent).toContain('Gas bought (MWh)105-5');
+    expect(mounted.container.textContent).toContain('co2_emissions is not stated for the carrier gas');
     expect(takenText(offer)).toBe('Not taken. It would be at a price of 62.5 per MWh.');
     expect(takenText({ ...offer, takenAt: null, takenAtReason: 'It is taken.' })).toBe('It is taken.');
   });

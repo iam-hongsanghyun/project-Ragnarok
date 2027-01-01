@@ -50,6 +50,8 @@ export interface ConversionOptions { anchorBus?: string; name?: string; pNom: nu
   values?: Partial<Record<ConversionNumber, number>>;
   /** `{carrier: bus}`; without one the first bus of the carrier, or a new one. */
   carrierBuses?: Record<string, string>;
+  /** False: the fuel comes from somewhere else, so no supply of it is added and no fuel price is needed. */
+  fuelSupply?: boolean;
 }
 
 export interface ConversionBuild { fragment: WorkbookFragment; anchorBus: string; warnings?: string[] }
@@ -62,6 +64,6 @@ export async function buildConversion(
 ): Promise<ConversionBuild> {
   return postJson<ConversionBuild>('/api/build/conversion', {
     templateId, anchorBus: options.anchorBus || undefined, name: options.name, pNom: options.pNom,
-    extendable: options.extendable, discountRate: options.discountRate, values: options.values ?? {}, carrierBuses: options.carrierBuses ?? {}, model: modelForPlants(model),
+    extendable: options.extendable, discountRate: options.discountRate, values: options.values ?? {}, carrierBuses: options.carrierBuses ?? {}, fuelSupply: options.fuelSupply ?? true, model: modelForPlants(model),
   });
 }

@@ -1,10 +1,10 @@
 /** The columns of the procurement tables as the screen groups them. What each means is stated once in backend/market/procurement/tables.py. */
-export type TableId = 'sites' | 'offers' | 'tariffs';
+export type TableId = 'sites' | 'offers' | 'tariffs' | 'targets' | 'programs';
 export type Cells = Record<string, string | number | boolean | null>;
 export type Draft = Record<string, string>;
 
-export const SHEETS: Record<TableId, string> = { sites: 'RAGNAROK_BuySites', offers: 'RAGNAROK_BuyOffers', tariffs: 'RAGNAROK_BuyTariffs' };
-export const NAME_OF: Record<TableId, string> = { sites: 'site', offers: 'offer', tariffs: 'tariff' };
+export const SHEETS: Record<TableId, string> = { sites: 'RAGNAROK_BuySites', offers: 'RAGNAROK_BuyOffers', tariffs: 'RAGNAROK_BuyTariffs', targets: 'RAGNAROK_BuyTargets', programs: 'RAGNAROK_BuyPrograms' };
+export const NAME_OF: Record<TableId, string> = { sites: 'site', offers: 'offer', tariffs: 'tariff', targets: 'target', programs: 'program' };
 
 export interface Field {
   key: string;
@@ -13,13 +13,17 @@ export interface Field {
   /** What an empty field counts as; `needed` marks it. */
   blank: string;
   options?: [string, string][];
+  /** Several of `options` may hold; the cell lists them, separated by commas. */
+  many?: boolean;
   /** Suggestions: names of series, generators, buses, runs or groups. */
-  suggest?: 'series' | 'profile' | 'bus' | 'run' | 'group';
+  suggest?: 'series' | 'profile' | 'bus' | 'run' | 'group' | 'equipment';
 }
 
 const YES: [string, string][] = [['', 'No'], ['yes', 'Yes']];
 
-export const KINDS: [string, string][] = [['delivered', 'Delivered: energy arrives'], ['settled', 'Settled: money only']];
+export const KINDS: [string, string][] = [['delivered', 'Delivered: energy arrives'], ['settled', 'Settled: money only'], ['certificate', 'Certificate: proof of renewable energy']];
+export const ENERGIES: [string, string][] = [['', 'Power'], ['gas', 'Gas']];
+export const ENERGY: Field = { key: 'energy', label: 'Energy', blank: '', options: ENERGIES };
 export const STRUCTURES: [string, string][] = [
   ['fixed', 'Fixed price'], ['index', 'Index: market price plus a margin'], ['floor', 'Floor: market price, at least a floor'],
   ['cap', 'Cap: market price, at most a cap'], ['collar', 'Collar: between a floor and a cap'],
@@ -44,16 +48,30 @@ export const TARIFF_GROUP: Field = {
 };
 const PRICE_KEYS = ['price', 'cap_price', 'margin', 'premium'];
 const ONLY_DELIVERED = ['take_share', 'excess_share', 'delivery_charge'];
+/** What a certificate, which is no power, does not use. */
+const NO_CERTIFICATE = ['structure', 'energy', 'renewable', 'choose_one', 'cap_price', 'margin', 'premium', 'min_mw', 'max_mw', 'lot_mw', 'profile', ...ONLY_DELIVERED, 'fixed_cost'];
 
 export function offerFields(row: Draft): { basics: Field[]; price: Field[]; volume: Field[] } {
   const delivered = row.kind !== 'settled';
   const signed = (row.signed ?? '') !== '';
+  if (row.kind === 'certificate') {
+    return {
+      basics: [
+        { key: 'kind', label: 'Kind', blank: 'needed', options: KINDS, hint: 'No energy arrives. It counts in a target by year or by month, and never in one by hour.' },
+        { key: 'seller', label: 'Seller', blank: 'none' },
+        { key: 'signed', label: 'In force already', blank: '', options: YES, hint: 'Yes: its quantity is bought and is no choice of the run.' },
+      ],
+      price: [price('Price')],
+      volume: [{ key: 'max_mwh', label: signed ? 'Quantity (MWh/year)' : 'Most quantity (MWh/year)', blank: signed ? 'needed' : 'no limit' }],
+    };
+  }
   return {
     basics: [
       { key: 'kind', label: 'Kind', blank: 'needed', options: KINDS, hint: 'Settled: nothing is delivered. The difference between the price and the market price is paid.' },
+      ENERGY,
       { key: 'seller', label: 'Seller', blank: 'none' },
       { key: 'signed', label: 'In force already', blank: '', options: YES, hint: 'Yes: it holds with its most power and is no choice of the run.' },
-      { key: 'renewable', label: 'Renewable energy', blank: '', options: YES },
+      ...(row.energy === 'gas' ? [] : [{ key: 'renewable', label: 'Renewable energy', blank: '', options: YES, hint: 'Yes: what is delivered counts in a target.' }]),
       OFFER_GROUP,
     ],
     price: [
@@ -80,18 +98,25 @@ export function offerFields(row: Draft): { basics: Field[]; price: Field[]; volu
 export function setOffer(row: Draft, key: string, value: string): Draft {
   const next = { ...row, [key]: value };
   const clear = key === 'structure' ? PRICE_KEYS.filter((k) => !(PRICES[value] ?? []).some((f) => f.key === k))
-    : key === 'kind' && value === 'settled' ? ONLY_DELIVERED : [];
+    
+    : key === 'kind' && value === 'settled' ? ONLY_DELIVERED
+      : key === 'kind' && value === 'certificate' ? NO_CERTIFICATE
+        : key === 'kind' ? ['max_mwh'] : key === 'energy' && value === 'gas' ? ['renewable'] : [];
   for (const k of clear) delete next[k];
   return next;
 }
 
-export const SITE_FIELDS: { place: Field[]; market: Field[] } = {
+export const SITE_FIELDS: { place: Field[]; market: Field[]; gas: Field[] } = {
   place: [{ key: 'buses', label: 'Buses, the first has the meter', blank: 'needed', suggest: 'bus', hint: 'Several are separated by a comma. What stands on them is the site.' }],
   market: [
     { key: 'market_price', label: 'Market price (currency/MWh)', blank: 'none', suggest: 'series', hint: 'A number or the name of a series. Index, floor, cap, collar and settled offers need it.' },
     { key: 'price_run', label: 'or the price of a stored run', blank: 'none', suggest: 'run' },
     { key: 'price_bus', label: 'and its bus', blank: 'none' },
     { key: 'export_price', label: 'Price of sold surplus (currency/MWh)', blank: 'nothing is sold', suggest: 'series', hint: 'For own output the site does not use. A number or the name of a series.' },
+  ],
+  gas: [
+    { key: 'gas_bus', label: 'Bus of its gas', blank: 'no gas', suggest: 'bus', hint: 'Boiler and CHP burn what arrives there. Gas offers and tariffs (Energy: Gas) supply it.' },
+    { key: 'gas_market_price', label: 'Market price of gas (currency/MWh)', blank: 'none', suggest: 'series', hint: 'A number or the name of a series. Gas offers with an index, a floor, a cap or a collar need it.' },
   ],
 };
 /** Written by Model > Time; shown where it is set, so that it can be cleared. */
@@ -117,6 +142,7 @@ const LOOK_BACK: Field[] = [
   { key: 'floor_share', label: 'Share of their highest power that is paid at least (0 to 1)', blank: 'needed' },
   { key: 'earlier_peaks', label: 'Highest power of the months before the run (MW)', blank: 'needed', hint: 'The oldest month first, separated by commas, one for each month that counts. One number stands for all of them.' },
 ];
+const COUNTED: [string, string][] = [['', 'Power bought under this tariff'], ['meter', 'All power through the meter, offers included']];
 /** The fields of a demand line: what its basis needs. */
 export const demandFields = (row: Draft): Field[] => [
   { key: 'line', label: 'Line', blank: 'its number' },
@@ -124,6 +150,7 @@ export const demandFields = (row: Draft): Field[] => [
     key: 'demand_basis', label: 'Power that is paid', blank: 'needed', options: BASES,
     hint: row.demand_basis === 'contracted' ? 'The run chooses it: the lowest that no hour exceeds. It is paid in every month.' : undefined,
   },
+  { key: 'demand_of', label: 'Power that counts', blank: '', options: COUNTED, hint: row.demand_of === 'meter' ? 'An offer does not lower the charge; own equipment does.' : 'Power from an offer does not count.' },
   { key: 'price', label: 'Price (currency/MW/month)', blank: 'needed' },
   ...(row.demand_basis === 'last_months' ? LOOK_BACK : []),
   { key: 'months', label: 'Months', blank: 'all', hint: 'Such as 1-3, 11.' },
@@ -147,7 +174,57 @@ export const FIXED_COLUMNS: Field[] = [
   { key: 'price', label: 'Price (currency/month)', blank: 'needed' },
 ];
 
-const TEXT = new Set(['offer', 'site', 'tariff', 'line', 'seller', 'kind', 'structure', 'part', 'energy', 'months', 'days', 'hours', 'buses', 'price_run', 'price_bus', 'profile', 'signed', 'renewable', 'choose_one', 'demand_basis', 'earlier_peaks', 'levy_on', 'resampled']);
+const COUNTS: [string, string][] = [['offers', 'Renewable offers'], ['own', 'Own renewable equipment'], ['certificates', 'Certificates'], ['sold', 'Renewable output that is sold']];
+/** The fields of a target: what can count depends on the matching. */
+export const targetFields = (row: Draft): Field[] => [
+  { key: 'target', label: 'Name', blank: 'needed' },
+  { key: 'share', label: 'Renewable share of all power the site uses (0 to 1)', blank: 'needed' },
+  { key: 'matching', label: 'Matched', blank: 'needed', options: [['year', 'Over the year'], ['month', 'In each month'], ['hour', 'In each hour']], hint: 'Over the year means over the hours of the run. In each hour, only renewable energy of the same hour counts.' },
+  {
+    key: 'counts', label: 'What counts', many: true, options: row.matching === 'hour' ? COUNTS.slice(0, 2) : COUNTS, blank: row.matching === 'hour' ? 'None chosen: offers and own equipment.' : 'None chosen: offers, own equipment and certificates.',
+    hint: row.matching === 'hour' ? undefined : 'Choose sold output only if the site keeps the certificates of what it sells.',
+  },
+  { key: 'shortfall_price', label: 'Price of missing energy (currency/MWh)', blank: 'the target must be met', hint: 'With a price, the run may miss the target and pay for it.' },
+];
+/** A changed cell of a target. By hour, certificates and sold output do not count. */
+export function setTarget(row: Draft, key: string, value: string): Draft {
+  const next = { ...row, [key]: value };
+  if (key === 'matching' && value === 'hour' && next.counts) next.counts = next.counts.split(',').map((c) => c.trim()).filter((c) => c === 'offers' || c === 'own').join(', ');
+  return next;
+}
+
+/** The fields of a program in three groups. */
+export const programFields = (row: Draft): { basics: Field[]; payment: Field[]; calls: Field[] } => ({
+  basics: [
+    { key: 'program', label: 'Name', blank: 'needed' },
+    { key: 'max_mw', label: 'Most power that can be promised (MW)', blank: 'what the equipment can give' },
+    { key: 'equipment', label: 'Equipment that may take part', blank: 'all that makes or stores power', suggest: 'equipment', hint: 'Names, separated by commas.' },
+  ],
+  payment: [
+    { key: 'available_price', label: 'Payment for power kept ready (currency/MW)', blank: 'nothing' },
+    ...(row.available_price ? [{ key: 'available_per', label: 'Paid for each', blank: 'needed', options: [['hour', 'Hour in which it can be called'], ['month', 'Month in which it can be called'], ['year', 'Year']] as [string, string][] }] : []),
+    { key: 'delivered_price', label: 'Payment for energy delivered (currency/MWh)', blank: 'nothing' },
+    { key: 'penalty', label: 'Penalty for energy not delivered (currency/MWh)', blank: 'every call must be met' },
+  ],
+  calls: [
+    { key: 'call_hours', label: 'Longest call (hours)', blank: 'needed', hint: 'Storage keeps the energy for it in every hour in which it can be called.' },
+    { key: 'months', label: 'Months', blank: 'all', hint: 'When it can be called, such as 6-9.' },
+    { key: 'days', label: 'Days', blank: 'all', hint: 'Such as mon-fri.' },
+    { key: 'hours', label: 'Hours', blank: 'all', hint: 'By their start: 17-20 is 17:00 to 21:00.' },
+    { key: 'calls', label: 'Calls', blank: 'none: the power is only kept ready', suggest: 'series', hint: 'A series of the page Site: for each hour, the share of the promised power that is called (0 to 1). The run knows it from the start. Without it nothing is delivered.' },
+    { key: 'most_calls', label: 'Most calls in the run', blank: 'no limit', hint: 'After them nothing has to be kept ready.' },
+    { key: 'rest_hours', label: 'Hours without a call after a call', blank: '0' },
+  ],
+});
+/** A changed cell of a program; without a payment for readiness there is nothing it is paid for. */
+export function setProgram(row: Draft, key: string, value: string): Draft {
+  const next = { ...row, [key]: value };
+  if (key === 'available_price' && !value.trim()) delete next.available_per;
+  return next;
+}
+
+const TEXT = new Set(['offer', 'site', 'tariff', 'line', 'seller', 'kind', 'structure', 'part', 'energy', 'months', 'days', 'hours', 'buses', 'price_run', 'price_bus', 'profile', 'signed', 'renewable', 'choose_one', 'demand_basis', 'earlier_peaks', 'levy_on', 'resampled',
+  'gas_bus', 'demand_of', 'target', 'matching', 'counts', 'program', 'available_per', 'calls', 'equipment']);
 
 export const draftOf = (rows: readonly object[] | undefined): Draft[] =>
   (rows ?? []).map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => [k, v === true ? 'yes' : v === false ? '' : String(v)])));
@@ -209,3 +286,16 @@ export function standingOn(model: Record<string, readonly object[] | undefined>,
     return [{ sheet, name: text(r.name), carrier: text(r.carrier), bus: on.join(', '), size: chosen ? `chosen by the run${text(r[`${key}_max`]) ? `, at most ${text(r[`${key}_max`])} ${unit}` : ''}` : text(r[key]) ? `${text(r[key])} ${unit}` : '' }];
   }));
 }
+
+/** Whether a row says that it is renewable: yes, no, or nothing. As the server reads it (backend/app/utils/renewables.py), never from a name. */
+const flagOf = (row: Cells | undefined): string => {
+  const said = String(row?.renewable ?? '').trim().toLowerCase();
+  return ['true', 'yes', 'y', '1'].includes(said) ? 'yes' : ['false', 'no', 'n', '0'].includes(said) ? 'no' : '';
+};
+export interface Own { at: number; name: string; carrier: string; said: string; ofCarrier: string }
+/** The generators on the buses of the sites, with what their row and their carrier say. */
+export function ownGenerators(model: Record<string, readonly object[] | undefined>, buses: readonly string[]): Own[] {
+  const carriers = new Map(((model.carriers ?? []) as Cells[]).map((c) => [String(c.name ?? ''), flagOf(c)]));
+  return ((model.generators ?? []) as Cells[]).flatMap((r, at) => (buses.includes(String(r.bus ?? '')) ? [{ at, name: String(r.name ?? ''), carrier: String(r.carrier ?? ''), said: flagOf(r), ofCarrier: carriers.get(String(r.carrier ?? '')) ?? '' }] : []));
+}
+export const busesOf = (row: object | undefined): string[] => String((row as Cells | undefined)?.buses ?? '').split(',').map((b) => b.trim()).filter(Boolean);

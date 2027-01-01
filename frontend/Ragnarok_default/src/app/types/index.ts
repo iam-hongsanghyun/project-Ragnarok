@@ -1571,6 +1571,8 @@ export interface RetirementResult {
 export interface ProcurementOfferResult {
   offer: string; seller: string; kind: string; structure: string; signed: boolean; renewable: boolean;
   mw: number; maxMw: number; energyMwh: number; resoldMwh: number; unusedMwh: number; settlement: number; cost: number;
+  /** Certificates bought [MWh], of an offer of the kind certificate; `energy`: power or gas. */
+  certificatesMwh?: number; energy?: string;
   /** The price (of the column `takenAtColumn`) at which an offer that is not taken would be; null with the reason. */
   takenAt: number | null; takenAtColumn: string; takenAtReason: string | null;
 }
@@ -1581,12 +1583,26 @@ export interface ProcurementBillLine {
 }
 /** A tariff the site could be under, solved again with it. `more`: its total above that of the chosen one; null with the reason when it has no plan. */
 export interface ProcurementTariffResult {
-  tariff: string; chosen: boolean; bill: ProcurementBillLine[] | null; billTotal: number | null; total: number | null; more: number | null; reason: string;
+  tariff: string; energy?: string; chosen: boolean; bill: ProcurementBillLine[] | null; billTotal: number | null; total: number | null; more: number | null; reason: string;
 }
 /** The power of a demand line that is paid in a month. `share`: part of the month in the run; `because`: what sets it, where it is not the peak of the month. */
 export interface ProcurementDemandResult {
-  line: string; basis: string; month: string; share: number; peakMw: number; peakAt: string | null; billedMw: number; because: string; cost: number;
+  /** `of`: the power that counts, that of the `tariff` or all through the `meter`. */
+  tariff?: string; energy?: string; of?: string; line: string; basis: string; month: string; share: number; peakMw: number; peakAt: string | null; billedMw: number; because: string; cost: number;
 }
+/** A renewable target. Shares are parts of the power the site uses; null where it uses none. */
+export interface ProcurementTargetResult {
+  target: string; share: number; matching: string; counts: string[]; shortfallPrice: number | null; usedMwh: number; dueMwh: number; renewableMwh: number; certificatesMwh: number;
+  shortfallMwh: number; shortfallCost: number; reached: number | null; shareYear: number | null; shareMonth: number | null; shareHour: number | null;
+  months: { month: string; usedMwh: number; renewableMwh: number; certificatesMwh: number; share: number | null; hourShare: number | null }[];
+  hoursOfDay: { hour: number; usedMwh: number; share: number | null }[];
+}
+/** A program that pays own equipment. Payments are above 0 when the site gets them; `how`: how its calls are in the run. */
+export interface ProcurementProgramResult {
+  program: string; mw: number; availablePayment: number; deliveredMwh: number; deliveredPayment: number; missedMwh: number; penalty: number; income: number; calls: number;
+  callableHours: number; readyHours: number; equipment: { name: string; readyMw: number; deliveredMwh: number }[]; how: string;
+}
+export type ProcurementFigures = Record<'powerMwh' | 'gasMwh' | 'powerBill' | 'gasBill' | 'equipment' | 'total' | 'tonnes', number | null>;
 export interface ProcurementSiteResult {
   site: string; meter: string; demandMwh: number; boughtMwh: number; renewableMwh: number; unservedMwh: number;
   offers: ProcurementOfferResult[];
@@ -1595,6 +1611,12 @@ export interface ProcurementSiteResult {
   billTotal: number;
   equipment: { component: string; name: string; carrier: string; chosen: boolean; size: number | null; unit: string; fixedCost: number; runningCost: number; cost: number; energyMwh: number | null }[];
   equipmentTotal: number; total: number; averageCost: number | null; notes: string[];
+  targets?: ProcurementTargetResult[]; programs?: ProcurementProgramResult[];
+  /** Energy used on buses of another carrier, such as heat; the two bills; CO2 where the carriers say it. Runs before them have none. */
+  otherDemand?: { carrier: string; mwh: number }[]; gasMwh?: number; gasTariff?: string; bills?: { power: number; gas: number };
+  emissions?: { tonnes: number | null; missing: string[] } | null;
+  /** A site with gas: the plan against the equipment that stands today. */
+  compared?: { today?: ProcurementFigures; plan?: ProcurementFigures; change?: ProcurementFigures; reason: string } | null;
 }
 export interface ProcurementPlanResult {
   definition: string; sites: ProcurementSiteResult[]; total: number; hours: number; years: number; notes: string[];

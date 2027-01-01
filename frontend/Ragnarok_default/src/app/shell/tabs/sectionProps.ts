@@ -39,6 +39,7 @@ import type {
   WorkbookModel,
 } from 'app/types';
 import type { DateFormat, SolveAcceptance, SolverType } from 'app/project_settings/logic/types';
+import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import type { BatchMode } from 'run/scenarios/ScenarioDiffTable';
 import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 import type { Limits } from 'app/project_settings/logic/limits';
@@ -98,6 +99,8 @@ export interface SectionProps {
   onAddOnBus: (sheet: SheetName, bus: string) => void;
   /** Open "Add a composite" of a part with this bus. */
   onBuildOnBus: (tab: string, bus: string) => void;
+  /** Put a conversion that was built (a heat pump, a CHP) into the model. */
+  onApplyConversion: (fragment: WorkbookFragment, label: string) => void;
   reserveConfig: ReserveConfig;
   onReserveConfigChange: (config: ReserveConfig) => void;
   outageMcConfig: OutageMcConfig;
@@ -179,7 +182,7 @@ export interface SectionProps {
   customDsl: string;
   onCustomDslChange: (text: string) => void;
   appliedConstraints?: AppliedConstraint[];
-  onUpdateRow: (sheet: 'global_constraints' | 'carriers', rowIndex: number, key: string, value: Primitive) => void;
+  onUpdateRow: (sheet: 'global_constraints' | 'carriers' | 'generators', rowIndex: number, key: string, value: Primitive) => void;
   onAddRow: (sheet: 'global_constraints') => void;
   onDeleteRow: (sheet: 'global_constraints', rowIndex: number) => void;
 

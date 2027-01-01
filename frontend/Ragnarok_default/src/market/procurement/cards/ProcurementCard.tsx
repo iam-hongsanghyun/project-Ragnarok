@@ -3,7 +3,7 @@
  * equipment and the total. Every figure is the server's (`result.procurement`).
  */
 import React from 'react';
-import type { ProcurementBillLine, ProcurementOfferResult, ProcurementPlanResult, ProcurementSiteResult } from 'app/types';
+import type { ProcurementBillLine, ProcurementOfferResult, ProcurementFigures, ProcurementPlanResult, ProcurementProgramResult, ProcurementSiteResult, ProcurementTargetResult } from 'app/types';
 
 const num = (v: number | null): string => (v === null ? '-' : v.toLocaleString(undefined, { maximumSignificantDigits: 7 }));
 const PRICE_NAME: Record<string, string> = { price: 'price', margin: 'margin', premium: 'premium' };
@@ -44,7 +44,7 @@ function Tariffs({ site: s, money }: { site: ProcurementSiteResult; money: strin
           <tbody>
             {s.tariffs.map((t) => (
               <tr key={t.tariff}>
-                <td>{t.tariff}</td><td>{t.chosen ? 'chosen' : t.reason}</td><td className="sg-table__num">{num(t.billTotal)}</td><td className="sg-table__num">{num(t.total)}</td>
+                <td>{t.tariff}{t.energy === 'gas' ? ', gas' : ''}</td><td>{t.chosen ? 'chosen' : t.reason}</td><td className="sg-table__num">{num(t.billTotal)}</td><td className="sg-table__num">{num(t.total)}</td>
                 <td className="sg-table__num">{t.chosen ? '-' : num(t.more)}</td>
               </tr>
             ))}
@@ -69,8 +69,8 @@ function Demand({ site: s, money }: { site: ProcurementSiteResult; money: string
           </tr></thead>
           <tbody>
             {s.demand.map((d) => (
-              <tr key={`${d.line}/${d.month}`}>
-                <td>{d.month}</td><td>{d.line}</td><td className="sg-table__num">{num(d.peakMw)}</td><td>{d.peakAt ?? '-'}</td><td className="sg-table__num">{num(d.billedMw)}</td>
+              <tr key={`${d.tariff}/${d.line}/${d.month}`}>
+                <td>{d.month}</td><td>{d.line}{d.energy === 'gas' ? ', gas' : ''}{d.of === 'meter' ? ' (all through the meter)' : ''}</td><td className="sg-table__num">{num(d.peakMw)}</td><td>{d.peakAt ?? '-'}</td><td className="sg-table__num">{num(d.billedMw)}</td>
                 <td>{d.because || 'this month'}</td><td className="sg-table__num">{num(d.share)}</td><td className="sg-table__num">{num(d.cost)}</td>
               </tr>
             ))}
@@ -81,7 +81,101 @@ function Demand({ site: s, money }: { site: ProcurementSiteResult; money: string
   );
 }
 
+const percent = (v: number | null): string => (v === null ? '-' : `${(v * 100).toLocaleString(undefined, { maximumFractionDigits: 2 })} %`);
+const MATCHED: Record<string, string> = { year: 'over the year', month: 'in each month', hour: 'in each hour' };
+
+function Target({ target: t, money }: { target: ProcurementTargetResult; money: string }) {
+  return (
+    <>
+      <h4>Renewable target: {t.target}</h4>
+      <div className="rows-scroll">
+        <table className="sg-table" data-table="target">
+          <tbody>
+            <tr><td>Wanted, {MATCHED[t.matching] ?? t.matching}</td><td className="sg-table__num">{percent(t.share)}</td></tr>
+            <tr><td><strong>Reached</strong></td><td className="sg-table__num"><strong>{percent(t.reached)}</strong></td></tr>
+            <tr><td>Over the year</td><td className="sg-table__num">{percent(t.shareYear)}</td></tr>
+            <tr><td>By month</td><td className="sg-table__num">{percent(t.shareMonth)}</td></tr>
+            <tr><td>By hour</td><td className="sg-table__num">{percent(t.shareHour)}</td></tr>
+            <tr><td>Renewable energy</td><td className="sg-table__num">{num(t.renewableMwh)} MWh</td></tr>
+            <tr><td>Certificates</td><td className="sg-table__num">{num(t.certificatesMwh)} MWh</td></tr>
+            <tr><td>Missing</td><td className="sg-table__num">{num(t.shortfallMwh)} MWh</td></tr>
+            {t.shortfallCost !== 0 && <tr><td>Paid for it</td><td className="sg-table__num">{num(t.shortfallCost)} {money}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <details>
+        <summary>Share by month and by hour of the day</summary>
+        <table className="sg-table" data-table="target-months">
+          <thead><tr><th>Month</th><th className="sg-table__num">Used (MWh)</th><th className="sg-table__num">Renewable (MWh)</th><th className="sg-table__num">Certificates (MWh)</th><th className="sg-table__num">Share</th><th className="sg-table__num">Share by hour</th></tr></thead>
+          <tbody>{t.months.map((m) => (
+            <tr key={m.month}>
+              <td>{m.month}</td><td className="sg-table__num">{num(m.usedMwh)}</td><td className="sg-table__num">{num(m.renewableMwh)}</td><td className="sg-table__num">{num(m.certificatesMwh)}</td>
+              <td className="sg-table__num">{percent(m.share)}</td><td className="sg-table__num">{percent(m.hourShare)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+        <table className="sg-table" data-table="target-hours">
+          <thead><tr><th>Hour of the day</th><th className="sg-table__num">Used (MWh)</th><th className="sg-table__num">Share by hour</th></tr></thead>
+          <tbody>{t.hoursOfDay.map((h) => <tr key={h.hour}><td>{h.hour}</td><td className="sg-table__num">{num(h.usedMwh)}</td><td className="sg-table__num">{percent(h.share)}</td></tr>)}</tbody>
+        </table>
+      </details>
+    </>
+  );
+}
+
+function Programs({ programs, money }: { programs: ProcurementProgramResult[]; money: string }) {
+  return (
+    <>
+      <h4>Programs</h4>
+      <div className="rows-scroll">
+        <table className="sg-table" data-table="programs">
+          <thead><tr>
+            <th>Program</th><th className="sg-table__num">Promised (MW)</th><th className="sg-table__num">For readiness ({money})</th><th className="sg-table__num">Delivered (MWh)</th><th className="sg-table__num">For delivery ({money})</th>
+            <th className="sg-table__num">Missed (MWh)</th><th className="sg-table__num">Penalty ({money})</th><th className="sg-table__num">Income ({money})</th><th>From</th>
+          </tr></thead>
+          <tbody>
+            {programs.map((p) => (
+              <tr key={p.program}>
+                <td>{p.program}</td><td className="sg-table__num">{num(p.mw)}</td><td className="sg-table__num">{num(p.availablePayment)}</td><td className="sg-table__num">{num(p.deliveredMwh)}</td><td className="sg-table__num">{num(p.deliveredPayment)}</td>
+                <td className="sg-table__num">{num(p.missedMwh)}</td><td className="sg-table__num">{num(p.penalty)}</td><td className="sg-table__num">{num(p.income)}</td><td>{p.equipment.map((e) => e.name).join(', ') || '-'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {programs.map((p) => <p key={p.program} className="result-table-card__note" role="note">{p.program}: {p.how}</p>)}
+    </>
+  );
+}
+
+const FIGURES: [keyof ProcurementFigures, string, string][] = [
+  ['gasMwh', 'Gas bought', 'MWh'], ['powerMwh', 'Power bought', 'MWh'], ['gasBill', 'Bill of gas', ''], ['powerBill', 'Bill of power', ''], ['equipment', 'Own equipment', ''], ['total', 'Total', ''], ['tonnes', 'CO2', 't'],
+];
+/** A site with gas: what the plan changes against the equipment of today. */
+function Compared({ site: s, money }: { site: ProcurementSiteResult; money: string }) {
+  const { today, plan, change, reason } = s.compared!;
+  return (
+    <>
+      <h4>Against the equipment of today</h4>
+      {!today || !plan || !change ? <p className="result-table-card__note" role="note">{reason}</p> : (
+        <div className="rows-scroll">
+          <table className="sg-table" data-table="compared">
+            <thead><tr><th /><th className="sg-table__num">Today</th><th className="sg-table__num">Plan</th><th className="sg-table__num">Change</th></tr></thead>
+            <tbody>
+              {FIGURES.filter(([key]) => key !== 'tonnes' || plan.tonnes !== null).map(([key, label, unit]) => (
+                <tr key={key}><td>{label} ({unit || money})</td><td className="sg-table__num">{num(today[key])}</td><td className="sg-table__num">{num(plan[key])}</td><td className="sg-table__num">{num(change[key])}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {(s.emissions?.missing.length ?? 0) > 0 && <p className="result-table-card__note" role="note">No CO2 is shown: co2_emissions is not stated for the carrier {s.emissions!.missing.join(', ')}.</p>}
+    </>
+  );
+}
+
 function Site({ site: s, money, one }: { site: ProcurementSiteResult; money: string; one: boolean }) {
+  const gas = (s.gasMwh ?? 0) > 0 || Boolean(s.compared);
   return (
     <div data-procurement-site={s.site}>
       {!one && <h4>{s.site}</h4>}
@@ -89,11 +183,14 @@ function Site({ site: s, money, one }: { site: ProcurementSiteResult; money: str
         <table className="sg-table" data-table="total">
           <tbody>
             <tr><td>Bill</td><td className="sg-table__num">{num(s.billTotal)} {money}</td></tr>
+            {gas && s.bills && <tr><td>of it gas</td><td className="sg-table__num">{num(s.bills.gas)} {money}</td></tr>}
             <tr><td>Own equipment</td><td className="sg-table__num">{num(s.equipmentTotal)} {money}</td></tr>
             <tr><td><strong>Total</strong></td><td className="sg-table__num"><strong>{num(s.total)} {money}</strong></td></tr>
-            <tr><td>Cost per MWh used</td><td className="sg-table__num">{num(s.averageCost)} {money}/MWh</td></tr>
-            <tr><td>Energy used</td><td className="sg-table__num">{num(s.demandMwh)} MWh</td></tr>
-            <tr><td>Bought at the meter</td><td className="sg-table__num">{num(s.boughtMwh)} MWh</td></tr>
+            {s.averageCost !== null && <tr><td>Cost per MWh used</td><td className="sg-table__num">{num(s.averageCost)} {money}/MWh</td></tr>}
+            <tr><td>{gas ? 'Power used' : 'Energy used'}</td><td className="sg-table__num">{num(s.demandMwh)} MWh</td></tr>
+            {(s.otherDemand ?? []).map((d) => <tr key={d.carrier}><td>Used, {d.carrier}</td><td className="sg-table__num">{num(d.mwh)} MWh</td></tr>)}
+            <tr><td>{gas ? 'Power bought' : 'Bought at the meter'}</td><td className="sg-table__num">{num(s.boughtMwh)} MWh</td></tr>
+            {gas && <tr><td>Gas bought</td><td className="sg-table__num">{num(s.gasMwh ?? 0)} MWh</td></tr>}
             {s.unservedMwh > 0 && <tr><td>Not served</td><td className="sg-table__num">{num(s.unservedMwh)} MWh</td></tr>}
           </tbody>
         </table>
@@ -107,9 +204,9 @@ function Site({ site: s, money, one }: { site: ProcurementSiteResult; money: str
               <tbody>
                 {s.offers.map((o) => (
                   <tr key={o.offer}>
-                    <td>{o.offer}</td><td>{o.seller}</td><td>{o.structure}{o.kind === 'settled' ? ', settled' : ''}</td>
-                    <td className="sg-table__num">{num(o.mw)} of {num(o.maxMw)}</td>
-                    <td className="sg-table__num">{o.kind === 'settled' ? '-' : num(o.energyMwh)}</td>
+                    <td>{o.offer}</td><td>{o.seller}</td><td>{o.kind === 'certificate' ? 'certificate' : o.structure}{o.kind === 'settled' ? ', settled' : ''}{o.energy === 'gas' ? ', gas' : ''}</td>
+                    <td className="sg-table__num">{o.kind === 'certificate' ? '-' : `${num(o.mw)} of ${num(o.maxMw)}`}</td>
+                    <td className="sg-table__num">{o.kind === 'settled' ? '-' : num(o.kind === 'certificate' ? o.certificatesMwh ?? 0 : o.energyMwh)}</td>
                     <td className="sg-table__num">{num(o.cost)}</td><td>{takenText(o)}</td>
                   </tr>
                 ))}
@@ -124,6 +221,9 @@ function Site({ site: s, money, one }: { site: ProcurementSiteResult; money: str
           <Bill lines={s.bill} total={s.billTotal} money={money} id="bill" />
         </>
       )}
+      {s.compared && <Compared site={s} money={money} />}
+      {(s.targets ?? []).map((t) => <Target key={t.target} target={t} money={money} />)}
+      {(s.programs ?? []).length > 0 && <Programs programs={s.programs!} money={money} />}
       {(s.demand ?? []).length > 0 && <Demand site={s} money={money} />}
       {(s.tariffs ?? []).length > 1 && <Tariffs site={s} money={money} />}
       {s.equipment.length > 0 && (

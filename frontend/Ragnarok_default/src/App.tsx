@@ -299,6 +299,7 @@ function AppInner() {
       setJumpTo({ sheet, rowIndex });
     },
     onBuildOnBus: (view, bus) => { setCompositeBus(bus); setTab(view as WorkspaceTab); },
+    onApplyConversion: handleApplyConversion,
     reserveConfig,
     onReserveConfigChange: setReserveConfig,
     outageMcConfig,
