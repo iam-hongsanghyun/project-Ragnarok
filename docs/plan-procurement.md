@@ -61,7 +61,8 @@ mean over 200 scenarios is 67.9 (50.4 to 84.8). The value and the risk of a sola
 
 | Need | Existing function |
 |---|---|
-| battery, solar and wind of the buyer, sizes to choose | plants and storage builders, extendable capacity |
+| DER of the buyer: solar, wind, battery, sizes to choose | plants and storage builders, extendable capacity |
+| places for a PPA, later | Siting: potential, availability, cost |
 | gas boiler, heat pump, electric heater, CHP | conversions (`backend/model/build/conversions.py`) |
 | demand that moves, EV fleets | flexible demand, EV |
 | solar and wind profiles | weather profiles |
@@ -78,6 +79,7 @@ mean over 200 scenarios is 67.9 (50.4 to 84.8). The value and the risk of a sola
 | offer table with terms, and the choice between offers | no buyer side offers exist |
 | tariff table: energy, demand, fixed, tiers, seasons, types of day | the tariffs of the actor market are another thing (prices that follow the seller's cost) |
 | demand charge with its billing rule | no constraint on a monthly peak exists |
+| payments for DER that help the grid (programs) | no buyer side payment for being available exists |
 | renewable target of the buyer and certificates | the only matching is that of electrolysers, with the rules of one Regulation |
 | site network taken out of a model, or made from a few inputs | runs solve the whole model |
 | bill, comparison with today's supply, report | |
@@ -106,8 +108,8 @@ A saved project with the old fields opens without an error. The old procurement 
 
 ### 2.6 Place
 
-`backend/market/market/procurement/`, screen `src/market/market/procurement/`, MCP `backend/mcp/tools/market/procurement.py`, tests `backend/tests/market/market/`.
-Menu: **Market > Market > Procurement**. One folder; the core runs without it. It is experimental until the user confirms it.
+Proposed: a part of its own beside Policy and Structure, menu **Market > Procurement**: `backend/market/procurement/`, screen `src/market/procurement/`, MCP `backend/mcp/tools/market/procurement.py`, tests `backend/tests/market/procurement/`.
+Market > Market holds the rules of the whole market; this is the view of one buyer. The core runs without it. It is experimental until the user confirms it.
 
 ## 3. Design
 
@@ -171,6 +173,7 @@ price" and "15 years with indexation" are two rows, and the solve takes one of t
 | `delivery_charge` | grid and other charges per MWh | blank = 0 |
 | `fixed_cost` | per MW and year | blank = 0 |
 | `renewable` | its MWh count for the target | blank = no |
+| `place` | id of a place in Siting, for step 7 | no |
 
 Buying at the market price is an `index` offer. Without any offer, tariff or market price there is no supply, and the run says so.
 
@@ -199,11 +202,35 @@ Importing a published tariff means filling this table. No national tariff is shi
 The share is that of **all** power the site uses, so a heat pump raises the amount to cover. Hours can be matched only by energy of that hour; certificates count for
 `month` and `year` only.
 
-### 3.5 Own equipment and electrification
+### 3.5 Distributed energy resources (DER) and electrification
 
-Ordinary components on the site buses. An asset with `p_nom_extendable` is a choice; one without is a fact. Gas demand for heat is entered as heat demand with its
-present boiler, or as gas with the boiler's efficiency. Heat pumps and heaters are candidates beside it. The gas bill uses the same tariff and offer tables, so the saving on gas
-and the larger power bill meet in one objective.
+Everything that stands behind the meter, or belongs to the buyer near it. Each is an ordinary component on a site bus, so each can be used alone. One with
+`p_nom_extendable` (a battery or EV: its own size column) is a choice; one without is a fact.
+
+| DER | Made with |
+|---|---|
+| rooftop or ground solar, small wind | generator with a weather profile |
+| battery | storage builder |
+| CHP, fuel cell, backup generator | conversions; a generator with a fuel price |
+| EV charging, and discharging to the site | EV fleets |
+| load that moves or is cut | flexible demand |
+| heat pump, electric boiler, heat store | conversions; a store on the heat bus |
+
+What a DER earns or saves, each only if its input is there:
+
+| Value | Input |
+|---|---|
+| energy not bought | tariff or offers |
+| lower peak | demand part of the tariff |
+| sale of a surplus | export price, or an `excess_share` |
+| payment for cutting load on call, or for taking part in a pool of DER | new table `RAGNAROK_BuyPrograms`: name, payment per MW available, payment per MWh delivered, hours or months it can be called, most calls, penalty |
+| counts for the renewable target | generator marked renewable |
+
+A DER that a third party owns (roof lease, battery as a service) is an offer with a `profile` or an equipment row with a yearly fee in place of an investment.
+The same MW is never sold twice in one hour: what is promised to a program is taken from what can lower the peak or move energy.
+
+Gas demand for heat is entered as heat demand with its present boiler, or as gas with the boiler's efficiency. Heat pumps and heaters are candidates beside it. The gas bill
+uses the same tariff and offer tables, so the saving on gas and the larger power bill meet in one objective.
 
 ### 3.6 Risk
 
@@ -212,6 +239,23 @@ and the larger power bill meet in one objective.
 3. Who wants operation to react in each scenario uses a stochastic run of PyPSA. That is the exact way and the slow one.
 
 The results state the limit of way 2: it does not move the battery or the heat pump.
+
+### 3.7 PPA from a place: link with Siting (later)
+
+Today an offer comes from a seller. With Siting the buyer can ask the other way round: **which places would make the best PPA for my load?**
+
+1. Siting holds places with a carrier, a greatest MW, hourly availability and, if stated, a cost and a distance **[read]**. The user chooses places there and sends them to Procurement.
+2. Each place becomes a row of `RAGNAROK_BuyOffers`: `max_mw` = its potential, `profile` = its availability, `place` = its id, all `structure = fixed`.
+3. The price is what the user states, or the break-even price of the project, worked out from the stated cost, the term and the discount rate of the project:
+
+$$ K_k = \frac{a(r, n)\, I_k + F_k}{\sum_t w_t\, g_{k,t}}, \qquad a(r,n) = \frac{r}{1 - (1+r)^{-n}} $$
+
+   ASCII: `K = (a*I + F) / sum(w*g)`, with $I$ investment with connection [currency/MW], $F$ fixed cost [currency/MW/year], $r$ discount rate, $n$ term [years], the sum over one year [h]. At $r = 0$, $a = 1/n$.
+   A margin of the seller is an input. The row says that the price is an estimate and no offer.
+4. The solve picks places and MW by what they are worth **to this load**: two places that blow at different hours can beat the one with the most energy, above all with a target by the hour.
+
+The result goes back to the Siting map: MW signed by place. A place is used once: what is signed here is taken from its potential before plants are added to the grid model.
+Siting's own best mix stays. It serves the load of a system or region without prices or contracts.
 
 ## 4. Equations
 
@@ -259,7 +303,7 @@ through the hooks that fuel contracts use today (`guard`, `build_step`, `constra
 
 ## 5. Screen, MCP, results
 
-Screen, in the order of use: **Site** · **Offers** · **Tariffs** · **Target** · **Own equipment** (opens the existing builders) · **Run** · **Result**.
+Screen, in the order of use: **Site** · **DER** (opens the existing builders) · **Offers** · **Tariffs** · **Target** · **Run** · **Result**.
 
 | Result | |
 |---|---|
@@ -283,14 +327,15 @@ Each step is usable on its own, with screen, MCP, manual and tests. Tests: one b
 | Step | Content | Done when |
 |---|---|---|
 | 0 | correct the scenarios of today's function | the example in part 1 gives 20 in every scenario |
-| 1 | site, own solar and battery, offers for one year, market price, energy and fixed part of a tariff, experimental entry | each of these parts runs alone, without the tables of the others; the cheaper of two offers is taken up to its most; the bill equals the sum by hand |
+| 1 | site, DER (solar, battery, and what the existing builders make on a site bus), offers for one year, market price, energy and fixed part of a tariff, experimental entry | each of these parts runs alone, without the tables of the others; the cheaper of two offers is taken up to its most; the bill equals the sum by hand |
 | 2 | demand charge, tiers, choice between tariffs and between terms | a battery lowers the peak only if the charge is above its cost; one row of a group is signed |
-| 3 | renewable target, certificates, heat and gas | a target by the hour costs at least as much as by the year; a heat pump is chosen on the right side of the break-even price |
+| 3 | renewable target, certificates, heat and gas, programs that pay DER | a target by the hour costs at least as much as by the year; a heat pump is chosen on the right side of the break-even price |
 | 4 | several years: start, term, indexation, investment | a 10-year contract ends after 10 years; the present value equals the sum by hand |
 | 5 | risk, comparison, report; the removals of 2.4 | the old examples give the same mix through the new tables |
 | 6 | link with the grid model: a large buyer changes the price (Flow loop) | the loop stops, or says that it did not |
+| 7 | PPA from a place: Siting sends places, the plan goes back to the map | of two places with the same energy the one that fits the load is signed; the break-even price equals the sum by hand |
 
-Steps 0 to 2 are already useful for a tender. Step 3 depends on 1, step 4 on 2, step 5 on 4.
+Steps 0 to 2 are already useful for a tender. Step 3 depends on 1, step 4 on 2, step 5 on 4, step 7 on 1 (better after 4, for the terms).
 
 ## 7. Limits
 
@@ -307,7 +352,7 @@ Steps 0 to 2 are already useful for a tender. Step 3 depends on 1, step 4 on 2, 
 
 | | Question | Recommended |
 |---|---|---|
-| 1 | Place: Market > Market > Procurement, or a top menu of its own? | Market, since menu and folders are one tree |
+| 1 | Place: Market > Procurement, or a top menu of its own? | Market > Procurement |
 | 2 | Old procurement screen: gone in step 5, or at once? | step 5, when the new one gives the same answers |
 | 3 | PPA value: stays a study of its own? | yes, sellers use it |
 | 4 | Several sites with one contract (a group of plants): from the start? | yes as a `site` column in the tables from step 1; the screen shows one site until step 4 |
