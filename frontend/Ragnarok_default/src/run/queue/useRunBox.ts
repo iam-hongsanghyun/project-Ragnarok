@@ -1,11 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { getRunChoices } from './api/runChoices';
-import { GRID, rowOfPage, type OpenPage, type RunChoiceList, type RunStart } from './logic/runChoice';
+import { GRID, hasOwnSettings, rowOfPage, type OpenPage, type RunChoiceList, type RunStart } from './logic/runChoice';
 
 export type RunBoxPage = 'choice' | 'conditions';
 
 /**
- * The run box: first what the run solves, then its conditions. Everything set in it is a draft. Nothing of the project changes until
+ * The run box: first the one thing the run solves, then the conditions of that solve. Everything set in it is a draft. Nothing of the project changes until
  * `start` hands it on, so closing the box leaves the project as it was.
  */
 export function useRunBox({ sync, openPage, functionOfItem, saved }: {
@@ -21,10 +21,12 @@ export function useRunBox({ sync, openPage, functionOfItem, saved }: {
   const [page, setPage] = useState<RunBoxPage>('choice');
   const [list, setList] = useState<RunChoiceList | null>(null);
   /** What was pressed and is not answered yet. */
-  const [asked, setAsked] = useState<{ solve: string; with: string[] } | null>(null);
+  const [asked, setAsked] = useState<{ solve: string | null; with: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [forceLp, setForceLp] = useState(saved.forceLp);
   const [dryRun, setDryRun] = useState(saved.dryRun);
+  /** The conditions that were on last: a choice that takes none, and then another, does not lose them. */
+  const kept = useRef<string[]>([]);
   const turn = useRef(0);
   const isOpen = useRef(false);
   const now = useRef({ sync, openPage, functionOfItem, saved });
@@ -47,18 +49,17 @@ export function useRunBox({ sync, openPage, functionOfItem, saved }: {
     }
   }, []);
 
-  const choose = useCallback((solve: string, chosen: string[]) => {
-    setAsked({ solve, with: chosen });
-    void load(() => getRunChoices(solve, chosen));
+  const choose = useCallback((next: string, conditions: string[]) => {
+    setAsked({ solve: next, with: conditions });
+    void load(() => getRunChoices(next, conditions));
   }, [load]);
-  const shown = asked ?? (list ? { solve: list.solve, with: list.with } : null);
-  const row = list?.what.find((r) => r.id === shown?.solve) ?? null;
-  /** The ways and additions that were on last: a choice that takes none, and then another, does not lose them. */
-  const kept = useRef<string[]>([]);
-  if (shown && row && row.way !== 'companies') kept.current = shown.with;
+  const solve = asked ? asked.solve : list?.solve ?? null;
+  const chosen = asked?.with ?? list?.with ?? [];
+  const row = list?.what.find((r) => r.id === solve) ?? null;
+  if (list && !hasOwnSettings(row)) kept.current = chosen;
   const chooseWhat = (id: string) => choose(id, kept.current);
   const toggle = (id: string) => {
-    if (shown) choose(shown.solve, shown.with.includes(id) ? shown.with.filter((c) => c !== id) : [...shown.with, id]);
+    if (solve) choose(solve, chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id]);
   };
 
   /** Open the box on `at`; on a box that is open already, only go to that page. */
@@ -75,9 +76,11 @@ export function useRunBox({ sync, openPage, functionOfItem, saved }: {
     void load(async () => {
       await now.current.sync();
       const own = await getRunChoices();
-      const row = rowOfPage(own.what, where, now.current.functionOfItem);
-      const solve = row?.available ? row.id : GRID;
-      return solve === own.solve ? own : getRunChoices(solve, own.with);
+      kept.current = own.with; // not those of a box that was closed
+      if (own.solve === null) return own; // two things to solve are on: the user picks one
+      const here = rowOfPage(own.what, where, now.current.functionOfItem);
+      const first = here?.available ? here.id : GRID;
+      return first === own.solve ? own : getRunChoices(first, own.with);
     });
   }, [load]);
 
@@ -91,16 +94,24 @@ export function useRunBox({ sync, openPage, functionOfItem, saved }: {
   const refresh = useCallback(() => {
     void load(async () => {
       await now.current.sync();
-      return getRunChoices(list?.solve, list?.with);
+      return getRunChoices(list?.solve ?? undefined, list?.with);
     });
   }, [load, list]);
 
+  const pending = !list || asked !== null;
+  /** To the conditions: the one thing to solve is known and can be solved. What its conditions still lack is said there. */
+  const canGoOn = !pending && !error && !!row?.available && (hasOwnSettings(row) || list.problems.length === 0);
+
   /** What `start` hands on, or null while the choice is not known or cannot run. */
-  const start: RunStart | null = list && !asked && !error && list.ok && row
+  const start: RunStart | null = list && !asked && !error && list.ok && list.solve && row
     ? { solve: list.solve, with: list.with, way: row.way, blocks: list.options, forceLp, dryRun: dryRun && !row.without.dryRun }
     : null;
 
-  return { open, page, setPage, openBox, close, chooseWhat, toggle, refresh, list, shown, row, pending: !list || asked !== null, error, start, forceLp, setForceLp, dryRun, setDryRun };
+  return {
+    // without one thing to solve there are no conditions
+    page: list && !row ? 'choice' as const : page,
+    open, setPage, openBox, close, chooseWhat, toggle, refresh, list, solve, chosen, row, pending, canGoOn, error, start, forceLp, setForceLp, dryRun, setDryRun,
+  };
 }
 
 export type RunBox = ReturnType<typeof useRunBox>;

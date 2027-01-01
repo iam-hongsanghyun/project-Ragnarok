@@ -66,7 +66,7 @@ def _snapshot_cells(ts: Any) -> dict[str, Any]:
     00:00:00'))"`` — into the sheet, which no longer parses as a date and takes
     the run back to single-period. Split the tuple into the ``period`` /
     ``snapshot`` column pair the ``snapshots`` sheet and
-    ``_snapshots_index`` both expect instead.
+    ``snapshots_index`` both expect instead.
     """
     iso_text = use("utils.iso_text")
 

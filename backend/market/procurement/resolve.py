@@ -48,7 +48,7 @@ snapshot_labels = use("session.snapshot_labels")
 carrier_renewable_class = use("utils.carrier_renewable_class")
 is_series_sheet_name = use("session.is_series_sheet_name")
 imported_weightings = use("network_engine.imported_weightings")
-snapshots_index = use("network_engine._snapshots_index")
+snapshots_index = use("network_engine.snapshots_index")
 parse_pathway_config = use("engine.parse_pathway_config")
 
 FLAT = ""

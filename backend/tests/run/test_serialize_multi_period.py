@@ -8,7 +8,7 @@ sheet. That is not a date: the reduced/imported model can no longer be parsed as
 multi-period, and a pathway plan silently reverts to a single period.
 
 These tests pin the ``period`` + ``snapshot`` column pair that
-``_snapshots_index`` reads back, and prove the index survives a full
+``snapshots_index`` reads back, and prove the index survives a full
 serialise → rebuild round-trip.
 """
 from __future__ import annotations

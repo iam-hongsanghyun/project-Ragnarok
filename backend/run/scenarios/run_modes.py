@@ -164,11 +164,11 @@ def _check_pathway(block: dict[str, Any], model: dict[str, Any] | None) -> None:
     import pypsa
 
     _apply_pathway_config = use("network_engine._apply_pathway_config")
-    _snapshots_index = use("network_engine._snapshots_index")
+    snapshots_index = use("network_engine.snapshots_index")
     parse_pathway_config = use("engine.parse_pathway_config")
 
     pathway = parse_pathway_config(block)
-    snapshots = _snapshots_index(model or {}, pathway)
+    snapshots = snapshots_index(model or {}, pathway)
     if not len(snapshots):
         return  # no model yet: the run checks it
     network = pypsa.Network()

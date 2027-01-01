@@ -19,7 +19,7 @@ from backend.app.session import model_store
 from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
 from backend.run.queue import queue as run_queue
-from backend.run.scenarios import run_settings
+from backend.run.scenarios import run_choices, run_settings
 from backend.tests._function_checks import COST, HOURS, LOAD, LOST, OUTPUT, SHORT, SID, SIZE, Project, small
 
 Q, L = np.array(OUTPUT), np.array(LOAD)
@@ -61,7 +61,7 @@ class Flow(Project):
     def _solved(self, payload: Any) -> Any:
         self.sent.append(payload)
         result = run_pypsa(payload.model, payload.scenario, payload.options)
-        stored = run_store.store_run(payload.model, payload.scenario, payload.options, result)
+        stored = run_store.store_run(payload.model, payload.scenario, payload.options, result, solved=run_choices.solved(payload.options))
         assert stored is not None
         item = SimpleNamespace(id=f"job{len(self.sent)}", status="done", run_name=stored["name"], error=None)
         self.found[item.id] = item

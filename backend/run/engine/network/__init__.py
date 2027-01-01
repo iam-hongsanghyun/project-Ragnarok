@@ -51,8 +51,8 @@ from .snapshots import (
     WEIGHTING_COLUMNS,
     _apply_pathway_config,
     _normalize_dynamic_snapshot_index_names,
-    _snapshots_index,
     imported_weightings,
+    snapshots_index,
 )
 from .validators import validate_model  # re-export for backend.app.main
 
@@ -189,7 +189,7 @@ def _load_model(
     # ── Snapshots ─────────────────────────────────────────────────────────────
     # Snapshot dates arrive already normalized to ISO by the frontend (which
     # interprets the user's input Date format), so parse them as-is here.
-    snaps_idx = _snapshots_index(model, pathway, notes)
+    snaps_idx = snapshots_index(model, pathway, notes)
     if len(snaps_idx) > 0:
         network.set_snapshots(snaps_idx)
     _apply_pathway_config(network, pathway, notes)

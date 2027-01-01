@@ -1,4 +1,7 @@
-"""What a run can solve, how, and what can be added to it: one list for the screen, MCP and a run that names its choice.
+"""What a run can solve, and the conditions it can be solved under: one list for the screen, MCP, Flow and a run that names its choice.
+
+A run solves exactly one thing (``what``). The ways to solve it and the additions (``how``, ``add``) are conditions of that one solve. Several solves in
+order are a Flow.
 
 The modules register the rows (hook kind ``run_choice``, :class:`backend.app.hook_registry.module_hooks.RunChoice`), so a module that is gone is not in
 the list. No rule stands here. Whether a row can be chosen beside the others is asked of the checks that refuse a run (:func:`.run_modes.refusals`), once
@@ -36,6 +39,11 @@ WHAT, WITH, MODEL = "what", ("how", "add"), "model"
 GRID = "grid"
 #: The last answer of a way with checks of its own, which read the whole model: choice -> (what it was asked on, its reasons).
 _own_checks: dict[str, tuple[str, list[str]]] = {}
+#: The answers of the checks of a run for the project they were asked on last: (what it was asked on, choice -> reasons). Each press in the run box asks again.
+_last_asked: tuple[str, dict[tuple[str, frozenset[str]], list[str]]] = ("", {})
+#: Where a choice is started that is no run of the queue.
+_OWN_START = {"companies": "POST /api/market/runs (MCP: start_market_run)", "flow": "POST /api/flow/run (MCP: run_flow)"}
+_IN_ORDER = "To solve several in order, make a Flow (Run > Flow)."
 
 
 def registered() -> list[Any]:
@@ -76,10 +84,23 @@ def _options_of(rows: list[Any], options: dict[str, Any], solve: str, chosen: It
     return options
 
 
+def _solves_on(rows: list[Any], options: dict[str, Any]) -> list[Any]:
+    """The things to solve that are switched on. The grid has no switch."""
+    return [r for r in rows if r.group == WHAT and _on(r, options)]
+
+
+def _in_order(shown: list[Any]) -> str:
+    """The way to solve several, for the end of a reason: nothing where the project does not show Flow."""
+    return f" {_IN_ORDER}" if any(r.way == "flow" for r in shown) else ""
+
+
+def _several(on: list[Any], shown: list[Any]) -> str:
+    return f"A run solves one thing, and {' and '.join(r.label for r in on)} are switched on. Choose one of them.{_in_order(shown)}"
+
+
 def _chosen(rows: list[Any], options: dict[str, Any]) -> tuple[str, list[str]]:
     """What the switches of these options say: the row that is solved, and the others that are on."""
-    solve = next((r.choice_id for r in rows if r.group == WHAT and _on(r, options)), GRID)
-    return solve, [r.choice_id for r in rows if r.group in WITH and _on(r, options)]
+    return next((r.choice_id for r in _solves_on(rows, options)), GRID), [r.choice_id for r in rows if r.group in WITH and _on(r, options)]
 
 
 def _bad(text: str) -> HTTPException:
@@ -89,17 +110,25 @@ def _bad(text: str) -> HTTPException:
 def _read(raw: Any, rows: list[Any], shown: list[Any]) -> tuple[str | None, list[str] | None]:
     """``(solve, with)`` of a stated choice; ``None`` = not stated. A name that is not in the list is refused with the names that are."""
     if not isinstance(raw, dict) or set(raw) - {"solve", "with"}:
-        raise _bad('give {"solve": what to solve, "with": [ways and additions]}.')
+        raise _bad('give {"solve": what to solve, "with": [conditions]}.')
     solve, chosen = raw.get("solve") or None, raw.get("with")
+    if isinstance(solve, list):
+        if len(solve) > 1:
+            raise _bad(f"a run solves one thing, and {' and '.join(map(str, solve))} are named.{_in_order(shown)}")
+        solve = solve[0]
+    if solve is not None and not isinstance(solve, str):
+        raise _bad("solve must be one name.")
     if chosen is not None and (not isinstance(chosen, list) or not all(isinstance(c, str) for c in chosen)):
         raise _bad("with must be a list of names.")
     known, visible = {r.choice_id: r for r in rows}, {r.choice_id for r in shown}
     for name, groups in [(solve, (WHAT,)), *((c, WITH) for c in chosen or [])]:
         if name is None:
             continue
+        if name in known and known[name].group == WHAT and groups != (WHAT,):
+            raise _bad(f"{known[name].label} ({name}) is solved by a run of its own, and a run solves one thing.{_in_order(shown)}")
         if name not in known or known[name].group not in groups:
             valid = ", ".join(r.choice_id for r in shown if r.group in groups)
-            raise _bad(f"{name!r} is not {'a thing to solve' if groups == (WHAT,) else 'a way to solve or an addition'}. Valid: {valid}.")
+            raise _bad(f"{name!r} is not {'a thing to solve' if groups == (WHAT,) else 'a condition of a run'}. Valid: {valid}.")
         if name not in visible:
             raise HTTPException(status_code=400, detail=experimental.function_refusal(str((_entry(known[name]) or {}).get("id"))))
     return solve, chosen
@@ -118,19 +147,23 @@ def into_options(state: dict[str, str] | None, stated: dict[str, Any] | None, op
         options: the same with those of the project.
 
     Raises:
-        HTTPException: 400 for a name that is not in the list, for a switch stated against the choice, or for a choice that no run of the queue solves.
+        HTTPException: 400 for more than one thing to solve, for a name that is not in the list, for a switch stated against the choice, or for a choice that
+            no run of the queue solves.
     """
     raw = options.get(OPTION_KEY)
     rest = {k: v for k, v in options.items() if k != OPTION_KEY}
+    rows = registered()
+    shown = _shown(rows, state)
+    solve, chosen = (None, None) if raw is None else _read(raw, rows, shown)
+    if solve is None and len(on := _solves_on(shown, rest)) > 1:
+        raise _bad(_several(on, shown))
     if raw is None:
         return rest
-    rows = registered()
-    solve, chosen = _read(raw, rows, _shown(rows, state))
     now = _chosen(rows, rest)
     solve, chosen_all = solve or now[0], now[1] if chosen is None else chosen
     row = next(r for r in rows if r.choice_id == solve)
-    if row.way == "companies":
-        raise _bad(f"{row.label} is no run of the queue. Start it with POST /api/market/runs (MCP: start_market_run).")
+    if row.way in _OWN_START:
+        raise _bad(f"{row.label} is no run of the queue. Start it with {_OWN_START[row.way]}.")
     out = _options_of(rows, rest, solve, chosen_all)
     for r in rows:
         if r.option and r.option in (stated or {}) and _on(r, stated or {}) != _on(r, out) and (r.group == WHAT or chosen is not None):
@@ -162,9 +195,13 @@ def refuse_export(options: dict[str, Any] | None) -> None:
         raise _bad(f"{row.label}: {why}")
 
 
-def _own_reasons(row: Any, session_id: str, state: dict[str, str]) -> list[str]:
-    """The reasons of a way with checks of its own, asked again only after the model or a setting changed."""
-    seen = hashlib.sha256(json.dumps([session_id, model_store.model_fingerprint(session_id), state], sort_keys=True, default=str).encode()).hexdigest()
+def _project_as_it_is(session_id: str, state: dict[str, str]) -> str:
+    """A hash of the model and every setting: what the checks read."""
+    return hashlib.sha256(json.dumps([session_id, model_store.model_fingerprint(session_id), state], sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _own_reasons(row: Any, session_id: str, seen: str) -> list[str]:
+    """The reasons of a way with checks of its own, asked again only after the model or a setting changed (``seen``)."""
     if (kept := _own_checks.get(row.choice_id)) and kept[0] == seen:
         return kept[1]
     found = list(row.check(session_id))
@@ -190,9 +227,12 @@ def new_reasons(found: list[str], known: Iterable[str]) -> list[str]:
 class _Asked:
     """The checks of a run of one project for any choice, each asked once."""
 
-    def __init__(self, rows: list[Any], scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any]) -> None:
+    def __init__(self, rows: list[Any], scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any], seen: str) -> None:
+        global _last_asked
         self.rows, self.scenario, self.options, self.model = rows, scenario, options, model
-        self.known: dict[tuple[str, frozenset[str]], list[str]] = {}
+        if _last_asked[0] != seen:
+            _last_asked = (seen, {})
+        self.known = _last_asked[1]
 
     def of(self, solve: str, chosen: Iterable[str]) -> list[str]:
         key = (solve, frozenset(chosen))
@@ -209,31 +249,31 @@ class _Asked:
         return new_reasons(self.of(*with_it), self.of(*without))
 
 
-def _row(row: Any, chosen: bool, reasons: list[str]) -> dict[str, Any]:
-    return {"id": row.choice_id, "label": row.label, "hint": row.hint, "chosen": chosen, "available": not reasons, "reasons": reasons,
+def _row(row: Any, chosen: bool, reasons: list[str], accepted: bool = True) -> dict[str, Any]:
+    return {"id": row.choice_id, "label": row.label, "hint": row.hint, "chosen": chosen, "accepted": accepted, "available": not reasons, "reasons": reasons,
             "place": row.place, "item": row.item, "option": row.option, "way": row.way, "experimental": _entry(row) is not None,
             "notes": list(row.notes), "without": row.without, "alone": row.alone}
 
 
-def listing(session_id: str, solve: str | None = None, chosen: list[str] | None = None, *, pairs: bool = False) -> dict[str, Any]:
+def listing(session_id: str, solve: str | list[str] | None = None, chosen: list[str] | None = None, *, pairs: bool = False) -> dict[str, Any]:
     """The list for one choice, or for what the project has switched on.
 
     Args:
         session_id: the session of the project.
         solve: what to solve; ``None`` = as the project.
-        chosen: the ways and additions; ``None`` = as the project.
+        chosen: its conditions; ``None`` = as the project.
         pairs: also name for each row every other row it does not go with (``notWith``), which asks the checks once for each pair.
 
     Returns:
-        ``solve`` / ``with`` (the choice), ``ok`` and ``reasons`` (why it cannot start), ``problems`` (what the model and its settings are refused for with
-        every choice), ``what`` / ``how`` / ``add`` (the rows), ``model`` (what of the model is in the run), ``left`` (rows that the project has on and
+        ``solve`` / ``with`` (the choice; ``solve`` is ``None`` when the project has ``several`` on and none was named), ``ok`` and ``reasons`` (why it cannot start), ``problems`` (what the model and its settings are refused for with
+        every choice), ``what`` (the things to solve) and ``how`` / ``add`` (the conditions; ``accepted`` = the thing to solve takes it at all), ``model`` (what of the model is in the run), ``left`` (rows that the project has on and
         that are not shown while the experimental functions are off), ``options`` (the blocks the choice changes in the project).
     """
     with use("required_inputs.read_once")():
         return _listing(session_id, solve, chosen, pairs)
 
 
-def _listing(session_id: str, solve: str | None, chosen: list[str] | None, pairs: bool) -> dict[str, Any]:
+def _listing(session_id: str, solve: str | list[str] | None, chosen: list[str] | None, pairs: bool) -> dict[str, Any]:
     state = model_store.get_app_state(session_id) or {}
     scenario, options = run_settings.payload_defaults(state)
     model = {**run_modes.session_model(session_id), **({app_state.SHEET: app_state.to_rows(state)} if state else {})}
@@ -241,36 +281,44 @@ def _listing(session_id: str, solve: str | None, chosen: list[str] | None, pairs
     rows = _shown(everything, state)
     stated = _read({"solve": solve, "with": chosen}, everything, rows)
     now = _chosen(rows, options)
-    solve, chosen = stated[0] or now[0], now[1] if stated[1] is None else list(dict.fromkeys(stated[1]))
-    asked = _Asked(everything, scenario, options, model)
+    several = [r for r in _solves_on(rows, options)] if stated[0] is None else []
+    several = several if len(several) > 1 else []
+    solve, chosen = None if several else stated[0] or now[0], now[1] if stated[1] is None else list(dict.fromkeys(stated[1]))
+    seen = _project_as_it_is(session_id, state)
+    asked = _Asked(everything, scenario, options, model, seen)
     whats, withs = [r for r in rows if r.group == WHAT], [r for r in rows if r.group in WITH]
     picked = next((r for r in whats if r.choice_id == solve), None)
     alone = picked.alone if picked else ""
     used = [] if alone else chosen
-    queued = solve if not alone else GRID
+    queued = solve if solve and not alone else GRID
 
     empty = [] if model.get("buses") else _empty(asked)
     problems = empty or asked.of(GRID, ())
     what = []
     for row in whats:
         if row.check is not None:
-            reasons = _own_reasons(row, session_id, state)
-        else:
-            reasons = empty or asked.added((row.choice_id, used), (GRID, used))
+            reasons = _own_reasons(row, session_id, seen)
+        else:  # alone: a condition that it does not take is a matter of the conditions
+            reasons = empty or asked.added((row.choice_id, ()), (GRID, ()))
         what.append(_row(row, row.choice_id == solve, reasons))
     others: dict[str, list[dict[str, Any]]] = {group: [] for group in WITH}
     for row in withs:
         mine = row.choice_id
-        if alone:
-            reasons = [alone]
+        never = [alone] if alone else []
+        if queued != GRID:  # refused for this thing to solve and not for the grid: it does not take it
+            never = new_reasons(asked.added((queued, [mine]), (queued, ())), asked.added((GRID, [mine]), (GRID, ())))
+        if never:
+            reasons = never
         elif mine in used:
             reasons = asked.added((queued, used), (queued, [c for c in used if c != mine]))
         else:
             reasons = asked.added((queued, [*used, mine]), (queued, used))
-        others[row.group].append(_row(row, mine in used, reasons))
-    if alone:
+        others[row.group].append(_row(row, mine in used, reasons, not never))
+    if several:
+        reasons, changed = [_several(several, rows)], {}
+    elif alone:
         reasons = next(r["reasons"] for r in what if r["id"] == solve)
-        changed: dict[str, Any] = {}
+        changed = {}
     else:
         reasons = list(dict.fromkeys([*problems, *new_reasons(asked.of(solve, used), problems)]))
         final = _options_of(everything, options, solve, used)
@@ -279,7 +327,7 @@ def _listing(session_id: str, solve: str | None, chosen: list[str] | None, pairs
         _name_pairs(asked, [*what, *others["how"], *others["add"]], {r.choice_id: r for r in rows})
     full = presets.fill_unset(scenario, options)
     return {
-        "solve": solve, "with": used, "ok": not reasons, "reasons": reasons, "problems": problems,
+        "solve": solve, "several": [r.choice_id for r in several], "with": used, "ok": not reasons, "reasons": reasons, "problems": problems,
         "what": what, **others,
         "model": [{"id": r.choice_id, "label": r.label, "holds": r.holds(model, *full), "place": r.place, "item": r.item} for r in rows if r.group == MODEL and r.holds],
         "left": [r.label for r in everything if r not in rows and _on(r, options)], "options": changed,

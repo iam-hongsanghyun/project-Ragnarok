@@ -13,7 +13,7 @@
 - **Local PyPSA 1.4.0 GUI + HiGHS**: Edit buses, generators, storage, links, lines, piecewise curves, and constraints in a browser UI backed by a schema read directly from your installed PyPSA package — no cloud lock-in, HiGHS built in, other linopy solvers selectable.
 - **Single SQLite `project.db` round-trip**: Inputs, `RAGNAROK_*` module sheets, and every app setting persist in one portable `project.db` (format v2), while every solved run is archived in `<run>.db` for instant reload without re-solving. Excel, CSV folder, netCDF, HDF5, and MATPOWER import/export included.
 - **Project finance, market simulation & Flow**: Go beyond single-shot LP with multi-investment pathways, rolling horizon, two-stage stochastic, SCLOPF, scheduled maintenance, LT–PASA–MT–ST chains, company-level financials, flexible demand, and the graphical **Flow** scenario tree (`Experimental`).
-- **Bifrost MCP unified `call` gateway**: Ships with a 380-tool MCP server (`backend/mcp/`) running in compact `unified` mode by default — a single read/write `call` tool with runtime tool exposure switching — so Claude, Codex, Gemini, Goose, LibreChat, or local models can drive Ragnarok directly over stdio or HTTP.
+- **Bifrost MCP unified `call` gateway**: Ships with a 381-tool MCP server (`backend/mcp/`) running in compact `unified` mode by default — a single read/write `call` tool with runtime tool exposure switching — so Claude, Codex, Gemini, Goose, LibreChat, or local models can drive Ragnarok directly over stdio or HTTP.
 
 ---
 

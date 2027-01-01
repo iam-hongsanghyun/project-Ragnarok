@@ -187,20 +187,20 @@ class RunContext:
 
 @dataclass(frozen=True)
 class RunChoice:
-    """One thing a run can solve, one way to solve it, or one thing to add (hook kind ``run_choice``).
+    """One thing a run can solve, or one condition of a solve (hook kind ``run_choice``).
 
     The list asks the run's own checks whether it can be chosen (:mod:`backend.run.scenarios.run_choices`); no rule stands here.
     """
 
     choice_id: str
-    #: ``what`` (exactly one), ``how``, ``add``, or ``model``: part of the model and no choice, shown with :attr:`holds`.
+    #: ``what`` (a run has exactly one; only for what is a solve of its own), ``how`` or ``add`` (conditions of the solve), or ``model``: part of the model and no choice, shown with :attr:`holds`.
     group: str
     label: str
     hint: str = ""
     place: str = ""  # where the screen has it, in words
     item: str = ""  # the id of that page
     option: str = ""  # the block of a run's options that ``enabled`` switches on
-    way: str = "queue"  # what starts it: ``queue``, ``chain`` or ``companies``
+    way: str = "queue"  # what starts it: ``queue``, ``chain``, ``companies`` or ``flow``
     entry: str = ""  # its entry in the experimental register; empty = the one that holds ``option``
     #: What a run can refuse only after the network is built or solved, or what it leaves out without a refusal.
     notes: tuple[str, ...] = ()

@@ -103,6 +103,7 @@ def _solve_worker(
             "started_at": started_at,
             "finished_at": finished_at,
             "solve_profile": run_estimate.run_profile(payload.model or {}, options),
+            "solved": use("scenarios.run_choices").solved(options),
         }
         if outcome_path is not None:
             # Queue run: the frontend reads the result from run HISTORY, never

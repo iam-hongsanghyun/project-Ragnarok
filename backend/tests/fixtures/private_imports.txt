@@ -36,7 +36,6 @@ results/history <- file.files.pypsa_io.network_files._store_network_file
 results/history <- run.queue.files._now_iso
 run/scenarios <- run.engine.network._has_name
 run/scenarios <- run.engine.network.snapshots._apply_pathway_config
-run/scenarios <- run.engine.network.snapshots._snapshots_index
 structure/stages <- analysis.reliability.elcc._elcc_for_carrier
 structure/stages <- analysis.reliability.outage_mc._per_member_metrics
 structure/stages <- app.outages.maintenance._number

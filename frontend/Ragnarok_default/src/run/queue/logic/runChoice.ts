@@ -1,5 +1,5 @@
 /**
- * What a run solves, as the run box shows it. The list and every reason come from the backend (`GET /api/session/run-choices`);
+ * What a run solves, as the run box shows it: exactly one thing, and the conditions of that solve. The list and every reason come from the backend (`GET /api/session/run-choices`);
  * here is only which row a page stands for, and how the blocks of a choice go over the settings of a run.
  */
 import type { ScenarioPreset } from 'app/types';
@@ -13,6 +13,8 @@ export interface RunChoiceRow {
   label: string;
   hint: string;
   chosen: boolean;
+  /** A condition: what is chosen takes it at all. What it does not take is not shown, unless the project has it on. */
+  accepted: boolean;
   /** It goes with what is chosen and nothing it needs is missing. */
   available: boolean;
   /** Why it is not, in the words of the run. */
@@ -20,7 +22,7 @@ export interface RunChoiceRow {
   /** The page where it is set, in words, and the item that opens it. */
   place: string;
   item: string;
-  way: 'queue' | 'chain' | 'companies';
+  way: 'queue' | 'chain' | 'companies' | 'flow';
   notes: string[];
   /** The actions it does not have, each with the reason. */
   without: Partial<Record<RunAction, string>>;
@@ -33,10 +35,15 @@ export interface RunModelRow { id: string; label: string; holds: string; place: 
 export type RunBlocks = Record<string, unknown>;
 
 export interface RunChoiceList {
-  solve: string;
+  /** Null when the project has several things to solve on and none was named. */
+  solve: string | null;
+  /** Those, by id. */
+  several: string[];
   with: string[];
   ok: boolean;
   reasons: string[];
+  /** What the model and its settings are refused for with every choice. */
+  problems: string[];
   what: RunChoiceRow[];
   how: RunChoiceRow[];
   add: RunChoiceRow[];
@@ -50,6 +57,9 @@ export interface RunChoiceList {
 export interface RunStart { solve: string; with: string[]; way: RunChoiceRow['way']; blocks: RunBlocks; forceLp: boolean; dryRun: boolean }
 
 export const GRID = 'grid';
+
+/** It reads none of the settings of a run: no conditions, and starting it stores nothing. */
+export const hasOwnSettings = (row: RunChoiceRow | null): boolean => row?.way === 'companies' || row?.way === 'flow';
 
 /** The open page: its function and its item. */
 export interface OpenPage { fn: string; item: string }

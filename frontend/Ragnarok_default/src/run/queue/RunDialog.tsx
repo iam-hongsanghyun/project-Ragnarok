@@ -1,5 +1,5 @@
 /**
- * The run box. First page: what the run solves (`ChoicePage`). Second page: the conditions of that choice, and the buttons that start it.
+ * The run box. First page: the one thing the run solves (`ChoicePage`). Second page: the conditions of that solve, and the buttons that start it.
  * Both have Cancel, which starts nothing and changes no setting: what is set here is a draft (`useRunBox`) until a run is started, queued
  * or stored as a scenario. The values of the ways and studies are entered on their own pages.
  */
@@ -8,8 +8,9 @@ import type { PathwayConfig, RollingHorizonConfig, SamplingConfig } from 'app/ty
 import { computeSamplingPreview } from 'structure/horizon/logic/sampling';
 import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'model/time/logic/resolution';
 import { ChoicePage } from './ChoicePage';
-import { solvedText } from 'app/utils/solved';
-import type { RunAction, RunStart } from './logic/runChoice';
+import { ConditionRows } from './ConditionRows';
+import { FlowConditions } from './FlowConditions';
+import { hasOwnSettings, type RunAction, type RunStart } from './logic/runChoice';
 import type { RunBox } from './useRunBox';
 
 /** The settings of the project that the second page sums up, with the choice over them. */
@@ -58,9 +59,7 @@ const ACTION_NAMES: Record<RunAction, string> = {
 export function RunDialog(props: RunDialogProps) {
   const { box, onOpenItem } = props;
   if (!box.open) return null;
-  const choice = box.list && box.row
-    ? solvedText({ id: box.row.id, label: box.row.label, with: [...box.list.how, ...box.list.add].filter((r) => box.shown?.with.includes(r.id)).map((r) => r.label) })
-    : 'Run configuration';
+  const choice = box.row?.label ?? 'Run configuration';
   /** A page of the app is opened instead; the draft is dropped as with Cancel. */
   const openItem = (item: string) => { box.close(); onOpenItem(item); };
   return (
@@ -78,7 +77,7 @@ export function RunDialog(props: RunDialogProps) {
         {box.page === 'choice' ? (
           <div className="modal-actions">
             <button className="secondary-button" onClick={box.close}>Cancel</button>
-            <button className="run-button" data-tour="run-next" disabled={!box.start} onClick={() => box.setPage('conditions')}>Next</button>
+            <button className="run-button" data-tour="run-next" disabled={!box.canGoOn} onClick={() => box.setPage('conditions')}>Next</button>
           </div>
         ) : <Actions {...props} />}
       </div>
@@ -95,11 +94,17 @@ function Conditions({ box, conditions, resolution, onApplyResolution, onOpenItem
     ? computeSamplingPreview(Math.max(0, snapshotEnd - snapshotStart), samplingConfig)
     : null;
   const absent = (Object.entries(without) as [RunAction, string][]);
-  const problem = box.error ?? (box.list && !box.pending && !box.list.ok ? box.list.reasons.join(' ') : null);
+  const { list } = box;
+  // What no row below says.
+  const said = new Set(list ? [...list.how, ...list.add].filter((r) => box.chosen.includes(r.id)).flatMap((r) => r.reasons) : []);
+  const problems = box.error ? [box.error] : list && !box.pending && !list.ok ? list.reasons.filter((r) => !said.has(r)) : [];
+  // Said where the button is that it holds back: the row that says why may be out of sight.
+  const held = !box.error && list && !box.pending && !list.ok && problems.length === 0;
   return (
     <>
-      {problem && <p className="run-choice-problem" role="alert">{problem}</p>}
-      {box.row?.way === 'companies' ? (
+      {problems.map((reason) => <p key={reason} className="run-choice-problem" role="alert">{reason}</p>)}
+      {held && <p className="run-choice-problem" role="alert">A condition that is on does not go with this solve. Take it back below.</p>}
+      {box.row?.way === 'flow' ? <FlowConditions place={box.row.place} onOpen={() => onOpenItem(box.row!.item)} /> : box.row?.way === 'companies' ? (
         <div className="validation-section">
           <p className="validation-section-title">Planning</p>
           <p className="run-config-hint">
@@ -153,6 +158,7 @@ function Conditions({ box, conditions, resolution, onApplyResolution, onOpenItem
               Temporal clustering) writes reduced snapshots, their weightings and block-mean series. The run does not stride the snapshots itself.
             </p>
           </div>
+          <ConditionRows box={box} onOpenItem={onOpenItem} />
         </>
       )}
       {(!without.forceLp || !without.dryRun) && (
@@ -175,6 +181,12 @@ function Conditions({ box, conditions, resolution, onApplyResolution, onOpenItem
             Every run is saved automatically on the server — reopen it from History without re-running.
           </p>
         </div>
+      )}
+      {list && list.left.length > 0 && !hasOwnSettings(box.row) && (
+        <p className="run-config-hint">
+          On in the project, but experimental, and experimental functions are off in Settings: {list.left.join(', ')}. This run is without them, and
+          starting it switches them off.
+        </p>
       )}
       {absent.length > 0 && (
         <div className="validation-section">
@@ -214,7 +226,7 @@ function Actions({ box, onRun, onQueueNext, onAddScenario, onExportLp, exportLpB
         </button>
       )}
       <button className="run-button" data-tour="run-submit" disabled={!start} onClick={press(onRun)}>
-        {dry ? 'Validate' : 'Run model'}
+        {dry ? 'Validate' : box.row?.way === 'flow' ? 'Run Flow' : 'Run model'}
       </button>
     </div>
   );

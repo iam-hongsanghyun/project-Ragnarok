@@ -137,6 +137,56 @@ def test_a_choice_that_contradicts_the_options_or_is_none(agent: Agent) -> None:
     assert agent.sent == []
 
 
+def test_a_run_solves_one_thing(agent: Agent) -> None:
+    """More than one is refused however it is named, and a project that has two on says so and picks none."""
+    agent.open(grid(), loadShedding=False)
+    for said in (
+        refused(agent, "grid", "power-flow"),  # not reachable as a condition
+        agent.fails("submit_solve", run_choice={"solve": ["clearing", "power-flow"]}, wait=False, confirm=True),
+        agent.fails("submit_solve", options={"marketSimConfig": {"enabled": True}, "powerFlowConfig": {"enabled": True}}, wait=False, confirm=True),
+    ):
+        assert "solves one thing" in said and "Run > Flow" in said
+    state = controls()
+    held = json.loads(state.get("ragnarok:session:controls") or "{}")
+    live = held.get("scenario") or {}
+    both = {"scenario": {**live, **{k: {**(live.get(k) or {}), "enabled": True} for k in ("marketSimConfig", "powerFlowConfig")}}}
+    model_store.set_app_state(SID, {**state, "ragnarok:session:controls": json.dumps({**held, **both})}, replace=True)
+    listed = agent.call("list_run_choices")
+    assert listed["solve"] is None and sorted(listed["several"]) == ["clearing", "power-flow"] and not listed["ok"] and "Market clearing" in listed["reasons"][0]
+    assert not any(r["chosen"] for r in listed["what"])
+    assert "solves one thing" in agent.fails("submit_solve", wait=False, confirm=True)
+    agent.call("submit_solve", run_choice={"solve": "power-flow"}, wait=False, confirm=True)
+    assert agent.sent[-1].options["powerFlowConfig"]["enabled"] and not agent.sent[-1].options["marketSimConfig"]["enabled"]
+
+
+def test_the_conditions_are_those_the_solve_takes(agent: Agent) -> None:
+    agent.open(grid(), loadShedding=False, rolling=True, rollingWindowHours=2, rollingOverlapHours=0)
+    check = agent.call("list_run_choices", solve="power-flow")
+    assert row(check, "power-flow")["available"]  # the thing to solve itself can be chosen; the condition that is on does not go with it
+    assert not row(check, "rolling")["accepted"] and row(check, "rolling")["chosen"] and not check["ok"]
+    assert row(choices(agent, "power-flow"), "mga")["accepted"] is False and row(choices(agent, "grid"), "mga")["accepted"]
+
+
+def test_a_flow_is_started_as_a_flow(agent: Agent) -> None:
+    agent.open(grid(), loadShedding=False)
+    assert "no Flow yet" in row(choices(agent), "flow")["reasons"][0]
+    made = agent.call("get_flow")["flow"]
+    empty = {**made, "nodes": [n for n in made["nodes"] if n["kind"] != "solve"]}
+    agent.call("save_flow", flow=empty, confirm=True)
+    assert "no box that solves" in row(choices(agent), "flow")["reasons"][0]
+    lacking = {**made, "nodes": [{**n, "params": {"carbonPrice": "high"}} if n["kind"] == "policy" else n for n in made["nodes"]]}
+    agent.call("save_flow", flow=lacking, confirm=True)
+    assert "carbonPrice" in row(choices(agent), "flow")["reasons"][0]
+    agent.call("save_flow", flow=made, confirm=True)
+    listed = choices(agent, "flow")
+    assert listed["ok"] and not any(r["accepted"] for r in [*listed["how"], *listed["add"]])
+    out = agent.call("submit_solve", run_choice={"solve": "flow"}, wait=False, confirm=True)
+    assert len(out["submittedJobs"]) == 1
+    assert "POST /api/flow/run" in agent.client.post("/api/queue", json={"sessionId": SID, "options": {"runChoice": {"solve": "flow"}}}).json()["detail"]
+    switch(False)
+    assert "flow" not in {r["id"] for r in agent.call("list_run_choices")["what"]}
+
+
 def test_an_experimental_row_is_not_listed_while_the_switch_is_off(agent: Agent) -> None:
     agent.open(grid(), loadShedding=False, samplingConfig={"enabled": True, "mode": "count", "blockCount": 1, "blockSize": 2})
     assert row(choices(agent), "stages")["experimental"]

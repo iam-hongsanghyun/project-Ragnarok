@@ -24,7 +24,7 @@ into the live network. **Do not** auto-apply unknown columns.
 
 The `snapshots` sheet does not produce a component; it produces the snapshot
 index for the entire network. Handled by
-[`snapshots._snapshots_index`](snapshots.py):
+[`snapshots.snapshots_index`](snapshots.py):
 
 - **Single-period runs**: parses ISO timestamps into a flat `DatetimeIndex`,
   deduping if the workbook lists the same timestamp once per period.

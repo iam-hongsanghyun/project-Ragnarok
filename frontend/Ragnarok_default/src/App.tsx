@@ -165,6 +165,7 @@ function AppInner() {
   const companyRuns = useCompanyRuns(Math.max(500, (settings.queuePollSeconds ?? SETTINGS_DEFAULTS.queuePollSeconds) * 1000));
   const runSubmit = useRunSubmit({
     settings, workingModel, runControls, scenarios, shownRun, runQueue, setStatus, closeRunBox, onCompaniesStarted: () => void companyRuns.refresh(),
+    onFlowStarted: () => openItem('Flow'),
   });
   const { buildExportBody, batchBusy, handleRunBatch, handleRunModel, exportLpBusy, handleExportLp } = runSubmit;
   const workbookFile = useWorkbookFile({ settings, workingModel, scenarios, modelLoad, runSubmit, setStatus });

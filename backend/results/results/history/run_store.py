@@ -399,7 +399,7 @@ def build_run_meta(name: str, bundle: dict[str, Any], size_bytes: int = 0) -> di
         "totalDemandMwh": _run_demand_mwh(result, model),
         "tags": _nonstandard_tags(scenario, options, result),
         # What the run solved. An entry without it was stored before, or came from a file.
-        **({"solved": use("scenarios.run_choices").solved(options)} if (bundle.get("origin") or "solve") == "solve" else {}),
+        **({"solved": bundle["solved"]} if bundle.get("solved") else {}),
         # The state of each part that the run was made with, as a point of the log (File > Log). Read from the model of the run, so every kind of run has it.
         **({"logPoints": points} if (points := _log_points(model)) else {}),
         # An MT run of the Chain module: it carries the plans a rolling run can follow.
@@ -911,6 +911,7 @@ def store_run(
     started_at: str | None = None,
     finished_at: str | None = None,
     solve_profile: dict[str, Any] | None = None,
+    solved: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Persist a finished run as a JSON bundle plus a lightweight meta sidecar.
 
@@ -934,6 +935,7 @@ def store_run(
             With ``started_at`` it gives the meta's ``durationSeconds``.
         solve_profile: Kind and size of the run (:func:`backend.run.queue.progress.estimate.run_profile`), kept in the
             meta so a later run like it can be given an approximate duration.
+        solved: What the run solved, ``{id, label, with}`` (:func:`backend.run.scenarios.run_choices.solved`), kept in the meta.
 
     Returns:
         The meta dict that was written to disk, or ``None`` if storage failed
@@ -966,6 +968,7 @@ def store_run(
             **({"startedAt": started_at} if started_at else {}),
             **({"finishedAt": finished_at} if finished_at else {}),
             **({"solveProfile": solve_profile} if solve_profile else {}),
+            **({"solved": solved} if solved else {}),
             "snapshotStart": options.get("snapshotStart"),
             "snapshotEnd": options.get("snapshotEnd"),
             "snapshotWeight": options.get("snapshotWeight"),

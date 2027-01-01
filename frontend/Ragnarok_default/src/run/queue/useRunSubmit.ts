@@ -14,13 +14,15 @@ import { API_BASE } from 'app/constants';
 import { ScenarioPreset } from 'app/types';
 import { useToast } from 'app/components/Toast';
 import { refusalText } from 'app/utils/postJson';
+import { APP_STATE_LIVE_EVENT } from 'app/project_settings/logic/appState';
+import { runFlowRemote } from 'run/flow/api/flowApi';
 import { startStoredRun } from 'structure/stages/market_clock/api';
 import type { RunStart } from './logic/runChoice';
 import type { RunQueue } from './useRunQueue';
 
 /** Starts work from the live settings: a run, a batch of scenarios, a validation, an LP file. */
 export function useRunSubmit({
-  workingModel, runControls, scenarios, shownRun, runQueue, settings, setStatus, closeRunBox, onCompaniesStarted,
+  workingModel, runControls, scenarios, shownRun, runQueue, settings, setStatus, closeRunBox, onCompaniesStarted, onFlowStarted,
 }: {
   workingModel: WorkingModel;
   runControls: RunControls;
@@ -32,6 +34,8 @@ export function useRunSubmit({
   closeRunBox: () => void;
   /** A simulation of companies was started: it runs beside the queue. */
   onCompaniesStarted: () => void;
+  /** The Flow was started: its page shows how far it is. */
+  onFlowStarted: () => void;
 }) {
   const { showToast } = useToast();
   const { model, setModel, modelPushRef, prepareModelForBackend } = workingModel;
@@ -212,8 +216,29 @@ export function useRunSubmit({
     }
   };
 
+  /** The Flow of the project, by its own way. Its boxes hold the settings of each solve; nothing of the run settings is stored for it. */
+  const startFlow = async () => {
+    try {
+      if (!(await modelPushRef.current)) throw new Error('The model has not reached the backend session. Reload the model and retry.');
+      await Promise.all([putStaticModel(prepareModelForBackend(model)), flushAppState()]);
+      const out = await runFlowRemote();
+      closeRunBox();
+      const msg = `Flow: ${out.submittedJobs.length} solve(s) queued.${out.waiting.length > 0 ? ` ${out.waiting.length} box(es) wait for a result: run the Flow again when it is there.` : ''}`;
+      setStatus(msg);
+      showToast(msg, 'info');
+      window.dispatchEvent(new CustomEvent(APP_STATE_LIVE_EVENT, { detail: ['ragnarok:flow:definition'] })); // its page may be open already
+      onFlowStarted();
+      void refreshQueue();
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'The Flow could not be started.';
+      setStatus(msg);
+      showToast(msg, 'error');
+    }
+  };
+
   const handleRunModel = async (start: RunStart, staged = false) => {
     if (start.way === 'companies') { await startCompanies(); return; }
+    if (start.way === 'flow') { await startFlow(); return; }
     const snapshotCount = snapshotEnd - snapshotStart;
     // An empty / inverted window would solve nothing (or, server-side, fall back to
     // a single snapshot) and still look like a run: refuse it up front.

@@ -224,7 +224,8 @@ def _keep(scenario: dict[str, Any], data: dict[str, Any], result: dict[str, Any]
     """Store a coarse run, or the ST run of a period that is not the last; its name."""
     try:
         meta = run_store.store_run(data["model"], scenario, data["options"], result, started_at=started, finished_at=finished,
-                                   solve_profile=run_estimate.run_profile(data["model"], data["options"]))
+                                   solve_profile=run_estimate.run_profile(data["model"], data["options"]),
+                                   solved=use("scenarios.run_choices").solved(data["options"]))
         return (meta or {}).get("name")
     except Exception:  # noqa: BLE001 - what the next stage needs is in memory: go on
         _log.exception("The %s run could not be stored", (data["options"].get(stages.OPTION_KEY) or {}).get("kind") or "ST")

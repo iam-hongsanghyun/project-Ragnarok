@@ -14,7 +14,7 @@ parse_snapshot_labels = use("utils.parse_snapshot_labels")
 UnclearDateError = use("utils.UnclearDateError")
 
 
-def _snapshots_index(
+def snapshots_index(
     model: dict[str, list[dict[str, Any]]],
     pathway: PathwayConfig,
     notes: list[str] | None = None,

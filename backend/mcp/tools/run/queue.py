@@ -34,7 +34,7 @@ async def get_queue() -> Any:
         idempotentHint=False,
         openWorldHint=False,
     ),
-    description="Run / solve (optimise) the working model (submits to the queue, which the web UI shows for every session). scenario/options are the run config (carbon price, discount, solve mode…; every key: describe_run_options). A key left out comes from the project's own settings (get_run_settings, get_run_controls), not from the saved scenario marked active: run a saved one with submit_scenario. dryRun (options.dryRun, or the project's setting) builds and checks the run without solving or queueing it and returns status 'checked' with what was built, or the reason the run would fail; options.dryRun=false solves. A missing input, a word that is no choice of its option (the message names the choices), a name that a block or row of the options or the scenario does not have (the message lists its fields) or an overnight_cost without a discount_rate is refused before anything is queued, with the same message for a run, a dry run and validate_model; the message names all of them, of every module in use, at once. An experimental option (stated, or saved in the project) is refused by name with status 'disabled' while Experimental functions are off in Settings, in a dry run too. staged=true puts the run in the queue without starting it (the screen's 'Queue next Run'; no waiting); start it with rerun_queue_item. run_choice = {solve: id, with: [ids]} names what the run solves, how and with what (ids and why one cannot be chosen: list_run_choices), and starts it through the way it has: the queue, the staged chain or the simulation of companies (answered with its run, to follow with get_market_run; it reads none of scenario and options). With `with` exactly those are on for this run, without it those the project has on; the settings of each come from the project or from options. The project itself is not changed. Without run_choice the run is what scenario, options and project say. With wait=true, blocks up to timeout_s then returns the run's analytics; else returns the job id to poll via get_queue.",
+    description="Run / solve (optimise) the working model (submits to the queue, which the web UI shows for every session). scenario/options are the run config (carbon price, discount, solve mode…; every key: describe_run_options). A key left out comes from the project's own settings (get_run_settings, get_run_controls), not from the saved scenario marked active: run a saved one with submit_scenario. dryRun (options.dryRun, or the project's setting) builds and checks the run without solving or queueing it and returns status 'checked' with what was built, or the reason the run would fail; options.dryRun=false solves. A missing input, a word that is no choice of its option (the message names the choices), a name that a block or row of the options or the scenario does not have (the message lists its fields) or an overnight_cost without a discount_rate is refused before anything is queued, with the same message for a run, a dry run and validate_model; the message names all of them, of every module in use, at once. An experimental option (stated, or saved in the project) is refused by name with status 'disabled' while Experimental functions are off in Settings, in a dry run too. staged=true puts the run in the queue without starting it (the screen's 'Queue next Run'; no waiting); start it with rerun_queue_item. run_choice = {solve: id, with: [ids]} names the one thing the run solves and the conditions of that solve (ids and why one cannot be chosen: list_run_choices), and starts it through the way it has: the queue, the staged chain, the simulation of companies (answered with its run, to follow with get_market_run) or the project's Flow (the same as run_flow, and answered as it is); the last two read none of scenario and options. A run solves one thing: more than one named, or switched on in the project or the options without a run_choice, is refused; several in order are a Flow (save_flow, run_flow). With `with` exactly those are on for this run, without it those the project has on; the settings of each come from the project or from options. The project itself is not changed. Without run_choice the run is what scenario, options and project say. With wait=true, blocks up to timeout_s then returns the run's analytics; else returns the job id to poll via get_queue.",
 )
 async def submit_solve(
     scenario: dict[str, Any] | None = None,
@@ -47,12 +47,13 @@ async def submit_solve(
 ) -> Any:
     client = get_client()
     way = await _way_of(run_choice) if run_choice else "queue"
-    if way == "companies":
+    if way in ("companies", "flow"):
+        name = "The simulation of companies" if way == "companies" else "A Flow"
         if scenario or options or staged:
-            return {"error": "The simulation of companies reads neither scenario nor options and has no place in the queue: leave them and staged out, or choose another solve."}
+            return {"error": f"{name} reads neither scenario nor options and is not staged in the queue: leave them and staged out, or choose another solve."}
         if _needs_confirm(cheap=False) and not confirm:
-            return _preview("Start a simulation of companies (many solves).", {"run_choice": run_choice})
-        return await client.start_market_run("", {})
+            return _preview(f"Start: {name} (many solves).", {"run_choice": run_choice})
+        return await (client.start_market_run("", {}) if way == "companies" else client.run_flow())
     if run_choice:
         options = {**(options or {}), "runChoice": run_choice}
     if _needs_confirm(cheap=False) and not confirm:
@@ -72,7 +73,7 @@ async def submit_solve(
 async def _way_of(run_choice: dict[str, Any]) -> str:
     """The way the choice is started by; a choice that is none is refused by the app, which names the valid ones."""
     listed = await get_client().list_run_choices(run_choice.get("solve"), run_choice.get("with"))
-    return next(row["way"] for row in listed["what"] if row["id"] == listed["solve"])
+    return next((row["way"] for row in listed["what"] if row["id"] == listed["solve"]), "queue")  # none: the app says what to choose
 
 
 async def follow_job(submitted: dict[str, Any], *, wait: bool, timeout_s: int) -> dict[str, Any]:
