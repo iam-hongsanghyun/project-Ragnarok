@@ -344,6 +344,15 @@ def _apply_experimental_guards() -> None:
         tool.fn = wrapped
 
 
+def refuse_unknown_arguments(tools: Any) -> None:
+    """An argument a tool does not have is refused by name. FastMCP would leave it out, and the tool would do something else than it was asked."""
+    for tool in tools:
+        arguments = tool.fn_metadata.arg_model
+        if arguments.model_config.get("extra") != "forbid":
+            arguments.model_config["extra"] = "forbid"
+            arguments.model_rebuild(force=True)
+
+
 def _put_in_list_order() -> None:
     """List the tools in the order of :data:`TOOL_ORDER`, whatever file they come from; tools it does not name come last."""
     tools = mcp._tool_manager._tools
@@ -354,4 +363,5 @@ def _put_in_list_order() -> None:
 
 
 _apply_experimental_guards()
+refuse_unknown_arguments(mcp._tool_manager._tools.values())
 _put_in_list_order()

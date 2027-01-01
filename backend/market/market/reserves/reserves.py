@@ -778,6 +778,7 @@ def require_one(
         requirement, largest, parts = requirement_series(n, reserve_cfg, snapshots, gens.loc[known, "p_nom"], *(() if area is None else (None, area)))
     else:  # this region only holds reserve for others
         requirement, largest, parts = pd.Series(0.0, index=snapshots), pd.Series(0.0, index=snapshots), []
+    asked = float(requirement.abs().sum())
     held_share = _held_share(n, snapshots)
     if held_share is not None:
         requirement, largest = requirement * held_share, largest * held_share
@@ -792,7 +793,7 @@ def require_one(
         if asks and not held and not can_receive and penalty is None and float(requirement.max()) > _EPS:
             raise ValueError(f"{requirement.max():,.6g} MW are asked for, but nothing there can hold it and no other region may hold it for this one. "
                              "Let others share, name other providers, or set a shortfall price.")
-    elif sized is None and float(requirement.abs().sum()) <= _EPS:
+    elif sized is None and asked <= _EPS:  # not when real time releases what was asked for
         notes.append(
             "Operating reserve: requirement evaluates to zero at every "
             "snapshot (no load and no eligible capacity) — reserve "

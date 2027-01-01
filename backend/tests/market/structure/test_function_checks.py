@@ -532,3 +532,17 @@ def test_link_costs_and_demand_to_what_lt_builds() -> None:
     """At 1e6 a MW costs more than it saves; without any use nothing is saved."""
     assert begun(outcome("building at least cost (LT optimised)", **invests())) == []
     assert begun(outcome("demand of a year", **{f"{P}DemandPath": [{"demand": "use", "year": YEAR, "annual_mwh": 0.0}]})) == []
+
+
+def test_day_ahead_refuses_an_unknown_carrier_and_reserve_says_when_it_cannot_be_held() -> None:
+    f = ORDINARY_OF["day-ahead"]
+    reserve = {"enabled": True, "providers": "all", "requirementType": "fixed", "requirementMw": 5.0}
+    wrong = {"enabled": True, "carrierErrorPct": {"tide": 5.0}, "errorPersistence": 0.0, "errorCorrelation": 0.0}
+    said = refused(dry_run, model(None, f.hours, **f.sheets), **{**f.options, "dayAheadConfig": wrong})
+    assert "carrierErrorPct: no generator has the carrier tide" in said
+
+    notes = run(model(None, f.hours, **f.sheets), **f.options, reserveConfig=reserve)["narrative"]
+    assert not any("evaluates to zero" in n for n in notes)  # 5 MW are asked for; real time holds none of it
+
+    g = ORDINARY_OF["stochastic"]
+    assert "cannot be combined with stochastic" in refused(dry_run, model(g.unit, g.hours, **g.sheets), **g.options, reserveConfig=reserve)

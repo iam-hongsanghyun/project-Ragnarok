@@ -20,6 +20,20 @@ MODULE = "day_ahead"
 KEY = "dayAhead"
 
 
+def _guard(ctx: mh.RunContext) -> None:
+    """A forecast error of a carrier that no generator has would be left out without a word: a 400."""
+    try:
+        cfg = day_ahead.parse(ctx.options.get(day_ahead.OPTION_KEY))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    rows = [r for r in (ctx.model or {}).get("generators") or [] if isinstance(r, dict)]
+    there = {str(r.get("carrier") or "").strip() for r in rows}
+    unknown = [c for c, error in cfg.carrier_error if error > 0 and c not in there]
+    if cfg.enabled and rows and unknown:
+        raise HTTPException(status_code=400, detail=f"{day_ahead.OPTION_KEY}.carrierErrorPct: no generator has the carrier {', '.join(unknown)}. "
+                                                    "Correct the name, or remove the row (Market > Day-ahead > Day-ahead and real time).")
+
+
 def _prepare(ctx: mh.RunContext) -> None:
     """The two stages of this run. A forecast that cannot be read is a 400."""
     cfg = day_ahead.parse(ctx.options.get(day_ahead.OPTION_KEY))
@@ -47,6 +61,7 @@ def _results(ctx: mh.RunContext) -> dict[str, Any]:
     return {KEY: found}
 
 
+mh.register("guard", "day-ahead-carriers", _guard, module=MODULE, order=35)
 # After the reserves: the runner needs what they keep of each solve.
 mh.register("constraints", "day-ahead", _prepare, module=MODULE, order=95)
 mh.register("post_solve", "day-ahead-results", _results, module=MODULE, order=95, payload_keys=(KEY,))

@@ -47,13 +47,10 @@ def refuse_reserve(reserve_cfg: dict[str, Any], stochastic: Any) -> None:
 
 def _guard_model(ctx: mh.RunContext) -> None:
     """Names that the model does not have (a carrier with a forecast error, a region), and electric buses with loads or units but without a region, before
-    anything is built."""
+    anything is built; and what :func:`refuse_reserve` says."""
     cfg = ctx.options.get("reserveConfig") or {}
+    refuse_reserve(cfg, ctx.stochastic)
     if not cfg.get("enabled") or not (ctx.model or {}).get("buses"):
-        return
-    try:
-        validate_reserve_config(cfg)
-    except ValueError:  # said by refuse_reserve
         return
     for product in products.of(cfg):
         if unknown := unknown_carriers(product.cfg, ctx.model or {}):
