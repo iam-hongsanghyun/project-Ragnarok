@@ -29,7 +29,7 @@ export function Comparison() {
   return (
     <div data-tour="procurement-comparison">
       <p className="sg-setting-hint">
-        A case is a stored run. Give each run a name of its own (Results → Run), such as Today, Without the PPA, Without the battery. To leave a contract, tariff, target or program out, set Used in a run to No on its page; the row stays in the table.
+        A case is a stored run. Give each run a name of its own (Run → Scenarios, or its name in Results → History), such as Today, Without the PPA, Without the battery. To leave a contract, tariff, target or program out, set Used in a run to No on its page; the row stays in the table.
       </p>
       <RunPicker label="Add a case" runs={runs} chosen={chosen} onChange={setChosen} />
       {!asked.includes('\n') && <p className="sg-setting-hint">Choose two or more runs. The others are compared with the first.</p>}

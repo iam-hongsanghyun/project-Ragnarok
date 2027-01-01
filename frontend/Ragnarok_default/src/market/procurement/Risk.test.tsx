@@ -31,7 +31,7 @@ describe('rows that are left out, and the side of a settled contract', () => {
 });
 
 describe('the page Risk', () => {
-  it('asks for the numbers of a draw only with one, and saves the row', async () => {
+  it('asks for the numbers of a draw only with one, and saves both tables with one button', async () => {
     const calls = stubFetch(() => ({ json: EMPTY }));
     mounted = await mount(<RiskSection model={model({})} />);
     await click(button(mounted.container, 'Look at risk'));
@@ -40,22 +40,26 @@ describe('the page Risk', () => {
     await setValue(field('Weight of risk (0 to 1), one or several'), '0, 1');
     await setValue(field('Scenarios to draw'), '3');
     await setValue(field('Start of the random numbers'), '5');
-    await click(Array.from(mounted.container.querySelectorAll('button')).filter((b) => b.textContent === 'Save').pop() ?? null);
+    await click(button(mounted.container, 'Add scenario'));
+    const saves = Array.from(mounted.container.querySelectorAll('button')).filter((b) => b.textContent === 'Save');
+    expect(saves).toHaveLength(1);
+    await click(saves[0]);
     expect(calls.find((c) => c.url.endsWith('/rows'))!.body).toMatchObject({ table: 'risk', replace: true, rows: [{ risk: 'Risk', cvar_level: 0.9, risk_weight: '0, 1', scenarios: 3, seed: 5 }] });
+    expect(calls.filter((c) => c.url.endsWith('/rows')).map((c) => (c.body as { table: string }).table)).toEqual(['risk', 'scenarios']);
     expect(setRisk({ risk: 'R', scenarios: '3', seed: '5' }, 'scenarios', '')).toEqual({ risk: 'R', scenarios: '' });
   });
 });
 
 describe('results', () => {
   it('shows the plan, a mix by weight, one that cannot be had with its reason, and the scenarios by cost', async () => {
-    const mix = { offers: [{ offer: 'Fixed', mw: 4 }, { offer: 'Index', mw: 0 }], expected: 120, cvar: 130, best: 110, worst: 130, planned: 121, reason: '' };
+    const mix = { offers: [{ offer: 'Fixed', mw: 4, energyMwh: 9 }, { offer: 'Index', mw: 0 }], expected: 120, cvar: 130, best: 110, worst: 130, planned: 121, reason: '' };
     const risk: ProcurementRiskResult = {
       name: 'R', cvarLevel: 0.5, drawn: 0, stated: ['a', 'b'], seed: null, blockHours: null, draws: null, plan: { ...mix, offers: [{ offer: 'Index', mw: 4 }], expected: 100, cvar: 150 },
       mixes: [{ ...mix, weight: 1, most: null }, { weight: null, most: 90, offers: [], expected: null, cvar: null, best: null, worst: null, planned: null, reason: 'No mix has a CVaR of 90 or less.' }],
       scenarios: [{ scenario: 'dear', cost: 150 }, { scenario: 'cheap', cost: 50 }], offers: [{ offer: 'Index', planned: 90, expected: 100, cvar: 150, best: 50, worst: 150 }], notes: ['A battery does not react.'],
     };
     mounted = await mount(<RiskCard risk={risk} currencySymbol="$" />);
-    expect(rows('risk-mixes').slice(1)).toEqual(['The plan|Index 4 MW|100|150|110|130', 'Weight of risk 1|Fixed 4 MW|120|130|110|130', 'CVaR at most 90|No mix has a CVaR of 90 or less.|-|-|-|-']);
+    expect(rows('risk-mixes').slice(1)).toEqual(['The plan|Index 4 MW|100|150|110|130', 'Weight of risk 1|Fixed 4 MW (9 MWh)|120|130|110|130', 'CVaR at most 90|No mix has a CVaR of 90 or less.|-|-|-|-']);
     expect(rows('risk-scenarios').slice(1)).toEqual(['cheap|50', 'dear|150']);
     expect(mounted.container.textContent).toContain('the mean cost of the dearest 50 %');
   });

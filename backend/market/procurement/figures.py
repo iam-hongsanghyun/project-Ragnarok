@@ -4,6 +4,7 @@ A case is a stored run: its label is the name the user gave it. Every figure is 
 """
 from __future__ import annotations
 
+import math
 from typing import Any
 
 #: Parts of the table in their order: what the plan costs, what is signed, each line of the bill, own equipment, energy, peak, target, programs, CO2, risk.
@@ -61,11 +62,18 @@ def mix_name(mix: dict[str, Any]) -> str:
     return f"Weight of risk {mix['weight']:g}" if mix["weight"] is not None else f"CVaR at most {mix['most']:g}"
 
 
+def _change(value: float | None, first: float | None) -> float | None:
+    """The change from the first case. A difference within the rounding of the solver is none."""
+    if value is None or first is None:
+        return None
+    return 0.0 if math.isclose(value, first, rel_tol=1e-9, abs_tol=1e-9) else value - first
+
+
 def compare(cases: list[dict[str, Any]]) -> dict[str, Any]:
     """Cases side by side.
 
     Args:
-        cases: ``{"run", "label", "currency", "procurement"}`` of each, the first one is what the others are compared with.
+        cases: ``{"run", "label", "currency", "procurement"}`` of each, the first one is what the others are compared with. Runs with one label get the name of the run behind it.
 
     Returns:
         ``cases``, ``rows`` (``values`` and ``change`` from the first, one for each case; ``None`` = the case does not have it) and ``notes``.
@@ -73,6 +81,8 @@ def compare(cases: list[dict[str, Any]]) -> dict[str, Any]:
     Raises:
         ValueError: a run has no site, or the currencies differ.
     """
+    labels = [c["label"] for c in cases]
+    cases = [{**c, "label": f"{c['label']} ({c['run']})" if labels.count(c["label"]) > 1 and c["label"] != c["run"] else c["label"]} for c in cases]
     if without := [c["label"] for c in cases if not c["procurement"]]:
         raise ValueError(f"No site was solved in {', '.join(without)}. Choose runs with a result of procurement.")
     if len(money := {c["currency"] for c in cases}) > 1:
@@ -84,7 +94,7 @@ def compare(cases: list[dict[str, Any]]) -> dict[str, Any]:
     for key in keys:
         part, site, year, item, unit = key
         values = [t.get(key, 0.0 if part in _NONE_IS_ZERO and site in sites[i] else None) for i, t in enumerate(tables)]
-        rows.append({"part": part, "site": site, "year": year, "item": item, "unit": unit, "values": values, "change": [None if v is None or values[0] is None else v - values[0] for v in values]})
+        rows.append({"part": part, "site": site, "year": year, "item": item, "unit": unit, "values": values, "change": [_change(v, values[0]) for v in values]})
     notes = ["A contract, a line or equipment that a case does not have counts as 0 there."]
     for what, of in (("hours", lambda b: round(b["hours"], 3)), ("years", lambda b: [p["year"] for p in b.get("periods") or []])):
         if len({str(of(c["procurement"])) for c in cases}) > 1:

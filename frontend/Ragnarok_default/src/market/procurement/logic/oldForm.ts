@@ -73,8 +73,9 @@ export function oldForm(taken: Partial<Record<TableId, string[]>> = {}): Offered
   });
   const mix = Object.keys(rows).length > 0;
   if (mix) {
-    add('offers', filled({ offer: free('offers', 'Market'), kind: 'delivered', structure: 'index', max_mw: load !== null && load > 0 && !held(`${AT}load-shaped`) ? load * (1 + growth / 100) : null }));
-    said.push('The old form bought all that no contract covered at the market price. That is the offer Market; its most power must cover the highest load.');
+    const market = free('offers', 'Market');
+    add('offers', filled({ offer: market, kind: 'delivered', structure: 'index', max_mw: load !== null && load > 0 && !held(`${AT}load-shaped`) ? load * (1 + growth / 100) : null }));
+    said.push(`The old form bought all that no contract covered at the market price. That is the offer ${market}; its most power must cover the highest load.`);
     if ((names.risk ?? []).length > 0) said.push('The project has a row for risk already, so that of the old form is left out.');
     else {
       add('risk', { risk: free('risk', 'Risk'), cvar_level: at('alpha') ?? 0.95, risk_weight: '0, 1', scenarios: at('bootstrap') ?? 200, seed: at('seed') ?? 7, block_hours: at('block-hours') ?? 24, draws: 'all' });

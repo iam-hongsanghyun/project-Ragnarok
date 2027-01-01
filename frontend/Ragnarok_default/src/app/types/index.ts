@@ -1622,7 +1622,7 @@ export interface ProcurementSiteResult {
 }
 /** The cost of a mix of contracts in the scenarios. `planned`: its cost at the expected prices; null with the reason when there is no such mix. */
 export interface ProcurementMix {
-  weight?: number | null; most?: number | null; offers: { offer: string; mw: number; start?: number | null; energyMwh?: number }[];
+  weight?: number | null; most?: number | null; offers: { offer: string; mw: number; start?: number | null; energyMwh?: number | null }[];
   expected: number | null; cvar: number | null; best: number | null; worst: number | null; planned: number | null; reason: string;
 }
 export interface ProcurementRiskResult {

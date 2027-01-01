@@ -12,6 +12,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
+from backend.market.procurement import figures
 from backend.paths import REPO_ROOT
 from backend.results.results.history import run_store
 from backend.tests.market.procurement.test_procurement_programs import everything
@@ -172,3 +173,12 @@ def test_the_app_runs_without_the_folder(tmp_path: Path) -> None:
     done = subprocess.run([sys.executable, "-X", "utf8", "-c", code], cwd=tmp_path, env={**os.environ, "RAGNAROK_DATA_DIR": str(tmp_path / "data"), "PYTHONPATH": str(tmp_path)},
                           capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
     assert "runs" in done.stdout, done.stderr[-2000:]
+
+
+def test_runs_with_one_label_are_told_apart_and_solver_rounding_is_no_change():
+    def case(run: str, bought: float) -> dict:
+        return {"run": run, "label": "Base case", "currency": "USD", "procurement": {"sites": [{"site": "Plant"}], "hours": 4.0, "table": [{"part": "energy", "site": "Plant", "year": None, "item": "Power bought", "unit": "MWh", "value": bought}]}}
+
+    found = figures.compare([case("a", 40.0), case("b", 40.0 + 1.2e-9), case("c", 41.0)])
+    assert [c["label"] for c in found["cases"]] == ["Base case (a)", "Base case (b)", "Base case (c)"]
+    assert found["rows"][0]["change"] == [0.0, 0.0, 1.0]

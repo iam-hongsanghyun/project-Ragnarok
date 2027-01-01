@@ -409,7 +409,7 @@ class Risks:
                 signed = [(x, self._size(problem, x)) for x in xs]
                 x, mw = max(signed, key=lambda pair: pair[1])
                 rows.append({"offer": x.offer.name, "mw": mw, "start": x.start if mw > 0 and run.axis.several else None,
-                             "energyMwh": float(hours @ self._value(problem, OFFER + x.label)) if x.offer.delivered else 0.0})
+                             "energyMwh": float(hours @ self._value(problem, OFFER + x.label)) if x.offer.delivered else None})
         return {"offers": rows, "expected": float(costs.mean()), "cvar": empirical_cvar(costs, self.risk.cvar_level), "best": float(costs.min()), "worst": float(costs.max()), "planned": planned, "reason": ""}
 
     def _size(self, problem: Problem, x: OfferRun) -> float:

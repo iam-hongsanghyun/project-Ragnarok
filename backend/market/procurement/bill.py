@@ -325,7 +325,9 @@ def _year(run: ProcurementRun, site: SiteRun, y: Year, costs: Costs) -> dict[str
     bill, own = sum(x["cost"] for x in lines), sum(x["cost"] for x in equipment)
     bought, gas = (sum(x["energyMwh"] for x in offers if x["energy"] == e) + sum(float(hours @ run.power(TARIFF + t.name)) for t in site.sold(e)) for e in ENERGIES)
     notes = []
-    if unserved > 1e-6 * max(demand, 1.0):
+    if unserved <= 1e-6 * max(demand, 1.0):
+        unserved = 0.0  # the rounding of the solver
+    else:
         notes.append(f"{unserved:,.1f} MWh of the load are not served. Their cost is not part of this bill.")
     if standing := [x["name"] for x in equipment if not x["chosen"] and x["fixedCost"]]:
         notes.append(f"Counted in the total, and no part of the choice, for it stands already: {', '.join(standing)}.")

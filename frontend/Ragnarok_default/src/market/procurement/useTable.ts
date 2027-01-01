@@ -53,14 +53,29 @@ export function useTable(table: TableId, { model, onSessionSync, onSessionReload
   const change = (rows: Draft[]) => setEdited({ from: heldKey, draft: rows });
   const job = useJob();
   const { stored, refresh } = useStored(model);
+  const write = () => saveRows(table, cellsOf(draft));
   const save = () => job.run(async () => {
     await onSessionSync?.();
-    await saveRows(table, cellsOf(draft));
+    await write();
     await onSessionReload?.();
     refresh();
     return 'Saved in the project.';
   });
   const names = Array.from(new Set(draft.map((r) => r[NAME_OF[table]] ?? '')));
-  return { draft, names, changed, change, undo: () => setEdited(null), save, stored, refresh, job };
+  return { draft, names, changed, change, undo: () => setEdited(null), save, write, stored, refresh, job };
 }
 export type Table = ReturnType<typeof useTable>;
+
+/** Two tables of one page with one Save: the model is pushed once before both and read once after them. */
+export function together(a: Table, b: Table, { onSessionSync, onSessionReload }: TableProps): Table {
+  return {
+    ...a,
+    changed: a.changed || b.changed,
+    undo: () => { a.undo(); b.undo(); },
+    save: () => a.job.run(async () => {
+      await onSessionSync?.();
+      try { for (const t of [a, b]) if (t.changed) await t.write(); } finally { await onSessionReload?.(); a.refresh(); b.refresh(); }
+      return 'Saved in the project.';
+    }),
+  };
+}

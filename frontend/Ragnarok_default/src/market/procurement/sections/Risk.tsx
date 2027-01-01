@@ -3,7 +3,7 @@ import React from 'react';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { freeName, riskFields, SCENARIO_FIELDS, setRisk, SHEETS } from '../logic/tables';
-import { useTable, type TableProps } from '../useTable';
+import { together, useTable, type TableProps } from '../useTable';
 import { OldForm } from './OldForm';
 import { Fields, Header, NameList, SaveBar } from './Parts';
 
@@ -16,6 +16,7 @@ export function RiskSection(props: TableProps) {
   const one = cases.draft[open];
   const fields = row && riskFields(row);
   const set = (key: string, value: string) => risk.change([setRisk(row, key, value), ...risk.draft.slice(1)]);
+  const both = together(risk, cases, props);
   const drawn = Boolean(row?.scenarios);
   return (
     <section className="constraints-workspace-section" data-tour="procurement-risk">
@@ -45,14 +46,13 @@ export function RiskSection(props: TableProps) {
               onRemove={() => { cases.change(cases.draft.filter((_, i) => i !== open)); setAt(Math.max(open - 1, 0)); }}
             />
             {one && <Fields row={one} onChange={(key, value) => cases.change(cases.draft.map((r, i) => (i === open ? { ...r, [key]: value } : r)))} fields={SCENARIO_FIELDS} />}
-            <SaveBar table={cases} about={SHEETS.scenarios} />
           </SectionTab>
         </SectionTabs>
       )}
-      {(row || risk.changed) && (
+      {(row || both.changed) && (
         <>
           <div className="forge-actions">{row && <button type="button" className="tb-btn tb-btn--muted" onClick={() => risk.change([])}>Remove risk</button>}</div>
-          <SaveBar table={risk} about={SHEETS.risk} />
+          <SaveBar table={both} about={[SHEETS.risk, SHEETS.scenarios]} />
         </>
       )}
     </section>

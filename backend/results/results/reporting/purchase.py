@@ -106,7 +106,7 @@ def _risk(ctx: dict[str, Any], block: dict[str, Any], currency: str) -> list[dic
     if not risk:
         return []
     names = {"Plan": risk["plan"]} | {f"Weight of risk {m['weight']:g}" if m["weight"] is not None else f"CVaR at most {m['most']:g}": m for m in risk["mixes"]}
-    rows = [{"mix": n, "signed": m["reason"] or ", ".join(f"{o['offer']} {_number(o['mw'])} MW" for o in m["offers"] if o["mw"] > 0) or "nothing", **{k: _number(m[k]) for k in ("expected", "cvar", "best", "worst")}} for n, m in names.items()]
+    rows = [{"mix": n, "signed": m["reason"] or ", ".join(f"{o['offer']} {_number(o['mw'])} MW" + (f" ({_number(o['energyMwh'])} MWh)" if o.get("energyMwh") is not None else "") for o in m["offers"] if o["mw"] > 0) or "nothing", **{k: _number(m[k]) for k in ("expected", "cvar", "best", "worst")}} for n, m in names.items()]
     spread = [{**{k: _number(o[k]) for k in ("planned", "expected", "cvar", "best", "worst")}, "offer": o["offer"]} for o in risk["offers"]]
     figures = {"expected": "Expected", "cvar": f"CVaR at {risk['cvarLevel']:g}", "best": "Lowest", "worst": "Highest"}
     out = [_table(f"Cost in {len(risk['scenarios'])} scenarios ({currency})", _columns(mix="Mix", signed="Signed", **figures), rows)]

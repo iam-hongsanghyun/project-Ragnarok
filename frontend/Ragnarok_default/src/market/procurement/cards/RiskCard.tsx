@@ -3,7 +3,7 @@ import React from 'react';
 import type { ProcurementMix, ProcurementRiskResult } from 'app/types';
 
 const num = (v: number | null): string => (v === null ? '-' : v.toLocaleString(undefined, { maximumSignificantDigits: 7 }));
-const signed = (m: ProcurementMix): string => m.offers.filter((o) => o.mw > 0).map((o) => `${o.offer} ${num(o.mw)} MW${o.start ? ` from ${o.start}` : ''}`).join(', ') || 'nothing';
+const signed = (m: ProcurementMix): string => m.offers.filter((o) => o.mw > 0).map((o) => `${o.offer} ${num(o.mw)} MW${o.start ? ` from ${o.start}` : ''}${o.energyMwh == null ? '' : ` (${num(o.energyMwh)} MWh)`}`).join(', ') || 'nothing';
 const nameOf = (m: ProcurementMix): string => (m.weight !== null && m.weight !== undefined ? `Weight of risk ${num(m.weight)}` : `CVaR at most ${num(m.most ?? null)}`);
 
 export function RiskCard({ risk, currencySymbol: money }: { risk: ProcurementRiskResult; currencySymbol: string }) {
@@ -16,7 +16,7 @@ export function RiskCard({ risk, currencySymbol: money }: { risk: ProcurementRis
       <h4>Mixes of contracts</h4>
       <div className="rows-scroll">
         <table className="sg-table" data-table="risk-mixes">
-          <thead><tr><th>Mix</th><th>Signed</th>{head('Expected cost')}{head('CVaR')}{head('Cheapest scenario')}{head('Dearest scenario')}</tr></thead>
+          <thead><tr><th>Mix</th><th>Signed (energy taken)</th>{head('Expected cost')}{head('CVaR')}{head('Cheapest scenario')}{head('Dearest scenario')}</tr></thead>
           <tbody>
             <tr><td><strong>The plan</strong></td><td>{signed(risk.plan)}</td>{costs(risk.plan)}</tr>
             {risk.mixes.map((m) => <tr key={nameOf(m)}><td>{nameOf(m)}</td><td>{m.expected === null ? m.reason : signed(m)}</td>{costs(m)}</tr>)}

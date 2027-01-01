@@ -88,10 +88,10 @@ export function Suggestions({ model, series, runs = [], groups = [], equipment =
   return <>{lists.map(([id, all]) => <datalist key={id} id={`procurement-${id}`}>{Array.from(new Set(all)).map((n) => <option key={n} value={n} />)}</datalist>)}</>;
 }
 
-/** Save, and what the server said. `about`: the sheet whose open points are listed. */
-export function SaveBar({ table, about }: { table: Table; about: string }) {
+/** Save, and what the server said. `about`: the sheets whose open points are listed. */
+export function SaveBar({ table, about }: { table: Pick<Table, 'job' | 'changed' | 'stored' | 'save' | 'undo'>; about: string | string[] }) {
   const { job, changed } = table;
-  const open = (table.stored?.problems ?? []).filter((p) => p.includes(about));
+  const open = (table.stored?.problems ?? []).filter((p) => [about].flat().some((sheet) => p.includes(sheet)));
   return (
     <>
       <div className="forge-actions">
