@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Single source of truth for experimental (unconfirmed) functions across the UI, backend config bundle, and MCP server. Moving a function out of `entries` and adding a record to `confirmed` promotes it to Core.",
+  "description": "Single source of truth for experimental (unconfirmed) functions across the UI, backend config bundle, and MCP server. Moving a function out of `entries` and adding a record to `confirmed` promotes it to Core. `sheets` are the model sheets that belong to a function and `routes` the addresses that change something or calculate for it: both are refused while the switch of the project is off.",
   "entries": [
     {
       "id": "actor-market-stages",
@@ -25,6 +25,19 @@
       ],
       "options": [],
       "studies": [],
+      "routes": [
+        "POST /api/market/dispatch",
+        "POST /api/market/price-outlook",
+        "POST /api/market/baseline/decide",
+        "POST /api/market/settings",
+        "POST /api/market/check",
+        "POST /api/market/runs",
+        "DELETE /api/market/runs/{run}",
+        "POST /api/market/games/settings",
+        "POST /api/market/games/check",
+        "POST /api/market/games",
+        "DELETE /api/market/games/{game}"
+      ],
       "mcp_tools": [
         "check_market_inputs",
         "continue_market_run",
@@ -80,6 +93,10 @@
       ],
       "options": [],
       "studies": [],
+      "routes": [
+        "POST /api/market/project-finance",
+        "POST /api/market/project-finance/compare"
+      ],
       "mcp_tools": [
         "list_company_rules",
         "set_company_rule",
@@ -116,6 +133,9 @@
       ],
       "options": [],
       "studies": [],
+      "routes": [
+        "POST /api/market/contracts/partners"
+      ],
       "mcp_tools": [
         "add_ppa_contracts",
         "find_ppa_partners",
@@ -169,6 +189,9 @@
       ],
       "options": ["marketSimConfig"],
       "studies": ["market-simulation"],
+      "routes": [
+        "POST /api/market/auction-inputs/set"
+      ],
       "mcp_tools": [
         "get_auction_inputs",
         "set_auction_inputs"
@@ -194,6 +217,16 @@
         "chain-follow",
         "chain-updates",
         "chain-hand-over"
+      ],
+      "routes": [
+        "POST /api/chain/paths/set",
+        "POST /api/chain/paths/delete",
+        "POST /api/chain/plan/apply",
+        "POST /api/chain/definition",
+        "POST /api/chain/runs/st-again",
+        "POST /api/chain/capacities/apply",
+        "POST /api/chain/inflow-scenarios",
+        "POST /api/chain/settings"
       ],
       "mcp_tools": [
         "apply_chain_capacities",
@@ -226,6 +259,13 @@
       "sheets": [],
       "options": [],
       "studies": [],
+      "routes": [
+        "POST /api/physical-risk/seed-from-model",
+        "PUT /api/physical-risk/session/{sid}",
+        "POST /api/physical-risk/session/{sid}/run",
+        "POST /api/physical-risk/session/{sid}/transition",
+        "POST /api/physical-risk/session/{sid}/finance"
+      ],
       "mcp_tools": [
         "physical_risk_edit_assets",
         "physical_risk_finance",
@@ -302,6 +342,9 @@
       "sheets": [],
       "options": [],
       "studies": [],
+      "routes": [
+        "POST /api/procurement/optimize"
+      ],
       "mcp_tools": ["optimize_procurement"]
     },
     {
@@ -313,6 +356,11 @@
       "sheets": [],
       "options": [],
       "studies": [],
+      "routes": [
+        "PUT /api/flow",
+        "POST /api/flow/run",
+        "POST /api/flow/import"
+      ],
       "mcp_tools": [
         "get_flow",
         "save_flow",
@@ -331,6 +379,17 @@
       "sheets": ["RAGNAROK_Composites", "RAGNAROK_CompositeTemplates", "RAGNAROK_PLANTS"],
       "options": [],
       "studies": [],
+      "routes": [
+        "POST /api/build/conversion",
+        "POST /api/build/plant",
+        "POST /api/build/plant/edit",
+        "POST /api/build/plant/delete",
+        "POST /api/build/composite/sync",
+        "POST /api/build/plant/place",
+        "POST /api/build/plant/detach",
+        "POST /api/build/plant/template/save",
+        "POST /api/build/plant/template/delete"
+      ],
       "mcp_tools": [
         "list_plant_types",
         "list_plants",
@@ -368,6 +427,13 @@
       "sheets": ["RAGNAROK_MaintenanceRules", "RAGNAROK_MaintenanceSchedule"],
       "options": [],
       "studies": ["maintenance"],
+      "routes": [
+        "POST /api/chain/maintenance",
+        "POST /api/chain/maintenance/place",
+        "POST /api/model/relax-maintenance",
+        "POST /api/chain/partial-outages",
+        "POST /api/outages"
+      ],
       "mcp_tools": [
         "get_maintenance_plan",
         "place_maintenance",
@@ -411,6 +477,30 @@
       "sheets": ["RAGNAROK_SitingPotential"],
       "options": [],
       "studies": [],
+      "routes": [
+        "POST /api/siting/potentials",
+        "POST /api/siting/potentials/{potential_id}/files",
+        "POST /api/siting/potentials/from-screening",
+        "DELETE /api/siting/potentials/{potential_id}",
+        "PUT /api/siting/potentials/{potential_id}/plan",
+        "POST /api/siting/potentials/{potential_id}/availability",
+        "DELETE /api/siting/potentials/{potential_id}/availability",
+        "POST /api/siting/weather",
+        "POST /api/siting/apply",
+        "POST /api/siting/remove",
+        "POST /api/screening/validate",
+        "POST /api/screening/datasets",
+        "DELETE /api/screening/datasets/{dataset_id}",
+        "POST /api/screening/correlation",
+        "POST /api/screening/lagged",
+        "POST /api/screening/profiles",
+        "POST /api/screening/metrics",
+        "POST /api/screening/optimise",
+        "POST /api/screening/cluster",
+        "POST /api/screening/regions",
+        "POST /api/screening/regions/structure",
+        "POST /api/transform/renewable-profiles"
+      ],
       "mcp_tools": [
         "list_siting_potentials",
         "get_siting_potential",
@@ -482,6 +572,9 @@
       "sheets": [],
       "options": [],
       "studies": [],
+      "routes": [
+        "POST /api/transform/hydro-inflow"
+      ],
       "mcp_tools": ["attach_hydro_inflow"]
     },
     {
@@ -526,6 +619,10 @@
       "sheets": ["RAGNAROK_P2X"],
       "options": ["rfnboConfig"],
       "studies": [],
+      "routes": [
+        "POST /api/p2x/chain",
+        "PUT /api/p2x/rfnbo/config"
+      ],
       "mcp_tools": [
         "preview_p2x_chain",
         "get_p2x_results",
@@ -545,6 +642,10 @@
       "sheets": [],
       "options": [],
       "studies": ["ev-fleet"],
+      "routes": [
+        "POST /api/ev-fleet/apply",
+        "POST /api/session/snapshots/ev-demand"
+      ],
       "mcp_tools": ["get_ev_fleets", "apply_ev_fleets", "ev_reshape_demand"]
     },
     {
@@ -556,6 +657,12 @@
       "sheets": ["RAGNAROK_FlexDemand", "RAGNAROK_FlexDemandMin", "RAGNAROK_FlexDemandMax"],
       "options": ["demandResponseConfig", "flexDemandFixed"],
       "studies": ["demand-response", "flex-demand"],
+      "routes": [
+        "POST /api/demand-response/apply",
+        "POST /api/flex-demand/set",
+        "POST /api/flex-demand/remove",
+        "POST /api/procurement/flexibility"
+      ],
       "mcp_tools": [
         "get_demand_response",
         "apply_demand_response",
@@ -575,6 +682,10 @@
       "sheets": [],
       "options": [],
       "studies": [],
+      "routes": [
+        "POST /api/session/snapshots/forecast",
+        "POST /api/session/snapshots/driver-forecast"
+      ],
       "mcp_tools": ["forecast_demand", "driver_forecast"]
     },
     {
@@ -586,6 +697,10 @@
       "sheets": [],
       "options": [],
       "studies": [],
+      "routes": [
+        "POST /api/transform/cluster",
+        "POST /api/transform/slice"
+      ],
       "mcp_tools": ["cluster_network", "slice_model", "cluster_network_hac"]
     },
     {
@@ -597,6 +712,9 @@
       "sheets": [],
       "options": [],
       "studies": [],
+      "routes": [
+        "POST /api/transform/seasonal-rating"
+      ],
       "mcp_tools": ["apply_seasonal_rating"]
     },
     {
@@ -651,6 +769,15 @@
       ],
       "options": ["fuelCosts"],
       "studies": ["fuel-costs", "fuel-contracts"],
+      "routes": [
+        "POST /api/fuel-costs/price/set",
+        "POST /api/fuel-costs/price/remove",
+        "POST /api/fuel-costs/vom/set",
+        "POST /api/fuel-costs/vom/remove",
+        "POST /api/fuel-costs/scenario-price/set",
+        "POST /api/fuel-costs/scenario-price/remove",
+        "POST /api/fuel-costs/contracts/set"
+      ],
       "mcp_tools": [
         "get_fuel_costs",
         "get_fuel_inputs",
@@ -723,6 +850,9 @@
       "sheets": ["RAGNAROK_Pollutants", "RAGNAROK_EmissionFactors", "RAGNAROK_Abatement"],
       "options": [],
       "studies": ["pollutants", "emissions-breakdown"],
+      "routes": [
+        "POST /api/pollutants/set"
+      ],
       "mcp_tools": ["get_pollutants", "set_pollutants"]
     },
     {
@@ -734,6 +864,9 @@
       "sheets": [],
       "options": ["controlSwitches"],
       "studies": [],
+      "routes": [
+        "POST /api/control-panel/set"
+      ],
       "mcp_tools": [
         "get_control_switches",
         "preview_control_switches",

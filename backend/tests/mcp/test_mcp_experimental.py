@@ -42,6 +42,9 @@ class _StubClient:
         state = {**self.saved, mcp_exp.SETTINGS_KEY: {**self.saved.get(mcp_exp.SETTINGS_KEY, {}), "showExperimental": self.show_experimental}}
         return {"state": {key: json.dumps(value) for key, value in state.items()}}
 
+    async def get_meta(self) -> dict[str, Any]:
+        return {"sheets": []}
+
     async def list_scenarios(self) -> dict[str, Any]:
         return {"scenarios": [{"id": i, "label": i} for i in self.scenarios]}
 

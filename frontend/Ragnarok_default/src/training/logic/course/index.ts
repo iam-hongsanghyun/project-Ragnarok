@@ -73,6 +73,9 @@ interface ModuleEntry {
   steps: TutorialStep[];
 }
 
+/** The functions of these modules are experimental: with the switch off the screen hides them and a run that uses them is refused. */
+const NEEDS_SWITCH = ' Before you start, turn on Settings → Project defaults → Experimental functions; do it again if a checkpoint you load has it off.';
+
 /**
  * The modules a learner picks from, in teaching order, each with its steps.
  *
@@ -146,7 +149,8 @@ const COURSE_MODULES: ModuleEntry[] = [
       minutes: 110,
       summary: 'Replace three snapshots with a real day and find out how much of what you concluded was '
         + 'about the axis: the pumped hydro written off in module 5 turns out to be worth twenty-three '
-        + 'times more. Then resolution, representative periods and rolling horizon, and what each breaks.',
+        + 'times more. Then resolution, representative periods and rolling horizon, and what each breaks.'
+        + NEEDS_SWITCH,
     },
     steps: MODULE_6_TIME,
   },
@@ -158,7 +162,8 @@ const COURSE_MODULES: ModuleEntry[] = [
       minutes: 150,
       summary: 'Capacity becomes a decision on a full year. Four assets compete, three get built, and '
         + 'solar wins a place despite losing on levelised cost. Ends by showing what a brownfield run '
-        + 'hides and how two points on the discount rate reweight the whole portfolio.',
+        + 'hides and how two points on the discount rate reweight the whole portfolio.'
+        + NEEDS_SWITCH,
     },
     steps: MODULE_7_INVESTMENT,
   },
@@ -194,7 +199,8 @@ const COURSE_MODULES: ModuleEntry[] = [
       minutes: 100,
       summary: 'Steps back to a three-bus ring small enough to compute by hand, and shows that power '
         + 'divides itself between parallel paths whatever anyone wants. Ends with a nodal price above '
-        + 'every generator in the model, an AC power flow, and an N-1 check two outages fail.',
+        + 'every generator in the model, an AC power flow, and an N-1 check two outages fail.'
+        + NEEDS_SWITCH,
     },
     steps: MODULE_10_POWER_FLOW,
   },
@@ -218,7 +224,8 @@ const COURSE_MODULES: ModuleEntry[] = [
       minutes: 110,
       summary: 'The closing module: plant breaks. Samples forced outages across the year module 7 started '
         + 'from and finds a system seven times outside the reliability standard nothing had measured — '
-        + 'then asks what module 7\'s least-cost expansion did to that, by accident.',
+        + 'then asks what module 7\'s least-cost expansion did to that, by accident.'
+        + NEEDS_SWITCH,
     },
     steps: MODULE_12_ADEQUACY,
   },
@@ -230,7 +237,8 @@ const COURSE_MODULES: ModuleEntry[] = [
       minutes: 100,
       summary: 'Twelve modules took the demand profile as given. This one projects it forward two ways '
         + 'that agree on annual energy to within a fraction of a per cent — and finds a 3.5% higher peak '
-        + 'and thirty megawatts less solar in the build programme.',
+        + 'and thirty megawatts less solar in the build programme.'
+        + NEEDS_SWITCH,
     },
     steps: MODULE_13_DEMAND,
   },
@@ -242,7 +250,8 @@ const COURSE_MODULES: ModuleEntry[] = [
       minutes: 110,
       summary: 'Thirteen modules asked the planner\'s question. This one gives the same solved year to '
         + 'two owners and asks what their assets earn — capture price, a zero profit that is the right '
-        + 'answer, a peaker paid nothing, a PPA, and what one markup does to everybody\'s bill.',
+        + 'answer, a peaker paid nothing, a PPA, and what one markup does to everybody\'s bill.'
+        + NEEDS_SWITCH,
     },
     steps: MODULE_14_PARTICIPANT,
   },
@@ -254,7 +263,8 @@ const COURSE_MODULES: ModuleEntry[] = [
       minutes: 100,
       summary: 'Swaps the optimiser for explicit clearing rules and changes them. Pay-as-bid appears to '
         + 'cut the bill 38% while paying a wind farm nothing — and a scarce year multiplies the bill by '
-        + 'eight and a half, which is how the peaker module 14 found earning nothing gets paid.',
+        + 'eight and a half, which is how the peaker module 14 found earning nothing gets paid.'
+        + NEEDS_SWITCH,
     },
     steps: MODULE_15_MARKET_DESIGN,
   },
@@ -267,7 +277,8 @@ const COURSE_MODULES: ModuleEntry[] = [
       summary: 'One problem across 2030, 2040 and 2050: plant that retires on a date, wind and batteries that '
         + 'get cheaper each decade, a cap that tightens. Two weights that look alike and do different jobs, '
         + 'a period view that masks what is not there, and a cap ten times too loose or too tight that '
-        + 'solves without a warning.',
+        + 'solves without a warning.'
+        + NEEDS_SWITCH,
     },
     steps: MODULE_16_PATHWAY,
   },
@@ -280,7 +291,8 @@ const COURSE_MODULES: ModuleEntry[] = [
       summary: 'Past module 4: how long a battery should be, what each loss costs, what the edges of a '
         + 'horizon are worth, and the three different answers to what it earns — a price taker\'s, its own, '
         + 'and the system\'s. Capacity credit that rises with duration, and when a Store and two Links '
-        + 'beats a StorageUnit.',
+        + 'beats a StorageUnit.'
+        + NEEDS_SWITCH,
     },
     steps: MODULE_17_BESS,
   },
@@ -292,7 +304,8 @@ const COURSE_MODULES: ModuleEntry[] = [
       minutes: 120,
       summary: 'An electrolyser, a hydrogen tank and an ammonia plant from the plant picker, costed per kilogram from a '
         + 'sourced data file. Hourly RFNBO matching buys more electrolyser and a tank and raises the LCOH 12% — and on '
-        + 'a grid whose renewables were already used, changes the emissions not at all.',
+        + 'a grid whose renewables were already used, changes the emissions not at all.'
+        + NEEDS_SWITCH,
     },
     steps: MODULE_18_P2X,
   },
@@ -304,7 +317,8 @@ const COURSE_MODULES: ModuleEntry[] = [
       minutes: 130,
       summary: 'Thirty per cent hydrogen by volume is 11.4% of the energy. A blend cap that burns none, a mandate that '
         + 'costs the break-even carbon price, a period share that burns pure hydrogen at noon — then a CCGT with a '
-        + 'minimum load, minimum times in hours, a no-load fuel and starts priced by time offline.',
+        + 'minimum load, minimum times in hours, a no-load fuel and starts priced by time offline.'
+        + NEEDS_SWITCH,
     },
     steps: MODULE_19_COFIRING,
   },

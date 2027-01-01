@@ -12,6 +12,7 @@ import { useSessionRestore } from 'app/session/useSessionRestore';
 import { useWorkingModel } from 'app/session/useWorkingModel';
 import { reloadPage } from 'app/project_settings/logic/reload';
 import { experimentalEntriesUsedByProject } from 'app/project_settings/logic/experimental';
+import { ExperimentalSwitch, useTellServer } from 'app/project_settings/ExperimentalSwitch';
 import { ExperimentalProjectBanner } from 'app/project_settings/ExperimentalBanner';
 import { SettingProblemsBanner } from 'app/project_settings/SettingProblems';
 import { useSettings } from 'settings/useSettings';
@@ -85,6 +86,7 @@ function AppInner() {
   const [status, setStatus] = useState('Ready. Open a workbook or import a project.');
   const [runDialogOpen, setRunDialogOpen] = useState(false);
   const views = useViews(settings.showExperimental);
+  useTellServer(settings.showExperimental);
   const { tab, setTab, externalModules, activeExternalModule, openItem, openFunction } = views;
   const training = useTraining({ setTab, setRunDialogOpen });
   const {
@@ -430,6 +432,7 @@ function AppInner() {
       );
 
   return (
+    <ExperimentalSwitch.Provider value={settings.showExperimental}>
     <div className="studio-shell">
       {!settingsPendingReload && !pageOfTab(tab) && (
         <SettingProblemsBanner onOpen={openItem} />
@@ -778,6 +781,7 @@ function AppInner() {
         showToast={showToast}
       />
     </div>
+    </ExperimentalSwitch.Provider>
   );
 }
 

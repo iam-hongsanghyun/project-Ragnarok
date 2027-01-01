@@ -8,20 +8,23 @@ import {
   chainOfTemplate, checkChain, type ChainDefinition, type ChainLink, type ChainProblem, type ChainSeen, type ChainSettings, type ChainStage, type ChainTables,
   type SettingValue, type StageSetting,
 } from 'market/structure/stages/chain/api';
+import { SWITCHED_OFF, useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
 import { addStage, changeKind, moveStage, possibleLinks, sameLink, withLink, withoutStages, withSetting } from './composition';
 import { NumberField, TextField } from './fields';
 
 /** The backend's check of the chain on the screen, again after every change. */
 export function useChainCheck(definition: ChainDefinition): { seen: ChainSeen | null; failed: string | null } {
   const [state, setState] = React.useState<{ seen: ChainSeen | null; failed: string | null }>({ seen: null, failed: null });
+  const on = useExperimentalSwitch();
   React.useEffect(() => {
+    if (!on) { setState({ seen: null, failed: SWITCHED_OFF }); return undefined; }
     let live = true;
     checkChain(definition).then(
       (seen) => { if (live) setState({ seen, failed: null }); },
       (e: Error) => { if (live) setState({ seen: null, failed: e.message }); },
     );
     return () => { live = false; };
-  }, [definition]);
+  }, [definition, on]);
   return state;
 }
 

@@ -31,9 +31,11 @@ from .client import RagnarokClient
 from .experimental import (
     attach_warning,
     disabled_response,
+    entry_for_sheet,
     entry_for_study,
     entry_for_tool,
     experimental_run_uses,
+    experimental_sheets,
     is_experimental_enabled,
     read_saved_run_options,
     refused_run,
@@ -287,8 +289,18 @@ _RUN_TOOLS: dict[str, Any] = {
 }
 
 
+async def _model_uses(client: Any) -> list[Any]:
+    """The sheets of experimental functions that have rows in the open project: the app refuses a run for them too, and one answer names everything."""
+    names = [s["name"] for s in (await client.get_meta()).get("sheets") or [] if entry_for_sheet(s["name"]) and s.get("rowCount") != 0]
+    model = {name: (await client.get_sheet_page(name)).get("rows") or [] for name in names}
+    return [("rows", sheet, entry) for sheet, entry in experimental_sheets(model)]
+
+
 def _wrap_run_tool(name: str, orig_fn: Any, uses_of: Any) -> Any:
-    """Refuse a run that would use an experimental function while they are off; one refused scenario means none is queued."""
+    """Refuse a run that would use an experimental function while they are off; one refused scenario means none is queued.
+
+    A run that uses none by its options goes to the app, which refuses it when a sheet of the model belongs to one.
+    """
     signature = inspect.signature(orig_fn)
 
     @functools.wraps(orig_fn)
@@ -296,6 +308,9 @@ def _wrap_run_tool(name: str, orig_fn: Any, uses_of: Any) -> Any:
         client = get_client()
         runs = [(where, uses) for where, uses in await uses_of(client, signature.bind(*args, **kwargs).arguments) if uses]
         if runs and not await is_experimental_enabled(client):
+            if name != "rerun_queue_item":  # a queue item carries a model of its own
+                rows = await _model_uses(client)
+                runs = [(where, uses + rows) for where, uses in runs]
             refused = [refused_run(name, uses, where) for where, uses in runs]
             if len(refused) == 1:
                 return refused[0]

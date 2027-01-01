@@ -92,7 +92,6 @@ def set_settings(body: SettingsRequest) -> dict[str, Any]:
 def check(body: GameRequest) -> dict[str, Any]:
     """The companies that play with their markups, and how many dispatches the search may take. Nothing is dispatched or stored."""
     _require_mago()
-    refuse_while_off(body.sessionId, "actor-market-stages")
     now, source = _settings(body.sessionId, body.settings), _source(body)
     return {"day": body.day, "run": body.run, "settings": now, "count": _answer(lambda: look(Day(source), now))}
 
@@ -107,7 +106,6 @@ def list_games() -> dict[str, Any]:
 def start_game(body: GameRequest) -> dict[str, Any]:
     """Start a game on a copy of the day's inputs."""
     _require_mago()
-    refuse_while_off(body.sessionId, "actor-market-stages")
     now, source = _settings(body.sessionId, body.settings), _source(body)
     return _answer(lambda: jobs.start(source, now, body.sessionId))
 
@@ -128,7 +126,7 @@ def stop_game(game: str) -> dict[str, Any]:
 @router.post("/{game}/continue")
 def continue_game(game: str) -> dict[str, Any]:
     _require_mago()
-    refuse_while_off(_answer(lambda: jobs.describe(game))["session"], "actor-market-stages")
+    refuse_while_off(_answer(lambda: jobs.describe(game))["session"], "actor-market-stages")  # the session is that of the stored run, which the request does not name
     return _answer(lambda: jobs.go_on(game))
 
 

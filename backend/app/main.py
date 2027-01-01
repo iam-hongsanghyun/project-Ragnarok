@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.hook_registry.table import use
@@ -97,7 +97,8 @@ async def _lifespan(_app: FastAPI):
         _physical_risk_store.shutdown_executor()
 
 
-app = FastAPI(title="Ragnarok Backend", version="0.1.0", lifespan=_lifespan)
+# Every route: one that belongs to an experimental function is refused while the switch of the project is off.
+app = FastAPI(title="Ragnarok Backend", version="0.1.0", lifespan=_lifespan, dependencies=[Depends(use("options.refuse_route"))])
 
 
 # Actor context (who is editing: user / mcp / agent) + the mutation journal.

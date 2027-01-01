@@ -207,8 +207,8 @@ export function ProjectDefaultsSection(props: ProjectDefaultsSectionProps) {
           ))}
         </div>
         <p className="sg-setting-hint">
-          When off, unconfirmed functions are hidden from menus and disabled for MCP agents, and a run that uses one
-          is refused. Saved projects that already use them still open. When on, experimental functions appear in place with an Experimental
+          When off, unconfirmed functions are hidden from menus, and the app and MCP agents refuse their changes and calculations. A run that uses
+          one is refused, also when only a sheet of it has rows. Saved projects that already use them still open. When on, experimental functions appear in place with an Experimental
           mark.
         </p>
       </div>

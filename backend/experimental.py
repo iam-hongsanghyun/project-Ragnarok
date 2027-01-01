@@ -70,6 +70,31 @@ def entry_for_sheet(sheet: str) -> dict[str, Any] | None:
     return None
 
 
+def entry_for_route(method: str, address: str) -> dict[str, Any] | None:
+    """Return the experimental registry entry owning a route (``POST``, ``/api/outages``; the address as the app declares it), or ``None``."""
+    for entry in _entries():
+        if f"{method} {address}" in (entry.get("routes") or ()):
+            return entry
+    return None
+
+
+def _row_acts(row: Any) -> bool:
+    """Whether a row of a sheet says anything: it has a value, and does not say ``enabled`` = false (the screen keeps the sheets of the horizon while they are off)."""
+    if not isinstance(row, dict) or all(v is None or (isinstance(v, str) and not v.strip()) for v in row.values()):
+        return False
+    return "enabled" not in row or str(row["enabled"]).strip().lower() in ("true", "1", "1.0", "yes")
+
+
+def experimental_sheets(model: dict[str, Any] | None) -> list[tuple[str, dict[str, Any]]]:
+    """``[(sheet, entry), ...]`` of the sheets of a model that belong to an experimental function and have rows, in the order of the register."""
+    return [
+        (sheet, entry)
+        for entry in _entries()
+        for sheet in (entry.get("sheets") or ())
+        if isinstance(rows := (model or {}).get(sheet), list) and any(_row_acts(r) for r in rows)
+    ]
+
+
 def experimental_tool_names() -> frozenset[str]:
     """All MCP tool names marked experimental."""
     return frozenset(
@@ -133,11 +158,12 @@ def enabled_experimental_options(options: dict[str, Any] | None) -> list[tuple[s
     return found
 
 
-def experimental_run_uses(options: dict[str, Any] | None, saved: dict[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
+def experimental_run_uses(options: dict[str, Any] | None, saved: dict[str, Any], model: dict[str, Any] | None = None) -> list[tuple[str, str, dict[str, Any]]]:
     """``[(kind, name, entry), ...]`` of the experimental functions a run would use.
 
     ``kind`` is ``"stated"`` (an option the run carries), ``"saved"`` (one it takes from the project's settings: a key the
-    run states wins, even when it states it off) or ``"sheet"`` (a sheet its ``modelOverrides`` change).
+    run states wins, even when it states it off), ``"sheet"`` (a sheet its ``modelOverrides`` change) or ``"rows"`` (a sheet of
+    ``model`` that has rows).
     """
     stated = options if isinstance(options, dict) else {}
     # Stated as null, the control switches still come from the project; every other stated key wins.
@@ -150,6 +176,7 @@ def experimental_run_uses(options: dict[str, Any] | None, saved: dict[str, Any])
         entry = entry_for_sheet(sheet)
         if entry is not None:
             uses.append(("sheet", sheet, entry))
+    uses += [("rows", sheet, entry) for sheet, entry in experimental_sheets(model)]
     return uses
 
 
@@ -171,11 +198,15 @@ def run_refusal(uses: list[tuple[str, str, dict[str, Any]]]) -> str:
     names: dict[str, set[str]] = {}
     labels = {str(e.get("id")): str(e.get("label") or e.get("id")) for _, _, e in uses}
     for kind, name, entry in uses:
-        names.setdefault(str(entry.get("id")), set()).add(f"{name} changed by modelOverrides" if kind == "sheet" else name)
+        said_as = {"sheet": f"{name} changed by modelOverrides", "rows": f"sheet {name}"}.get(kind, name)
+        names.setdefault(str(entry.get("id")), set()).add(said_as)
     if any(said & {"chainRun", "chainStage"} for said in names.values()):  # the settings of a chain and the windows of its last stage belong to it
         names = {i: left for i, said in names.items() if (left := said - {"chainSettings", "rollingConfig"})}
     shown = "; ".join(f"{labels[i]} ({', '.join(sorted(names[i]))})" for i in sorted(names, key=order.index))
+    kinds = {kind for kind, _, _ in uses}
+    ways = ["switch them off in the run, or clear the saved option in the project"] if kinds - {"rows"} else []
+    ways += ["remove the rows of the named sheets"] if "rows" in kinds else []
     return (
         f"The run uses experimental functions while they are off in this project: {shown}. Turn on Settings > Project defaults > Experimental "
-        "functions to run it, or leave them out: switch them off in the run, or clear the saved option in the project."
+        f"functions to run it, or leave them out: {'; '.join(ways)}."
     )

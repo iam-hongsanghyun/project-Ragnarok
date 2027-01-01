@@ -19,7 +19,6 @@ from .solve import Task, check_hours
 from .ways import decide_all, decide_year, decisions
 
 model_store = use("session.model_store")
-refuse_while_off = use("options.refuse_while_off")
 ExchangeError = use("exchange.ExchangeError")
 refuse_unknown_tables = use("exchange.refuse_unknown_tables")
 refuse_unknown_set = use("support.refuse_unknown_set")
@@ -56,7 +55,6 @@ def _answer(work: Callable[[], dict[str, Any]]) -> dict[str, Any]:
 @router.post("/decide")
 def decide(req: DecideRequest) -> dict[str, Any]:
     """What an optimiser decides from the working model: builds, closures and wider lines with their reason, and what it expects of each year."""
-    refuse_while_off(req.sessionId, "actor-market-stages")
     model = model_store.load_full_model(req.sessionId) or {}
     _answer(lambda: refuse_unknown_tables(req.tables, model) or {})
     tables: Tables = {**model, **req.tables}

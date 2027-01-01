@@ -23,9 +23,11 @@ from backend.experimental import (  # some are re-exported for the tools
     SETTINGS_KEY,
     enabled_experimental_options,
     entry_for_option,
+    entry_for_sheet,
     entry_for_study,
     entry_for_tool,
     experimental_run_uses,
+    experimental_sheets,
     experimental_study_ids,
     experimental_tool_names,
     load_experimental_config,
@@ -36,8 +38,8 @@ from backend.experimental import (  # some are re-exported for the tools
 )
 
 __all__ = [
-    "CONTROLS_KEY", "CONTROL_SWITCHES_KEY", "RFNBO_KEY", "SETTINGS_KEY", "attach_warning", "disabled_response", "enabled_experimental_options", "entry_for_option",
-    "entry_for_study", "entry_for_tool", "experimental_run_uses", "experimental_study_ids", "experimental_tool_names", "is_experimental_enabled",
+    "CONTROLS_KEY", "CONTROL_SWITCHES_KEY", "RFNBO_KEY", "SETTINGS_KEY", "attach_warning", "disabled_response", "enabled_experimental_options", "entry_for_option", "entry_for_sheet",
+    "entry_for_study", "entry_for_tool", "experimental_run_uses", "experimental_sheets", "experimental_study_ids", "experimental_tool_names", "is_experimental_enabled",
     "load_experimental_config", "option_is_on", "read_saved_run_options", "refused_run", "saved_run_options",
 ]
 

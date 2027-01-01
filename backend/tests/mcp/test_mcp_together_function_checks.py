@@ -102,7 +102,7 @@ def test_a_flow_box_of_the_tool_edits_the_price_that_the_fuel_module_reads(desk:
 
 
 def test_a_combined_run_with_an_experimental_function_is_refused_by_name_while_the_switch_is_off(desk: Desk) -> None:
-    """``all on`` uses one: the shiftable demand. Stated by the run or saved in the project, sent as a run or as a dry run. Without it the rest runs;
+    """``all on`` uses two: the shiftable demand, and the variable O&M of a sheet. Stated by the run or saved in the project, sent as a run or as a dry run. Without it the rest runs;
     with the switch on all of it does, and the answer says what is experimental."""
     model, options, scenario = ALL_ON.run()
     store(desk, model, experimental=False)
@@ -110,7 +110,7 @@ def test_a_combined_run_with_an_experimental_function_is_refused_by_name_while_t
     assert not together.named(together.BY_NAME, of_the_app), of_the_app
     for dry in (False, True):
         said = submit(options, scenario, dry)
-        assert said["status"] == "disabled" and said["detail"] == of_the_app and said["features"] == ["Flexible demand"], said
+        assert said["status"] == "disabled" and said["detail"] == of_the_app and sorted(said["features"]) == ["Flexible demand", "Fuel costs and fuel contracts"], said
     checked = call("validate_model", options=options, scenario=scenario)
     assert not checked["valid"] and of_the_app in checked["errors"]
     saved = {"scenario": {"demandResponseConfig": options.pop("demandResponseConfig")}}
@@ -118,6 +118,7 @@ def test_a_combined_run_with_an_experimental_function_is_refused_by_name_while_t
     said = submit(options, scenario)
     assert said["status"] == "disabled" and said["detail"] == of_the_app and said["savedOptions"] == ["demandResponseConfig"], said
     assert not desk.sent
+    store(desk, {k: v for k, v in model.items() if k != "RAGNAROK_VariableOM"}, experimental=False)
     said = submit({**options, "demandResponseConfig": {"enabled": False}}, scenario)
     assert said["status"] == "submitted" and "experimental" not in said, said
     store(desk, model)

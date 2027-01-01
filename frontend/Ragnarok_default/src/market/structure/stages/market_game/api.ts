@@ -1,6 +1,6 @@
 /** The offers of a day as a game: `/api/market/games` (backend/market/structure/stages/market_game/routes.py). */
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
+import { DEFAULT_SESSION_ID, SESSION_HEADER } from 'app/session/api/session';
 import type { MarketSettings, RunStatus } from '../market_clock/api';
 
 /** The project setting of the search. Same key as `market_game/settings.py`; a blank one is left to Mago. */
@@ -65,7 +65,7 @@ export interface Game {
 export interface GameSource { run: string; day: string }
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const init = body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const init = body === undefined ? { method, headers: SESSION_HEADER } : { method, headers: { 'Content-Type': 'application/json', ...SESSION_HEADER }, body: JSON.stringify(body) };
   const resp = await fetch(`${API_BASE}/api/market/games${path}`, init);
   if (!resp.ok) {
     let detail: unknown = resp.statusText;

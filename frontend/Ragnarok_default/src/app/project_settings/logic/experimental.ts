@@ -16,6 +16,7 @@ export interface ExperimentalEntry {
   sheets?: string[];
   options?: string[];
   studies?: string[];
+  routes?: string[];
   mcp_tools?: string[];
 }
 
@@ -444,14 +445,16 @@ export function isExperimentalFunction(fnId: string, itemIds: readonly string[])
   return itemIds.length > 0 && itemIds.every((id) => isExperimentalItem(fnId, id));
 }
 
-/** A row that says `enabled: false`: the app keeps the sheets of the horizon settings also while they are off. */
-function isSwitchedOffRow(row: unknown): boolean {
-  if (!row || typeof row !== 'object' || !('enabled' in row)) return false;
+/** A row that says nothing: it is blank, or says `enabled: false` (the app keeps the sheets of the horizon settings also while they are off).
+ *  The same rule as `_row_acts` in `backend/experimental.py`, which refuses a run for the other rows. */
+function isIdleRow(row: unknown): boolean {
+  if (!row || typeof row !== 'object' || Object.values(row).every((v) => v == null || String(v).trim() === '')) return true;
+  if (!('enabled' in row)) return false;
   const { enabled } = row as { enabled: unknown };
   return !enabled || ['false', '0', 'no'].includes(String(enabled).trim().toLowerCase());
 }
 
-/** Whether a run option is on; the same rule as `option_is_on` in `backend/mcp/experimental.py`. */
+/** Whether a run option is on; the same rule as `option_is_on` in `backend/experimental.py`. */
 function optionIsOn(key: string, value: unknown): boolean {
   if (!value || typeof value !== 'object') return Boolean(value);
   const block = value as { enabled?: unknown; parts?: Record<string, { enabled?: unknown } | null> };
@@ -475,7 +478,7 @@ export function experimentalEntriesUsedByProject(
     const hasSheet = Boolean(
       model && entry.sheets?.some((sheet) => {
         const rows = model[sheet];
-        return Array.isArray(rows) && rows.some((row) => !isSwitchedOffRow(row));
+        return Array.isArray(rows) && rows.some((row) => !isIdleRow(row));
       }),
     );
     const hasOption = Boolean(

@@ -16,7 +16,6 @@ from .demand import in_mw
 from .settings import date_of
 
 model_store = use("session.model_store")
-refuse_while_off = use("options.refuse_while_off")
 refuse_unknown_tables = use("exchange.refuse_unknown_tables")
 refuse_unknown_set = use("support.refuse_unknown_set")
 ExchangeError = use("exchange.ExchangeError")
@@ -89,7 +88,6 @@ def assets_of_day(day: Day) -> list[Row]:
 @router.post("")
 def try_day(req: DispatchRequest) -> dict[str, Any]:
     """Dispatch without and with the grid, prices and shortage of one day, from the model as it is and the given tables."""
-    refuse_while_off(req.sessionId, "actor-market-stages")
     model = model_store.load_full_model(req.sessionId) or {}
     if not model and not req.tables:
         raise HTTPException(409, f"No model in session {req.sessionId!r}.")

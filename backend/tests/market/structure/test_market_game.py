@@ -301,7 +301,7 @@ def test_a_day_of_a_stored_run_is_played_and_the_run_stays(client: TestClient, m
     assert end["at"]["price"] == {"": 30} and result["at_cost"]["price"] == {"": 10} and "2030-01-02 and the markups in the lists only" in result["holds"]
     assert client.get("/api/market/games").json()["games"][0]["game"] == game
     assert _content(store.path) == run
-    assert client.delete(f"/api/market/games/{game}").status_code == 200 and client.get(f"/api/market/games/{game}").status_code == 404
+    assert client.delete(f"/api/market/games/{game}", headers={"X-Ragnarok-Session": SID}).status_code == 200 and client.get(f"/api/market/games/{game}").status_code == 404
 
 
 def test_a_run_of_an_earlier_version_says_why_it_cannot_go_back(client: TestClient) -> None:

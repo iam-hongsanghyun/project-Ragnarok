@@ -1,6 +1,6 @@
 /** Calls of the market simulation: settings, input check, runs and their tables (backend/market/structure/stages/market_clock/routes.py). */
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
+import { DEFAULT_SESSION_ID, SESSION_HEADER } from 'app/session/api/session';
 import type { ChainSetting } from 'market/structure/stages/chain/api';
 
 /** The project setting of a market run. Same key as `market_clock/settings.py`. */
@@ -149,7 +149,7 @@ export const listRuns = () => getMarket<{ runs: MarketRun[] }>('/runs').then((r)
 export const getRun = (run: string) => getMarket<MarketRunDetail>(runPath(run));
 export const stopRun = (run: string) => post<MarketRun>(`${runPath(run)}/stop`);
 export const continueRun = (run: string) => post<MarketRun>(`${runPath(run)}/continue`);
-export const deleteRun = (run: string) => fetch(`${API_BASE}/api/market${runPath(run)}`, { method: 'DELETE' }).then((r) => answer<{ deleted: string }>(r));
+export const deleteRun = (run: string) => fetch(`${API_BASE}/api/market${runPath(run)}`, { method: 'DELETE', headers: SESSION_HEADER }).then((r) => answer<{ deleted: string }>(r));
 /** A page of a result table; `where` holds column values. Without `limit` the server's page size applies. */
 export const getTable = (run: string, table: string, offset: number, where: Record<string, string>) =>
   getMarket<TablePage>(`${runPath(run)}/table`, { ...where, table, offset });

@@ -15,6 +15,7 @@ import {
   fetchPlantTypes, previewPlant, previewPlantEdit,
   type PlantEntry, type PlantField, type PlantPreview, type PlantType,
 } from 'app/composites/api';
+import { SWITCHED_OFF, useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
 import { ConnectionSchematic } from './ConnectionSchematic';
 import { parseSeries, rowNames, RowSelect, TableField, withTable, type TableRow } from './TableField';
 
@@ -173,7 +174,9 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
   }, [type, values, editing]);
   const specKey = JSON.stringify(spec);
 
+  const on = useExperimentalSwitch();
   useEffect(() => {
+    if (!on) { setPreview(null); setError(SWITCHED_OFF); return undefined; }
     if (!type || formError) { setPreview(null); setError(formError); return undefined; }
     let live = true;
     const timer = window.setTimeout(() => {
@@ -184,7 +187,7 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
     }, 250);
     return () => { live = false; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [type, specKey, formError, editing, model]);
+  }, [type, specKey, formError, editing, model, on]);
 
   const connections = useMemo(
     () => (preview ? connectionsOf(fragmentComponentRows(preview.change.fragment), buses, Array.isArray(spec.designatedGenerators) ? (spec.designatedGenerators as string[]) : []) : null),

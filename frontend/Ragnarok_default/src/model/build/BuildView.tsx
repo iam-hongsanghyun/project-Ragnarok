@@ -35,6 +35,7 @@ import { TimeUnitsPanel } from 'model/time/TimeUnitsPanel';
 import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import { ResizablePanels } from 'app/shell/ResizablePanels';
 import { ViewPaneHeader } from 'app/components/primitives';
+import { useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
 import { useDialog } from 'app/components/Dialog';
 
 export interface BuildViewProps {
@@ -200,6 +201,7 @@ function TemporalProfilesPanel({
 }
 
 export function BuildView(props: BuildViewProps) {
+  const experimentalOn = useExperimentalSwitch();
   const [stepIndex, setStepIndex] = useState(0);
   const [focusedRowIndex, setFocusedRowIndex] = useState<number | null>(null);
   // A new object on each map-select flashes + scrolls the matching table row.
@@ -385,7 +387,7 @@ export function BuildView(props: BuildViewProps) {
         </p>
       )}
       {attributeForm}
-      {step.primarySheet === 'links' && props.onApplyConversion && (
+      {experimentalOn && step.primarySheet === 'links' && props.onApplyConversion && (
         <ConversionPicker
           model={props.model}
           busNames={busNames}

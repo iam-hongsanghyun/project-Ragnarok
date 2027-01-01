@@ -12,12 +12,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 
-from backend.app.hook_registry.table import use
-from backend.experimental import switch_is_on
-
 from . import engine, schema, store
-
-model_store = use("session.model_store")
 
 router = APIRouter(prefix="/api/flow", tags=["flow"])
 
@@ -109,8 +104,6 @@ def post_plan_flow(body: PlanFlowBody) -> dict[str, Any]:
 def post_run_flow(body: RunFlowBody) -> dict[str, Any]:
     """Execute stale steps of the saved Flow (or selected targets), persisting updated cache. ``waiting`` names the boxes that need a solve
     still in the queue: call again when it is done."""
-    if not switch_is_on(model_store.get_app_state(body.sessionId)):
-        raise HTTPException(400, "The Flow was not run: Flow is an experimental function, and these are off in this project. Turn on Settings > Project defaults > Experimental functions.")
     flow = store.load_flow(body.sessionId)
     amap = engine.load_session_assumptions(body.sessionId)
     outcome = engine.execute_flow(

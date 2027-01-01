@@ -6,17 +6,20 @@
 import React, { useEffect, useState } from 'react';
 import type { WorkbookModel } from 'app/types';
 import type { PlantChange } from 'app/composites/logic/plants';
+import { useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
 import { previewCompositeSync, type CompositeSync } from 'app/composites/api';
 
 export function useCompositeSync(model: WorkbookModel): CompositeSync | null {
   const [sync, setSync] = useState<CompositeSync | null>(null);
+  const on = useExperimentalSwitch();
   useEffect(() => {
+    if (!on) { setSync(null); return undefined; }
     let live = true;
     const timer = window.setTimeout(() => {
       Promise.resolve(previewCompositeSync(model)).then((r) => { if (live) setSync(r ?? null); }).catch(() => { if (live) setSync(null); });
     }, 300);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [model]);
+  }, [model, on]);
   return sync?.change ? sync : null;
 }
 
