@@ -14,7 +14,7 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
-from .checks import CARRY_SETTINGS, circle, refuse_column, wrong_values
+from .checks import CARRY_SETTINGS, OPTIONS, RUN, circle, refuse_column, wrong_values
 from .schema import (
     ASSUMPTION_REF_PATTERN,
     ASSUMPTIONS_SHEET,
@@ -34,6 +34,8 @@ RunPayload = use("session.RunPayload")
 number = use("utils.number")
 
 ADJUST_OPS = ("set", "multiply", "add")
+#: Stands for the name of a run in a check before any run is there. What takes a name of a run checks all the rest then, and refuses to be solved with it.
+RUN_TO_COME = use("session.RUN_TO_COME")
 
 #: Sheets that are no part of what a solve reads, by the start of their name: an assumption counts where a box uses it, and the log and the copy of the
 #: settings change with every action; a library of scenarios is no input of a run.
@@ -82,6 +84,11 @@ def _solves_of_loop(flow: dict[str, Any], loop: dict[str, Any]) -> list[dict[str
     return [n for n in flow["nodes"] if n["kind"] == "solve" and (_loop_of_node(flow, n) or {}).get("id") == loop["id"]]
 
 
+def _judged_of_loop(flow: dict[str, Any], loop: dict[str, Any]) -> list[dict[str, Any]]:
+    """The solve boxes whose metric decides when a convergence loop ends: those that are stated, else all of it."""
+    return [n for n in _solves_of_loop(flow, loop) if n["id"] in loop["loop"]["nodeIds"] or not loop["loop"]["nodeIds"]]
+
+
 def relative_change(before: float, now: float) -> float:
     """How far a number moved from one pass to the next.
 
@@ -119,9 +126,15 @@ def _solve_above(flow: dict[str, Any], node: dict[str, Any]) -> dict[str, Any] |
     return next((a for a in reversed(_ancestors(flow, node["id"])[:-1]) if a["kind"] == "solve"), None)
 
 
+def _taker(flow: dict[str, Any], carry: dict[str, Any]) -> dict[str, Any] | None:
+    """The solve box whose next pass takes over what a carry box reads: ``toNodeId``, else the one it reads."""
+    stated = str((carry.get("params") or {}).get("toNodeId") or "")
+    return _node_map(flow).get(stated) if stated else _solve_above(flow, carry)
+
+
 def _carries_of(flow: dict[str, Any], solve: dict[str, Any]) -> list[dict[str, Any]]:
-    """The carry boxes that read ``solve`` and hand its result to the next pass of their loop."""
-    return [n for n in flow["nodes"] if n["kind"] == "feedback" and _loop_of_node(flow, n) and (_solve_above(flow, n) or {}).get("id") == solve["id"]]
+    """The carry boxes that hand something to the next pass of ``solve``."""
+    return [n for n in flow["nodes"] if n["kind"] == "feedback" and _loop_of_node(flow, n) and (_taker(flow, n) or {}).get("id") == solve["id"]]
 
 
 def _sources_of(flow: dict[str, Any], node: dict[str, Any]) -> list[str]:
@@ -180,6 +193,14 @@ def _passes(flow: dict[str, Any], needed: set[str]) -> list[tuple[dict[str, Any]
     return out
 
 
+def _put(params: dict[str, Any], path: str, value: Any) -> None:
+    """Set a field; a name with dots is a field inside another one (``options.loadSheddingCost``)."""
+    *parents, last = path.split(".")
+    for name in parents:
+        params = params[name] if isinstance(params.get(name), dict) else params.setdefault(name, {})
+    params[last] = value
+
+
 def _resolve_params_with_side_feeds(
     node: dict[str, Any],
     variables: dict[str, Any],
@@ -193,14 +214,14 @@ def _resolve_params_with_side_feeds(
         mult = float(sf.get("multiplier", 1.0))
         off = float(sf.get("offset", 0.0))
         if isinstance(val, (int, float)) and not isinstance(val, bool):
-            params[sf["targetParam"]] = val * mult + off
+            _put(params, sf["targetParam"], val * mult + off)
         elif isinstance(val, list) and sf["targetParam"] == "carbonPriceSchedule":
             params[sf["targetParam"]] = [
                 {**row, "price": float(row["price"]) * mult + off} if isinstance(row, dict) and "price" in row else row
                 for row in val
             ]
         else:
-            params[sf["targetParam"]] = val
+            _put(params, sf["targetParam"], val)
     return params
 
 
@@ -419,6 +440,8 @@ def resolve_branch(
     for key in ("carbonPrice", "discountRate"):
         if carry.get(key) is not None:
             scenario[key] = carry[key]
+    for name, value in (carry.get(OPTIONS) or {}).items():
+        _put(options, name, value)
     if carry.get("carbonPrice") is not None:
         options.pop("carbonPriceSchedule", None)
     if carry.get("co2Cap") is not None:
@@ -617,6 +640,11 @@ def _metric(run_name: str, source: str, *, budget: str = "") -> float | None:
     result = bundle.get("result") or {}
     if source == "annual_budgets.dual":
         return _co2_dual(result, budget)
+    if "." in source:  # a number of the result by its path, such as ``procurement.total``
+        found: Any = result
+        for part in source.split("."):
+            found = found.get(part) if isinstance(found, dict) else None
+        return float(found) if isinstance(found, (int, float)) and not isinstance(found, bool) else None
     known = {_plain(k): v for k, v in (result.get("runMeta") or {}).items()}
     if bundle and _plain(source) not in known:
         known |= {_plain(k): v for k, v in use("kpis.routes").get_run_kpis(run_name)["kpis"].items()}
@@ -636,6 +664,8 @@ def _metric_of_entry(entry: dict[str, Any], source: str) -> float | None:
 def extract_from_run(run_name: str, params: dict[str, Any]) -> dict[str, Any]:
     """Extract a number from a stored run for side-feed wiring; ``value`` is ``None`` when the run does not have it."""
     source = str(params.get("source") or "")
+    if source == RUN:
+        return {"source": source, "runName": run_name, "raw": run_name, "value": run_name, "targetVar": str(params.get("targetVar") or "")}
     offset = float(params.get("offset") or 0.0)
     mult = float(params.get("multiplier") if params.get("multiplier") is not None else 1.0)
     raw = _metric(run_name, str(params.get("metric") or "") if source == "kpi" else source, budget=str(params.get("budgetName") or "").strip())
@@ -651,7 +681,8 @@ def extract_from_run(run_name: str, params: dict[str, Any]) -> dict[str, Any]:
 def apply_feedback_rules(run_name: str, rules: list[dict[str, Any]]) -> dict[str, Any]:
     """What pass ``t + 1`` takes over from the run of pass ``t``.
 
-    A rule to one of :data:`CARRY_SETTINGS` carries a number of the run (``total_cost``, ``annual_budgets.dual``, ``carbonPrice``, a KPI). Any other
+    A rule to one of :data:`CARRY_SETTINGS` or to an option of the run (``options.<name>``) carries a number of the run (``total_cost``,
+    ``annual_budgets.dual``, ``carbonPrice``, a KPI), and ``run`` to an option the name of the run, for an option that reads a stored run. Any other
     carries a result column of the units into an input column of the same units (``p_nom_opt`` to ``p_nom``).
 
     Raises:
@@ -666,10 +697,14 @@ def apply_feedback_rules(run_name: str, rules: list[dict[str, Any]]) -> dict[str
         src, dst = str(rule.get("from") or "").strip(), str(rule.get("to") or "").strip()
         damping = float(rule.get("damping") if rule.get("damping") is not None else 1.0)
         offset = float(rule.get("offset") or 0.0)
-        if dst in CARRY_SETTINGS:
+        option = dst.removeprefix(f"{OPTIONS}.") if dst.startswith(f"{OPTIONS}.") else ""
+        if option and src == RUN:
+            carry.setdefault(OPTIONS, {})[option] = run_name
+            continue
+        if option or dst in CARRY_SETTINGS:
             if (value := _metric(run_name, src)) is None:
                 raise ValueError(f"the run {run_name!r} has no {src!r} to carry into {dst}")
-            carry[dst] = value * damping + offset
+            (carry.setdefault(OPTIONS, {}) if option else carry)[option or dst] = value * damping + offset
             continue
         units = [(sheet, name, row[src]) for sheet, rows in static.items() for name, row in rows.items() if name in own.get(sheet, ()) and isinstance(row.get(src), (int, float))]
         if not units:
@@ -836,23 +871,26 @@ class _Walk:
         return (box.get("cache") or {}).get(self.pass_seen(box, iteration)) or {}
 
     def _judge(self, loop: dict[str, Any], iteration: str) -> None:
-        """Compare a pass whose solves are all done with the one before: the loop has converged when the metric of every solve box moved by no more
-        than the tolerance (:func:`relative_change`)."""
-        name, passes, solves = loop["loop"]["metric"], _iterations_of_loop(loop), _solves_of_loop(self.flow, loop)
+        """Compare a pass whose solves are all done with the one before: the loop has converged when the metric of every solve box it is judged by moved by no
+        more than the tolerance (:func:`relative_change`), or, where the metric is a change itself (``measure`` = value), is no more than the tolerance."""
+        name, passes, solves = loop["loop"]["metric"], _iterations_of_loop(loop), _judged_of_loop(self.flow, loop)
+        itself = loop["loop"]["measure"] == "value"
         at = passes.index(iteration)
         state = self.judged[loop["id"]] = {"passes": at + 1, "change": None, "converged": False, "problem": None, "dry": False}
         values: list[list[float | None]] = []
         for solve in solves:
-            entries = [solve["cache"][i] for i in passes[max(at - 1, 0): at + 1]]
+            entries = [solve["cache"][i] for i in passes[max(at - (not itself), 0): at + 1]]
             if any(not e.get("runName") for e in entries):
                 state["dry"] = True
                 return
+            if itself and not at:
+                continue  # the first pass has none before it
             values.append([_metric_of_entry(e, name) for e in entries])
             if None in values[-1]:
                 state["problem"] = f"{loop['name']}: the run of {solve['name']} has no {name!r} to settle on. Correct the metric (Flow > process list > Loop stop rule)."
                 return
         if at:
-            state["change"] = max(relative_change(*pair) for pair in values)
+            state["change"] = max(abs(v[0]) if itself else relative_change(*v) for v in values)
             state["converged"] = state["change"] <= loop["loop"]["tolerance"]
 
     def loops(self, needed: set[str]) -> list[dict[str, Any]]:
@@ -868,7 +906,8 @@ class _Walk:
         stop, most = loop["loop"], loop["loop"]["maxIterations"]
         state = self.judged.get(loop["id"]) or {"passes": 0, "change": None, "converged": False, "problem": None, "dry": False}
         passes, change = state["passes"], state["change"]
-        moved = f"{stop['metric']} changed by {change:.3g} of its size in the last pass" if change is not None else "one pass has none before it to compare with"
+        moved = "one pass has none before it to compare with" if change is None else f"{stop['metric']} is {change:.3g} in the last pass" if stop["measure"] == "value" \
+            else f"{stop['metric']} changed by {change:.3g} of its size in the last pass"
         converged: bool | None = state["converged"]
         if state["problem"]:
             converged, message = None, state["problem"]
@@ -880,7 +919,7 @@ class _Walk:
             message = f"Not converged after {passes} pass(es), the highest number allowed: {moved}; the tolerance is {stop['tolerance']:g}. The results are those of the last pass."
         else:
             converged, message = None, f"{passes} pass(es) solved" + (f" of at most {most}" if most else "") + ": not decided yet."
-        return {"loopId": loop["id"], "name": loop["name"], **{k: stop[k] for k in ("metric", "tolerance", "maxIterations")},
+        return {"loopId": loop["id"], "name": loop["name"], **{k: stop[k] for k in ("metric", "measure", "tolerance", "maxIterations")},
                 "passes": passes, "change": change, "converged": converged, "problem": state["problem"], "message": message}
 
     def reads(self, node: dict[str, Any], iteration: str) -> list[tuple[dict[str, Any], str]]:
@@ -908,7 +947,7 @@ class _Walk:
         carry: dict[str, Any] = {}
         for step in _ancestors(self.flow, node["id"]):
             for key, value in self.carried.get((step["id"], iteration), {}).items():
-                carry[key] = [*carry.get(key, []), *value] if key == "adjustments" else value
+                carry[key] = [*carry.get(key, []), *value] if key == "adjustments" else {**carry.get(key, {}), **value} if key == OPTIONS else value
         runs = [[b["id"], i, e.get("runName"), e.get("inputHash")] for b, i in self.reads(node, iteration) for e in [self.entry(b, i)]]
         return resolve_branch(self.flow, node["id"], iteration=iteration, variables={**self.variables, **self.given}, carried_state=carry, assumptions=self.assumptions, runs=runs, project=self.project)
 
@@ -930,13 +969,15 @@ class _Walk:
         elif node["kind"] == "solve" and (loop := _loop_of_node(self.flow, node)) and loop["loop"]["mode"] == "convergence":
             if all((s["id"], iteration) in self.finished for s in _solves_of_loop(self.flow, loop)):
                 self._judge(loop, iteration)
-        elif node["kind"] == "feedback" and (solve := _solve_above(self.flow, node)):
+        elif node["kind"] == "feedback" and (solve := _taker(self.flow, node)):
             passes = _iterations_of_loop(_loop_of_node(self.flow, node))
             for later in passes[passes.index(iteration) + 1:][:1]:
                 here = self.carried.setdefault((solve["id"], later), {"adjustments": []})
                 given = entry.get("summary") or {}
                 here["adjustments"] += [{**a, "box": node["name"]} for a in given.get("adjustments") or []]
                 here.update({k: v for k, v in given.items() if k in CARRY_SETTINGS})
+                if given.get(OPTIONS):
+                    here[OPTIONS] = {**here.get(OPTIONS, {}), **given[OPTIONS]}
 
 
 def _boxes_of(flow: dict[str, Any], target_node_ids: list[str] | None) -> set[str]:
@@ -1172,7 +1213,7 @@ def _outcome(
         run_name = walk.entry(*read).get("runName") if read else None
         blank = {"source": params.get("source"), "value": None, "targetVar": params.get("targetVar")} if kind == "extract" else {}
         if dry_run:
-            return {**dry, **blank}
+            return {**dry, **blank, **({"value": RUN_TO_COME} if params.get("source") == RUN else {})}
         if not run_name:
             return {**blank, "error": f"The box {read[0]['name']!r} above it is a dry run, which has no result." if read else "There is no solve box above it to read."}
         if kind == "extract":

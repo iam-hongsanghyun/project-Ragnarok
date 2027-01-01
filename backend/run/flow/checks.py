@@ -13,6 +13,10 @@ Model = dict[str, list[dict[str, Any]]]
 
 #: Settings of a run that a carry rule can write; any other ``to`` is a column of the units.
 CARRY_SETTINGS = ("carbonPrice", "discountRate", "co2Cap")
+#: ``from`` of a carry rule and source of an extract box: the name of the stored run, for an option that reads one.
+RUN = "run"
+#: A carry rule to ``options.<name>`` sets a run option of the next pass.
+OPTIONS = "options"
 _BOUND = ("assumptionKey", "assumptionTarget", "assumptionBindings")
 #: The fields of each kind of box. Those of a solve box are the options of a run, which the submission checks.
 FIELDS: dict[str, tuple[str, ...]] = {
@@ -20,7 +24,7 @@ FIELDS: dict[str, tuple[str, ...]] = {
     "edit": ("adjustments", *_BOUND),
     "policy": ("co2Cap", "disableCo2Cap", "carbonPrice", "carbonPriceSchedule", "discountRate", "customDsl", "options", *_BOUND),
     "extract": ("source", "metric", "budgetName", "targetVar", "multiplier", "offset"),
-    "feedback": ("rules",),
+    "feedback": ("rules", "toNodeId"),
     "evaluate": ("sourceNodeIds", "socialWacc", "carbonValuationPrice", "checks", *_BOUND),
 }
 NUMBERS: dict[str, tuple[str, ...]] = {
@@ -58,7 +62,7 @@ def refuse_column(sheet: str, column: str, rows: list[dict[str, Any]], value: An
 
 
 def _no_target(node: dict[str, Any], target: str) -> bool:
-    return node["kind"] != "solve" and target not in FIELDS[node["kind"]]
+    return node["kind"] != "solve" and target.split(".")[0] not in FIELDS[node["kind"]]
 
 
 def _of_box(node: dict[str, Any], params: dict[str, Any], model: Model) -> list[str]:
@@ -82,8 +86,10 @@ def _of_box(node: dict[str, Any], params: dict[str, Any], model: Model) -> list[
             if key == "checks" and row.get("kind") and row["kind"] not in CHECKS:
                 out.append(f"{word} {i} is {row['kind']!r}, which is not one of {', '.join(CHECKS)}.")
             to = str(row.get("to") or "").strip()
-            if key == "rules" and to and to not in CARRY_SETTINGS and not any(_input_type(s, to) is not None or any(to in r for r in model.get(s) or []) for s in component_sheets()):
-                out.append(f"{word} {i} writes into {to!r}, which is neither a column of the units nor one of {', '.join(CARRY_SETTINGS)}.")
+            if key == "rules" and str(row.get("from") or "").strip() == RUN and to and not to.startswith(f"{OPTIONS}."):
+                out.append(f"{word} {i} carries the name of the run into {to!r}, which takes no name. Only an option of a run that reads a stored run does ({OPTIONS}.<name>).")
+            elif key == "rules" and to and to not in CARRY_SETTINGS and not to.startswith(f"{OPTIONS}.") and not any(_input_type(s, to) is not None or any(to in r for r in model.get(s) or []) for s in component_sheets()):
+                out.append(f"{word} {i} writes into {to!r}, which is neither a column of the units nor one of {', '.join(CARRY_SETTINGS)}, nor an option of the run ({OPTIONS}.<name>).")
     if kind == "feedback" and not params.get("rules"):
         out.append("has no carry rule, so it hands nothing on. Add one (Box editor > Add carry rule).")
     return out
@@ -106,6 +112,9 @@ def wrong_values(flow: dict[str, Any], node_ids: set[str], params: dict[str, dic
             out.append(f"{node['name']}: there is no solve box above it to read. Put it below one (Box editor > Parent branch).")
         if node["kind"] == "feedback" and not loop:
             out.append(f"{node['name']}: it carries results to the next pass of a loop, and it is in no loop. Move it into the loop.")
+        to = str(node["params"].get("toNodeId") or "") if node["kind"] == "feedback" else ""
+        if to and not (to in by_id and by_id[to]["kind"] == "solve" and loop and loop["id"] in (by_id[to]["groupId"], groups[by_id[to]["groupId"]]["parentLoopId"])):
+            out.append(f"{node['name']}: it hands on to {to!r}, which is no solve box of its loop. Choose the box again (Box editor > Hands on to).")
         if gone := [str(i) for i in node["params"].get("sourceNodeIds") or [] if i not in by_id]:
             out.append(f"{node['name']}: it collects {', '.join(gone)}, which is no box of the Flow. Choose the boxes again (Box editor > Collected solve boxes).")
         if other := [by_id[i]["name"] for i in node["params"].get("sourceNodeIds") or [] if i in by_id and by_id[i]["kind"] != "solve"]:
@@ -114,6 +123,9 @@ def wrong_values(flow: dict[str, Any], node_ids: set[str], params: dict[str, dic
         years = loop["loop"]["years"]
         if twice := sorted({y for y in years if years.count(y) > 1}):
             out.append(f"{loop['name']}: {', '.join(map(str, twice))} is given more than once. State each year of the loop once.")
+        solves = {n["id"] for n in flow["nodes"] if n["kind"] == "solve" and loop["id"] in (n["groupId"], groups[n["groupId"]]["parentLoopId"])}
+        if gone := [i for i in loop["loop"]["nodeIds"] if i not in solves]:
+            out.append(f"{loop['name']}: its stop rule looks at {', '.join(gone)}, which is no solve box of the loop. Choose the boxes again, or none for all of them.")
         if loop["parentLoopId"]:
             out.append(f"{loop['name']}: it is a loop inside the loop {groups[loop['parentLoopId']]['name']}, which Flow does not run. Take it out of that loop.")
     return out

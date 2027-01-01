@@ -879,6 +879,7 @@ TABLE: dict[str, str] = {
     "server.startup_status": "backend.app.server.startup_status",
     "session.ExportProjectPayload": "backend.app.session.payloads:ExportProjectPayload",
     "session.MODULE_SERIES_SHEETS": "backend.app.session.timeseries:MODULE_SERIES_SHEETS",
+    "session.RUN_TO_COME": "backend.app.session.payloads:RUN_TO_COME",
     "session.RunPayload": "backend.app.session.payloads:RunPayload",
     "session.SessionBody": "backend.app.session.loaded:SessionBody",
     "session.TransformBody": "backend.app.session.loaded:TransformBody",

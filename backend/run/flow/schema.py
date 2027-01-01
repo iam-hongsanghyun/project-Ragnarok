@@ -20,6 +20,8 @@ ASSUMPTION_REF_PATTERN = re.compile(
 VALID_GROUP_KINDS = frozenset({"group", "loop"})
 VALID_NODE_KINDS = frozenset({"base", "edit", "policy", "solve", "extract", "feedback", "evaluate"})
 VALID_LOOP_MODES = frozenset({"years", "convergence"})
+#: What the metric of a convergence loop is: a number whose change from one pass to the next has to settle, or a change itself.
+VALID_MEASURES = ("change", "value")
 
 
 def coerce_assumption_value(raw: Any) -> Any:
@@ -137,6 +139,12 @@ def _loop_config(gid: str, raw: dict[str, Any]) -> dict[str, Any]:
             raise FlowValidationError(f"Loop group {gid!r}: {key} is {value!r}, not a {'whole ' if whole else ''}number of {lowest:g} or more.")
         return int(found) if whole else found
 
+    measure = str(raw.get("measure") or VALID_MEASURES[0])
+    if measure not in VALID_MEASURES:
+        raise FlowValidationError(f"Loop group {gid!r}: measure is {measure!r}, which is not one of {', '.join(VALID_MEASURES)}.")
+    judged = raw.get("nodeIds") or []
+    if not isinstance(judged, list):
+        raise FlowValidationError(f"Loop group {gid!r}: nodeIds is {judged!r}, not a list of solve boxes.")
     given = raw.get("years") or []
     if not isinstance(given, list):
         raise FlowValidationError(f"Loop group {gid!r}: years is {given!r}, not a list of years such as [2030, 2035].")
@@ -145,6 +153,8 @@ def _loop_config(gid: str, raw: dict[str, Any]) -> dict[str, Any]:
         "mode": mode,
         "years": years,
         "metric": str(raw.get("metric") or "").strip() or None,
+        "measure": measure,
+        "nodeIds": [str(i) for i in judged],
         "tolerance": stated("tolerance", lowest=0),
         "maxIterations": stated("maxIterations", lowest=1, whole=True),
     }
