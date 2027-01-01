@@ -13,7 +13,6 @@ import { useWorkingModel } from 'app/session/useWorkingModel';
 import { reloadPage } from 'app/project_settings/logic/reload';
 import { ExperimentalSwitch, useTellServer } from 'app/project_settings/ExperimentalSwitch';
 import { HiddenPlaceBanner } from 'app/project_settings/ExperimentalBanner';
-import { SettingProblemsBanner } from 'app/project_settings/SettingProblems';
 import { useSettings } from 'settings/useSettings';
 import { ForgeView } from 'tools/forge/ForgeView';
 import { useForgeActions } from 'tools/forge/useForgeActions';
@@ -74,7 +73,7 @@ import { ToastProvider, useToast } from 'app/components/Toast';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { ErrorBoundary } from 'app/shell/ErrorBoundary';
 import { ExternalModuleHost } from 'app/shell/tabs/external/ExternalModuleHost';
-import { FunctionPage, pageOfTab } from 'app/shell/FunctionPage';
+import { FunctionPage } from 'app/shell/FunctionPage';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { TopBar } from 'app/shell/TopBar';
 import { useLeaveGuard } from 'app/shell/useLeaveGuard';
@@ -433,9 +432,6 @@ function AppInner() {
     <ExperimentalSwitch.Provider value={settings.showExperimental}>
     <div className="studio-shell">
       <div className="app-banners">
-        {!settingsPendingReload && !pageOfTab(tab) && (
-          <SettingProblemsBanner onOpen={openItem} />
-        )}
         {views.hiddenPlace && (
           <HiddenPlaceBanner
             place={views.hiddenPlace}

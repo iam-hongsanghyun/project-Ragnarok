@@ -6,7 +6,7 @@ export type RunBoxPage = 'choice' | 'conditions';
 
 /**
  * The run box: first the one thing the run solves, then the conditions of that solve. Everything set in it is a draft. Nothing of the project changes until
- * `start` hands it on, so closing the box leaves the project as it was.
+ * `start` hands it on, and then only what the choice switched off is stored, so closing the box leaves the project as it was.
  */
 export function useRunBox({ sync, openPage, functionOfItem, saved }: {
   /** Put the model and the settings as they are on the screen into the project, which the list is made from. */

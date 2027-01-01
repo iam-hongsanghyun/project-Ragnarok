@@ -12,7 +12,7 @@ import { experimentalEntryForItem, isExperimentalItem } from 'app/project_settin
 import { SettingProblemsNote } from 'app/project_settings/SettingProblems';
 import { ResizablePanels } from './ResizablePanels';
 import { shownItems } from './tabs/hidden';
-import { functionLabel, functionOfTab, placeOf, storageKeyOf } from './tabs/registry';
+import { functionLabel, functionOfTab, storageKeyOf } from './tabs/registry';
 import type { SectionProps } from './tabs/sectionProps';
 import { isView, type FunctionMenu, type MenuItem } from './tabs/types';
 import type { Views } from './useViews';
@@ -79,13 +79,7 @@ function Page({ fn, views, sections, children }: { fn: FunctionMenu; views: View
   const expEntry = experimentalEntryForItem(fn.id, open.id);
   const expNotice = expEntry ? <ExperimentalFunctionNotice entry={expEntry} /> : null;
 
-  const note = (
-    <SettingProblemsNote
-      section={open.id}
-      label={(id) => placeOf(id)?.item.label ?? id}
-      onOpen={(id) => (fn.items.some((i) => i.id === id) ? openItem(id, fn.id) : openItem(id))}
-    />
-  );
+  const note = <SettingProblemsNote section={open.id} />;
   const content = isView(open) ? (
     <>{expNotice}{children}</>
   ) : open.plain ? (

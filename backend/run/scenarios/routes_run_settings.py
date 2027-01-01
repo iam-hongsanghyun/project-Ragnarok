@@ -50,7 +50,7 @@ def get_run_settings(session_id: str = Query("default", alias="session_id")) -> 
 
     state, static, _step, _name = _run_settings_context(session_id)
     return {"settings": run_settings.table(state, snapshot_labels(static)), "sheet": run_settings.SHEET,
-            "problems": run_modes.problems(*run_settings.payload_defaults(state), static)}
+            "problems": run_modes.session_problems(session_id)}
 
 
 @router.get("/run-settings/problems")

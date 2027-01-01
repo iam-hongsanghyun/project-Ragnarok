@@ -20,7 +20,7 @@ import {
 } from './logic/scenarios';
 import { defaultRetirementConfig } from 'app/retirement/logic/config';
 import type { RunControls } from './useRunControls';
-import type { RunStart } from 'run/queue/logic/runChoice';
+import { blocksToKeep, type RunStart } from 'run/queue/logic/runChoice';
 
 /** The saved scenarios, which one is active, and the file name that follows it. */
 export function useScenarios({
@@ -208,8 +208,8 @@ export function useScenarios({
     }));
   };
 
-  // Add the current run configuration as a named scenario. From the run box (`start`) it is that of its choice, which is stored in the settings
-  // of the pages like that of a started run. False when no name was given.
+  // Add the current run configuration as a named scenario. From the run box (`start`) it is that of its choice. It becomes the active one only when
+  // the settings of the project are the same as its own: a choice that switched something on leaves the project without it. False when no name was given.
   const handleAddScenarioFromConsole = useCallback(async (start?: RunStart): Promise<boolean> => {
     const nextIndex = scenarioCatalog.scenarios.length + 1;
     const label = (await promptDialog('Name this scenario', {
@@ -218,7 +218,8 @@ export function useScenarios({
     if (!label) return false;
     const scenario = start ? captureChoice(start, { label, notes: '' }).preset : captureCurrentScenario({ label, notes: '' });
     if (start) applyChoice(start);
-    setScenarioCatalog((current) => ({ activeScenarioId: scenario.id, scenarios: [...current.scenarios, scenario] }));
+    const isLive = !start || Object.keys(blocksToKeep(start.blocks)).length === Object.keys(start.blocks).length;
+    setScenarioCatalog((current) => ({ activeScenarioId: isLive ? scenario.id : current.activeScenarioId, scenarios: [...current.scenarios, scenario] }));
     setStatus(`Added scenario: ${scenario.label}`);
     showToast(`Scenario added: ${scenario.label}`, 'success');
     return true;

@@ -30,7 +30,7 @@ describe('useRunControls', () => {
     }
   });
 
-  it('a choice of the run box is taken over only when it is applied, and then for every block', async () => {
+  it('a choice of the run box is for its run: applied, it leaves off what it switched off and switches nothing on', async () => {
     let controls = {} as ReturnType<typeof useRunControls>;
     const updateSettings = jest.fn();
     function Host() { controls = useRunControls({ settings: SETTINGS, updateSettings }); return null; }
@@ -43,10 +43,17 @@ describe('useRunControls', () => {
     expect(taken.advancedSolve?.twoStage).toBe(true);
     expect(controls.captureCurrentScenario({ id: 's' })).toEqual(before); // a draft until it is applied
     expect(updateSettings).not.toHaveBeenCalled();
+    const on = taken.preset as unknown as Record<string, { enabled: boolean }>;
+    expect(names.filter((k) => on[k].enabled === before[k].enabled)).toEqual([]); // the run has every block
+    const isOn = () => controls.captureCurrentScenario({ id: 's' }) as unknown as Record<string, { enabled: boolean }>;
     await act(async () => { controls.applyChoice(start); });
-    const after = controls.captureCurrentScenario() as unknown as Record<string, { enabled: boolean }>;
-    expect(names.filter((k) => after[k].enabled === before[k].enabled)).toEqual([]);
+    expect(names.filter((k) => isOn()[k].enabled && !before[k].enabled)).toEqual([]);
+    expect(updateSettings).not.toHaveBeenCalled();
     expect(controls.forceLp).toBe(true);
-    expect(updateSettings).toHaveBeenCalledWith({ advancedSolve: taken.advancedSolve });
+    // what the user had on and the choice leaves out is switched off
+    await act(async () => { controls.setProcurementConfig({ enabled: true }); controls.setPpaConfig({ ...controls.ppaConfig, enabled: true }); });
+    await act(async () => { controls.applyChoice({ ...start, blocks: { procurementConfig: { enabled: false }, twoStage: false } }); });
+    expect([isOn().procurementConfig.enabled, isOn().ppaConfig.enabled]).toEqual([false, true]);
+    expect(updateSettings).toHaveBeenCalledWith({ advancedSolve: {} });
   });
 });

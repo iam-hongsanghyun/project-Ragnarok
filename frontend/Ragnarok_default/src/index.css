@@ -11575,7 +11575,6 @@ section.data-import-filters__group {
 }
 .setting-problems p { margin: 0; }
 .setting-problems p + p { margin-top: 6px; }
-.setting-problems .tb-btn { margin-left: 6px; }
 
 /* The messages over the page, one under the other. */
 .app-banners {

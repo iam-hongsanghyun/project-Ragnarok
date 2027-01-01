@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from fastapi import HTTPException
 
+from backend import experimental
 from backend.app.hook_registry.table import use
 from backend.run.scenarios import presets
 
@@ -246,7 +247,8 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
     read_run_modes = use("engine.read_run_modes")
     refuse_stochastic_constraints = use("engine.refuse_stochastic_constraints")
 
-    found: list[str] = []
+    engine = use("engines.engine_problem")(options)
+    found: list[str] = [engine] if engine else []
     parts: list[dict[str, Any]] = []
     for hook in [] if stage else module_hooks.hooks("submit_check"):
         try:
@@ -306,6 +308,29 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
     return list(dict.fromkeys(found))
 
 
+def new_reasons(found: list[str], known: Iterable[str]) -> list[str]:
+    """What ``found`` says beside ``known``, each thing once. Some checks join the sentences of others, so a text made only of texts
+    that are there already is left out, and so is one that stands whole in another."""
+    known = set(known)
+    fresh = [r for r in found if r not in known]
+
+    def joined(text: str) -> bool:
+        for part in sorted({*known, *fresh} - {text}, key=len, reverse=True):
+            text = text.replace(part, "")
+        return not text.strip()
+
+    left = [r for r in fresh if not joined(r)]
+    return [r for r in left if not any(r != other and r in other for other in left)]
+
+
+def without_hidden(options: dict[str, Any], state: dict[str, Any] | None) -> dict[str, Any]:
+    """The options without the experimental functions, while the switch of the project (``state``: its app state) is off: no page shows them, so they give no warning."""
+    if experimental.switch_is_on(state):
+        return options
+    hidden = {key for key, _ in experimental.enabled_experimental_options(options)}
+    return {k: {**v, "enabled": False, "parts": {}} if k in hidden and isinstance(v, dict) else v for k, v in options.items() if k not in hidden or isinstance(v, dict)}
+
+
 def modes_on(options: dict[str, Any]) -> list[str]:
     """The options that are a block switched on (every run mode and study has ``enabled``)."""
     return [k for k, v in options.items() if isinstance(v, dict) and v.get("enabled") is True]
@@ -315,7 +340,8 @@ def problems(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
     """What a run would refuse because of a mode that is on, or of an engine that is gone: ``[{setting, reason}]``.
 
     A reason belongs to a mode when it goes away with that mode switched off, so faults of the model itself are not
-    listed here (``/api/validate`` has them) and a clash of two modes is listed at both.
+    listed here (``/api/validate`` has them) and a clash of two modes is listed at both. Some checks join the sentences
+    of others: what is refused without the mode too is taken out of its reasons.
     """
     engine_problem = use("engines.engine_problem")
 
@@ -331,8 +357,13 @@ def problems(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
         off = {**options, key: {**options[key], "enabled": False}}
         if key == "pathwayConfig":
             off[key]["planningMode"] = "single_period"
-        left = set(refusals(scenario, off, model))
-        out += [{"setting": key, "reason": r.removeprefix(f"Run setting {key}: ")} for r in all_reasons if r not in left]
+        left = refusals(scenario, off, model)
+        own = []
+        for reason in new_reasons(all_reasons, left):
+            for other in sorted(left, key=len, reverse=True):
+                reason = reason.replace(other, "")
+            own.append(" ".join(reason.split()))
+        out += [{"setting": key, "reason": r.removeprefix(f"Run setting {key}: ")} for r in new_reasons(own, ())]
     return out
 
 
@@ -357,11 +388,13 @@ def check(written: dict[str, dict[str, Any]], scenario: dict[str, Any], options:
 
 
 def session_problems(session_id: str) -> list[dict[str, str]]:
-    """:func:`problems` of the project in a session, as it is stored (empty without a project)."""
+    """:func:`problems` of the project in a session, as it is stored (empty without a project), without what it does not show (:func:`without_hidden`)."""
     model_store = use("session.model_store")
     from backend.run.scenarios import run_settings
 
-    scenario, options = run_settings.payload_defaults(model_store.get_app_state(session_id))
+    state = model_store.get_app_state(session_id)
+    scenario, options = run_settings.payload_defaults(state)
+    options = without_hidden(options, state)
     return problems(scenario, options, session_model(session_id) if modes_on(options) else None)
 
 

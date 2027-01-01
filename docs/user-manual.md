@@ -1173,7 +1173,7 @@ A run solves exactly one thing.
 
 Experimental functions are in the list only while *Settings → Project defaults → Experimental functions* is on.
 
-**Cancel** closes the dialog on both pages, starts nothing and changes no setting. What you choose is saved only when you start, queue or store the run, in the same switches that the pages show. **Next** leads to the conditions, **Back** returns.
+**Cancel** closes the dialog on both pages, starts nothing and changes no setting. What you choose holds for the run that you start, queue or store: it is not on in later runs. To keep a function on, switch it on at its own page. Something that is on there and that you leave out of a run is switched off. **Next** leads to the conditions, **Back** returns.
 
 실행 창의 **첫 화면**에서 무엇을 실행할지 고릅니다. 한 번의 실행은 한 가지만 풉니다.
 
@@ -1184,7 +1184,7 @@ Experimental functions are in the list only while *Settings → Project defaults
 - 프로젝트에 풀 것이 두 가지 켜져 있으면 그 사실을 알리고 아무것도 미리 고르지 않습니다. 하나를 고르고 실행하면 나머지는 꺼집니다.
 
 실험 기능은 *Settings → Project defaults → Experimental functions*가 켜져 있을 때만 목록에 나옵니다.
-**Cancel**은 두 화면 모두에서 창을 닫으며, 실행도 설정 변경도 하지 않습니다. 고른 내용은 실행하거나, 대기열에 넣거나, 시나리오로 저장할 때만 각 화면의 스위치에 저장됩니다. **Next**를 누르면 조건 화면으로 가고, **Back**을 누르면 돌아옵니다.
+**Cancel**은 두 화면 모두에서 창을 닫으며, 실행도 설정 변경도 하지 않습니다. 고른 내용은 그 실행(대기열, 저장한 시나리오 포함)에만 적용되고 다음 실행에는 남지 않습니다. 계속 켜 두려면 그 기능의 화면에서 켜세요. 화면에서 켜 둔 것을 빼고 실행하면 그 스위치는 꺼집니다. **Next**를 누르면 조건 화면으로 가고, **Back**을 누르면 돌아옵니다.
 
 ### Second page: the conditions
 

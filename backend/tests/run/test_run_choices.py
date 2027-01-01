@@ -199,6 +199,35 @@ def test_an_experimental_row_is_not_listed_while_the_switch_is_off(agent: Agent)
     assert answer["status"] == "disabled" and "Experimental" in str(answer) and agent.sent == []
 
 
+def test_a_hidden_function_that_is_on_gives_no_warning_and_is_not_in_a_run_that_names_its_choice(agent: Agent) -> None:
+    agent.open(grid(), loadShedding=False, samplingConfig={"enabled": True, "mode": "count", "blockCount": 1, "blockSize": 2})
+    state = controls()
+    held = json.loads(state["ragnarok:session:controls"])
+    held["scenario"]["procurementConfig"] = {"enabled": True}  # left on by an earlier run; the project has no site
+    model_store.set_app_state(SID, {**state, "ragnarok:session:controls": json.dumps(held)}, replace=True)
+    missing = agent.call("get_world_state")["settingProblems"]
+    assert {"setting": "procurementConfig", "reason": row(choices(agent, "procurement"), "procurement")["reasons"][0]} in missing
+    assert missing[0]["reason"] in refused(agent, "procurement")
+    assert choices(agent, "grid")["ok"]
+    switch(False)
+    assert "settingProblems" not in agent.call("get_world_state")
+    assert not [f for f in agent.call("check_model")["findings"] if f["code"] == "run_mode"]
+    listed = agent.call("list_run_choices")
+    assert listed["solve"] == "grid" and listed["ok"] and len(listed["left"]) == 2
+    agent.call("submit_solve", run_choice={"solve": "grid"}, wait=False, confirm=True)
+    sent = agent.sent[-1].options
+    assert not sent["procurementConfig"]["enabled"] and not sent["samplingConfig"]["enabled"]
+
+
+def test_an_engine_that_is_gone_is_named_by_the_list_without_snapshots_too(agent: Agent) -> None:
+    agent.open({k: v for k, v in grid().items() if k != "snapshots"}, loadShedding=False)
+    state = controls()
+    settings = {**json.loads(state.get(experimental.SETTINGS_KEY) or "{}"), "backend": "mago"}
+    model_store.set_app_state(SID, {**state, experimental.SETTINGS_KEY: json.dumps(settings)}, replace=True)
+    listed = agent.call("list_run_choices")
+    assert not listed["ok"] and "mago" in listed["reasons"][0] and listed["reasons"] == listed["problems"]
+
+
 def test_the_list_and_a_run_without_a_module(tmp_path: Path) -> None:
     shutil.copytree(REPO_ROOT / "backend", tmp_path / "backend", ignore=lambda at, names: [
         n for n in names if n in ("tests", "__pycache__") or (Path(at).name == "data" and Path(at).parent.name == "backend" and n not in ("config", "__init__.py"))])

@@ -64,7 +64,9 @@ def model_check_case(payload: RunPayload) -> dict[str, Any]:
     model = resolved.model
     if not isinstance(model, dict):
         raise HTTPException(status_code=400, detail="The model to check is not a workbook of sheets.")
-    report = check_model(model, resolved.scenario, resolved.options)
+    app_state = use("project_settings.app_state")
+    shown = use("scenarios.run_modes").without_hidden(resolved.options or {}, app_state.from_rows(model.get(app_state.SHEET) or []))
+    report = check_model(model, resolved.scenario, shown)
     errors = validate_case(payload)["errors"]
     if errors:
         report["verdict"] = f"A run is refused for {len(errors)} thing(s), named in errors." + (f" {report['verdict']}" if report["warnCount"] else "")

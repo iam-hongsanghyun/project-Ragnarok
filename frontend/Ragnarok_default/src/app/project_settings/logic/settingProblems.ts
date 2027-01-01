@@ -1,8 +1,8 @@
 /**
  * The project's run modes that a run would refuse, each with the run's own reason
  * (`GET /api/session/run-settings/problems`). Nothing is blocked or changed: a project opens as it was saved and
- * what a person typed stays; the reason is shown beside the setting (`SettingProblemsNote`) and, elsewhere, once at
- * the top (`SettingProblemsBanner`).
+ * what a person typed stays; the reason is shown on the page of the setting (`SettingProblemsNote`) and nowhere else.
+ * What stops a run is said in the run box, for what is chosen there (`run/queue`).
  *
  * Read again after the settings or the model were stored in the project, so it describes what a run would use.
  */
