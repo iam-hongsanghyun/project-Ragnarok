@@ -164,6 +164,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     dayAheadConfig,
     retirementConfig,
     capacityMarketConfig,
+    procurementConfig,
     outageMcConfig,
     correlatedSamplingConfig,
     rampConfig,

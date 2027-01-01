@@ -70,7 +70,7 @@ export function SaveBar({ table, about }: { table: Table; about: string }) {
   return (
     <>
       <div className="forge-actions">
-        <button type="button" className="run-button" disabled={job.busy || !changed} onClick={() => void table.save()}>Save</button>
+        <button type="button" className="run-button" disabled={job.busy || !changed} onClick={() => void table.save()}>{job.busy ? 'Saving...' : 'Save'}</button>
         {changed && <button type="button" className="tb-btn tb-btn--muted" disabled={job.busy} onClick={table.undo}>Undo changes</button>}
         {changed && <span className="sg-setting-hint">Not saved yet. A run uses what is saved.</span>}
       </div>

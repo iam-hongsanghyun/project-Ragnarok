@@ -67,7 +67,7 @@ function MakeSite({ names, onMade, ...props }: TableProps & { names: string[]; o
         </div>
       )}
       <p className="sg-setting-hint">{load === 'model' ? 'Nothing is added to the model: a run takes these buses out of it.' : 'This adds a bus and a load with the name of the site. The model needs its snapshots first.'}</p>
-      <div className="forge-actions"><button type="button" className="run-button" disabled={job.busy} onClick={() => void make()}>Make the site</button></div>
+      <div className="forge-actions"><button type="button" className="run-button" disabled={job.busy} onClick={() => void make()}>{job.busy ? 'Making the site...' : 'Make the site'}</button></div>
       {job.error && <p className="sg-setting-hint" role="alert">{job.error}</p>}
     </div>
   );
@@ -141,10 +141,10 @@ export function SiteSection({ procurementConfig, onProcurementConfigChange, ...r
         label="A run solves" value={procurementConfig.enabled ? 'site' : 'model'} options={[['model', 'The whole model'], ['site', 'The site']]}
         onChange={(v) => onProcurementConfigChange({ ...procurementConfig, enabled: v === 'site' })}
       />
-      <NameList
+      {draft.length > 0 && <NameList
         label="Site" names={draft.map((r) => r.site ?? '')} open={making ? -1 : open} onOpen={(i) => { setMaking(false); setAt(i); }} onAdd={() => setMaking(true)}
         onRemove={() => { change(draft.filter((_, i) => i !== open)); setAt(Math.max(open - 1, 0)); }}
-      />
+      />}
       {(making || draft.length === 0) && <MakeSite {...props} names={names} onMade={() => { setMaking(false); setAt(draft.length); table.refresh(); }} />}
       {row && !making && (
         <SectionTabs id="procurementSite" label={`Site ${row.site ?? ''}`}>
