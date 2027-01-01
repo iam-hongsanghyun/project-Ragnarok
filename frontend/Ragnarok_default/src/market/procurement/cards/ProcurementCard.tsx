@@ -3,7 +3,7 @@
  * equipment and the total. Every figure is the server's (`result.procurement`).
  */
 import React from 'react';
-import type { ProcurementOfferResult, ProcurementPlanResult, ProcurementSiteResult } from 'app/types';
+import type { ProcurementBillLine, ProcurementOfferResult, ProcurementPlanResult, ProcurementSiteResult } from 'app/types';
 
 const num = (v: number | null): string => (v === null ? '-' : v.toLocaleString(undefined, { maximumSignificantDigits: 7 }));
 const PRICE_NAME: Record<string, string> = { price: 'price', margin: 'margin', premium: 'premium' };
@@ -12,6 +12,73 @@ const PRICE_NAME: Record<string, string> = { price: 'price', margin: 'margin', p
 export function takenText(o: ProcurementOfferResult): string {
   if (o.takenAt === null) return o.takenAtReason ?? '-';
   return `Not taken. It would be at a ${PRICE_NAME[o.takenAtColumn] ?? o.takenAtColumn} of ${num(o.takenAt)} per MWh.`;
+}
+
+function Bill({ lines, total, money, id }: { lines: ProcurementBillLine[]; total: number; money: string; id: string }) {
+  return (
+    <div className="rows-scroll">
+      <table className="sg-table" data-table={id}>
+        <thead><tr><th>From</th><th>Line</th><th className="sg-table__num">Quantity</th><th className="sg-table__num">Cost ({money})</th></tr></thead>
+        <tbody>
+          {lines.map((b, i) => (
+            <tr key={i}>
+              <td>{b.source === 'export' ? 'Sold surplus' : b.name}</td><td>{b.line}{b.note ? ` (${b.note})` : ''}</td>
+              <td className="sg-table__num">{b.quantity === null ? '-' : `${num(b.quantity)} ${b.unit}`}</td><td className="sg-table__num">{num(b.cost)}</td>
+            </tr>
+          ))}
+          <tr><td colSpan={3}><strong>Sum</strong></td><td className="sg-table__num"><strong>{num(total)}</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** The tariffs the site could be under, each solved again. */
+function Tariffs({ site: s, money }: { site: ProcurementSiteResult; money: string }) {
+  return (
+    <>
+      <h4>Tariffs</h4>
+      <div className="rows-scroll">
+        <table className="sg-table" data-table="tariffs">
+          <thead><tr><th>Tariff</th><th /><th className="sg-table__num">Bill of the tariff ({money})</th><th className="sg-table__num">Total of the site ({money})</th><th className="sg-table__num">More than the chosen ({money})</th></tr></thead>
+          <tbody>
+            {s.tariffs.map((t) => (
+              <tr key={t.tariff}>
+                <td>{t.tariff}</td><td>{t.chosen ? 'chosen' : t.reason}</td><td className="sg-table__num">{num(t.billTotal)}</td><td className="sg-table__num">{num(t.total)}</td>
+                <td className="sg-table__num">{t.chosen ? '-' : num(t.more)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {s.tariffs.map((t) => (!t.chosen && t.bill && t.billTotal !== null
+        ? <details key={t.tariff}><summary>Bill under {t.tariff}</summary><Bill lines={t.bill} total={t.billTotal} money={money} id={`bill-${t.tariff}`} /></details> : null))}
+    </>
+  );
+}
+
+function Demand({ site: s, money }: { site: ProcurementSiteResult; money: string }) {
+  return (
+    <>
+      <h4>Demand charge by month</h4>
+      <div className="rows-scroll">
+        <table className="sg-table" data-table="demand">
+          <thead><tr>
+            <th>Month</th><th>Line</th><th className="sg-table__num">Highest power (MW)</th><th>At</th><th className="sg-table__num">Paid power (MW)</th><th>Set by</th>
+            <th className="sg-table__num">Part of the month</th><th className="sg-table__num">Cost ({money})</th>
+          </tr></thead>
+          <tbody>
+            {s.demand.map((d) => (
+              <tr key={`${d.line}/${d.month}`}>
+                <td>{d.month}</td><td>{d.line}</td><td className="sg-table__num">{num(d.peakMw)}</td><td>{d.peakAt ?? '-'}</td><td className="sg-table__num">{num(d.billedMw)}</td>
+                <td>{d.because || 'this month'}</td><td className="sg-table__num">{num(d.share)}</td><td className="sg-table__num">{num(d.cost)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
 }
 
 function Site({ site: s, money, one }: { site: ProcurementSiteResult; money: string; one: boolean }) {
@@ -54,22 +121,11 @@ function Site({ site: s, money, one }: { site: ProcurementSiteResult; money: str
       {s.bill.length > 0 && (
         <>
           <h4>Bill</h4>
-          <div className="rows-scroll">
-            <table className="sg-table" data-table="bill">
-              <thead><tr><th>From</th><th>Line</th><th className="sg-table__num">Quantity</th><th className="sg-table__num">Cost ({money})</th></tr></thead>
-              <tbody>
-                {s.bill.map((b, i) => (
-                  <tr key={i}>
-                    <td>{b.source === 'export' ? 'Sold surplus' : b.name}</td><td>{b.line}</td>
-                    <td className="sg-table__num">{b.quantity === null ? '-' : `${num(b.quantity)} ${b.unit}`}</td><td className="sg-table__num">{num(b.cost)}</td>
-                  </tr>
-                ))}
-                <tr><td colSpan={3}><strong>Sum</strong></td><td className="sg-table__num"><strong>{num(s.billTotal)}</strong></td></tr>
-              </tbody>
-            </table>
-          </div>
+          <Bill lines={s.bill} total={s.billTotal} money={money} id="bill" />
         </>
       )}
+      {(s.demand ?? []).length > 0 && <Demand site={s} money={money} />}
+      {(s.tariffs ?? []).length > 1 && <Tariffs site={s} money={money} />}
       {s.equipment.length > 0 && (
         <>
           <h4>Own equipment</h4>

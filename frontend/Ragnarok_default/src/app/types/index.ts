@@ -1574,10 +1574,24 @@ export interface ProcurementOfferResult {
   /** The price (of the column `takenAtColumn`) at which an offer that is not taken would be; null with the reason. */
   takenAt: number | null; takenAtColumn: string; takenAtReason: string | null;
 }
+export interface ProcurementBillLine {
+  source: string; name: string; line: string; quantity: number | null; unit: string; cost: number;
+  /** What the line is: its tier, or what a levy is taken on. */
+  note?: string;
+}
+/** A tariff the site could be under, solved again with it. `more`: its total above that of the chosen one; null with the reason when it has no plan. */
+export interface ProcurementTariffResult {
+  tariff: string; chosen: boolean; bill: ProcurementBillLine[] | null; billTotal: number | null; total: number | null; more: number | null; reason: string;
+}
+/** The power of a demand line that is paid in a month. `share`: part of the month in the run; `because`: what sets it, where it is not the peak of the month. */
+export interface ProcurementDemandResult {
+  line: string; basis: string; month: string; share: number; peakMw: number; peakAt: string | null; billedMw: number; because: string; cost: number;
+}
 export interface ProcurementSiteResult {
   site: string; meter: string; demandMwh: number; boughtMwh: number; renewableMwh: number; unservedMwh: number;
   offers: ProcurementOfferResult[];
-  bill: { source: string; name: string; line: string; quantity: number | null; unit: string; cost: number }[];
+  bill: ProcurementBillLine[];
+  tariff: string; tariffs: ProcurementTariffResult[]; demand: ProcurementDemandResult[];
   billTotal: number;
   equipment: { component: string; name: string; carrier: string; chosen: boolean; size: number | null; unit: string; fixedCost: number; runningCost: number; cost: number; energyMwh: number | null }[];
   equipmentTotal: number; total: number; averageCost: number | null; notes: string[];

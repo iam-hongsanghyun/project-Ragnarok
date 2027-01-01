@@ -40,7 +40,7 @@ export function OffersSection(props: TableProps) {
           </SectionTab>
         </SectionTabs>
       )}
-      <Suggestions model={props.model} series={table.stored?.series ?? []} />
+      <Suggestions model={props.model} series={table.stored?.series ?? []} groups={draft.map((r) => r.choose_one ?? '')} />
       <SaveBar table={table} about={SHEETS.offers} />
     </section>
   );

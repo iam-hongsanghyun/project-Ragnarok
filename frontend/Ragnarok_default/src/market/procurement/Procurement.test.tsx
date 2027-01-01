@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import type { ProcurementPlanResult, WorkbookModel } from 'app/types';
 import { button, click, mount, setValue, stubFetch, type Mounted } from 'app/testing/dom';
 import { takenText } from './cards/ProcurementCard';
-import { cellsOf, daysText, monthsText, numbersIn, offerFields, setOffer, standingOn } from './logic/tables';
+import { cellsOf, daysText, demandFields, monthsText, numbersIn, offerFields, setDemand, setOffer, standingOn } from './logic/tables';
 import { EquipmentSection } from './sections/Equipment';
 import { OffersSection } from './sections/Offers';
 import { ResultSection } from './sections/Result';
@@ -81,6 +81,29 @@ describe('the pages', () => {
     expect(calls.find((c) => c.url.endsWith('/rows'))!.body.rows).toEqual([{ tariff: 'Retail', part: 'energy', price: 70 }, { tariff: 'Retail', part: 'fixed', price: 500 }]);
   });
 
+  it('Tariffs: a demand line shows what its basis needs, tiers and levies are lines, and a group goes to every line', async () => {
+    expect(keys(demandFields({ demand_basis: 'month' }))).toEqual(['line', 'demand_basis', 'price', 'months', 'days', 'hours']);
+    expect(setDemand({ demand_basis: 'last_months', floor_share: '0.8', price: '9' }, 'demand_basis', 'contracted')).toEqual({ demand_basis: 'contracted', price: '9' });
+    const calls = stubFetch(() => ({ json: EMPTY }));
+    mounted = await mount(<TariffsSection model={model({ RAGNAROK_BuyTariffs: [{ tariff: 'T', part: 'energy', price: 70 }] })} />);
+    expect(field('From (MWh/month), energy line 1')).toBeNull();
+    await click(button(mounted.container, 'Use tiers by monthly quantity'));
+    await setValue(field('To (MWh/month), energy line 1'), '500');
+    await setValue(field('Group to choose one from'), 'supply');
+    await click(button(mounted.container, 'Add demand line'));
+    await setValue(field('Power that is paid'), 'last_months');
+    await setValue(field('Months before that count'), '2');
+    await setValue(field('Highest power of the months before the run (MW)'), '12, 5');
+    await click(button(mounted.container, 'Add levy line'));
+    await setValue(field('Share (0.1 = 10 %), levy line 1'), '0.1');
+    await click(button(mounted.container, 'Save'));
+    expect(calls.find((c) => c.url.endsWith('/rows'))!.body.rows).toEqual([
+      { tariff: 'T', part: 'energy', price: 70, to_mwh: 500, choose_one: 'supply' },
+      { tariff: 'T', part: 'demand', choose_one: 'supply', demand_basis: 'last_months', look_back_months: 2, earlier_peaks: '12, 5' },
+      { tariff: 'T', part: 'levy', choose_one: 'supply', price: 0.1 },
+    ]);
+  });
+
   it('Site: switches what a run solves, and makes a site from the form', async () => {
     const calls = stubFetch(() => ({ json: EMPTY }));
     const set: unknown[] = [];
@@ -119,15 +142,23 @@ describe('the pages', () => {
       takenAt: 62.5, takenAtColumn: 'price', takenAtReason: null,
     };
     const data: ProcurementPlanResult = {
-      definition: 'Units.', total: 1200, hours: 24, years: 1, notes: ['The demand charge is not part of this step.'],
+      definition: 'Units.', total: 1200, hours: 24, years: 1, notes: ['No demand charge is entered.'],
       sites: [{
         site: 'Plant', meter: 'm', demandMwh: 24, boughtMwh: 24, renewableMwh: 0, unservedMwh: 0, offers: [offer], billTotal: 1200, equipment: [], equipmentTotal: 0, total: 1200, averageCost: 50, notes: [],
-        bill: [{ source: 'tariff', name: 'T', line: 'energy 1', quantity: 24, unit: 'MWh', cost: 1200 }],
+        bill: [{ source: 'tariff', name: 'T', line: 'energy 1', quantity: 24, unit: 'MWh', cost: 1200, note: 'tier from 0 MWh a month' }], tariff: 'T',
+        demand: [{ line: 'peak', basis: 'last_months', month: '2030-01', share: 0.5, peakMw: 4, peakAt: '2030-01-01 09:00:00', billedMw: 8, because: '0.8 of 10 MW in 2029-12', cost: 4000 }],
+        tariffs: [
+          { tariff: 'T', chosen: true, bill: [], billTotal: 1200, total: 1200, more: 0, reason: '' },
+          { tariff: 'U', chosen: false, bill: [{ source: 'tariff', name: 'U', line: 'flat', quantity: 24, unit: 'MWh', cost: 1300, note: '' }], billTotal: 1300, total: 1350, more: 150, reason: '' },
+        ],
       }],
     };
     mounted = await mount(<ResultSection procurementResult={data} procurementConfig={{ enabled: true }} currencySymbol="$" onNavigate={() => undefined} />);
-    expect(mounted.container.querySelector('[data-table="bill"]')?.textContent).toContain('energy 124 MWh');
-    expect(mounted.container.textContent).toContain('The demand charge is not part');
+    expect(mounted.container.querySelector('[data-table="bill"]')?.textContent).toContain('energy 1 (tier from 0 MWh a month)24 MWh');
+    expect(mounted.container.textContent).toContain('No demand charge is entered');
+    expect(mounted.container.querySelector('[data-table="demand"] tbody')?.textContent).toBe('2030-01peak42030-01-01 09:00:0080.8 of 10 MW in 2029-120.54,000');
+    expect(mounted.container.querySelector('[data-table="tariffs"] tbody')?.textContent).toBe('Tchosen1,2001,200-U1,3001,350150');
+    expect(mounted.container.querySelector('details')?.textContent).toContain('Bill under U');
     expect(takenText(offer)).toBe('Not taken. It would be at a price of 62.5 per MWh.');
     expect(takenText({ ...offer, takenAt: null, takenAtReason: 'It is taken.' })).toBe('It is taken.');
   });

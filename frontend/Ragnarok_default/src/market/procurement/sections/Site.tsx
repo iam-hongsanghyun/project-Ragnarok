@@ -6,7 +6,7 @@ import { Choice } from 'app/retirement/sections/Retirement';
 import type { ProcurementConfig } from 'app/types';
 import { fetchReportRuns } from 'app/session/api/runs';
 import { getTables, makeSite, removeSeries, saveSeries, type NewSite, type SeriesSummary } from '../api';
-import { freeName, numbersIn, SHEETS, SITE_FIELDS, type Draft, type Field } from '../logic/tables';
+import { freeName, numbersIn, RESAMPLED, SHEETS, SITE_FIELDS, type Draft, type Field } from '../logic/tables';
 import { useJob, useTable, type TableProps } from '../useTable';
 import { Fields, Header, NameList, SaveBar, Suggestions } from './Parts';
 
@@ -148,7 +148,7 @@ export function SiteSection({ procurementConfig, onProcurementConfigChange, ...r
       {(making || draft.length === 0) && <MakeSite {...props} names={names} onMade={() => { setMaking(false); setAt(draft.length); table.refresh(); }} />}
       {row && !making && (
         <SectionTabs id="procurementSite" label={`Site ${row.site ?? ''}`}>
-          <SectionTab id="place" label="Basics"><Fields row={row} onChange={set} fields={[{ key: 'site', label: 'Name', blank: 'needed' }, ...SITE_FIELDS.place]} /></SectionTab>
+          <SectionTab id="place" label="Basics"><Fields row={row} onChange={set} fields={[{ key: 'site', label: 'Name', blank: 'needed' }, ...SITE_FIELDS.place, ...(row.resampled ? [RESAMPLED] : [])]} /></SectionTab>
           <SectionTab id="market" label="Market price"><Fields row={row} onChange={set} fields={SITE_FIELDS.market} /></SectionTab>
           <SectionTab id="series" label="Series"><SeriesEditor {...props} series={table.stored?.series ?? []} onChanged={table.refresh} /></SectionTab>
         </SectionTabs>

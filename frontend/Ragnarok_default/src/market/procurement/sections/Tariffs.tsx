@@ -1,14 +1,18 @@
-/** Tariffs: a list, and the open one as its energy lines with their sum by hour, and its fixed lines. */
-import React from 'react';
+/** Tariffs: a list, and the open one by its parts: energy lines with tiers and their sum by hour, demand charge, fixed part and levies. */
+import React, { useState } from 'react';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import type { TariffDay } from '../api';
-import { daysText, ENERGY_COLUMNS, FIXED_COLUMNS, freeName, monthsText, SHEETS, SITE_OF, type Draft, type Field } from '../logic/tables';
+import {
+  daysText, demandFields, ENERGY_COLUMNS, FIXED_COLUMNS, freeName, LEVY_COLUMNS, monthsText, setDemand, SHEETS, SITE_OF, TARIFF_GROUP, TIER_COLUMNS, type Draft, type Field,
+} from '../logic/tables';
 import { useTable, type TableProps } from '../useTable';
-import { Cell, Fields, Header, NameList, SaveBar } from './Parts';
+import { Cell, Fields, Header, NameList, SaveBar, Suggestions } from './Parts';
 
 const num = (v: number): string => v.toLocaleString(undefined, { maximumSignificantDigits: 6 });
 const partOf = (r: Draft) => (r.part ?? '').toLowerCase();
+const OTHER_PARTS = ['demand', 'fixed', 'levy'];
+const isTier = (r: Draft) => Boolean(r.from_mwh || r.to_mwh);
 
 /** One row for the days that are alike, one column for each hour. An hour without a price and one with several lines are marked. */
 export function ByHour({ days }: { days: TariffDay[] }) {
@@ -64,29 +68,53 @@ function Lines({ label, rows, columns, onSet, onAdd, onRemove }: {
   );
 }
 
+/** A demand line is a group of fields, for which of them are needed depends on its basis. */
+function DemandLines({ rows, onRow, onAdd, onRemove }: {
+  rows: { row: Draft; at: number }[]; onRow: (at: number, row: Draft) => void; onAdd: () => void; onRemove: (at: number) => void;
+}) {
+  return (
+    <>
+      {rows.map(({ row, at }, i) => (
+        <div key={at} role="group" aria-label={`Demand line ${i + 1}`}>
+          <h4>{row.line || `Demand line ${i + 1}`}</h4>
+          <Fields row={row} fields={demandFields(row)} onChange={(k, v) => onRow(at, setDemand(row, k, v))} />
+          <div className="forge-actions"><button type="button" className="tb-btn tb-btn--muted" onClick={() => onRemove(at)}>Remove demand line {i + 1}</button></div>
+        </div>
+      ))}
+      <div className="forge-actions"><button type="button" className="tb-btn" onClick={onAdd}>Add demand line</button></div>
+    </>
+  );
+}
+
 export function TariffsSection(props: TableProps) {
   const table = useTable('tariffs', props);
   const { draft, change, changed, names } = table;
   const [at, setAt] = usePersistedState<number>('ui:procurement:tariff', 0);
+  const [tiersAsked, setTiersAsked] = useState<string | null>(null);
   const open = Math.min(Math.max(at, 0), names.length - 1);
   const name = names[open];
   const mine = draft.map((row, i) => ({ row, at: i })).filter(({ row }) => (row.tariff ?? '') === name);
   const site = mine[0]?.row.site ?? '';
+  const group = mine.find(({ row }) => row.choose_one)?.row.choose_one ?? '';
+  const tiers = tiersAsked === name || mine.some(({ row }) => isTier(row));
   const sites = (props.model[SHEETS.sites] ?? []).map((r) => String(r.site ?? ''));
   const set = (i: number, key: string, value: string) => change(draft.map((r, k) => (k === i ? { ...r, [key]: value } : r)));
   const setAll = (key: string, value: string) => change(draft.map((r) => ((r.tariff ?? '') === name ? { ...r, [key]: value } : r)));
-  const add = (part: string) => change([...draft, { tariff: name, part, ...(site ? { site } : {}) }]);
+  const add = (part: string) => change([...draft, { tariff: name, part, ...(site ? { site } : {}), ...(group ? { choose_one: group } : {}) }]);
+  const remove = (i: number) => change(draft.filter((_, k) => k !== i));
+  // a line whose part cannot be read stands with the energy lines, so that it is seen
+  const of = (part: string) => mine.filter(({ row }) => partOf(row) === part || (part === 'energy' && !OTHER_PARTS.includes(partOf(row))));
   const lines = (part: string, label: string, columns: Field[]) => (
     <Lines
-      label={label} columns={columns} rows={mine.filter(({ row }) => partOf(row) === part || (part === 'energy' && partOf(row) !== 'fixed'))}
-      onSet={set} onAdd={() => add(part)} onRemove={(i) => change(draft.filter((_, k) => k !== i))}
+      label={label} columns={columns} rows={of(part)}
+      onSet={set} onAdd={() => add(part)} onRemove={remove}
     />
   );
   const days = name !== undefined ? table.stored?.tariffByHour[name] : undefined;
   return (
     <section className="constraints-workspace-section" data-tour="procurement-tariffs">
       <Header title="Tariffs">
-        The retail tariff of the site, as prices for each hour. What no offer and no own equipment covers is bought under it. One tariff for each site; a demand charge is not available yet.
+        The retail tariff of the site, as prices for each hour. What no offer and no own equipment covers is bought under it. Where several could be chosen, they form a group, and the run takes the cheapest.
       </Header>
       <NameList
         label="Tariff" names={names} open={open} onOpen={setAt}
@@ -98,24 +126,37 @@ export function TariffsSection(props: TableProps) {
         <SectionTabs id="procurementTariffs" label={`Tariff ${name}`}>
           <SectionTab id="basics" label="Basics">
             <Fields
-              row={{ tariff: name, site }} onChange={setAll}
-              fields={[{ key: 'tariff', label: 'Name', blank: 'needed' },
+              row={{ tariff: name, site, choose_one: group }} onChange={setAll}
+              fields={[{ key: 'tariff', label: 'Name', blank: 'needed' }, TARIFF_GROUP,
                 ...(sites.length > 1 || site ? [{ ...SITE_OF, blank: sites.length > 1 ? 'needed' : SITE_OF.blank, options: sites.map((s): [string, string] => [s, s]) }] : [])]}
             />
           </SectionTab>
           <SectionTab id="energy" label="Energy price">
             <p className="sg-setting-hint">Each line has a price for the months, days and hours it holds in. Lines that hold in the same hour add up.</p>
-            {lines('energy', 'energy', ENERGY_COLUMNS)}
+            {lines('energy', 'energy', tiers ? [...ENERGY_COLUMNS, ...TIER_COLUMNS] : ENERGY_COLUMNS)}
+            {tiers
+              ? <p className="sg-setting-hint">Tiers: lines of the same months, days and hours are one set. They begin at 0, follow each other without a gap, and the last has no end. A month that is only partly in the run has that part of each tier.</p>
+              : <div className="forge-actions"><button type="button" className="tb-btn tb-btn--muted" onClick={() => setTiersAsked(name)}>Use tiers by monthly quantity</button></div>}
             <h4>Price by hour of the day (currency/MWh)</h4>
+            {mine.some(({ row }) => isTier(row)) && <p className="sg-setting-hint">Of tiers, the lowest is shown: the price of the first MWh of a month.</p>}
             {changed && <p className="sg-setting-hint">Save to see the sum of the changed lines.</p>}
             {!changed && days && days.length > 0 && <ByHour days={days} />}
+          </SectionTab>
+          <SectionTab id="demand" label="Demand charge">
+            <p className="sg-setting-hint">Paid for the highest power bought under this tariff, by month. Power from an offer does not count. A month that is only partly in the run is charged for that part.</p>
+            <DemandLines rows={of('demand')} onRow={(i, row) => change(draft.map((r, k) => (k === i ? row : r)))} onAdd={() => add('demand')} onRemove={remove} />
           </SectionTab>
           <SectionTab id="fixed" label="Fixed part">
             <p className="sg-setting-hint">Paid by the month, whatever is bought.</p>
             {lines('fixed', 'fixed', FIXED_COLUMNS)}
           </SectionTab>
+          <SectionTab id="levies" label="Levies">
+            <p className="sg-setting-hint">A share of other lines of this tariff, such as a tax or a fund.</p>
+            {lines('levy', 'levy', LEVY_COLUMNS)}
+          </SectionTab>
         </SectionTabs>
       )}
+      <Suggestions model={props.model} series={[]} groups={draft.map((r) => r.choose_one ?? '')} />
       <SaveBar table={table} about={SHEETS.tariffs} />
     </section>
   );

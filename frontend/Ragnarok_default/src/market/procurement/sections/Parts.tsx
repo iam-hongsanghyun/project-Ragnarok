@@ -55,10 +55,10 @@ export function Fields({ fields, row, onChange }: { fields: Field[]; row: Draft;
 }
 
 /** Names that a cell may hold, offered while typing. */
-export function Suggestions({ model, series, runs = [] }: { model: WorkbookModel; series: SeriesSummary[]; runs?: string[] }) {
+export function Suggestions({ model, series, runs = [], groups = [] }: { model: WorkbookModel; series: SeriesSummary[]; runs?: string[]; groups?: string[] }) {
   const names = (sheet: string) => (model[sheet] ?? []).map((r) => String(r.name ?? '')).filter(Boolean);
   const lists: [string, string[]][] = [
-    ['series', series.map((s) => s.name)], ['profile', [...series.map((s) => s.name), ...names('generators')]], ['bus', names('buses')], ['run', runs],
+    ['series', series.map((s) => s.name)], ['profile', [...series.map((s) => s.name), ...names('generators')]], ['bus', names('buses')], ['run', runs], ['group', groups.filter(Boolean)],
   ];
   return <>{lists.map(([id, all]) => <datalist key={id} id={`procurement-${id}`}>{Array.from(new Set(all)).map((n) => <option key={n} value={n} />)}</datalist>)}</>;
 }

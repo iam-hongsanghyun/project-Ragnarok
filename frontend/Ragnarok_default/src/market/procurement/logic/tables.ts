@@ -13,8 +13,8 @@ export interface Field {
   /** What an empty field counts as; `needed` marks it. */
   blank: string;
   options?: [string, string][];
-  /** Suggestions: names of series, generators, buses or runs. */
-  suggest?: 'series' | 'profile' | 'bus' | 'run';
+  /** Suggestions: names of series, generators, buses, runs or groups. */
+  suggest?: 'series' | 'profile' | 'bus' | 'run' | 'group';
 }
 
 const YES: [string, string][] = [['', 'No'], ['yes', 'Yes']];
@@ -36,6 +36,12 @@ export const PRICES: Record<string, Field[]> = {
   cap: [CAP, PREMIUM],
   collar: [price('Floor'), CAP, PREMIUM],
 };
+const OFFER_GROUP: Field = {
+  key: 'choose_one', label: 'Group to choose one from', blank: 'no group', suggest: 'group', hint: 'At most one offer of a group is signed, such as two terms of one seller. Give them the same group name.',
+};
+export const TARIFF_GROUP: Field = {
+  key: 'choose_one', label: 'Group to choose one from', blank: 'no group', suggest: 'group', hint: 'Needed when the site could have several tariffs: give them the same group name. The site is solved once with each, and the cheapest is taken.',
+};
 const PRICE_KEYS = ['price', 'cap_price', 'margin', 'premium'];
 const ONLY_DELIVERED = ['take_share', 'excess_share', 'delivery_charge'];
 
@@ -48,6 +54,7 @@ export function offerFields(row: Draft): { basics: Field[]; price: Field[]; volu
       { key: 'seller', label: 'Seller', blank: 'none' },
       { key: 'signed', label: 'In force already', blank: '', options: YES, hint: 'Yes: it holds with its most power and is no choice of the run.' },
       { key: 'renewable', label: 'Renewable energy', blank: '', options: YES },
+      OFFER_GROUP,
     ],
     price: [
       ...(PRICES[row.structure] ?? []),
@@ -87,6 +94,8 @@ export const SITE_FIELDS: { place: Field[]; market: Field[] } = {
     { key: 'export_price', label: 'Price of sold surplus (currency/MWh)', blank: 'nothing is sold', suggest: 'series', hint: 'For own output the site does not use. A number or the name of a series.' },
   ],
 };
+/** Written by Model > Time; shown where it is set, so that it can be cleared. */
+export const RESAMPLED: Field = { key: 'resampled', label: 'Hours averaged or thinned out', blank: '', options: YES, hint: 'Set by Model > Time. A demand charge is then refused, for such hours hide the highest power.' };
 export const SITE_OF: Field = { key: 'site', label: 'Site', blank: 'the only one' };
 
 export const ENERGY_COLUMNS: Field[] = [
@@ -96,13 +105,49 @@ export const ENERGY_COLUMNS: Field[] = [
   { key: 'hours', label: 'Hours', blank: 'all', hint: 'By their start: 9-17 is 9:00 to 18:00; 22-6 goes over midnight.' },
   { key: 'price', label: 'Price (currency/MWh)', blank: 'needed' },
 ];
+export const TIER_COLUMNS: Field[] = [
+  { key: 'from_mwh', label: 'From (MWh/month)', blank: '0', hint: 'Where the tier begins, in MWh bought in a month.' },
+  { key: 'to_mwh', label: 'To (MWh/month)', blank: 'no end', hint: 'Where it ends. Blank for the last tier.' },
+];
+const BASES: [string, string][] = [
+  ['month', 'Highest power of each month'], ['last_months', 'Highest power of the month, and a share of the months before'], ['contracted', 'One contracted power for the whole run'],
+];
+const LOOK_BACK: Field[] = [
+  { key: 'look_back_months', label: 'Months before that count', blank: 'needed' },
+  { key: 'floor_share', label: 'Share of their highest power that is paid at least (0 to 1)', blank: 'needed' },
+  { key: 'earlier_peaks', label: 'Highest power of the months before the run (MW)', blank: 'needed', hint: 'The oldest month first, separated by commas, one for each month that counts. One number stands for all of them.' },
+];
+/** The fields of a demand line: what its basis needs. */
+export const demandFields = (row: Draft): Field[] => [
+  { key: 'line', label: 'Line', blank: 'its number' },
+  {
+    key: 'demand_basis', label: 'Power that is paid', blank: 'needed', options: BASES,
+    hint: row.demand_basis === 'contracted' ? 'The run chooses it: the lowest that no hour exceeds. It is paid in every month.' : undefined,
+  },
+  { key: 'price', label: 'Price (currency/MW/month)', blank: 'needed' },
+  ...(row.demand_basis === 'last_months' ? LOOK_BACK : []),
+  { key: 'months', label: 'Months', blank: 'all', hint: 'Such as 1-3, 11.' },
+  { key: 'days', label: 'Days', blank: 'all', hint: 'Such as mon-fri.' },
+  { key: 'hours', label: 'Hours', blank: 'all', hint: 'Only these hours count, by their start: 9-17 is 9:00 to 18:00.' },
+];
+/** A changed cell of a demand line, with the cells cleared that the new basis does not use. */
+export function setDemand(row: Draft, key: string, value: string): Draft {
+  const next = { ...row, [key]: value };
+  if (key === 'demand_basis' && value !== 'last_months') for (const f of LOOK_BACK) delete next[f.key];
+  return next;
+}
+export const LEVY_COLUMNS: Field[] = [
+  { key: 'line', label: 'Line', blank: 'its number' },
+  { key: 'price', label: 'Share (0.1 = 10 %)', blank: 'needed' },
+  { key: 'levy_on', label: 'Taken on', blank: 'every other line', hint: 'energy, demand, fixed or names of lines, separated by commas. Blank: every line of the tariff that is no levy.' },
+];
 export const FIXED_COLUMNS: Field[] = [
   { key: 'line', label: 'Line', blank: 'its number' },
   { key: 'months', label: 'Months', blank: 'all', hint: 'Such as 1-3, 11.' },
   { key: 'price', label: 'Price (currency/month)', blank: 'needed' },
 ];
 
-const TEXT = new Set(['offer', 'site', 'tariff', 'line', 'seller', 'kind', 'structure', 'part', 'energy', 'months', 'days', 'hours', 'buses', 'price_run', 'price_bus', 'profile', 'signed', 'renewable']);
+const TEXT = new Set(['offer', 'site', 'tariff', 'line', 'seller', 'kind', 'structure', 'part', 'energy', 'months', 'days', 'hours', 'buses', 'price_run', 'price_bus', 'profile', 'signed', 'renewable', 'choose_one', 'demand_basis', 'earlier_peaks', 'levy_on', 'resampled']);
 
 export const draftOf = (rows: readonly object[] | undefined): Draft[] =>
   (rows ?? []).map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => [k, v === true ? 'yes' : v === false ? '' : String(v)])));
