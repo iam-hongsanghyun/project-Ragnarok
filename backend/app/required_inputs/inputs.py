@@ -168,6 +168,7 @@ INPUTS: tuple[Input, ...] = (
     Input("marketSimConfig", ("dischargeQuantile",), "The discharge quantile of the storage rule", _SIMULATION, None),
     Input("marketSimConfig", ("demandElasticFraction",), "The share of the demand that follows the price", _SIMULATION, _one_elastic_step),
     Input("marketSimConfig", ("demandWtp",), "The price that elastic demand is willing to pay (currency/MWh)", _SIMULATION, _one_elastic_step),
+    Input("marketSimConfig.strategic", ("owner",), "The company whose bids are searched", _SIMULATION),
     Input("marketSimConfig.strategic", ("maxAdder",), "The highest adder on the bids (currency/MWh)", _SIMULATION, lambda c, _: c.get("strategy") != "withhold"),
     Input("marketSimConfig.strategic", ("maxWithholdPct",), "The largest share of the capacity to withhold", _SIMULATION, _is("strategy", "withhold")),
     Input("dayAheadConfig", ("errorPersistence",), "The persistence of the forecast error from hour to hour (0 to 1; 0 = every hour on its own)", _DAY_AHEAD, _forecast_error),

@@ -48,6 +48,20 @@ def _guard_demand_steps(ctx: mh.RunContext) -> None:
             raise HTTPException(status_code=400, detail=f"Market simulation: extra demand step {i} has no {' and no '.join(missing)}. Fill it in or remove the step.")
 
 
+def _guard_strategic(ctx: mh.RunContext) -> None:
+    """The search for strategic bids: its company must own a generator and its bounds must be numbers."""
+    from . import settings
+
+    cfg = ctx.options.get("marketSimConfig") or {}
+    bids = cfg.get("strategic") or {}
+    if not cfg.get("enabled") or not bids.get("enabled"):
+        return
+    try:
+        settings.strategic(bids, ctx.model or {}, ctx.owner_column)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
 def _guard_auction(ctx: mh.RunContext) -> None:
     """The auction engine: wrong settings or rows, and what it does not combine with, stop the run before anything is built."""
     products = use("reserves.products")
@@ -106,5 +120,6 @@ def _market_sim(ctx: mh.RunContext) -> dict[str, Any] | None:
 
 mh.register("guard", "market-sim-day-ahead", _guard_day_ahead, module=MODULE, order=25)
 mh.register("guard", "market-demand-steps", _guard_demand_steps, module=MODULE, order=29)
+mh.register("guard", "strategic-bids", _guard_strategic, module=MODULE, order=29)
 mh.register("guard", "auction", _guard_auction, module=MODULE, order=30)
 mh.register("replace_solve", "market-sim", _market_sim, module=MODULE, order=10)

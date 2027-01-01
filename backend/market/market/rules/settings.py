@@ -12,6 +12,7 @@ from backend.app.hook_registry.table import use
 from .auction_engine import AuctionError
 
 number = use("utils.number")
+required_inputs = use("required_inputs.package")
 input_of = use("required_inputs.input_of")
 
 _EPS = 1e-9
@@ -55,17 +56,63 @@ def problems(config: dict[str, Any]) -> list[str]:
         value = config.get(key)
         if value in (None, ""):
             continue
-        try:
-            parsed = float(value)
-        except (TypeError, ValueError):
-            parsed = math.nan
-        if not math.isfinite(parsed):
+        if (parsed := _finite(value)) is None:
             out.append(f"{key} must be a number, not {value!r}")
         elif key.endswith("Quantile") and not 0 <= parsed <= 1:
             out.append(f"{key} is {parsed:g}: a quantile is the share of the hours that are cheaper, from 0 to 1")
         elif key == "demandElasticFraction" and parsed < 0:
             out.append(f"{key} is {parsed:g}: there is no share of the load below 0")
+    for key, what in OFFERS.items():
+        for name, value in (config.get(key) or {}).items():
+            if value in (None, ""):
+                continue
+            if (parsed := _finite(value)) is None:
+                out.append(f"{key}.{name} (the {what} of generator {name}) must be a number, not {value!r}")
+            elif key == "withheldMw" and parsed < 0:
+                out.append(f"{key}.{name} is {parsed:g}: a generator cannot withhold less than 0 MW")
+    if str(config.get("clearingModel") or "singleSided") == "twoSided":
+        for i, step in enumerate(config.get("demandBids") or [], start=1):
+            for key in ("fraction", "wtp"):
+                value = step.get(key)
+                if value in (None, ""):
+                    continue
+                if (parsed := _finite(value)) is None:
+                    out.append(f"demandBids, step {i}: {key} must be a number, not {value!r}")
+                elif key == "fraction" and parsed < 0:
+                    out.append(f"demandBids, step {i}: fraction is {parsed:g}: there is no share of the load below 0")
     return out
+
+
+def strategic(config: dict[str, Any], model: dict[str, Any], owner_column: str) -> None:
+    """Refuse a search for strategic bids (``marketSimConfig.strategic``, switched on) whose companies own no generator or whose numbers cannot be used
+    (``ValueError``)."""
+    block = "marketSimConfig.strategic"
+    required_inputs.check(block, config, model)
+    highest = required_inputs.value(block, config, key := "maxWithholdPct" if config.get("strategy") == "withhold" else "maxAdder")
+    if key == "maxWithholdPct" and not 0 <= highest <= 1:
+        raise ValueError(f"{block}.{key} is {highest:g}: it is a share of the capacity, from 0 to 1.")
+    for name, least in (("steps", 2), ("rounds", 1)):
+        value = config.get(name)
+        if value not in (None, "") and ((parsed := _finite(value)) is None or parsed < least or parsed != int(parsed)):
+            raise ValueError(f"{block}.{name} must be a whole number of {least} or more, not {value!r}.")
+    column = (owner_column or "owner").strip() or "owner"
+    owners = sorted({str(r.get(column) or "").strip() for r in model.get("generators") or [] if isinstance(r, dict)} - {""})
+    owner, rival = (str(config.get(k) or "").strip() for k in ("owner", "rivalOwner"))
+    for name, who in (("owner", owner), ("rivalOwner", rival)):
+        if who and who not in owners:
+            raise ValueError(f"{block}.{name}: no generator belongs to {who!r} (column {column} of the generators). "
+                             f"{'The owners are ' + ', '.join(owners) if owners else 'No generator has an owner'}.")
+    if rival and rival == owner:
+        raise ValueError(f"{block}.rivalOwner is the owner itself ({owner}). Name another company, or leave it blank.")
+
+
+def _finite(value: Any) -> float | None:
+    """The number in ``value``; ``None`` where it is none."""
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if math.isfinite(parsed) else None
 
 
 def demand_steps(config: dict[str, Any]) -> list[tuple[float, float]]:
@@ -123,7 +170,10 @@ def on_carriers(network: pypsa.Network, config: dict[str, Any]) -> tuple[pypsa.N
         return network, ([f"Buses of several carriers are one market: {', '.join(c or '(blank)' for c in carriers)}. State busCarriers to clear only some of them."]
                          if len(carriers) > 1 and str(((config.get("auction") or {}).get("network") if config.get("engine") == "auction" else "") or "single") == "single" else [])
     said = []
-    if unknown := sorted(set(wanted) - set(network.buses["carrier"].astype(str))):
+    if unknown := sorted(set(wanted) - (there := set(network.buses["carrier"].astype(str)))):
+        if not there & set(wanted):
+            raise AuctionError(f"No bus has the carrier {', '.join(unknown)}, so the market has no demand and no supply. The carriers of the buses are "
+                               f"{', '.join(sorted(c or '(blank)' for c in there))}. Correct it in Market > Rules > Market simulation (marketSimConfig.busCarriers)")
         said.append(f"Market of the bus carriers {', '.join(wanted)}: no bus has the carrier {', '.join(unknown)}.")
     gone = set(network.buses.index[~network.buses["carrier"].astype(str).isin(wanted)])
     if not gone:

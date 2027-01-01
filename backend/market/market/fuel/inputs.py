@@ -232,6 +232,8 @@ def read_vom(model: dict[str, Any] | None) -> VomTable:
             problems.append(f"row {i + 1}: give a name or a carrier")
         elif vom is None:
             problems.append(f"row {i + 1}: vom must be a finite number (currency/MWh of electric output)")
+        elif ((comp, name) in by_name) if name else ((comp, carrier) in by_carrier):
+            problems.append(f"row {i + 1}: {comp} {name or 'of carrier ' + carrier} already has a row. Keep one of them")
         elif name:  # a name row wins over a carrier row; the carrier cell of a name row is ignored
             by_name[(comp, name)] = vom
         else:

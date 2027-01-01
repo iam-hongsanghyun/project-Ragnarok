@@ -59,12 +59,17 @@ from fastapi import HTTPException
 from backend.app.hook_registry.table import use
 
 from .inputs import (
+    FLAT_COLUMN,
+    SHEET_PRICES,
+    SHEET_VOM,
     PriceSet,
     VomTable,
     electric_carriers,
+    flat_prices,
     price_set,
     priced_carriers,
     read_price_scenarios,
+    read_price_sheet,
     read_vom,
     scenario_prices,
     stochastic_price_changes,
@@ -271,6 +276,25 @@ def bus_notes(model: dict[str, Any], specs: list[UnitSpec]) -> list[str]:
             f"blank). If it is electricity, set carriers.{ELECTRIC_COLUMN} of '{c}' to true; false keeps it so without this note." for c, names in found.items()]
 
 
+def unused_notes(model: dict[str, Any], vom: VomTable) -> list[str]:
+    """Inputs that reach no unit of the model: an O&M row of an unknown unit or carrier, a price of an unknown carrier, a flat price behind an empty column."""
+    out: list[str] = []
+    rows = {c: _rows(model, sheet) for c, sheet in LISTS.items()}
+    names = {(c, str(r["name"])) for c, found in rows.items() for r in found}
+    used = {(c, _text(r.get("carrier"))) for c, found in rows.items() for r in found}
+    lost = [f"{c} {n}" for c, n in vom.by_name if (c, n) not in names] + [f"{c} of carrier {k}" for c, k in vom.by_carrier if (c, k) not in used]
+    if lost:
+        out.append(f"{SHEET_VOM}: the model has no {', no '.join(lost)}, so these rows are not used.")
+    sheet = read_price_sheet(model)
+    carriers = {_text(r.get("name")) for r in _rows(model, "carriers")} | {c for _, c in used} | {_text(b.get("carrier")) for b in _rows(model, "buses")}
+    if unknown := [str(c) for c in sheet.columns if str(c).strip() not in carriers and sheet[c].notna().any()]:
+        out.append(f"{SHEET_PRICES}: the model has no carrier {', no '.join(unknown)}, so these prices are not used.")
+    flat = flat_prices(model)
+    if empty := [str(c) for c in sheet.columns if str(c) in flat and not sheet[c].notna().any()]:
+        out.append(f"{SHEET_PRICES}: the column {', '.join(empty)} is empty and goes before carriers.{FLAT_COLUMN}, so the flat price is not used. Remove the column to use it.")
+    return out
+
+
 def efficiency_problems(units: list[UnitSpec]) -> list[str]:
     """Human-readable lines for every unit that is priced (or carries a VOM) with an unusable efficiency.
 
@@ -426,7 +450,7 @@ def build_plan(network: pypsa.Network, model: dict[str, Any], currency: str, max
         raise HTTPException(status_code=400, detail="Fuel costs: " + "; ".join(problems))
 
     plan = FuelPlan(units, prices)
-    plan.notes = describe(plan, currency, max_rows=max_rows) + bus_notes(model, specs)
+    plan.notes = describe(plan, currency, max_rows=max_rows) + bus_notes(model, specs) + unused_notes(model, vom)
     return plan
 
 
@@ -465,7 +489,7 @@ def build_stochastic_plans(network: pypsa.Network, model: dict[str, Any], config
         problems += probs
         plan = FuelPlan(units, PriceSet(frame, source))
         notes = describe(plan, currency, label=sc.name, max_rows=max_rows)
-        plan.notes = notes + bus_notes(model, specs) if k == 0 else [n for n in notes if "overrode marginal_cost" in n]
+        plan.notes = notes + bus_notes(model, specs) + unused_notes(model, vom) if k == 0 else [n for n in notes if "overrode marginal_cost" in n]
         plans[sc.name] = plan
     if problems:
         raise HTTPException(status_code=400, detail="Fuel costs: " + "; ".join(problems))

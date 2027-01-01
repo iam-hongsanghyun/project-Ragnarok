@@ -216,7 +216,10 @@ def apply_custom_constraints(
         try:
             if c.get("value") in (None, ""):
                 raise ValueError("it has no value; enter one (0 is a value too) or switch it off")
-            value: float = float(c["value"])
+            try:
+                value: float = float(c["value"])
+            except (TypeError, ValueError):
+                raise ValueError(f"its value {c['value']!r} is not a number") from None
             # ── CO₂ emission intensity cap (tCO₂/MWh) ───────────────────────
             # Constraint: Σ(co2_factor_g × dispatch_g) ≤ value × Σ(dispatch_g), a factor below 0 with its sign
             # where the sum runs over all non-shedding generators. The UI

@@ -667,9 +667,9 @@ def check_values(network: pypsa.Network, config: dict[str, Any], model: dict[str
     Whether the value of lost load is needed shows only when the hours are cleared, so the merit order, which is no solve, is cleared here. An auction is a
     solve: its offers are read, and an hour that has too little of them is named."""
     asked = ("voll", "chargeQuantile", "dischargeQuantile")
+    _, inside, _ = _in_market(network.copy(), config)
     if all(settings.stated(config, key) is not None for key in asked):
         return
-    _, inside, _ = _in_market(network.copy(), config)
     if config.get("engine") != "auction":
         run_market_simulation(inside, config)
         return

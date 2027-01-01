@@ -398,3 +398,23 @@ def test_link_carbon_price_of_the_policy_set_to_the_day_and_to_the_project() -> 
     both = outcome("carbon price of a project", **{f"{P}Policies": rows_})
     np.testing.assert_allclose(both.smp(), COST + 100.0 * RATIO, rtol=RTOL)
     np.testing.assert_allclose(both.seen("needed_price", "new"), (1e6 * annuity(0.1) + 20_000) / ENERGY + 2 + 100.0 * 0.3, rtol=1e-8)
+
+
+# ── what a user gets wrong is said ───────────────────────────────────────────
+
+
+def test_a_carbon_price_that_is_no_number_is_refused_and_a_schedule_says_that_it_goes_first() -> None:
+    assert "scenario.carbonPrice" in refused(dry_run, model(), {"carbonPrice": "x"})
+    notes = dry_run(model(), {"carbonPrice": 9.0}, carbonPriceSchedule=[{"year": 2030, "price": 5.0}])["built"]["notes"]
+    assert any("schedule is used, not the flat price of 9" in x for x in notes)
+
+
+def test_a_budget_stated_twice_and_a_period_of_no_pathway_are_said() -> None:
+    row = {"measure": "energy", "carrier": "gas", "sense": "<=", "value": 40.0, "investment_period": 2050}
+    notes = " ".join(dry_run(model(None, **{BUDGET: [row, row]}), **SHED)["built"]["notes"])
+    assert "row 2 limits the same as row 1" in notes and "investment_period 2050 counts only in a run over investment periods" in notes
+
+
+def test_a_limit_that_is_no_number_is_named() -> None:
+    mine = {"enabled": True, "label": "mine", "metric": "carrier_max_gen", "carrier": "gas", "value": "x"}
+    assert "'x' is not a number" in refused(dry_run, model(), {"constraints": [mine]})

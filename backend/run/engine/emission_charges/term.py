@@ -418,6 +418,8 @@ def build_notes(network: pypsa.Network, config: CarbonPriceConfig, currency: str
         return ["Carbon price set but no generator's carrier has co2_emissions other than 0: nothing is priced.", *notes]
     if n_removing:
         notes.append(f"{n_removing} generator(s) have a carrier with co2_emissions below 0: they earn the carbon price for what they remove.")
+    if config.is_scheduled and config.scalar:
+        notes.append(f"The carbon price schedule is used, not the flat price of {config.scalar:g}. Remove the schedule to use the flat price.")
     n_early = early_snapshots(config, network.snapshots)
     if n_early:
         notes.append(

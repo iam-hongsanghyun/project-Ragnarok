@@ -300,6 +300,7 @@ def _part(whole: engine.Auction, h: np.ndarray, blocks: list[engine.Block]) -> t
         reserves=[engine.Reserve(k.name, k.up, k.required[h], k.holder[i], k.hour[i] - first, k.price[i], k.mw[i], k.penalty, k.spinning, k.hours)
                   for k, i in zip(whole.reserves, held, strict=True)],
         reserve_caps=[cut(c, ("most",)) for c in whole.reserve_caps], stable_load=whole.stable_load,
+        times=[whole.times[i] for i in h], zones=whole.zones,
     ), offers, demand, held
 
 
@@ -437,7 +438,7 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
     withheld = np.array([float((config.get("withheldMw") or {}).get(n) or 0.0) for n in names])
     rated = _dense(network, "Generator", "p_max_pu", names) * p_nom
     available = np.clip(rated - withheld, 0.0, None)
-    notes += shared.notes(config, names, rated) + _not_held(network, settings) + _not_offered(rows, names)
+    notes += shared.notes(config, names, rated) + _not_held(network, settings) + _not_offered(rows, names, times)
     unit_zone = np.array([grid.of_bus[str(b)] for b in gens["bus"]], dtype=int)
 
     load = np.zeros((T, Z))
@@ -468,6 +469,7 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
         clearing_weights, stores, firm, voll, unit_zone, available, offers.unit, offers.hour, offers.price, offers.mw,
         demand_zone, demand_hour, demand_price, demand_mw, edges=grid.edges, commitments=commitments, ramps=ramps,
         storages=_storages(network, grid.of_bus, len(parts) == 1, notes) if settings.storage == "cleared" else [], must_run=must_run,
+        times=[str(t) for t in times], zones=grid.names,
     )
     if settings.storage == "rule" and len(network.storage_units):
         names_su = list(network.storage_units.index)
@@ -518,10 +520,14 @@ def _not_held(network: pypsa.Network, settings: AuctionSettings) -> list[str]:
     return out
 
 
-def _not_offered(rows: sheets.AuctionSheets, names: list[str]) -> list[str]:
-    """Rows of generators that are in the model but not in this run (switched off, or outside its bus carriers)."""
+def _not_offered(rows: sheets.AuctionSheets, names: list[str], times: pd.DatetimeIndex) -> list[str]:
+    """Rows of generators that are in the model but not in this run (switched off, or outside its bus carriers), and rows whose time is not in the run."""
     away = sorted({r.generator for r in (*rows.offers, *rows.blocks)} - set(names))
-    return [f"Offers and blocks of {', '.join(away)} are not used: these generators are not in the run."] if away else []
+    out = [f"Offers and blocks of {', '.join(away)} are not used: these generators are not in the run."] if away else []
+    for sheet, found in ((sheets.OFFERS, [(r.generator, r) for r in rows.offers]), (sheets.RESERVES, [(r.unit, r) for r in rows.reserves])):
+        if late := sorted({name for name, r in found if not len(sheets.covered(r, times))}):
+            out.append(f"{sheet}: rows of {', '.join(late)} are not used, because no snapshot of the run is between their from and to.")
+    return out
 
 
 def _settle(network: pypsa.Network, config: dict[str, Any], settings: AuctionSettings, a: engine.Auction, run: _Run, blocks: list[sheets.PlacedBlock],
