@@ -46,6 +46,12 @@ def test_sampling_with_its_values_runs() -> None:
     assert result["runMeta"]["sampling"]["sampledSnapshots"] == 1
 
 
+def test_rolling_switched_on_without_its_window_names_it_once(client: TestClient) -> None:
+    said = client.post("/api/validate", json={"sessionId": SID, "scenario": SCENARIO, "options": {**ALL, "rollingConfig": {"enabled": True}}}).json()["errors"]
+    about = [e for e in said if "window" in e.lower() or e.startswith("Rolling")]
+    assert len(about) == 2 and all("is not given" in e for e in about), said
+
+
 def test_a_chain_without_a_window_is_refused_by_name(client: TestClient) -> None:
     shown = client.post("/api/chain/preview", json={"sessionId": SID, "scenario": SCENARIO, "options": ALL}).json()
     assert shown["canRun"] is False

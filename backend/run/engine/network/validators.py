@@ -478,7 +478,7 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
                 f"Rolling effective horizon: {effective_snapshot_count} snapshots, one window per calendar month, "
                 f"look-ahead {rolling.lookahead_hours:g} h."
             )
-        else:
+        elif any((options.get("rollingConfig") or {}).get(k) not in (None, "") for k in ("horizonHours", "horizonSnapshots")):  # a window not stated is named by the required inputs
             if rolling.horizon_snapshots <= 0:
                 errors.append("Rolling horizon size must be a positive integer.")
             if rolling.overlap_snapshots < 0:
