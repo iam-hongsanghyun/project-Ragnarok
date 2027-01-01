@@ -37,6 +37,8 @@ ENERGY_PART, DEMAND_PART, FIXED_PART, LEVY_PART = "energy", "demand", "fixed", "
 PARTS = (ENERGY_PART, DEMAND_PART, FIXED_PART, LEVY_PART)
 MONTH, LAST_MONTHS, CONTRACTED = "month", "last_months", "contracted"
 BASES = (MONTH, LAST_MONTHS, CONTRACTED)
+OF_TARIFF, OF_METER = "tariff", "meter"
+DEMAND_OF = (OF_TARIFF, OF_METER)
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 #: Column -> what it means (unit in brackets). The screen, the MCP tools and the manual say the same.
@@ -86,6 +88,7 @@ TARIFF_COLUMNS = {
     "to_mwh": "for energy: the tier ends at this quantity of a month [MWh]; blank = no end",
     "price": "currency/MWh for energy, currency/MW/month for demand, currency/month for fixed, a share for levy (0.1 = 10 %)",
     "demand_basis": "for demand, the power that is paid: month (highest power of the month), last_months (the same, and at least a share of the months before) or contracted (one power for the whole run, not below any hour)",
+    "demand_of": "for demand, whose power counts: tariff (bought under the tariff) or meter (all power through the meter: what offers deliver too); blank = tariff",
     "look_back_months": "for last_months: how many months before count",
     "floor_share": "for last_months: share of the highest power of these months that is paid at least [0 to 1]",
     "earlier_peaks": "for last_months: highest power of the months before the run [MW], the oldest first, one for each month of look_back_months; one number stands for all",
@@ -93,7 +96,7 @@ TARIFF_COLUMNS = {
 }
 #: The columns of a tariff line that only some parts use.
 PART_USES = {
-    ENERGY_PART: ("months", "days", "hours", "from_mwh", "to_mwh"), DEMAND_PART: ("months", "days", "hours", "demand_basis", "look_back_months", "floor_share", "earlier_peaks"),
+    ENERGY_PART: ("months", "days", "hours", "from_mwh", "to_mwh"), DEMAND_PART: ("months", "days", "hours", "demand_basis", "demand_of", "look_back_months", "floor_share", "earlier_peaks"),
     FIXED_PART: ("months",), LEVY_PART: ("levy_on",),
 }
 _LOOK_BACK = ("look_back_months", "floor_share", "earlier_peaks")
@@ -203,6 +206,7 @@ class Line:
     from_mwh: float = 0.0
     to_mwh: float | None = None
     demand_basis: str = ""
+    demand_of: str = ""
     look_back_months: int = 0
     floor_share: float = 0.0
     earlier_peaks: tuple[float, ...] = ()
@@ -430,12 +434,12 @@ def _line(row: dict[str, Any], number: int, name: str) -> tuple[Line | None, lis
 
 def _demand(r: _Row) -> dict[str, Any]:
     """The columns of a demand line that say which power is paid."""
-    basis = r.word("demand_basis", BASES)
+    basis, of = r.word("demand_basis", BASES), r.word("demand_of", DEMAND_OF, OF_TARIFF)
     if basis != LAST_MONTHS:
         for column in _LOOK_BACK:
             if basis and not blank(r.row.get(column)):
                 r.wrong(f"{column} is entered, and demand_basis {basis} does not use it. Clear it or choose {LAST_MONTHS}.")
-        return {"demand_basis": basis}
+        return {"demand_basis": basis, "demand_of": of}
     months, share = r.number("look_back_months", needed=True, least=1.0), r.number("floor_share", needed=True, least=0.0, most=1.0)
     if months != int(months):
         r.wrong(f"look_back_months is {months:g}; it must be a whole number.")
@@ -447,7 +451,7 @@ def _demand(r: _Row) -> dict[str, Any]:
         r.wrong(f"earlier_peaks is {stated!r}; it must be numbers of 0 or more [MW], separated by a comma.")
     elif months >= 1 and len(peaks) not in (1, int(months)):
         r.wrong(f"earlier_peaks has {len(peaks)} values; it needs {int(months)}, one for each month of look_back_months, or one number for all.")
-    return {"demand_basis": basis, "look_back_months": int(months), "floor_share": share, "earlier_peaks": tuple(p for p in peaks if p is not None)}
+    return {"demand_basis": basis, "demand_of": of, "look_back_months": int(months), "floor_share": share, "earlier_peaks": tuple(p for p in peaks if p is not None)}
 
 
 def _site(row: dict[str, Any], number: int, buses: Iterable[str]) -> tuple[Site | None, list[Problem]]:

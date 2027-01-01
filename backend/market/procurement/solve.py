@@ -35,7 +35,7 @@ from backend.app.hook_registry.table import use
 
 from .resolve import OfferRun, SiteRun
 from .tables import TARIFFS
-from .tariff import TariffRun
+from .tariff import Drawn, TariffRun
 
 shedding_names = use("utils.shedding_names")
 
@@ -58,7 +58,7 @@ class ProcurementRun:
         self.whole_numbers = False
         #: Site -> the tariff its problem is built with; :mod:`.choice` changes it from one solve to the next.
         self.chosen: dict[str, TariffRun] = {s.site.name: s.tariffs[0] for s in sites if s.tariffs}
-        #: Site -> tariff -> what a solve with it gave: ``cost`` [currency], up to a constant that is the same for all, and ``drawn`` [MW by snapshot].
+        #: Site -> tariff -> what a solve with it gave: ``cost`` [currency], up to a constant that is the same for all, and ``drawn`` (:class:`.tariff.Drawn`).
         self.compared: dict[str, dict[str, dict[str, Any]]] = {}
         self._most: dict[str, np.ndarray] = {}
         for site in sites:
@@ -150,8 +150,11 @@ class ProcurementRun:
                 if tariff is not self.chosen[run.site.name]:
                     if tariff.sells:
                         m.add_constraints(1.0 * of(size, name) <= 0, name=f"procurement_not_chosen_{tariff.name}")
-                elif tariff.sells:
-                    extra += tariff.contribute(m, of(p, name), over_time, self.cost_hours, self._most.get(run.site.name), f"procurement_tariff_{i}")
+                elif tariff.charged:
+                    bought = [of(p, name)] if tariff.sells else []
+                    meter = [*bought, *(of(p, OFFER + x.offer.name) for x in run.offers if x.offer.delivered)]
+                    use = Drawn(bought[0] if bought else None, sum(meter[1:], 1.0 * meter[0]) if meter else None)
+                    extra += tariff.contribute(m, use, over_time, self.cost_hours, self._most.get(run.site.name), f"procurement_tariff_{i}")
         for run in self.sites:
             if run.export is not None:
                 own = self._own_output(run, over_time, of)
@@ -274,9 +277,15 @@ class ProcurementRun:
         return [{"label": "Procurement: output sold on", "value": resale}, {"label": "Procurement: paid and not taken", "value": unused},
                 *({"label": f"Procurement: {label}", "value": value} for label, value in tariff.items())]
 
-    def tariff_bill(self, tariff: TariffRun, drawn: np.ndarray | None = None) -> list[dict[str, Any]]:
-        """The bill of a tariff for the power bought in this solution, or for ``drawn`` [MW by snapshot]."""
-        return tariff.bill(self.power(TARIFF + tariff.name) if drawn is None else drawn, self.cost_hours, self.hours, self.years)
+    def drawn(self, tariff: TariffRun) -> Drawn:
+        """The power drawn in this solution, with ``tariff`` in force."""
+        bought = self.power(TARIFF + tariff.name)
+        site = next(s for s in self.sites if tariff in s.tariffs)
+        return Drawn(bought, sum((self.power(OFFER + x.offer.name) for x in site.offers if x.offer.delivered), bought))
+
+    def tariff_bill(self, tariff: TariffRun, drawn: Drawn | None = None) -> list[dict[str, Any]]:
+        """The bill of a tariff for the power drawn in this solution, or for ``drawn``."""
+        return tariff.bill(self.drawn(tariff) if drawn is None else drawn, self.cost_hours, self.hours, self.years)
 
     # ── the price at which an offer would be taken ───────────────────────────
 

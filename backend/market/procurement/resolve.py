@@ -18,6 +18,8 @@ from .tables import (
     DEMAND_PART,
     ENERGY_PART,
     INDEX,
+    OF_METER,
+    OF_TARIFF,
     SERIES,
     SITES,
     TARIFFS,
@@ -202,8 +204,8 @@ def _tariff(tariff: TariffRun, site: Site, index: pd.Index, hours: np.ndarray, t
     out = []
     if energy and (open_hours := ~np.any([tariff.holds[x.name] for x in energy], axis=0)).any():
         out.append(f"{where}: no energy line holds at {_few(index, open_hours)}. Enter a line for these hours; a price of 0 is a price.")
-    if demand and not energy:
-        out.append(f"{where}: it has a demand charge and no energy line, so nothing is bought under it. Enter an energy line; a price of 0 is a price.")
+    if not energy and any(x.demand_of == OF_TARIFF for x in demand):
+        out.append(f"{where}: it has a demand charge and no energy line, so nothing is bought under it. Enter an energy line (a price of 0 is a price), or demand_of = {OF_METER} to charge the power of the offers.")
     why = "" if not demand else thinned or ("the hours of the model were averaged or thinned out (resampled of the site)" if site.resampled else months.broken(index, hours))
     if why:
         out.append(f"{where}, line {demand[0].name!r}: a demand charge needs every hour of the run, for averaged, sampled or left-out hours hide the highest power: {why}. "

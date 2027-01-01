@@ -17,7 +17,7 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 
-from .solve import TARIFF, ProcurementRun
+from .solve import ProcurementRun
 from .tables import FIXED_PART
 from .tariff import TariffRun
 
@@ -48,7 +48,7 @@ def solve(run: ProcurementRun, solve_kwargs: dict[str, Any]) -> tuple[str, str, 
 
     def keep(site: Any, tariff: TariffRun, good: bool) -> None:
         cost = float(run.n.objective) + sum(_offline(run, t) for t in solved.values()) if good else None
-        run.compared.setdefault(site.site.name, {})[tariff.name] = {"cost": cost, "drawn": run.power(TARIFF + tariff.name) if good else None, "condition": answer[1]}
+        run.compared.setdefault(site.site.name, {})[tariff.name] = {"cost": cost, "drawn": run.drawn(tariff) if good else None, "condition": answer[1]}
 
     good = once(first)
     for site in open_sites:

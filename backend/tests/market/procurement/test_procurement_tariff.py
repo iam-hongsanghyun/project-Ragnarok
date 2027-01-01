@@ -191,3 +191,16 @@ def test_a_demand_charge_needs_every_hour() -> None:
 def test_two_signed_offers_of_a_group_are_refused() -> None:
     row = {"price": 40, "max_mw": 2, "signed": "yes", "choose_one": "deal"}
     assert "at most one offer of the group 'deal'" in refused(over(FIRST[:1], [10], {"offer": "A", **row}, {"offer": "B", **row}, tariff=[TARIFF]))
+
+
+@pytest.mark.parametrize(("of", "taken", "billed"), [({}, 10, 0), ({"demand_of": "meter"}, 10, 10)])
+def test_whose_power_a_demand_charge_counts(of: dict[str, Any], taken: float, billed: float) -> None:
+    """An offer at 51 and a tariff at 50 with 1000 for each MW and month, over January (744 h). Counted on the tariff, 1 MW of the offer costs 744 more and saves
+    1000, so the offer takes all 10 MW. Counted at the meter it saves nothing, so the tariff is used and the charge is paid."""
+    result = solve(over(FIRST[:1], [10], {"offer": "A", "price": 51, "max_mw": 20}, tariff=[TARIFF, {**DEMAND, **of}]))
+    site = site_of(result)
+    by_tariff = not of
+    close([site["offers"][0]["mw"], site["demand"][0]["billedMw"]], [taken if by_tariff else 0, billed])
+    close([site["total"], result["runMeta"]["totalCost"]], [10 * 51 * JAN if by_tariff else 10 * 50 * JAN + 10_000] * 2)
+    assert site["demand"][0]["of"] == (of.get("demand_of") or "tariff")
+    assert any(("does not count" if by_tariff else "that of the offers included") in n for n in result["procurement"]["notes"])

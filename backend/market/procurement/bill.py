@@ -9,7 +9,7 @@ from backend.app.hook_registry.table import use
 
 from .resolve import OfferRun, SiteRun
 from .solve import EXPORT, OFFER, TARIFF, ProcurementRun
-from .tables import CAP, COLLAR, CONTRACTED, DEMAND_PART, FIXED, FLOOR, FOLLOWS, LAST_MONTHS
+from .tables import CAP, COLLAR, CONTRACTED, DEMAND_PART, FIXED, FLOOR, FOLLOWS, LAST_MONTHS, OF_METER, OF_TARIFF
 
 fixed_cost_table = use("results_engine.fixed_cost_table")
 fixed_cost_of = use("results_engine.fixed_cost_of")
@@ -26,10 +26,14 @@ DEFINITION = (
 PRICES_GIVEN = "Prices are taken as given: the purchases of the site do not change them."
 NO_DEMAND_CHARGE = "No demand charge is entered, so lowering the highest power drawn saves nothing in this run."
 DEMAND = (
-    "A demand charge is taken on the power bought under the tariff; power from an offer does not count. A month that is only partly in the run is charged for that part: "
+    "A month that is only partly in the run is charged for that part of a demand charge: "
     "the hours of the run in the month over the hours of the month.",
     "The run knows every hour before it comes, so a battery lowers the highest power by more than it can in operation.",
 )
+DEMAND_COUNTS = {
+    OF_TARIFF: "is taken on the power bought under the tariff; power from an offer does not count (demand_of = tariff).",
+    OF_METER: "is taken on all power through the meter, that of the offers included (demand_of = meter).",
+}
 AFTER_THE_RUN = "A peak near the end of the run also raises what is paid in the months after it. That is not in this run."
 COMPARED = ("Each tariff was solved again with the best purchases and equipment under it, not only billed on the same use. So the difference between two totals is what the choice of the tariff is worth.")
 RISING = "The price of the tiers rises with the quantity, so they fill in order by themselves and need no whole numbers."
@@ -110,8 +114,8 @@ def _demand(run: ProcurementRun, site: SiteRun) -> list[dict[str, Any]]:
     tariff = run.chosen.get(site.site.name)
     if tariff is None:
         return []
-    drawn, times = run.power(TARIFF + tariff.name), run.n.snapshots
-    return [{**row, "peakAt": None if row["peakAt"] is None else str(times[row["peakAt"]])} for x in tariff.part(DEMAND_PART) for row in tariff.billed(x, drawn)]
+    drawn, times = run.drawn(tariff), run.n.snapshots
+    return [{**row, "peakAt": None if row["peakAt"] is None else str(times[row["peakAt"]])} for x in tariff.part(DEMAND_PART) for row in tariff.billed(x, drawn.of(x))]
 
 
 def _tariffs(run: ProcurementRun, site: SiteRun, total: float) -> list[dict[str, Any]]:
@@ -201,7 +205,8 @@ def results(run: ProcurementRun) -> dict[str, Any]:
     step = float((times[1] - times[0]).total_seconds() / 3600) if len(times) > 1 and hasattr(times[0], "timestamp") else None
     sites = [_site(run, s) for s in run.sites]
     lines = [x for t in run.chosen.values() for x in t.part(DEMAND_PART)]
-    notes = [*(DEMAND if lines else (NO_DEMAND_CHARGE,)), PRICES_GIVEN]
+    notes = [f"The demand charge {', '.join(f'{x.tariff} {x.name}' for x in lines if x.demand_of == of)} {said}" for of, said in DEMAND_COUNTS.items() if any(x.demand_of == of for x in lines)]
+    notes += [*(DEMAND if lines else (NO_DEMAND_CHARGE,)), PRICES_GIVEN]
     tiered = [t for s in run.sites for t in s.tariffs if t.stacks()]
     if tiered:
         notes.append(FALLING if any(t.falling() for t in tiered) else RISING)

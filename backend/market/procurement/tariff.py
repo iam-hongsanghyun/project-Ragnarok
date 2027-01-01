@@ -1,7 +1,7 @@
 r"""A tariff on the snapshots of a run: what it costs for a given use, and the same rules in the problem.
 
 Algorithm:
-    Demand line, P_m the power that is paid in month m:
+    Demand line, P_m the power that is paid in month m (with demand_of = meter, i + sum of q of the offers takes the place of i):
     $$ M_m = \max_{t \in m \cap l} i_t, \qquad P_m = M_m \;(\text{month}), \qquad P_m = \max\big(M_m,\; \rho \max_{m-n \le m' < m} M_{m'}\big) \;(\text{last months}), \qquad
        P_m = \max_{t \in l} i_t \;(\text{contracted}) $$
     $$ C = \kappa \sum_m s_m P_m $$
@@ -15,7 +15,7 @@ Algorithm:
     $$ C = r \sum_{l \in L} C_l $$
     ASCII: C = r * sum of the cost of the lines
 
-    i: power bought under the tariff [MW]; kappa: price [currency/MW/month]; rho: floor_share; n: look_back_months; s: part of the month in the run
+    i: power bought under the tariff, q: power taken from an offer [MW]; kappa: price [currency/MW/month]; rho: floor_share; n: look_back_months; s: part of the month in the run
     (:mod:`.months`); tau: price of a tier [currency/MWh]. Peaks of months before the run are ``earlier_peaks``.
 
     The share rho counts the power that was drawn, not the power that was paid, so a peak falls out after n months.
@@ -29,13 +29,34 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import pairwise
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
 from . import terms
 from .months import Month
-from .tables import CONTRACTED, DEMAND_PART, ENERGY_PART, FIXED_PART, LAST_MONTHS, LEVY_PART, Line, tier_stacks
+from .tables import (
+    CONTRACTED,
+    DEMAND_PART,
+    ENERGY_PART,
+    FIXED_PART,
+    LAST_MONTHS,
+    LEVY_PART,
+    OF_METER,
+    Line,
+    tier_stacks,
+)
+
+
+class Drawn(NamedTuple):
+    """Power that is drawn [MW by snapshot], as numbers or as expressions of the problem."""
+
+    tariff: Any  #: bought under the tariff
+    meter: Any  #: all power through the meter: the tariff and what offers deliver
+
+    def of(self, line: Line) -> Any:
+        """The power a demand line counts."""
+        return self.meter if line.demand_of == OF_METER else self.tariff
 
 
 @dataclass
@@ -59,6 +80,11 @@ class TariffRun:
     def sells(self) -> bool:
         """Whether power can be bought under it."""
         return bool(self.part(ENERGY_PART))
+
+    @property
+    def charged(self) -> bool:
+        """Whether it costs anything beyond its price by hour and its fixed part."""
+        return self.sells or bool(self.part(DEMAND_PART))
 
     # ── levies ───────────────────────────────────────────────────────────────
 
@@ -112,7 +138,7 @@ class TariffRun:
                 floor, of = max(before, default=(0.0, ""))
                 if line.floor_share * floor > peak:
                     paid, because = line.floor_share * floor, f"{line.floor_share:g} of {of}"
-            out.append({"line": line.name, "basis": line.demand_basis, "month": m.label, "share": m.share, "peakMw": peak, "peakAt": when, "billedMw": paid, "because": because,
+            out.append({"line": line.name, "basis": line.demand_basis, "of": line.demand_of, "month": m.label, "share": m.share, "peakMw": peak, "peakAt": when, "billedMw": paid, "because": because,
                         "cost": line.price * m.share * paid})
         return out
 
@@ -126,8 +152,9 @@ class TariffRun:
         inside = [(peaks[c], c) for c in peaks if month.count - line.look_back_months <= c < month.count]
         return [(p, f"{p:g} MW in {c // 12}-{c % 12 + 1:02d}") for p, c in [*self._earlier(line, month), *inside]]
 
-    def bill(self, drawn: np.ndarray, cost_hours: np.ndarray, hours: np.ndarray, years: float) -> list[dict[str, Any]]:
-        """The bill line by line for the power ``drawn`` [MW by snapshot]."""
+    def bill(self, use: Drawn, cost_hours: np.ndarray, hours: np.ndarray, years: float) -> list[dict[str, Any]]:
+        """The bill line by line for the power ``use`` [MW by snapshot]."""
+        drawn = use.tariff
         out: list[dict[str, Any]] = []
         costs: dict[str, float] = {}
 
@@ -143,7 +170,7 @@ class TariffRun:
                 else:
                     add(x, float((hours * self.holds[x.name]) @ drawn), "MWh", x.price * float((cost_hours * self.holds[x.name]) @ drawn))
             elif x.part == DEMAND_PART:
-                rows = self.billed(x, drawn)
+                rows = self.billed(x, use.of(x))
                 add(x, sum(r["billedMw"] * r["share"] for r in rows), "MW month", sum(r["cost"] for r in rows))
             elif x.part == FIXED_PART:
                 add(x, years * len(x.months), "month", years * terms.fixed_per_year(x))
@@ -169,14 +196,15 @@ class TariffRun:
         """Whether a tier is cheaper than the one below it, which needs whole numbers."""
         return any(b.price * self.factor(b) < a.price * self.factor(a) for _, stack, _ in self.stacks() for a, b in pairwise(stack))
 
-    def contribute(self, m: Any, drawn: Any, over_time: Callable[[np.ndarray], Any], cost_hours: np.ndarray, most_drawn: np.ndarray | None, prefix: str) -> list[Any]:
+    def contribute(self, m: Any, use: Drawn, over_time: Callable[[np.ndarray], Any], cost_hours: np.ndarray, most_drawn: np.ndarray | None, prefix: str) -> list[Any]:
         """Add the tiers and the demand charge to the model ``m``; returns their terms of the objective.
 
         Args:
-            drawn: variable of the power bought under the tariff.
+            use: the power drawn, as expressions of the problem.
             most_drawn: the most it can be [MW by snapshot]; needed where the price of a tier falls.
         """
         extra: list[Any] = []
+        drawn = use.tariff
         for i, (month, stack, at) in enumerate(self.stacks()):
             prices = [x.price * self.factor(x) for x in stack]
             falls = any(b < a for a, b in pairwise(prices))
@@ -194,12 +222,12 @@ class TariffRun:
                 extra.append(prices[j] * q)
             m.add_constraints((drawn * over_time(cost_hours * at)).sum() - sum(quantities[1:], 1.0 * quantities[0]) == 0, name=f"{prefix}_tiers_{i}")
         for i, x in enumerate(self.part(DEMAND_PART)):
-            extra += self._demand(m, x, drawn, f"{prefix}_demand_{i}")
+            extra += self._demand(m, x, use.of(x), f"{prefix}_demand_{i}")
         return extra
 
     def _demand(self, m: Any, line: Line, drawn: Any, prefix: str) -> list[Any]:
         price, paid_in = line.price * self.factor(line), [x for x in self.months if x.number in line.months]
-        if not paid_in:
+        if not paid_in or drawn is None:  # nothing comes through the meter
             return []
 
         def not_below(variable: Any, at: np.ndarray, name: str) -> None:
