@@ -440,3 +440,16 @@ def test_2_maintenance_that_cannot_be_placed_is_refused_at_submission(desk: Desk
         desk.store(model)
         for said in (desk.submit(options), desk.dry_run(options)):
             assert said.status_code == 400 and word in said.json()["detail"], said.text
+
+
+def test_2_a_conversion_refuses_a_size_below_zero_and_a_fuel_price_it_has_no_use_for(desk: Desk) -> None:
+    desk.store(one_day())
+    for body, word in (({"pNom": -1, "values": {"efficiency": 3}}, "pNom"), ({"pNom": 1, "values": {"efficiency": 3, "fuelCost": 2}}, "no fuelCost")):
+        said = desk.post("/api/build/conversion", templateId="heat_pump", **body)
+        assert said.status_code == 400 and word in said.json()["detail"], said.text
+
+
+def test_2_an_adjustment_says_which_line_had_nothing_to_act_on(desk: Desk) -> None:
+    desk.store(one_day())
+    line = {"sheet": "generators", "attribute": "p_nom", "action": "multiply", "amount": 100, "filters": [{"column": "name", "value": "zz"}]}
+    assert "no row of generators matches" in desk.post("/api/forge/adjust", adjustments=[line], apply=True).json()["notes"][0]
