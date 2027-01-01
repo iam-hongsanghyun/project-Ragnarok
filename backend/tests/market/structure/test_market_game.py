@@ -286,9 +286,10 @@ def test_a_day_of_a_stored_run_is_played_and_the_run_stays(client: TestClient, m
     GameStore(game).set(stop=True)
     assert game_worker.work(game) == "stopped"
     assert client.get(f"/api/market/games/{game}").json()["done"] == 0
-    monkeypatch.undo()
+    monkeypatch.undo()  # with it the switch that conftest takes as on, so the project states it
     monkeypatch.setattr(session_store, "SESSION_DIR", store.path.parents[1] / "sessions")
     monkeypatch.setenv("RAGNAROK_DATA_DIR", str(store.path.parents[1]))
+    model_store.set_app_state(SID, {"project_ragnarok_settings": '{"showExperimental": true}'}, replace=False)
     assert client.post(f"/api/market/games/{game}/continue").status_code == 200
     until = time.time() + 110
     while (now := client.get(f"/api/market/games/{game}").json())["status"] in ("starting", "running") and time.time() < until:

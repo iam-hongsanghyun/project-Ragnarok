@@ -23,6 +23,7 @@ from .store import RunError, RunStore, result_tables
 events_bus = use("events.events_bus")
 mago_gate = use("project_settings.mago_gate")
 model_store = use("session.model_store")
+refuse_while_off = use("options.refuse_while_off")
 default_page_size = use("session.default_page_size")
 app_state = use("project_settings.app_state")
 
@@ -126,6 +127,7 @@ def _require_mago_if_used(settings: dict[str, Any]) -> None:
 @router.post("/check")
 def check(body: CheckRequest) -> dict[str, Any]:
     """Everything that would stop a run, and remarks. Nothing is changed."""
+    refuse_while_off(body.sessionId, "actor-market-stages")
     now = _settings(body.sessionId, body.settings)
     _require_mago_if_used(now)
     sheets = _sheets(body.sessionId)
@@ -141,6 +143,7 @@ def list_runs() -> dict[str, Any]:
 def start_run(body: StartRequest) -> dict[str, Any]:
     """Start a run on a copy of the model and settings as they are now. With ``policies`` one run for each set, one after the other: the answer is the
     first, and ``together`` names all."""
+    refuse_while_off(body.sessionId, "actor-market-stages")
     now = _settings(body.sessionId, body.settings)
     _require_mago_if_used(now)
     sheets = _sheets(body.sessionId)
@@ -166,6 +169,7 @@ def stop_run(run: str) -> dict[str, Any]:
 
 @router.post("/runs/{run}/continue")
 def continue_run(run: str) -> dict[str, Any]:
+    refuse_while_off(_answer(lambda: jobs.describe(run))["session"], "actor-market-stages")
     return _answer(lambda: jobs.go_on(run))
 
 

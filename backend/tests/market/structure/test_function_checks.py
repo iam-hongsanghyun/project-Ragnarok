@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pytest
+from fastapi.testclient import TestClient
 
 from backend.app.exchange import Tables
 from backend.app.hook_registry import module_hooks as mh
@@ -546,3 +547,16 @@ def test_day_ahead_refuses_an_unknown_carrier_and_reserve_says_when_it_cannot_be
 
     g = ORDINARY_OF["stochastic"]
     assert "cannot be combined with stochastic" in refused(dry_run, model(g.unit, g.hours, **g.sheets), **g.options, reserveConfig=reserve)
+
+
+def test_the_actor_market_does_not_start_while_the_experimental_functions_are_off(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from backend.app.main import app
+
+    monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
+    sid, app_client = "test-market-switch", TestClient(app)
+    model_store.save_model(sid, project(), filename="case.xlsx", scenario_name="")
+    model_store.set_app_state(sid, {"project_ragnarok_settings": '{"showExperimental": false}'}, replace=False)
+    for path, body in (("check", {"settings": SETTINGS}), ("runs", {"settings": SETTINGS}), ("dispatch", {"day": "2030-01-01"}), ("price-outlook", {"year": 2030}),
+                       ("baseline/decide", {"way": "yearly", "year": 2030})):
+        answer = app_client.post(f"/api/market/{path}", json={"sessionId": sid, **body})
+        assert answer.status_code == 400 and answer.json()["detail"].startswith("Actor market is an experimental function, and they are off in this project."), path

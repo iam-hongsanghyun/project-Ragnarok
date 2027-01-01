@@ -19,6 +19,7 @@ from .figures import figures
 from .remarks import remarks
 
 model_store = use("session.model_store")
+refuse_while_off = use("options.refuse_while_off")
 refuse_unknown_tables = use("exchange.refuse_unknown_tables")
 refuse_unknown_set = use("support.refuse_unknown_set")
 ExchangeError = use("exchange.ExchangeError")
@@ -60,6 +61,7 @@ def _projects(tables: Tables, step: Row, found: OutlookFound) -> tuple[list[Row]
 @router.post("")
 def price_outlook(req: OutlookRequest) -> dict[str, Any]:
     """Dispatch the years ahead at cost and give prices, who sets them, what each technology sells, and what the projects can expect."""
+    refuse_while_off(req.sessionId, "actor-market-stages")
     begun = time.perf_counter()
     model = model_store.load_full_model(req.sessionId) or {}
     if not model and not req.tables:

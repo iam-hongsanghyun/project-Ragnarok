@@ -543,6 +543,7 @@ TABLE: dict[str, str] = {
     "network_engine.to_workbook": "backend.run.engine.network.network_ops:to_workbook",
     "network_engine.validate_model": "backend.run.engine.network:validate_model",
     "options.RunOption": "backend.run.queue.options.reference:RunOption",
+    "options.refuse_while_off": "backend.run.queue.options.experimental_use:refuse_while_off",
     "options.experimental_problem": "backend.run.queue.options.experimental_use:experimental_problem",
     "options.guards": "backend.run.queue.options.guards",
     "options.reference": "backend.run.queue.options.reference",

@@ -37,7 +37,15 @@ async def set_carbon_price(scenario_id: str, price: float, schedule: list[dict[s
         fields["carbonPriceSchedule"] = schedule
     if _needs_confirm(cheap=True) and not confirm:
         return _preview(f"Set the carbon price of scenario {scenario_id!r}.", {"scenario_id": scenario_id, "fields": fields})
-    return await get_client().save_scenario(scenario_id, fields, activate=False)
+    client = get_client()
+    there = {r.get("id") for r in (await client.list_scenarios()).get("scenarios") or []}
+    before = (await client.get_scenario(scenario_id))["scenario"] if scenario_id in there else {}
+    saved = await client.save_scenario(scenario_id, fields, activate=False)
+    notes = [f"Saved in the scenario {scenario_id!r} only: submit_scenario runs it. submit_solve and the screen use the live carbon price, which this does not change; "
+             "set_run_settings with carbonPrice sets that one."]
+    if before and all(before.get(k) == saved["scenario"].get(k) for k in fields):
+        notes.insert(0, f"The scenario {scenario_id!r} has this carbon price already, so nothing changes.")
+    return {**saved, "notes": notes}
 
 
 LIBRARY_SHEET = "RAGNAROK_CarbonSchedules"

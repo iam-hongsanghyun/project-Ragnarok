@@ -252,3 +252,11 @@ def test_a_trial_refuses_a_policy_set_or_a_sheet_there_is_not() -> None:
         asyncio.run(market_price_outlook.get_price_outlook(YEAR, policy="K", tables={"RAGNAROK_SimOutlookDays": [{"weight": 1}]}))
     again = asyncio.run(market_rules.set_market_rule("offer_rule", "cost", confirm=True))
     assert again["status"] == "unchanged" and "says this already" in again["notes"][0]
+
+
+def test_the_carbon_price_of_a_scenario_says_which_run_has_it() -> None:
+    """The price of a saved scenario is not the live one, which submit_solve takes; stated twice, the answer says it is there already."""
+    load(model())
+    first, again = (asyncio.run(carbon_pricing.set_carbon_price("taxed", 30.0, confirm=True))["notes"] for _ in range(2))
+    assert len(first) == 1 and "submit_solve and the screen use the live carbon price" in first[0]
+    assert again == ["The scenario 'taxed' has this carbon price already, so nothing changes.", *first]
