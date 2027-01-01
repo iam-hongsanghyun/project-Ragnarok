@@ -19,7 +19,7 @@ from __future__ import annotations
 import functools
 import inspect
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -242,10 +242,8 @@ async def _solve_uses(client: Any, given: dict[str, Any]) -> list[tuple[str, lis
     """What the run would use. One that names its choice is without the saved switches that the choice has off, as ``list_run_choices`` says."""
     saved = await read_saved_run_options(client)
     if choice := given.get("run_choice"):
-        try:
+        with suppress(RagnarokAPIError):  # no choice of the list: the tool gives the reason of the app
             saved |= (await client.list_run_choices(choice.get("solve"), choice.get("with")))["options"]
-        except RagnarokAPIError:
-            pass  # no choice of the list: the tool gives the reason of the app
     return [("", experimental_run_uses(given.get("options"), saved))]
 
 
