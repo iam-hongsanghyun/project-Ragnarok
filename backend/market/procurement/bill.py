@@ -13,7 +13,7 @@ import pandas as pd
 
 from backend.app.hook_registry.table import use
 
-from . import figures
+from . import figures, grid
 from .flows import load
 from .resolve import OfferRun, SiteRun
 from .solve import EXPORT, OFFER, TARIFF, ProcurementRun
@@ -55,7 +55,8 @@ YEARS = (
     "Each year pays only for the hours that are modelled of it, as in a run of one year: yearly amounts for that part of a year, monthly ones for that part of a month.",
     "The months are counted through: the months before January of a year are the last ones of the modelled year before it, so a peak of December still counts then.",
 )
-PRICES_GIVEN = "Prices are taken as given: the purchases of the site do not change them."
+PRICES_GIVEN = "Prices are taken as given: the purchases of the site do not change them. Where a buyer is large enough to change the price, Market > Procurement > Price loop solves the grid and the site in turns."
+PRICES_OF_GRID = "The market price is that of the grid run {run}, in which the site draws what it did in the pass before. Within this run it is taken as given: the plan never counts on lowering the price by drawing less."
 NO_DEMAND_CHARGE = "No demand charge is entered, so lowering the highest power drawn saves nothing in this run."
 DEMAND = (
     "A month that is only partly in the run is charged for that part of a demand charge: "
@@ -473,7 +474,7 @@ def results(run: ProcurementRun) -> dict[str, Any]:
     sites = [{**_site(run, s), "compared": _change(run, s)} for s in run.sites]
     lines = [x for t in run.chosen.values() for x in t.part(DEMAND_PART)]
     notes = [f"The demand charge {', '.join(f'{x.tariff} {x.name}' for x in lines if x.demand_of == of)} {said}" for of, said in DEMAND_COUNTS.items() if any(x.demand_of == of for x in lines)]
-    notes += [*(DEMAND if lines else (NO_DEMAND_CHARGE,)), PRICES_GIVEN]
+    notes += [*(DEMAND if lines else (NO_DEMAND_CHARGE,)), PRICES_OF_GRID.format(run=run.grid[0]) if run.grid else PRICES_GIVEN]
     tiered = [t for s in run.sites for t in s.tariffs if t.tiered]
     if tiered:
         notes.append(FALLING if any(t.falling() for t in tiered) else RISING)
@@ -509,4 +510,7 @@ def results(run: ProcurementRun) -> dict[str, Any]:
         "hours": float(steps.sum()), "years": sum(y.share for y in run.axis.years), "stepHours": step,
         "wholeNumbers": run.whole_numbers, "notes": notes, "risk": run.risk_found,
     }
+    if run.grid:
+        block["market"] = grid.market(run, *run.grid)
+        block["notes"] = [*notes, *block["market"].pop("notes")]
     return {**block, "table": figures.table(block)}

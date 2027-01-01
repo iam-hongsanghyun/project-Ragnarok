@@ -6,6 +6,8 @@
 * ``POST /api/procurement/rows`` - set or delete rows of a table
 * ``POST /api/procurement/series`` - set or delete a series of prices or output
 * ``GET  /api/procurement/compare`` - stored runs of a site side by side
+* ``POST /api/procurement/loop`` - write the price loop (grid and site in turns) into the Flow of the project; ``POST /api/flow/run`` runs it
+* ``GET  /api/procurement/loop`` - its passes, and how it ended
 
 A run with ``options.procurementConfig.enabled`` solves the site; its result is the block ``procurement``.
 """
@@ -19,7 +21,7 @@ from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
 
-from . import edit, figures, resolve, site
+from . import edit, figures, loop, resolve, site
 from .hooks import is_on
 from .tables import COLUMNS, SERIES
 
@@ -27,9 +29,25 @@ model_store = use("session.model_store")
 load_system_defaults = use("project_settings.load_system_defaults")
 run_settings = use("scenarios.run_settings")
 run_store = use("history.run_store")
+register_options = use("options.register_options")
+RunOption = use("options.RunOption")
 run_currency = use("utils.currency")
 
 router = APIRouter(tags=["procurement"])
+
+_GRID = "options.procurementGridConfig"
+_READER = "backend/market/procurement/grid.py"
+register_options([
+    RunOption(_GRID, "object", "The grid side of the price loop of Procurement: the whole model with each site of RAGNAROK_BuySites as one load at its meter. Result key procurementGrid. "
+              "The Flow of POST /api/procurement/loop sets it.", None, reader=_READER, source="api", group="procurementGridConfig"),
+    *(RunOption(f"{_GRID}.{name}", kind, said, None, unit, reader=_READER, source="api", group="procurementGridConfig") for name, kind, unit, said in (
+        ("enabled", "boolean", None, "Solve the grid with the sites as loads. Not with procurementConfig.enabled."),
+        ("siteRun", "string", None, "A stored run of the site at the price of a grid run: the load is what it drew. Blank = the present load of the site."),
+        ("beforeRun", "string", None, "The grid run before this one, for the change of the price and for damping."),
+        ("damping", "number", "-", "Share of the way from the load of beforeRun to the new draw: load = before + damping x (draw - before). Above 0, at most 1. Blank = 1."),
+        ("applied", "object", None, "Filled in by the backend at submit time (how the sites were put in as loads); do not send."),
+    )),
+])
 
 
 def _model(session_id: str, whole: bool = False) -> dict[str, Any]:
@@ -166,6 +184,35 @@ def procurement_compare(runs: str) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Give at least 2 runs.")
     try:
         return figures.compare([case_of(n) for n in names])
+    except ValueError as exc:
+        raise _bad(exc) from exc
+
+
+class PriceLoop(BaseModel):
+    """The stop rule of the loop. ``tolerance``: largest change of price and draw, a share of their size [-]; ``damping``: share of the way to the new draw that a pass goes [-], blank = all of it."""
+
+    sessionId: str = "default"
+    tolerance: float | None = None
+    maxIterations: int | None = None
+    damping: float | None = None
+
+
+@router.post("/api/procurement/loop")
+def procurement_set_loop(body: PriceLoop) -> dict[str, Any]:
+    """Write the loop into the Flow of the project, beside its other boxes. Nothing is solved."""
+    _model(body.sessionId)
+    try:
+        loop.set_up(body.sessionId, tolerance=body.tolerance, most=body.maxIterations, damping=body.damping)
+        return loop.read(body.sessionId)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+
+
+@router.get("/api/procurement/loop")
+def procurement_loop(session_id: str = "default") -> dict[str, Any]:
+    """The passes of the loop: price, draw, cost and change of each, and how it ended."""
+    try:
+        return loop.read(session_id)
     except ValueError as exc:
         raise _bad(exc) from exc
 

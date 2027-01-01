@@ -74,7 +74,7 @@ _EPS = 1e-9
 _REFUSED = {
     "pathwayConfig": "multi-year pathway", "stochasticConfig": "stochastic", "samplingConfig": "sampled blocks",
     "securityConstrainedConfig": "security-constrained (N-1)", "powerFlowConfig": "power flow", "marketSimConfig": "market simulation",
-    "contingencyConfig": "contingency", "mgaConfig": "MGA", "procurementConfig": "procurement of a site",
+    "contingencyConfig": "contingency", "mgaConfig": "MGA", "procurementConfig": "procurement of a site", "procurementGridConfig": "the grid run of a price loop",
 }
 #: Studies on a finished result. A coarse MT result is not what they are for.
 _SKIPPED = (
