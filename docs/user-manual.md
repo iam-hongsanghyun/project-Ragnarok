@@ -117,6 +117,12 @@ click elsewhere or Escape closes it. The function you are in stands beside the n
 "Market: Policy → Carbon". The arrow keys and Enter work too. A function with several items lists them at the side of the page or
 above it, and opens the one that was open last.
 
+An item whose inputs differ in meaning has **sub-tabs** at the top of the page, for example *Storage*, *Costs*, *Market prices* and *Sizes*. The switch *Mode* stays above them. A sub-tab with a **!** holds an input that is
+missing or wrong, or something not saved yet: point at the mark to read what it is. The open sub-tab is saved in the project.
+
+뜻이 다른 입력이 모인 항목은 화면 위쪽에 **하위 탭**이 있습니다. 예: *Storage*, *Costs*, *Market prices*, *Sizes*. *Mode* 스위치는 항상 그 위에 보입니다. **!** 표시가 있는 하위 탭에는 빠졌거나 잘못된 입력, 또는 아직 저장하지 않은 내용이 있습니다. 표시에
+마우스를 올리면 이유가 나옵니다. 열어 둔 하위 탭은 프로젝트에 저장됩니다.
+
 | Menu | Part | Functions |
 |---|---|---|
 | File | | Files (open, save, import, export), Log (what is applied to each part, and every edit) |
@@ -597,7 +603,7 @@ PyPSA carries storage, dispatch and commitment from one window to the next, so r
 Rolling horizon **refuses cyclic storage** (end = start inside a window contradicts the carried state): press **Make non-cyclic for rolling**
 (or `POST /api/model/make-noncyclic`) to write the flags into the workbook.
 
-A rolling-horizon timeline diagram below the inputs shows each window's start
+A rolling-horizon timeline below the inputs of the sub-tab *Windows* shows each window's start
 and end timestamps, with overlap regions highlighted. The summary line displays
 total windows, horizon length, and step size.
 
@@ -725,7 +731,7 @@ comparison existed have no table of plans.
 
 #### Economic retirement
 
-*Component → Generation, Renewables or Storage → Retirement*. Each shows its own units and may state its own values; the common values, for all three, are at the foot of each. The run chooses how much of an existing unit is kept, between 0 and today's `p_nom`. It works in a single run and in a chain with LT.
+*Component → Generation, Renewables or Storage → Retirement*. Each shows its own units and may state its own values; the common values, for all three, are in the sub-tab *Common values* of each. The run chooses how much of an existing unit is kept, between 0 and today's `p_nom`. It works in a single run and in a chain with LT.
 
 1. Give each unit its yearly fixed cost of staying open in the column `fom_cost` (currency per MW and year; the older `retirement_fixed_cost` is read where that is blank or 0). A unit without it cannot retire.
 2. Say which units may retire: all with a stated cost, by rule (sheet, column, values), or one by one with the column `can_retire` (true or false).
@@ -945,7 +951,7 @@ Settings for the optimisation step.
 | Auto-scale objective | Off, On | On | Scales the objective before the solve. It can speed up simplex. |
 | Fixed limits as bounds | Off, On | Off | Saves solver memory on large models: the output limits of units with a fixed capacity go to HiGHS as simple bounds instead of separate constraints. On one full-year model peak memory fell from 19.2 to 10.7 GB with the same results; the solve is not faster. Where several solutions cost the same, the solver may return a different one. Applies to a single LP solve; rolling, pathway, stochastic, N-1, two-stage, iterative expansion and unit-commitment (integer) runs ignore it. |
 
-**Advanced (n.optimize)** is collapsed by default. It holds:
+The sub-tab **Advanced** holds:
 
 - **Solver**: the solvers installed in the backend environment. HiGHS is the default.
   **TZ-HiGHS (faster HiPO)** is TransitionZero's fork of HiGHS for large energy-system models. It is listed once it is
@@ -953,10 +959,11 @@ Settings for the optimisation step.
   **HiPO** as the method to benefit. It is a research prototype and can need more memory than HiGHS; results should match
   HiGHS within solver tolerances. The run's notes and its History chip say which build solved it.
 - **Committable big-M (MW)** and **Cycle basis method** (`bfs-refined` or `paton`).
-- **Piecewise formulation**: how PyPSA formulates each piecewise curve (see above).
 - **Transmission losses**: secant-based line and link losses. This adds constraints per branch.
 - **Linearised unit commitment**: relaxes committable binaries to an LP.
 - **Compute infeasibilities (IIS)**: on an infeasible solve, appends the solver's IIS. Gurobi and Xpress only.
+
+The sub-tab **Piecewise costs** holds the **Piecewise formulation**: how PyPSA formulates each piecewise curve (see above).
 
 #### Power flow
 
@@ -2037,7 +2044,7 @@ A solar-heavy single bus over three summer days (the middle one overcast): 700 M
 - **Standing loss** — a per-hour fraction of the stock (`standing_loss` 0.01 is 21.4 % a day).
 - **State-of-charge edges** — non-cyclic with initial energy is free energy; short cyclic windows forbid carrying energy;
   rolling horizon carries a soft **terminal state of charge** on its last window (default off; **Structure > Horizon > Rolling horizon >
-  Terminal SOC target**, with its penalty beside it; `rollingConfig.terminalSoc` and `terminalSocPenalty` in the API/MCP).
+  Storage at the end > Terminal SOC target**, with its penalty beside it; `rollingConfig.terminalSoc` and `terminalSocPenalty` in the API/MCP).
 - **What a battery earns** — **Results > Analysis > Company > ESS business case** is a price-taker sweep on the base run's prices
   (equivalent full cycles, throughput, average charge and discharge price, spread, NPV/IRR); inside the model the same
   battery earns less at the prices it makes and saves the system something in between. Storage energy-balance duals are in

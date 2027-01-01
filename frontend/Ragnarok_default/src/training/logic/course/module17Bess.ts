@@ -660,8 +660,8 @@ export const MODULE_17_BESS: TutorialStep[] = [
 
       'It is a soft constraint and it is only on the LAST window. The earlier windows still empty the battery, '
       + 'and the target is the battery\'s state_of_charge_initial — a battery that starts empty has no target to '
-      + 'return to. The option is `rollingConfig.terminalSoc` (API, MCP and Structure → Horizon → Rolling horizon → Terminal '
-      + 'SOC target), it is OFF unless you turn it on, and the run notes declare it when it is on.',
+      + 'return to. The option is `rollingConfig.terminalSoc` (API, MCP and Structure → Horizon → Rolling horizon → '
+      + 'Storage at the end → Terminal SOC target), it is OFF unless you turn it on, and the run notes declare it when it is on.',
 
       'The numbers show what it does. Three 24-hour windows over the battery, non-cyclic, starting with 200 '
       + 'MWh: with the terminal target on the run ends with 200.0 MWh and costs 875,602; with it off (the '
@@ -670,8 +670,8 @@ export const MODULE_17_BESS: TutorialStep[] = [
     ],
     explain: [
       'Build → Storage. Set `cyclic_state_of_charge` to false (or press "Make non-cyclic for rolling" in the '
-      + 'Rolling horizon section) and `state_of_charge_initial` to 200 in the form on the right. Structure → Horizon → Rolling horizon: turn it On. Its fields are blank until you enter them: set '
-      + 'Overlap 0 first and then Chunks 3, and turn Terminal SOC target On. The summary line should read 3 '
+      + 'sub-tab Storage at the end of Rolling horizon) and `state_of_charge_initial` to 200 in the form on the right. Structure → Horizon → Rolling horizon: turn it On. Its fields are blank until you enter them: set '
+      + 'Overlap 0 first and then Chunks 3, and turn Terminal SOC target (sub-tab Storage at the end) On. The summary line should read 3 '
       + 'windows, horizon 24h, step 24h, over 72 snapshots of 1h. Run.',
 
       'Total cost 875,602. Open the state-of-charge chart: it falls to 0 at the end of day 1 and day 2 — '
@@ -698,6 +698,12 @@ export const MODULE_17_BESS: TutorialStep[] = [
           + 'empty the battery less.',
       },
       {
+        selector: '[data-section-tab="rolling.storage"]',
+        title: 'Storage at the end',
+        tab: 'structure/horizon',
+        note: 'With Mode on, this sub-tab holds the terminal state of charge, its penalty and the step that makes storage non-cyclic.',
+      },
+      {
         selector: '[data-card="chart"][data-card-metric="storage_soc_by_carrier"]',
         title: 'Empty twice, then refilled once',
         tab: 'Analytics',
@@ -715,7 +721,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
           + 'option is silent. 200 MWh is half the battery.',
       },
       {
-        field: 'Structure → Horizon → Rolling horizon → Mode, Chunks, Overlap',
+        field: 'Structure → Horizon → Rolling horizon → Mode; Windows → number of windows, Overlap; Storage at the end → Terminal SOC target',
         label: 'three non-overlapping windows, terminal target on',
         value: 'On, 3, 0, Terminal SOC On',
         why: 'Each window is 24 snapshots, one day. No overlap means no window sees any of the next, which is '
@@ -808,6 +814,18 @@ export const MODULE_17_BESS: TutorialStep[] = [
           + 'row — which is why the model should have no battery of its own for this run.',
       },
       {
+        selector: '[data-section-tab="ess.costs"]',
+        title: 'Costs',
+        tab: 'analysis/company',
+        note: 'The capital cost per MW and year is in this sub-tab. Its tab is marked until one capital cost is stated.',
+      },
+      {
+        selector: '[data-section-tab="ess.sizes"]',
+        title: 'Sizes',
+        tab: 'analysis/company',
+        note: 'The smallest and largest size and the number of steps between them are in this sub-tab.',
+      },
+      {
         selector: '[data-card="ess-business-case"]',
         title: 'Spread, cycles and NPV by size',
         tab: 'Analytics',
@@ -833,7 +851,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
           + 'N-1 is on — these reshape the LP in ways the sweep cannot follow.',
       },
       {
-        field: 'Results → Analysis → Company → ESS business case → Capital cost (/MW/yr), Min size, Max size, Sweep steps',
+        field: 'Results → Analysis → Company → ESS business case → Costs → Capital cost (/MW/yr); Sizes → Min size, Max size, Sweep steps',
         label: 'cost and the sizes to try',
         value: '60000, 50, 200, 4',
         why: 'The capital cost is ANNUAL, per MW, on the same basis as everything in the model: 6,000,000 a year '
@@ -915,6 +933,12 @@ export const MODULE_17_BESS: TutorialStep[] = [
           + 'resource you are changing, which keeps each run to a second or two.',
       },
       {
+        selector: '[data-section-tab="elcc.resources"]',
+        title: 'Resources',
+        tab: 'analysis/reliability',
+        note: 'Name the carrier here. Samples and seed, and the outage rates, are in the two sub-tabs beside it.',
+      },
+      {
         selector: '[data-card="elcc"]',
         title: 'Credit by duration',
         tab: 'Analytics',
@@ -924,14 +948,14 @@ export const MODULE_17_BESS: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Results → Analysis → Reliability → ELCC → Mode, samples, seed, forced outage rate, repair time',
+        field: 'Results → Analysis → Reliability → ELCC → Mode; Samples → samples, seed; Outage rates → forced outage rate, repair time',
         label: 'the reliability study',
         value: 'On, 200, 42, 5, 48',
         why: 'The same settings as module 12 so the numbers are comparable: 200 synthetic years, a fixed '
           + 'seed so a re-run repeats, 5% of the time broken and two days to fix.',
       },
       {
-        field: 'Results → Analysis → Reliability → ELCC → Carriers',
+        field: 'Results → Analysis → Reliability → ELCC → Resources → Carriers',
         label: 'which carriers to evaluate',
         value: 'battery',
         why: 'The battery is the only thing whose duration changes between runs. Solar\'s ELCC is only 3.2% '

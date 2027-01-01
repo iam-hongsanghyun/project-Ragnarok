@@ -647,6 +647,18 @@ Its file is in the `sections/` folder of the function, its entry in the `menu.ts
 | `ProjectDefaults.tsx` | `projectDefaults` |
 | `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`app/project_settings/logic/limits.ts`), blank = no limit. The keys and labels match `backend/app/project_settings/limits.py`. `headOf(rows, key, what)` cuts a chart's series and gives the sentence that says so; `SESSION_HEADER` (`app/session/api/session.ts`) names the session on a request without one |
 
+**Sub-tabs of a section.** Where the inputs of one item differ in meaning or kind, they are split into sub-tabs. The criterion is the meaning, not the length of the page: an item
+with a few inputs of one kind stays one page. The strip is horizontal and stands at the top of the main area; sub-tabs in the left rail are allowed only when they fold under their item. The rule
+holds for every menu.
+
+- Use `SectionTabs` with one `SectionTab` per group (`app/components/primitives/SectionTabs.tsx`). Names are short, plain English and say what the inputs mean.
+- The title, one short description and the On/Off switch *Mode* stand above the strip, so they are in every sub-tab.
+- The open sub-tab is kept under `ui:section-tab:<id>` in the project; an id that is not there opens the first one. Choosing a sub-tab changes no setting.
+- All groups stay mounted and the closed ones are `hidden`, so what is typed and not stored yet stays.
+- Nothing wrong may be hidden without a sign. A tab gets a mark when its group holds a `role="alert"`, an empty input with the placeholder `needed...` or `aria-required`, or an element with
+  `data-unfinished` (typed, not saved). A cause that no single input shows is stated in `problem`. Mark as needed only what a run refuses (`backend/app/required_inputs/inputs.py`).
+- A tour or training step points at a group with `[data-section-tab="<id>.<tab>"]`, or at an element in it; the overlay opens the sub-tab. A path in a text names it: *Item → Sub-tab → Input*.
+
 A section never calls `setModel` directly. All mutations go through the
 callbacks from `App.tsx` (`useRunControls`, `useSettings`).
 

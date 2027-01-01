@@ -311,7 +311,7 @@ export const MODULE_7_INVESTMENT: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '[data-settings-section="projectDefaults"]',
+        selector: '[data-section-tab="projectDefaults.discount"]',
         title: 'Project defaults',
         tab: 'Settings',
         note: 'The rate lives with the project defaults because it is a scenario-level assumption rather '

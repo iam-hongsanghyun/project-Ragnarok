@@ -217,7 +217,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '[data-settings-section="carbon"]',
+        selector: '[data-section-tab="carbon.price"]',
         title: 'Carbon price',
         tab: 'policy/carbon',
         note: 'A scalar price, a year-indexed schedule, and a searchable library of published scenarios. '
@@ -233,7 +233,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Market → Policy → Carbon → Carbon price',
+        field: 'Market → Policy → Carbon → Carbon price → Price',
         value: '100',
         unit: 'currency per tonne CO2',
         why: 'Well above the 66.67 switching point, so the merit order must flip. Roughly the level of '
@@ -411,13 +411,13 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Market → Policy → Carbon → Carbon price (reset first)',
+        field: 'Market → Policy → Carbon → Carbon price → Price (reset first)',
         value: '0',
         why: 'A price and a cap at the same time is a different experiment — and a common real-world one, '
           + 'which step 10 runs deliberately. Comparing the cap against the baseline needs the price off.',
       },
       {
-        field: 'Market → Policy → Constraints → Advanced Constraints → DSL box',
+        field: 'Market → Policy → Constraints → Advanced Constraints → Code → DSL box',
         value: 'emissions <= 150000',
         why: 'A complete emissions cap in one line. `emissions` accumulates every carrier\'s '
           + 'co2_emissions factor over the fuel burnt — the column typed in module 1 and unused until '
@@ -494,7 +494,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
       {
         selector: '[data-tour="applied-constraints"]',
         title: 'The shadow price',
-        note: 'Under the DSL box in Market → Policy → Constraints → Advanced Constraints: that is where a DSL cap\'s dual is listed. `dsl_1` '
+        note: 'Under the DSL box in Market → Policy → Constraints → Advanced Constraints → Code: that is where a DSL cap\'s dual is listed. `dsl_1` '
           + 'with λ −3.46: the marginal abatement cost, and the carbon price that would produce the same '
           + 'system with no cap at all. The sign is the convention for a <= constraint; read the magnitude.',
       },
@@ -580,7 +580,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Market → Policy → Carbon → Carbon price',
+        field: 'Market → Policy → Carbon → Carbon price → Price',
         value: '3.46',
         unit: 'currency per tonne CO2',
         why: 'The cap\'s shadow price, applied as a price with the cap removed. If duality holds this '
@@ -588,7 +588,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
           + 'single most useful experiment in this module.',
       },
       {
-        field: 'Market → Policy → Constraints → Advanced Constraints → DSL box',
+        field: 'Market → Policy → Constraints → Advanced Constraints → Code → DSL box',
         label: 'the cap, commented out',
         value: '# emissions <= 150000',
         why: 'A leading # comments the line out, so the cap is inactive but the text is still there to '
@@ -804,7 +804,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Market → Policy → Carbon → Carbon price (with the DSL cap restored)',
+        field: 'Market → Policy → Carbon → Carbon price → Price (with the DSL cap restored)',
         value: '100',
         unit: 'currency per tonne CO2',
         why: 'Applied alongside the 150,000 tonne cap so both are present. The price is far tighter, so '

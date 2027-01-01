@@ -87,16 +87,22 @@ export const MODULE_15_MARKET_DESIGN: TutorialStep[] = [
         note: 'Under Solve, between power flow and N-1 contingency. Another study mode — Mode reads '
           + '"Off (optimise)" until you turn it on, and turning it on replaces the optimisation.',
       },
+      {
+        selector: '[data-section-tab="marketSimulation.settlement"]',
+        title: 'Settlement',
+        tab: 'market/rules',
+        note: 'With Mode on, this sub-tab holds both inputs of this step: how units are paid, and the value of lost load.',
+      },
     ],
     entries: [
       {
-        field: 'Market → Market → Rules → Market simulation → Settlement',
+        field: 'Market → Market → Rules → Market simulation → Settlement → Settlement',
         value: 'Uniform price',
         why: 'Everyone dispatched is paid the clearing price set by the marginal unit — the design every '
           + 'module before this one assumed without saying so. Step 4 changes it.',
       },
       {
-        field: 'Market → Market → Rules → Market simulation → Value of lost load (per MWh)',
+        field: 'Market → Market → Rules → Market simulation → Settlement → Value of lost load (per MWh)',
         value: '3000',
         unit: 'currency per MWh',
         why: 'What a megawatt-hour of unserved energy is priced at. An administrative parameter in most '
@@ -223,7 +229,7 @@ export const MODULE_15_MARKET_DESIGN: TutorialStep[] = [
     section: SECTION,
     title: 'Pay-as-bid: the same electricity, 38% off',
     tab: 'market/rules',
-    where: 'Market → Market → Rules → Market simulation → Settlement',
+    where: 'Market → Market → Rules → Market simulation → Settlement → Settlement',
     concept: [
       'Change one row — Settlement from Uniform price to Pay as bid — and re-run. Now every dispatched '
       + 'unit is paid its own offer rather than the clearing price.',
@@ -255,7 +261,7 @@ export const MODULE_15_MARKET_DESIGN: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Market → Market → Rules → Market simulation → Settlement',
+        field: 'Market → Market → Rules → Market simulation → Settlement → Settlement',
         value: 'Pay as bid',
         why: 'Each dispatched unit is paid its own offer instead of the clearing price. Nothing else in '
           + 'the model changes, which is what makes the comparison clean.',

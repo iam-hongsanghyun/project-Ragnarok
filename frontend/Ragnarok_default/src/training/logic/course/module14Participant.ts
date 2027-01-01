@@ -412,17 +412,29 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
         note: 'Two below the merchant study. Volume type decides what is under contract — the '
           + 'generator\'s own output, or a flat block regardless of what it produced.',
       },
+      {
+        selector: '[data-section-tab="ppa.volume"]',
+        title: 'Volume',
+        tab: 'analysis/contracts',
+        note: 'With Mode on, this sub-tab says what is under contract: the output of an owner, or a block of constant size.',
+      },
+      {
+        selector: '[data-section-tab="ppa.price"]',
+        title: 'Price',
+        tab: 'analysis/contracts',
+        note: 'The strike price is in this sub-tab, with what the contract pays when the market price differs from it.',
+      },
     ],
     entries: [
       {
-        field: 'Results → Analysis → Contracts → PPA contract → Volume',
+        field: 'Results → Analysis → Contracts → PPA contract → Volume → Volume',
         value: 'Owner generation',
         why: 'Owner generation settles on what the plant actually produced, so the contract inherits its shape '
           + 'and its capture price. A flat block instead settles on a constant MW and leaves the '
           + 'generator carrying the shape risk itself — a materially different contract.',
       },
       {
-        field: 'Results → Analysis → Contracts → PPA contract → Strike price (/MWh)',
+        field: 'Results → Analysis → Contracts → PPA contract → Price → Strike price (/MWh)',
         value: '25',
         why: 'The fixed price. Set it to the capture price of 21.36 and the settlement is zero; every '
           + 'unit above that is what the buyer pays for certainty.',

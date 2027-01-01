@@ -150,7 +150,7 @@ export const MODULE_18_P2X: TutorialStep[] = [
       + 'Parameter overrides; that does not change the file.',
 
       'Note the basis line above the tables: EUR, 2025 prices. Ragnarok applies no exchange rate, and labels '
-      + 'money with the Settings → Project defaults → Currency symbol ($ unless you changed it). The P2X results '
+      + 'money with the Settings → Project defaults → Dates and currency → Currency ($ unless you changed it). The P2X results '
       + 'in this module are therefore EUR figures whatever symbol they wear.',
     ],
     spotlights: [

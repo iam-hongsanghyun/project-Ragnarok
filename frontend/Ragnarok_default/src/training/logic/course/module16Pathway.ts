@@ -183,7 +183,19 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
           + 'Pathway fills in 2030 and 2040 with weight 1 and years 5 and 10 — edit them, do not trust them.',
       },
       {
-        selector: '[data-settings-section="projectDefaults"]',
+        selector: '[data-section-tab="planning.periods"]',
+        title: 'Periods',
+        tab: 'structure/horizon',
+        note: 'With the mode on Pathway, this sub-tab holds the table of periods: label, objective weight and years of each.',
+      },
+      {
+        selector: '[data-section-tab="planning.snapshots"]',
+        title: 'Snapshot mapping',
+        tab: 'structure/horizon',
+        note: 'How the snapshots are given to the periods is in a sub-tab of its own, beside the periods.',
+      },
+      {
+        selector: '[data-section-tab="projectDefaults.discount"]',
         title: 'The discount rate',
         tab: 'Settings',
         note: 'Still 0.05. It is written into each row\'s discount_rate, which PyPSA annuitises overnight_cost with '
@@ -208,7 +220,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
           + 'is not yet built or already retired is masked.',
       },
       {
-        field: 'Structure → Horizon → Multi-year planning → period 1 (Period / Obj. weight / Years)',
+        field: 'Structure → Horizon → Multi-year planning → Periods → period 1 (Period / Obj. weight / Years)',
         label: 'first period',
         value: '2030 / 8.1078 / 10',
         why: 'Ten years starting at the base year, discounted at 5%: 1 + 1.05^-1 + ... + 1.05^-9 = 8.1078. '
@@ -216,14 +228,14 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
           + 'period, it would halve the cap\'s grip on it.',
       },
       {
-        field: 'Structure → Horizon → Multi-year planning → period 2',
+        field: 'Structure → Horizon → Multi-year planning → Periods → period 2',
         label: 'second period',
         value: '2040 / 4.9775 / 10',
         why: 'The same ten-year sum, started a decade later: 8.1078 x 1.05^-10 = 4.9775. A cost in 2040 is '
           + 'worth about 61% of the same cost in 2030 — the single number discounting boils down to.',
       },
       {
-        field: 'Structure → Horizon → Multi-year planning → period 3 (Add period)',
+        field: 'Structure → Horizon → Multi-year planning → Periods → period 3 (Add period)',
         label: 'third period',
         value: '2050 / 3.0558 / 10',
         why: 'Another decade later: 4.9775 x 1.05^-10 = 3.0558. Add period inserts 2050 with weight 1 and '
@@ -231,7 +243,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
           + 'for a third of a year.',
       },
       {
-        field: 'Structure → Horizon → Multi-year planning → Snapshot mapping',
+        field: 'Structure → Horizon → Multi-year planning → Snapshot mapping → Snapshot mapping',
         label: 'how snapshots map to periods',
         value: 'Use snapshots.period column',
         why: 'The example carries a period on every snapshot row, so each timestamp already belongs to one '
@@ -681,7 +693,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     section: SECTION,
     title: 'A carbon price that rises with the decades',
     tab: 'policy/carbon',
-    where: 'Market → Policy → Carbon → Carbon price → Schedule',
+    where: 'Market → Policy → Carbon → Carbon price → Price → Schedule',
     concept: [
       'The cheaper policy to write is a price. Ragnarok takes a year-to-price schedule and adds '
       + 'price x emission factor to each emitting generator\'s marginal cost. In a pathway the "year" it '
@@ -718,7 +730,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '[data-settings-section="carbon"]',
+        selector: '[data-section-tab="carbon.price"]',
         title: 'Market → Policy → Carbon → Carbon price',
         tab: 'policy/carbon',
         note: 'The schedule lives here, not in Settings, because a price changes what the solve optimises '
@@ -735,7 +747,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Market → Policy → Carbon → Carbon price → schedule point 1 (Year / Price)',
+        field: 'Market → Policy → Carbon → Carbon price → Price → schedule point 1 (Year / Price)',
         label: 'first schedule point',
         value: '2030 / 20',
         unit: 'per tCO2',
@@ -744,7 +756,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
           + 'worth building, which is what cuts 2030 emissions.',
       },
       {
-        field: 'Market → Policy → Carbon → Carbon price → schedule point 2',
+        field: 'Market → Policy → Carbon → Carbon price → Price → schedule point 2',
         label: 'second schedule point',
         value: '2040 / 60',
         unit: 'per tCO2',
@@ -752,7 +764,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
           + 'below its period, so every 2040 snapshot is priced at 60 whatever its date inside the decade.',
       },
       {
-        field: 'Market → Policy → Carbon → Carbon price → schedule point 3',
+        field: 'Market → Policy → Carbon → Carbon price → Price → schedule point 3',
         label: 'third schedule point',
         value: '2050 / 120',
         unit: 'per tCO2',
@@ -785,7 +797,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     section: SECTION,
     title: 'The other policy: a cap that tightens',
     tab: 'policy/constraints',
-    where: 'Market → Policy → Constraints → Standard Constraints → PyPSA global_constraints sheet',
+    where: 'Market → Policy → Constraints → Standard Constraints → global_constraints sheet',
     concept: [
       'A cap states the quantity directly. In PyPSA it is a global constraint of type primary_energy on '
       + 'co2_emissions with an investment_period — one row per period, each its own limit. Tightening the '
@@ -832,7 +844,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '[data-settings-section="constraints"]',
+        selector: '[data-section-tab="standardConstraints.sheet"]',
         title: 'global_constraints',
         tab: 'policy/constraints',
         note: 'Three rows, one per period. The investment_period column is what ties a row to a decade; a '
@@ -963,6 +975,12 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
           + 'first experiment until a cap is present to notice.',
       },
       {
+        selector: '[data-section-tab="planning.periods"]',
+        title: 'Periods',
+        tab: 'structure/horizon',
+        note: 'The weights and the years that this step changes are in the table of this sub-tab.',
+      },
+      {
         selector: '[data-card="kpi-strip"]',
         title: 'Read the cap as emissions x years',
         tab: 'Analytics',
@@ -973,7 +991,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Structure → Horizon → Multi-year planning → Years (all rows), experiment 1',
+        field: 'Structure → Horizon → Multi-year planning → Periods → Years (all rows), experiment 1',
         label: 'years, set too low',
         value: '1',
         unit: 'years',
@@ -1052,6 +1070,12 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
           + 'discounted set makes Total cost a present value.',
       },
       {
+        selector: '[data-section-tab="planning.periods"]',
+        title: 'Periods',
+        tab: 'structure/horizon',
+        note: 'The weights and the years that this step changes are in the table of this sub-tab.',
+      },
+      {
         selector: '[data-subtab="Comparison"]',
         title: 'Compare the three runs',
         tab: 'Analytics',
@@ -1062,21 +1086,21 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Structure → Horizon → Multi-year planning → Obj. weight (all rows), experiment 1',
+        field: 'Structure → Horizon → Multi-year planning → Periods → Obj. weight (all rows), experiment 1',
         label: 'objective weights, no discounting',
         value: '1 / 1 / 1',
         why: 'Every period counts as one undiscounted year. The plan changes only because the ratios did: '
           + 'the future is no longer cheaper than the present. It is also what the pre-filled rows hold.',
       },
       {
-        field: 'Structure → Horizon → Multi-year planning → Obj. weight (all rows), experiment 2',
+        field: 'Structure → Horizon → Multi-year planning → Periods → Obj. weight (all rows), experiment 2',
         label: 'objective weights, scaled by ten',
         value: '10 / 10 / 10',
         why: 'The same ratios as 1 / 1 / 1, ten times the size: identical capacities, a Total cost exactly '
           + 'ten times larger. Proof that only the ratios between periods change the decision.',
       },
       {
-        field: 'Structure → Horizon → Multi-year planning → Obj. weight (restore)',
+        field: 'Structure → Horizon → Multi-year planning → Periods → Obj. weight (restore)',
         label: 'the discounted weights, back',
         value: '8.1078 / 4.9775 / 3.0558',
         why: 'The checkpoint\'s values. Leaving 1 / 1 / 1 would hand step 12 a different plan.',
@@ -1143,7 +1167,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '[data-settings-section="constraints"]',
+        selector: '[data-section-tab="standardConstraints.sheet"]',
         title: 'Two caps made slack',
         tab: 'policy/constraints',
         note: 'Set 2030 and 2040 to 100,000,000 so they cannot bind, and leave 2050 at 300,000. The '
