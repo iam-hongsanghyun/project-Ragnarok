@@ -54,8 +54,8 @@ class Problem:
         return sum(parts[1:], parts[0]) if parts else None
 
     def value(self, terms: Iterable[Term]) -> np.ndarray:
-        """The same sum at the solution [MW by snapshot]."""
-        return sum((np.asarray(self.of(t.variable, t.name).solution, dtype=float) * t.factor for t in terms), np.zeros(len(self.index)))
+        """The same sum at the solution [MW by snapshot]; what does not stand in a year gives 0."""
+        return sum((np.nan_to_num(np.asarray(self.of(t.variable, t.name).solution, dtype=float)) * t.factor for t in terms), np.zeros(len(self.index)))
 
 
 def total(problem: Problem, expression: Any, weights: np.ndarray) -> Any:

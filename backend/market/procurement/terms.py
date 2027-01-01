@@ -19,7 +19,7 @@ import pandas as pd
 
 from backend.app.hook_registry.table import use
 
-from .tables import ENERGY_PART, FIXED, FOLLOWS, Line, Offer, Program
+from .tables import ENERGY_PART, FIXED, FOLLOWS, Line, Offer, Program, year_spans
 
 PpaTerms = use("contracts.PpaTerms")
 seller_payment = use("contracts.seller_payment")
@@ -59,8 +59,17 @@ def by_hour(lines: list[Line]) -> list[dict[str, Any]]:
 
     Returns:
         One entry for each different day: ``months`` (1 to 12), ``days`` (0 = Monday), ``hours`` (24 prices, currency/MWh) and ``lines``
-        (how many lines hold in each hour; their prices add up).
+        (how many lines hold in each hour; their prices add up). Where lines state years also ``years``: the first and the last year of these prices, as they are in the first one
+        (``None`` = no end; without a first year a price that changes is the one entered).
     """
+    if any(x.dated for x in lines):
+        return [{**day, "years": [first, last]} for first, last in year_spans(lines)
+                for day in _days([x.in_year(first) for x in lines if x.holds_in(last if first is None else first)])]
+    return _days(lines)
+
+
+def _days(lines: list[Line]) -> list[dict[str, Any]]:
+    """The days of :func:`by_hour` for lines that hold together."""
     energy = [x for x in lines if x.part == ENERGY_PART and x.from_mwh == 0]
     if not energy:
         return []

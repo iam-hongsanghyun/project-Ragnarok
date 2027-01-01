@@ -9,10 +9,11 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from backend.app.hook_registry.table import use
 
-from .resolve import Series, axis, came_along, components, ends_of
+from .resolve import PERIOD, Series, axis, came_along, components, ends_of, match
 from .tables import (
     GAS,
     INDEX,
@@ -30,6 +31,7 @@ from .tables import (
     rows_of,
     text,
 )
+from .years import Axis
 
 run_store = use("history.run_store")
 snapshot_labels = use("session.snapshot_labels")
@@ -41,13 +43,30 @@ _NAMING = ("name", "bus", "bus0", "bus1", "unit", "asset", "component_name", "ge
 _KEPT_SHEETS = (SITES, OFFERS, TARIFFS, TARGETS, PROGRAMS, SERIES, "RAGNAROK_AppState", "RAGNAROK_Schema", "RAGNAROK_Log")
 
 
+def time_of(model: dict[str, Any]) -> Axis:
+    """All snapshots of a model, by period where each of them states one."""
+    labels, rows = snapshot_labels(model), [r for r in model.get("snapshots") or [] if isinstance(r, dict)]
+    of, times = [as_number(r.get(PERIOD)) for r in rows], axis(labels)
+    return Axis(pd.MultiIndex.from_arrays([[int(p) for p in of], times], names=[PERIOD, "timestep"]) if of and None not in of else times, np.ones(len(labels)))
+
+
+def at_snapshots(model: dict[str, Any], rows: list[dict[str, Any]], key: str) -> np.ndarray:
+    """The row of each snapshot of the model, -1 where there is none."""
+    time = time_of(model)
+    return match(axis([str(r.get(key)) for r in rows]), [as_number(r.get(PERIOD)) for r in rows], time.times, time.index.get_level_values(0) if time.several else None) if rows else np.full(len(time.index), -1)
+
+
 def set_series(model: dict[str, Any], name: str, values: list[float], sheet: str = SERIES) -> list[dict[str, Any]]:
-    """The rows of a series sheet with the column ``name``: one value for each snapshot of the model, in its order. The other columns keep their values."""
-    labels = snapshot_labels(model)
+    """The rows of a series sheet with the column ``name``: one value for each snapshot of the model, in its order. The other columns keep their values.
+
+    Where a time is there once for each investment period, the rows also state the ``period``.
+    """
+    labels, time = snapshot_labels(model), time_of(model)
     rows = [r for r in model.get(sheet) or [] if isinstance(r, dict)]
     key = series_index_col(list(rows[0])) if rows else INDEX
-    at = axis([str(r.get(key)) for r in rows]).get_indexer(axis(labels)) if rows else [-1] * len(labels)
-    return [{INDEX: label, **({k: v for k, v in rows[i].items() if k != key} if i >= 0 else {}), name: value} for label, i, value in zip(labels, at, values, strict=True)]
+    at = at_snapshots(model, rows, key)
+    of = [{PERIOD: int(p)} for p in time.index.get_level_values(0)] if time.several and not time.times.is_unique else [{}] * len(labels)
+    return [{INDEX: label, **({k: v for k, v in rows[i].items() if k not in (key, PERIOD)} if i >= 0 else {}), **period, name: value} for label, i, period, value in zip(labels, at, of, values, strict=True)]
 
 
 # ── prices of a stored run ───────────────────────────────────────────────────
@@ -62,10 +81,10 @@ def price_of_run(model: dict[str, Any], run: str, bus: str) -> list[float]:
         raise ValueError(f"price_run: the run {run!r} has no prices by bus.")
     key = INDEX if INDEX in rows[0] else next(iter(rows[0]))
     if bus not in rows[0]:
-        buses = [c for c in rows[0] if c != key]
+        buses = [c for c in rows[0] if c not in (key, PERIOD)]
         raise ValueError(f"price_bus: the run {run!r} has no price at {bus!r}. Buses: {', '.join(buses[:8])}{' ...' if len(buses) > 8 else ''}.")
     labels = snapshot_labels(model)
-    at = axis([str(r[key]) for r in rows]).get_indexer(axis(labels))
+    at = at_snapshots(model, rows, key)
     if (at < 0).any():
         raise ValueError(f"price_run: the run {run!r} has no price at {labels[int(np.flatnonzero(at < 0)[0])]} ({int((at < 0).sum())} of {len(labels)} snapshots of the model). "
                          "Take a run over the same snapshots.")
@@ -84,7 +103,7 @@ def _freeze(model: dict[str, Any], sites: list[Site], gone: set[str]) -> tuple[d
     for name in dict.fromkeys(text(r.get("profile")) for r in rows_of(model, OFFERS)):
         labels = snapshot_labels(model)
         if name in gone and labels:
-            series = Series(model, axis(labels))
+            series = Series(model, time_of(model))
             if name in series.names:
                 raise ValueError(f"profile {name!r} is the name of a generator and of a series. Rename one of them.")
             model = {**model, SERIES: set_series(model, name, series.generator(name, f"profile {name!r}").tolist())}
@@ -181,7 +200,7 @@ def _load(model: dict[str, Any], *, mw: float | None, series: list[float] | None
         if len(series) != len(labels):
             raise ValueError(f"{names[1]} has {len(series)} values, and the model has {len(labels)} snapshots. Give one value [MW] for each.")
         return [float(v) for v in series]
-    factors, hours = Series(model, axis(labels)).profile(shape, names[3]), step_hours(model)
+    factors, hours = Series(model, time_of(model)).profile(shape, names[3]), step_hours(model)
     energy = float(hours @ factors)
     if energy <= 0:
         raise ValueError(f"{names[3]} is 0 in every snapshot, so the yearly energy cannot be spread over it.")

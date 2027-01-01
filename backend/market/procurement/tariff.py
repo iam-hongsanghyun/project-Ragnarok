@@ -3,7 +3,7 @@ r"""A tariff on the snapshots of a run: what it costs for a given use, and the s
 Algorithm:
     Demand line, P_m the power that is paid in month m (with demand_of = meter, i + sum of q of the offers takes the place of i):
     $$ M_m = \max_{t \in m \cap l} i_t, \qquad P_m = M_m \;(\text{month}), \qquad P_m = \max\big(M_m,\; \rho \max_{m-n \le m' < m} M_{m'}\big) \;(\text{last months}), \qquad
-       P_m = \max_{t \in l} i_t \;(\text{contracted}) $$
+       P_m = \max_{t \in l} i_t \;(\text{contracted, in each year}) $$
     $$ C = \kappa \sum_m s_m P_m $$
     ASCII: M[m] = max of i[t] in the hours of the line in month m;  P = M | max(M[m], rho * max(M of the n months before)) | max of i over the run;  C = kappa * sum(s*P)
 
@@ -17,6 +17,9 @@ Algorithm:
 
     i: power bought under the tariff, q: power taken from an offer [MW]; kappa: price [currency/MW/month]; rho: floor_share; n: look_back_months; s: part of the month in the run
     (:mod:`.months`); tau: price of a tier [currency/MWh]. Peaks of months before the run are ``earlier_peaks``.
+
+    Several years: each year has the lines that hold in it at their prices of that year, and its own contracted power. The months are counted through, so the months before January of a
+    year are those of the year before it, and a peak of December still counts in January, whatever line is paid then.
 
     The share rho counts the power that was drawn, not the power that was paid, so a peak falls out after n months.
 
@@ -46,6 +49,7 @@ from .tables import (
     Line,
     tier_stacks,
 )
+from .years import Axis, Year
 
 
 class Drawn(NamedTuple):
@@ -60,19 +64,27 @@ class Drawn(NamedTuple):
 
 
 @dataclass
-class TariffRun:
-    """One tariff of a site. ``holds``: the snapshots of each energy and demand line; ``months``: filled where a line is counted by month."""
+class TariffYear:
+    """A tariff in one modelled year.
+
+    Attributes:
+        lines: those that hold in the year, at their prices of it.
+        holds: the snapshots of each energy and demand line by month, day and hour, in every year of the run: the months before look at them too.
+        months: all months of the run; filled where a line is counted by month.
+        peaks: the constraints of the problem that hold a peak of all power through the meter, and the snapshots of each.
+    """
 
     name: str
+    energy: str
+    year: Year
     lines: list[Line]
     holds: dict[str, np.ndarray] = field(default_factory=dict)
     months: list[Month] = field(default_factory=list)
-    #: The constraints of the problem that hold a peak of all power through the meter, and the snapshots of each.
     peaks: list[tuple[str, np.ndarray]] = field(default_factory=list)
 
     @property
-    def energy(self) -> str:
-        return self.lines[0].energy
+    def own_months(self) -> list[Month]:
+        return [m for m in self.months if m.year == self.year.place]
 
     def part(self, part: str) -> list[Line]:
         return [x for x in self.lines if x.part == part]
@@ -104,13 +116,13 @@ class TariffRun:
 
     def energy_price(self, count: int) -> np.ndarray:
         """The sum of the energy lines without tiers, levies included [currency/MWh]."""
-        return sum((x.price * self.factor(x) * self.holds[x.name] for x in self.plain), np.zeros(count))
+        return sum((x.price * self.factor(x) * (self.holds[x.name] & self.year.at) for x in self.plain), np.zeros(count))
 
     # ── what a use costs ─────────────────────────────────────────────────────
 
     def stacks(self) -> list[tuple[Month, list[Line], np.ndarray]]:
         """``(month, its tiers, the snapshots they hold in)``."""
-        return [(m, s, m.at & self.holds[s[0].name]) for m in self.months for s in tier_stacks(self.lines, m.number)]
+        return [(m, s, m.at & self.holds[s[0].name]) for m in self.own_months for s in tier_stacks(self.lines, m.number)]
 
     def tier_quantities(self, drawn: np.ndarray, hours: np.ndarray) -> dict[str, float]:
         """Energy in each tier over the run [MWh]."""
@@ -125,9 +137,9 @@ class TariffRun:
     def billed(self, line: Line, drawn: np.ndarray) -> list[dict[str, Any]]:
         """The power of a demand line that is paid, by month: ``peakMw`` and ``peakAt`` (number of the snapshot, ``None`` when the line has no hour there),
         ``billedMw`` and ``because`` (the month or hour that sets it)."""
-        months = [m for m in self.months if m.number in line.months]
+        months = [m for m in self.own_months if m.number in line.months]
         peaks: dict[int, tuple[float, int | None]] = {}
-        for m in self.months:
+        for m in self._counted(line):
             at = np.flatnonzero(m.at & self.holds[line.name])
             if len(at):
                 top = int(at[np.argmax(drawn[at])])
@@ -138,7 +150,7 @@ class TariffRun:
             peak, when = peaks.get(m.count, (0.0, None))
             paid, because = peak, ""
             if line.demand_basis == CONTRACTED and most > peak:
-                paid, because = most, "the highest power of the run"
+                paid, because = most, "the highest power of the year"
             if line.demand_basis == LAST_MONTHS:
                 before = [(p, name) for p, name in self._before(line, m, {k: v[0] for k, v in peaks.items()})]
                 floor, of = max(before, default=(0.0, ""))
@@ -148,6 +160,11 @@ class TariffRun:
                         "cost": line.price * m.share * paid})
         return out
 
+    def _counted(self, line: Line) -> list[Month]:
+        """The months whose highest power a demand line looks at: those of the year, and for last_months also the ones before it."""
+        own = self.own_months
+        return [m for m in self.months if own and own[0].count - line.look_back_months <= m.count <= own[-1].count]
+
     def _earlier(self, line: Line, month: Month) -> list[tuple[float, int]]:
         """``(peak, count of its month)`` of the months before the run that the look-back of ``month`` reaches."""
         n, first = line.look_back_months, self.months[0].count
@@ -156,11 +173,12 @@ class TariffRun:
 
     def _before(self, line: Line, month: Month, peaks: dict[int, float]) -> list[tuple[float, str]]:
         inside = [(peaks[c], c) for c in peaks if month.count - line.look_back_months <= c < month.count]
-        return [(p, f"{p:g} MW in {c // 12}-{c % 12 + 1:02d}") for p, c in [*self._earlier(line, month), *inside]]
+        labels = {m.count: m.label for m in self.months}
+        return [(p, f"{p:g} MW in {labels.get(c, f'{c // 12}-{c % 12 + 1:02d}')}") for p, c in [*self._earlier(line, month), *inside]]
 
-    def bill(self, use: Drawn, cost_hours: np.ndarray, hours: np.ndarray, years: float) -> list[dict[str, Any]]:
-        """The bill line by line for the power ``use`` [MW by snapshot]."""
-        drawn = use.tariff
+    def bill(self, use: Drawn, cost_hours: np.ndarray, hours: np.ndarray) -> list[dict[str, Any]]:
+        """The bill of the year line by line for the power ``use`` [MW by snapshot]."""
+        drawn, years = use.tariff, self.year.share
         out: list[dict[str, Any]] = []
         costs: dict[str, float] = {}
 
@@ -174,7 +192,7 @@ class TariffRun:
                 if x.tier:
                     add(x, tiers[x.name], "MWh", x.price * paid[x.name], f"tier from {x.from_mwh:g}{'' if x.to_mwh is None else f' to {x.to_mwh:g}'} MWh a month")
                 else:
-                    add(x, float((hours * self.holds[x.name]) @ drawn), "MWh", x.price * float((cost_hours * self.holds[x.name]) @ drawn))
+                    add(x, float((hours * self.holds[x.name] * self.year.at) @ drawn), "MWh", x.price * float((cost_hours * self.holds[x.name] * self.year.at) @ drawn))
             elif x.part == DEMAND_PART:
                 rows = self.billed(x, use.of(x))
                 add(x, sum(r["billedMw"] * r["share"] for r in rows), "MW month", sum(r["cost"] for r in rows))
@@ -233,7 +251,7 @@ class TariffRun:
         return extra
 
     def _demand(self, m: Any, line: Line, drawn: Any, prefix: str) -> list[Any]:
-        price, paid_in = line.price * self.factor(line), [x for x in self.months if x.number in line.months]
+        price, paid_in = line.price * self.factor(line), [x for x in self.own_months if x.number in line.months]
         if not paid_in or drawn is None:  # nothing comes through the meter
             return []
 
@@ -245,10 +263,10 @@ class TariffRun:
         holds = self.holds[line.name]
         if line.demand_basis == CONTRACTED:
             power = m.add_variables(lower=0.0, name=f"{prefix}_power")
-            not_below(power, holds, f"{prefix}_peak")
+            not_below(power, holds & self.year.at, f"{prefix}_peak")
             return [price * sum(x.share for x in paid_in) * power]
         peaks: dict[int, Any] = {}
-        for x in self.months:
+        for x in self._counted(line):
             if (holds & x.at).any():
                 peaks[x.count] = m.add_variables(lower=0.0, name=f"{prefix}_power_{x.label}")
                 not_below(peaks[x.count], holds & x.at, f"{prefix}_peak_{x.label}")
@@ -263,3 +281,50 @@ class TariffRun:
                     m.add_constraints(paid - (1.0 if count == x.count else line.floor_share) * peak >= 0, name=f"{prefix}_paid_{x.label}_{count}")
             extra.append(price * x.share * paid)
         return extra
+
+
+@dataclass
+class TariffRun:
+    """One tariff of a site over the run: its rows, and what they are in each modelled year."""
+
+    name: str
+    lines: list[Line]
+    years: list[TariffYear] = field(default_factory=list)
+
+    @property
+    def energy(self) -> str:
+        return self.lines[0].energy
+
+    def part(self, part: str) -> list[Line]:
+        """The lines of a part that hold in a year of the run; one line that holds in several is there once."""
+        names = {x.name for y in self.years for x in y.lines}
+        return [x for x in self.lines if x.part == part and x.name in names]
+
+    @property
+    def sells(self) -> bool:
+        return any(y.sells for y in self.years)
+
+    @property
+    def charged(self) -> bool:
+        return any(y.charged for y in self.years)
+
+    @property
+    def tiered(self) -> bool:
+        return any(y.stacks() for y in self.years)
+
+    def energy_price(self, count: int) -> np.ndarray:
+        return sum((y.energy_price(count) for y in self.years), np.zeros(count))
+
+    def falling(self) -> bool:
+        return any(y.falling() for y in self.years)
+
+    def in_year(self, year: Year) -> TariffYear:
+        return self.years[year.place]
+
+    def contribute(self, m: Any, use: Drawn, over_time: Callable[[np.ndarray], Any], cost_hours: np.ndarray, most_drawn: np.ndarray | None, prefix: str, axis: Axis) -> list[Any]:
+        """The terms of every year, in the present value."""
+        return [y.year.weight * term for y in self.years for term in y.contribute(m, use, over_time, cost_hours, most_drawn, f"{prefix}{axis.tag(y.year)}")]
+
+    @property
+    def peaks(self) -> list[tuple[str, np.ndarray]]:
+        return [p for y in self.years for p in y.peaks]

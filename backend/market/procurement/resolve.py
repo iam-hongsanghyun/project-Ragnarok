@@ -5,7 +5,7 @@ One reading for the check, the dry run and the build, so what the check accepts 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -13,7 +13,7 @@ import pandas as pd
 
 from backend.app.hook_registry.table import use
 
-from . import months, terms
+from . import terms
 from .flows import side_buses
 from .programs import ProgramRun, on_snapshots
 from .tables import (
@@ -39,7 +39,8 @@ from .tables import (
     rows_of,
     text,
 )
-from .tariff import TariffRun
+from .tariff import TariffRun, TariffYear
+from .years import Axis, Year
 
 parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 series_index_col = use("session.series_index_col")
@@ -47,16 +48,22 @@ snapshot_labels = use("session.snapshot_labels")
 carrier_renewable_class = use("utils.carrier_renewable_class")
 is_series_sheet_name = use("session.is_series_sheet_name")
 imported_weightings = use("network_engine.imported_weightings")
+snapshots_index = use("network_engine._snapshots_index")
+parse_pathway_config = use("engine.parse_pathway_config")
 
 FLAT = ""
+PERIOD = "period"
 
 
 @dataclass
 class OfferRun:
-    """An offer on the snapshots of a run.
+    """An offer on the snapshots of a run, begun in one year. An offer that can begin in several years is there once for each.
 
     Attributes:
-        profile: output for each MW [-].
+        label: its name in the network.
+        years: the modelled years in which it is in force.
+        start: the year in which it begins; ``None`` = the run has no dates.
+        profile: output for each MW [-]; 0 while it is not in force.
         price: delivered: price of the energy; settled: payment of the buyer for each MWh [currency/MWh].
         resale: delivered: what output that the site does not use brings [currency/MWh]; ``None`` = it cannot be sold.
     """
@@ -65,6 +72,31 @@ class OfferRun:
     profile: np.ndarray
     price: np.ndarray
     resale: np.ndarray | None = None
+    label: str = ""
+    years: list[Year] = field(default_factory=list)
+    start: int | None = None
+
+    @property
+    def end(self) -> float | None:
+        """The last year of its term; ``None`` = it has no end."""
+        return None if self.start is None or self.offer.term_years is None else self.start + self.offer.term_years - 1
+
+    def factor(self, year: Year) -> float:
+        """What indexation makes of 1 of its prices in a year."""
+        return index_factor(self.offer, self.start, year)
+
+
+@dataclass(frozen=True)
+class Absent:
+    """An offer that is in force in no year of the run, and why."""
+
+    offer: Offer
+    reason: str
+
+
+def index_factor(offer: Offer, start: int | None, year: Year) -> float:
+    base = offer.price_year if offer.price_year is not None else start
+    return 1.0 if not offer.indexation or base is None or year.number is None else (1.0 + offer.indexation) ** (year.number - base)
 
 
 @dataclass
@@ -76,9 +108,12 @@ class SiteRun:
     gas_market: np.ndarray | None = None
     export: np.ndarray | None = None
     offers: list[OfferRun] = field(default_factory=list)
+    absent: list[Absent] = field(default_factory=list)
     #: The tariffs it can be under; with more than one, exactly one is taken.
     tariffs: list[TariffRun] = field(default_factory=list)
-    targets: list[Target] = field(default_factory=list)
+    targets: list[tuple[Target, Year]] = field(default_factory=list)
+    #: Targets for a year that the run does not model.
+    other_targets: list[Target] = field(default_factory=list)
     programs: list[ProgramRun] = field(default_factory=list)
     #: (sheet, name) of an own generator or link -> whether its row, else its carrier, says it is renewable; ``None`` = neither says.
     renewable: dict[tuple[str, str], bool | None] = field(default_factory=dict)
@@ -121,24 +156,49 @@ def axis(labels: list[str]) -> pd.Index:
         return pd.Index(labels, dtype=object)
 
 
-def _few(index: pd.Index, where: np.ndarray) -> str:
-    at = [str(index[i]) for i in np.flatnonzero(where)]
+def match(rows: pd.Index, periods: list[float | None], times: pd.Index, of: Any | None) -> np.ndarray:
+    """The row of each snapshot, -1 where there is none.
+
+    Args:
+        rows, periods: time and investment period of each row; rows without a period count for every one.
+        times, of: time and investment period of each snapshot; ``None`` = the run has no periods.
+    """
+    if of is not None and any(p is not None for p in periods):
+        keys = pd.Index([(p, t) for p, t in zip(periods, rows, strict=True)], tupleize_cols=False)
+        wanted = [(float(p), t) for p, t in zip(of, times, strict=True)]
+    elif of is not None and not rows.is_unique:  # a time that is there once for each period, in their order
+        keys = pd.Index(list(zip(rows, pd.Series(range(len(rows))).groupby(np.asarray(rows)).cumcount(), strict=True)), tupleize_cols=False)
+        wanted = list(zip(times, pd.Series(range(len(times))).groupby(np.asarray(times)).cumcount(), strict=True))
+    else:
+        keys, wanted = rows, times
+    place: dict[Any, int] = {}
+    for i, key in enumerate(keys):
+        place.setdefault(key, i)
+    return np.array([place.get(key, -1) for key in wanted], dtype=int)
+
+
+def few(on: Axis, where: np.ndarray) -> str:
+    at = [on.label(int(i)) for i in np.flatnonzero(where)]
     return f"{', '.join(at[:3])}{f' and {len(at) - 3} more' if len(at) > 3 else ''}"
 
 
 class Series:
     """The columns of ``RAGNAROK_BuySeries`` and the generator profiles of the model, on the snapshots ``index``."""
 
-    def __init__(self, model: dict[str, Any], index: pd.Index) -> None:
-        self.model, self.index = model, index
+    def __init__(self, model: dict[str, Any], on: Axis) -> None:
+        self.model, self.axis, self.index = model, on, on.times
         rows = [r for r in rows_of(model, SERIES) if not blank(r.get(INDEX))]
-        self.names = list(dict.fromkeys(k for r in rows for k in r if k != INDEX))
-        self._at = self._positions([str(r[INDEX]) for r in rows])
+        self.names = list(dict.fromkeys(k for r in rows for k in r if k not in (INDEX, PERIOD)))
+        self._at = self._positions(rows, INDEX)
         self._rows = rows
         self.generators = {text(r.get("name")): r for r in rows_of(model, "generators")}
 
-    def _positions(self, labels: list[str]) -> np.ndarray:
-        return axis(labels).get_indexer(self.index) if labels else np.full(len(self.index), -1)
+    def _positions(self, rows: list[dict[str, Any]], key: str) -> np.ndarray:
+        """The row of each snapshot. In a run of several years a row counts for its ``period``, or for every year where it states none."""
+        if not rows:
+            return np.full(len(self.index), -1)
+        of = self.axis.index.get_level_values(0).astype(int) if self.axis.several else None
+        return match(axis([str(r.get(key)) for r in rows]), [as_number(r.get(PERIOD)) for r in rows], self.index, of)
 
     def _column(self, rows: list[dict[str, Any]], at: np.ndarray, name: str, where: str) -> np.ndarray:
         cells = [None if i < 0 else rows[i].get(name) for i in at]
@@ -147,8 +207,11 @@ class Series:
             raise ValueError(f"{where}: {wrong[0]!r} is not a number.")
         out = np.array([np.nan if blank(c) else float(c) for c in cells])
         if np.isnan(out).any():
-            raise ValueError(f"{where}: no value at {_few(self.index, np.isnan(out))}.")
+            raise ValueError(f"{where}: no value at {self._few(np.isnan(out))}.")
         return out
+
+    def _few(self, where: np.ndarray) -> str:
+        return few(self.axis, where)
 
     def named(self, name: str, where: str) -> np.ndarray:
         """A series by its name. Raises ``ValueError`` when it is not there or has a gap in the run."""
@@ -164,7 +227,7 @@ class Series:
         rows = rows_of(self.model, "generators-p_max_pu")
         key = series_index_col(list(rows[0])) if rows else INDEX
         if any(name in r for r in rows):
-            return self._column(rows, self._positions([str(r.get(key)) for r in rows]), name, f"{where}, p_max_pu of the generator {name!r}")
+            return self._column(rows, self._positions(rows, key), name, f"{where}, p_max_pu of the generator {name!r}")
         stated = self.generators[name].get("p_max_pu")
         found = 1.0 if blank(stated) else as_number(stated)
         if found is None:
@@ -183,7 +246,7 @@ class Series:
         else:
             out = self._factors(cell, where)
         if (out < 0).any():
-            raise ValueError(f"{where}: profile {cell!r} is below 0 at {_few(self.index, out < 0)}.")
+            raise ValueError(f"{where}: profile {cell!r} is below 0 at {self._few(out < 0)}.")
         return out
 
     def _factors(self, cell: str, where: str) -> np.ndarray:
@@ -217,8 +280,44 @@ def _able(model: dict[str, Any], site: Site, program: Program) -> list[str]:
     return [f"{where}: equipment names {', '.join(map(repr, gone))}, which does not make or give back power at the site {site.name!r}. There is: {', '.join(there)}."] if gone else []
 
 
-def _run_of(site: Site, tables: Tables, series: Series, hours: np.ndarray, thinned: str, problems: list[str]) -> SiteRun:
-    out, count = SiteRun(site), len(series.index)
+def _starts(offer: Offer, on: Axis) -> tuple[list[int | None], str]:
+    """The years in which an offer can begin in this run, and why there is none."""
+    first = on.years[0].number
+    if first is None:
+        if offer.dated:
+            raise ValueError(f"offer {offer.name!r}: start_from, start_to, term_years, indexation and price_year need investment periods, or snapshots with a date.")
+        return [None], ""
+    begin = first if offer.start_from is None else offer.start_from
+    if offer.signed or offer.certificate:
+        return [begin], ""
+    end = begin if offer.start_to is None else offer.start_to
+    found: list[int | None] = [y for y in on.numbers if begin <= y <= end]
+    when = f"in {begin}" if begin == end else f"from {begin} to {end}"
+    return found, "" if found else f"It can begin {when}, and the run models {on.said()}."
+
+
+def _begun(offer: Offer, on: Axis, market: np.ndarray | None, profile: np.ndarray) -> tuple[list[OfferRun], str]:
+    """An offer for each year in which it can begin, with the years in which it is in force and its prices in them; and why there is none."""
+    starts, why = _starts(offer, on)
+    out = []
+    for start in starts:
+        years = [y for y in on.years if start is None or (start <= y.number and (offer.term_years is None or y.number < start + offer.term_years))]
+        if not years:
+            ended = offer.term_years is not None and start < on.numbers[0]
+            why = f"It {'began' if ended else 'begins'} in {start}{f' and ended after {offer.term_years:g} years' if ended else ''}, and the run models {on.said()}."
+            continue
+        here, price = sum(y.at for y in years), np.zeros(len(on.index))
+        for y in years:
+            priced, paid = offer.at_prices_of(index_factor(offer, start, y)), None if market is None else market[y.at]
+            price[y.at] = terms.payment(priced, paid) if offer.settled else terms.energy_price(priced, paid, int(y.at.sum()))
+        out.append(OfferRun(offer, profile * here, price, offer.excess_share * market if offer.excess_share else None, offer.name, years, start))
+    if len(out) > 1:
+        out = [replace(x, label=f"{offer.name}, {x.start}") for x in out]
+    return out, why
+
+
+def _run_of(site: Site, tables: Tables, series: Series, thinned: str, problems: list[str]) -> SiteRun:
+    out, on = SiteRun(site), series.axis
 
     def tried(read: Callable[[], Any]) -> Any:
         try:
@@ -246,17 +345,17 @@ def _run_of(site: Site, tables: Tables, series: Series, hours: np.ndarray, thinn
             continue
         if offer.take_share and not profile.any():
             problems.append(f"{label}: take_share is {offer.take_share:g} and its profile is 0 in every snapshot of the run.")
-        price = terms.energy_price(offer, market, count) if not offer.settled else terms.payment(offer, market)
-        out.offers.append(OfferRun(offer, profile, price, offer.excess_share * market if offer.excess_share else None))
+        begun, why = tried(lambda offer=offer, market=market, profile=profile: _begun(offer, on, market, profile)) or ([], "")
+        out.offers += begun
+        out.absent += [] if begun else [Absent(offer, why)]
     for target in (t for t in tables.targets if t.site == site.name):
-        years = sorted(set(series.index.year)) if isinstance(series.index, pd.DatetimeIndex) else []
-        if target.year is not None and years != [target.year]:
-            problems.append(f"{TARGETS}, target {target.name!r}: year is {target.year}, and the run is in {', '.join(map(str, years)) or 'no year (its snapshots have no dates)'}; "
-                            "a target for another year needs several years, which is not available yet. Clear year, or enter that of the run.")
-        out.targets.append(target)
+        if target.year is not None and not on.numbers:
+            problems.append(f"{TARGETS}, target {target.name!r}: year is {target.year}, and the snapshots of the run have no dates. Clear year, or enter dates.")
+        here = [y for y in on.years if target.year in (None, y.number)]
+        out.targets += [(target, y) for y in here]
+        out.other_targets += [] if here else [target]
     for program in (p for p in tables.programs if p.site == site.name):
-        made = tried(lambda program=program: on_snapshots(program, series.named(program.calls, f"{PROGRAMS}, program {program.name!r}, calls") if program.calls else None, series.index, hours))
-        out.programs += [made] if made else []
+        out.programs += tried(lambda program=program: on_snapshots(program, series.named(program.calls, f"{PROGRAMS}, program {program.name!r}, calls") if program.calls else None, on)) or []
         problems += _able(series.model, site, program)
     if out.targets or site.gas_bus:
         out.renewable = renewable_own(series.model)
@@ -265,29 +364,38 @@ def _run_of(site: Site, tables: Tables, series: Series, hours: np.ndarray, thinn
     for name in dict.fromkeys(x.tariff for x in lines):
         tariff = TariffRun(name, [x for x in lines if x.tariff == name])
         out.tariffs.append(tariff)
-        problems += _tariff(tariff, site, series.index, hours, thinned)
+        problems += _tariff(tariff, site, on, thinned)
     return out
 
 
-def _tariff(tariff: TariffRun, site: Site, index: pd.Index, hours: np.ndarray, thinned: str) -> list[str]:
-    """Put the lines of a tariff on the snapshots. Returns what keeps them from a run."""
-    where, energy, demand = f"{TARIFFS}, tariff {tariff.name!r}", tariff.part(ENERGY_PART), tariff.part(DEMAND_PART)
+def _tariff(tariff: TariffRun, site: Site, on: Axis, thinned: str) -> list[str]:
+    """Put the lines of a tariff on the snapshots of each year. Returns what keeps them from a run."""
+    where = f"{TARIFFS}, tariff {tariff.name!r}"
+    if not on.numbers and (dated := [x.name for x in tariff.lines if x.dated]):
+        return [f"{where}, line {dated[0]!r}: from_year, to_year, change and price_year need investment periods, or snapshots with a date."]
+    energy, demand = ([x for x in tariff.lines if x.part == part] for part in (ENERGY_PART, DEMAND_PART))
     try:
-        tariff.holds = {x.name: terms.holds(x, index) for x in (*energy, *demand)}
-        if demand or any(x.tier for x in energy):
-            tariff.months = months.months_of(index, hours)
+        holds = {x.name: terms.holds(x, on.times) for x in (*energy, *demand)}
+        found = on.months() if demand or any(x.tier for x in energy) else []
     except ValueError as exc:
         return [f"{where}: {exc}"]
+    tariff.years = [TariffYear(tariff.name, tariff.energy, y, [x.in_year(y.number) for x in tariff.lines if x.holds_in(y.number)], holds, found) for y in on.years]
     out = []
-    if energy and (open_hours := ~np.any([tariff.holds[x.name] for x in energy], axis=0)).any():
-        out.append(f"{where}: no energy line holds at {_few(index, open_hours)}. Enter a line for these hours; a price of 0 is a price.")
+    empty = [y for y in tariff.years if energy and not y.sells]
+    if empty:
+        out.append(f"{where}: no energy line holds in {', '.join(str(y.year.number) for y in empty)}, and the run models {on.said()}. Enter a line for {'this year' if len(empty) == 1 else 'these years'} "
+                   "(from_year, to_year); a price of 0 is a price.")
+    open_hours = sum(((~np.any([holds[x.name] for x in y.part(ENERGY_PART)], axis=0)) & y.year.at for y in tariff.years if y.sells), np.zeros(len(on.index), dtype=bool))
+    if open_hours.any():
+        out.append(f"{where}: no energy line holds at {few(on, open_hours)}. Enter a line for these hours; a price of 0 is a price.")
+    demand = [x for x in demand if any(x.holds_in(y.number) for y in on.years)]
     if not energy and any(x.demand_of == OF_TARIFF for x in demand):
         out.append(f"{where}: it has a demand charge and no energy line, so nothing is bought under it. Enter an energy line (a price of 0 is a price), or demand_of = {OF_METER} to charge the power of the offers.")
-    why = "" if not demand else thinned or ("the hours of the model were averaged or thinned out (resampled of the site)" if site.resampled else months.broken(index, hours))
+    why = "" if not demand else thinned or ("the hours of the model were averaged or thinned out (resampled of the site)" if site.resampled else on.broken())
     if why:
         out.append(f"{where}, line {demand[0].name!r}: a demand charge needs every hour of the run, for averaged, sampled or left-out hours hide the highest power: {why}. "
                    "Run the hours as they were measured, or remove the demand line.")
-    out += [f"{where}, line {x.name!r}: its levies take more than the whole line." for x in tariff.lines if tariff.factor(x) < 0]
+    out += [f"{where}, line {x.name!r}: its levies take more than the whole line{f' in {y.year.number}' if on.several else ''}." for y in tariff.years for x in y.lines if y.factor(x) < 0]
     return out
 
 
@@ -314,11 +422,10 @@ def _refuse_empty(model: dict[str, Any], sites: list[Site], runs: list[SiteRun],
             problems.append(f"{where}: nothing supplies it. Enter an offer that delivers energy, a tariff with an energy price, or own equipment on its buses.")
 
 
-def on(model: dict[str, Any], index: pd.Index, hours: np.ndarray, thinned: str = "") -> list[SiteRun]:
-    """The sites of a model on the snapshots ``index``.
+def on(model: dict[str, Any], time: Axis, thinned: str = "") -> list[SiteRun]:
+    """The sites of a model on the snapshots of a run.
 
     Args:
-        hours: of each snapshot, in the cost.
         thinned: why the snapshots are not the hours of the model (a sampled run); blank = they are.
 
     Raises:
@@ -328,8 +435,10 @@ def on(model: dict[str, Any], index: pd.Index, hours: np.ndarray, thinned: str =
     problems = [p.text for p in tables.problems]
     if not rows_of(model, SITES):
         problems.append(f"{SITES} has no row: make a site first (Market > Procurement > Site, or the tool make_procurement_site).")
-    series = Series(model, index)
-    runs = [_run_of(site, tables, series, hours, thinned, problems) for site in tables.sites]
+    if why := time.too_long():
+        problems.append(f"Procurement: {why}, so its bills by year cannot be told apart. Give each modelled year an investment period of its own.")
+    series = Series(model, time)
+    runs = [_run_of(site, tables, series, thinned, problems) for site in tables.sites]
     _refuse_empty(model, tables.sites, runs, tables, problems)
     if problems:
         raise ValueError(" ".join(dict.fromkeys(problems)))
@@ -347,8 +456,15 @@ def window(model: dict[str, Any], options: dict[str, Any] | None = None) -> pd.I
 
 def for_run(model: dict[str, Any], options: dict[str, Any] | None = None) -> list[SiteRun]:
     """:func:`on` the snapshots that a run of these options models, before its network is built. Raises ``ValueError``."""
-    index = window(model, options)
+    pathway = parse_pathway_config((options or {}).get("pathwayConfig"))
+    if several := pathway.enabled and bool(pathway.periods):
+        index = snapshots_index(model, pathway)
+        if not isinstance(index, pd.MultiIndex):  # every period has the same snapshots
+            index = pd.MultiIndex.from_product([[p.period for p in pathway.periods], index], names=["period", "timestep"])
+    else:
+        index = window(model, options)
     weights = imported_weightings(model, index)
     hours = weights["objective"].to_numpy(dtype=float) if weights is not None and "objective" in weights else np.ones(len(index))
-    sampled = ((options or {}).get("samplingConfig") or {}).get("enabled")
-    return on(model, index, hours, "the run solves sampled blocks (samplingConfig)" if sampled else "")
+    sampled = not several and ((options or {}).get("samplingConfig") or {}).get("enabled")
+    time = Axis(index, hours, {p.period: (p.objective_weight, p.years_weight) for p in pathway.periods})
+    return on(model, time, "the run solves sampled blocks (samplingConfig)" if sampled else "")

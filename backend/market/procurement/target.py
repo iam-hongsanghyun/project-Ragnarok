@@ -8,8 +8,10 @@ Algorithm:
     ASCII: year, month: sum(w*R) + N + s >= sigma*sum(w*D);  hour: m <= R, m <= D, sum(w*m) + s >= sigma*sum(w*D)
 
     R, D: renewable power and power used (:mod:`.flows`) [MW]; sigma: share; N: certificates [MWh], at their price; s: shortfall [MWh], at ``shortfall_price``, and 0 where no
-    price is entered; m: power matched in its hour [MW]; w: hours of a snapshot. The year is the hours of the run. Certificates of an offer are at most max_mwh x n
-    in the run (n: hours of the run / 8760).
+    price is entered; m: power matched in its hour [MW]; w: hours of a snapshot. The year is the hours that are modelled of it. Certificates of an offer are at most max_mwh x n
+    (n: hours of the year / 8760).
+
+    Several years: a target holds in each modelled year it is entered for, and counts the energy of that year alone. Certificates are bought by year as well, at most max_mwh in each.
 
     Energy is not counted twice: what is sold, or delivered to a program, is taken off R; what an offer makes and the site does not use is not in R. Sold power is
     taken to be renewable as far as it goes, for the other reading would let the same energy be sold and counted. ``counts`` with ``sold`` is for a buyer that sells the
@@ -23,30 +25,27 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import xarray as xr
 
 from .flows import EXPORT, OFFER, RESALE, Problem, Term, load, makers, total, used
-from .months import Month, months_of
 from .resolve import OfferRun, SiteRun
 from .tables import CERTIFICATES, COUNT_OFFERS, COUNT_OWN, COUNT_SOLD, HOUR, MONTH, POWER, Target
+from .years import Year
 
 PREFIX = "procurement_target"
 
 
 @dataclass
 class TargetRun:
-    """A target of a site in a run, and after the solve what was reached [MW by snapshot, MWh by month of the run]."""
+    """A target of a site in one year of a run, and after the solve what was reached [MW by snapshot, MWh by month of the run]."""
 
     target: Target
     site: SiteRun
+    year: Year
     used: np.ndarray | None = None
     counted: np.ndarray | None = None
     certificates: np.ndarray | None = None
     shortfall: float = 0.0
-
-
-def periods(index: pd.Index, hours: np.ndarray) -> list[Month]:
-    """The months of the run; one period for snapshots without dates."""
-    return months_of(index, hours) if isinstance(index, pd.DatetimeIndex) else [Month("run", 0, 0, np.ones(len(index), dtype=bool), 1.0)]
 
 
 class Targets:
@@ -54,9 +53,9 @@ class Targets:
 
     def __init__(self, run: Any) -> None:
         self.run = run
-        self.all = [TargetRun(t, s) for s in run.sites for t in s.targets]
+        self.all = [TargetRun(t, s, y) for s in run.sites for t, y in s.targets]
         self.offers: list[OfferRun] = [x for s in run.sites for x in s.offers if x.offer.certificate]
-        self.months = periods(run.n.snapshots, run.cost_hours) if self.all or self.offers else []
+        self.months = run.axis.parts() if self.all or self.offers else []
         self.bought: dict[str, np.ndarray] = {}  # offer -> MWh by month
         self._worth: dict[str, np.ndarray] = {}  # site -> what 1 MWh more of renewable power saves by snapshot [currency/MWh]
 
@@ -65,7 +64,7 @@ class Targets:
     def _renewable(self, t: TargetRun) -> list[Term]:
         n, run, out = self.run.n, t.site, []
         if COUNT_OFFERS in t.target.counts:
-            out += [Term("Generator-p", OFFER + x.offer.name) for x in run.offers if x.offer.delivered and x.offer.energy == POWER and x.offer.renewable]
+            out += [Term("Generator-p", OFFER + x.label) for x in run.offers if x.offer.delivered and x.offer.energy == POWER and x.offer.renewable]
             if COUNT_SOLD in t.target.counts:
                 out += [Term(f"{RESALE}_{i}", "") for i, x in enumerate(self.run.offers(resale=True)) if any(x is y for y in run.offers) and x.offer.energy == POWER and x.offer.renewable]
         if COUNT_OWN in t.target.counts:
@@ -80,6 +79,10 @@ class Targets:
                 out += self.run.programs.sold(run)
         return out
 
+    def certificate_price(self, x: OfferRun) -> np.ndarray:
+        """Price of the certificates of an offer in each month of the run [currency/MWh]."""
+        return np.array([x.offer.price * x.factor(self.run.axis.years[m.year]) for m in self.months])
+
     def _certificates(self, t: TargetRun) -> list[OfferRun]:
         return [x for x in t.site.offers if x.offer.certificate] if CERTIFICATES in t.target.counts else []
 
@@ -92,10 +95,16 @@ class Targets:
         certificates: dict[str, Any] = {}
         for i, x in enumerate(self.offers):
             bought = certificates[x.offer.name] = m.add_variables(lower=0.0, coords=[months], name=f"{PREFIX}_certificates_{i}")
-            if x.offer.max_mwh is not None:
-                most = self.run.years * x.offer.max_mwh
-                m.add_constraints(bought.sum() == most if x.offer.signed else bought.sum() <= most, name=f"{PREFIX}_certificates_most_{i}")
-            extra.append(x.offer.price * bought.sum())
+            for year in self.run.axis.years:
+                mine, here = bought.sel(month=[j for j, x_ in enumerate(self.months) if x_.year == year.place]).sum(), any(y is year for y in x.years)
+                tag = f"{PREFIX}_certificates_most_{i}{self.run.axis.tag(year)}"
+                if not here:
+                    m.add_constraints(mine <= 0, name=tag)
+                elif x.offer.max_mwh is not None:
+                    most = year.share * x.offer.max_mwh
+                    m.add_constraints(mine == most if x.offer.signed else mine <= most, name=tag)
+            worth = self.certificate_price(x) * [self.run.axis.years[month.year].weight for month in self.months]
+            extra.append((bought * xr.DataArray(worth, coords=[months])).sum())
         hours = self.run.hours
         for i, t in enumerate(self.all):
             target, power = t.target, self.run.power_buses(t.site)
@@ -106,7 +115,7 @@ class Targets:
                 matched = m.add_variables(lower=-np.inf, coords=[problem.index], name=f"{PREFIX}_matched_{i}")
                 m.add_constraints(matched - (0 if counted is None else counted) <= 0, name=f"{PREFIX}_renewable_{i}")
                 m.add_constraints(matched - (0 if demand is None else demand) <= problem.over(load(problem.n, power)), name=f"{PREFIX}_used_{i}")
-            for j, at in enumerate([x.at for x in self.months] if target.matching == MONTH else [np.ones(len(hours), dtype=bool)]):
+            for j, at in self._parts(t):
                 short = m.add_variables(lower=0.0, upper=0.0 if target.shortfall_price is None and not self.run.as_today else np.inf, name=f"{PREFIX}_short_{i}_{j}")
                 reached = 1.0 * short
                 part = counted if matched is None else 1.0 * matched
@@ -116,10 +125,14 @@ class Targets:
                     reached = reached - target.share * total(problem, demand, hours * at)
                 for x in self._certificates(t):
                     bought = certificates[x.offer.name]
-                    reached = reached + (bought.sel(month=j) if target.matching == MONTH else bought.sum())
+                    reached = reached + (bought.sel(month=j) if target.matching == MONTH else bought.sel(month=[k for k, x_ in enumerate(self.months) if x_.year == t.year.place]).sum())
                 m.add_constraints(reached >= float((hours * at) @ due), name=f"{PREFIX}_{i}_{j}")
-                extra.append((target.shortfall_price or 0.0) * short)
+                extra.append(t.year.weight * (target.shortfall_price or 0.0) * short)
         return extra
+
+    def _parts(self, t: TargetRun) -> list[tuple[int, np.ndarray]]:
+        """The parts of its year in which a target must be met, each with its number: that of the month in the run, or 0 for the year."""
+        return [(j, x.at) for j, x in enumerate(self.months) if x.year == t.year.place] if t.target.matching == MONTH else [(0, t.year.at)]
 
     def _short(self, m: Any, i: int) -> list[str]:
         return [name for name in m.variables if name.startswith(f"{PREFIX}_short_{i}_")]
@@ -135,16 +148,17 @@ class Targets:
             power = self.run.power_buses(t.site)
             t.used = problem.value(used(problem.n, power)) + load(problem.n, power)
             t.counted = problem.value(self._renewable(t))
-            t.certificates = sum((self.bought[x.offer.name] for x in self._certificates(t)), np.zeros(len(self.months)))
+            own = np.array([m_.year == t.year.place for m_ in self.months])
+            t.certificates = own * sum((self.bought[x.offer.name] for x in self._certificates(t)), np.zeros(len(self.months)))
             short = sum(float(m.variables[name].solution) for name in self._short(m, i))
-            t.shortfall = short if short > 1e-6 * max(float(self.run.hours @ np.abs(t.used)), 1.0) else 0.0
+            t.shortfall = short if short > 1e-6 * max(float((self.run.hours * t.year.at) @ np.abs(t.used)), 1.0) else 0.0
             if not (len(m.binaries) or len(m.integers)) and COUNT_OFFERS in t.target.counts:
                 worth = self._worth.setdefault(t.site.site.name, np.zeros(len(problem.index)))
                 if t.target.matching == HOUR:
-                    worth -= np.asarray(m.constraints[f"{PREFIX}_renewable_{i}"].dual, dtype=float) / self.run.cost_hours
+                    worth -= np.asarray(m.constraints[f"{PREFIX}_renewable_{i}"].dual, dtype=float) * self.run.per_money
                 else:
-                    for j, at in enumerate([x.at for x in self.months] if t.target.matching == MONTH else [np.ones(len(problem.index), dtype=bool)]):
-                        worth += at * float(m.constraints[f"{PREFIX}_{i}_{j}"].dual) * self.run.hours / self.run.cost_hours
+                    for j, at in self._parts(t):
+                        worth += at * float(m.constraints[f"{PREFIX}_{i}_{j}"].dual) * self.run.hours * self.run.per_money
 
     def worth(self, site: SiteRun) -> np.ndarray:
         """What 1 MWh more of a renewable offer saves beyond its energy, for it helps the targets [currency/MWh by snapshot]."""
@@ -174,14 +188,14 @@ class Targets:
             if t.shortfall > 0:
                 shares = self.shares(t)
                 said.append(f"The target {t.target.name!r} of the site {t.site.site.name!r} asks for {t.target.share * 100:g} % by {t.target.matching}, and the plan that misses it least "
-                            f"reaches {(shares[t.target.matching] or 0.0) * 100:.4g} % with what is entered ({t.shortfall:,.1f} MWh are missing).")
+                            f"reaches {(shares[t.target.matching] or 0.0) * 100:.4g} %{f' in {t.year.number}' if self.run.axis.several else ''} with what is entered ({t.shortfall:,.1f} MWh are missing).")
         return " ".join([*said, "Lower share, add renewable offers, own renewable equipment or certificates (not for an hour target), or enter shortfall_price."]) if said else ""
 
     # ── what was reached ─────────────────────────────────────────────────────
 
     def shares(self, t: TargetRun) -> dict[str, float | None]:
-        """The share reached, counted each way: over the run, in the worst month, and hour by hour."""
-        hours = self.run.hours
+        """The share reached, counted each way: over the year, in the worst month, and hour by hour."""
+        hours = self.run.hours * t.year.at
         assert t.used is not None and t.counted is not None and t.certificates is not None
         needed = float(hours @ t.used)
         by_month = [x["share"] for x in self.by_month(t) if x["share"] is not None]
@@ -190,7 +204,7 @@ class Targets:
 
     def by_month(self, t: TargetRun) -> list[dict[str, Any]]:
         out = []
-        for j, x in enumerate(self.months):
+        for j, x in ((j, x) for j, x in enumerate(self.months) if x.year == t.year.place):
             w = self.run.hours * x.at
             needed, got, papers = float(w @ t.used), float(w @ t.counted), float(t.certificates[j])
             out.append({"month": x.label, "usedMwh": needed, "renewableMwh": got, "certificatesMwh": papers, "share": (got + papers) / needed if needed > 0 else None,
@@ -199,12 +213,11 @@ class Targets:
 
     def by_hour_of_day(self, t: TargetRun) -> list[dict[str, Any]]:
         """The share of each hour of the day, matched in its own hour."""
-        index = self.run.n.snapshots
-        if not isinstance(index, pd.DatetimeIndex):
+        if not self.run.axis.dated:
             return []
-        out = []
-        for hour in sorted(set(index.hour)):
-            w = self.run.hours * (index.hour == hour)
+        out, clock = [], np.asarray(self.run.axis.times.hour)
+        for hour in sorted(set(clock[t.year.at])):
+            w = self.run.hours * t.year.at * (clock == hour)
             needed = float(w @ t.used)
             out.append({"hour": int(hour), "usedMwh": needed, "share": float(w @ np.minimum(t.counted, t.used)) / needed if needed > 0 else None})
         return out
@@ -212,9 +225,9 @@ class Targets:
     def result(self, t: TargetRun) -> dict[str, Any]:
         """The block of one target."""
         x, shares = t.target, self.shares(t)
-        needed = float(self.run.hours @ t.used)
+        needed = float((self.run.hours * t.year.at) @ t.used)
         return {
-            "target": x.name, "share": x.share, "matching": x.matching, "counts": list(x.counts), "shortfallPrice": x.shortfall_price, "usedMwh": needed, "dueMwh": x.share * needed,
-            "renewableMwh": float(self.run.hours @ t.counted), "certificatesMwh": float(t.certificates.sum()), "shortfallMwh": t.shortfall, "shortfallCost": t.shortfall * (x.shortfall_price or 0.0),
+            "target": x.name, "year": t.year.number, "share": x.share, "matching": x.matching, "counts": list(x.counts), "shortfallPrice": x.shortfall_price, "usedMwh": needed, "dueMwh": x.share * needed,
+            "renewableMwh": float((self.run.hours * t.year.at) @ t.counted), "certificatesMwh": float(t.certificates.sum()), "shortfallMwh": t.shortfall, "shortfallCost": t.shortfall * (x.shortfall_price or 0.0),
             "reached": shares[x.matching], "shareYear": shares["year"], "shareMonth": shares[MONTH], "shareHour": shares[HOUR], "months": self.by_month(t), "hoursOfDay": self.by_hour_of_day(t),
         }

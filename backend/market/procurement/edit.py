@@ -10,7 +10,7 @@ from typing import Any
 from backend.app.hook_registry.table import use
 
 from . import site, terms
-from .resolve import axis
+from .resolve import PERIOD
 from .tables import (
     COLUMNS,
     INDEX,
@@ -99,14 +99,14 @@ def set_series(model: dict[str, Any], name: str, values: list[Any] | None, point
         ValueError: names the value that is not there or not a number.
     """
     name, labels = text(name), snapshot_labels(model)
-    if not name or name == INDEX or as_number(name) is not None:
+    if not name or name in (INDEX, PERIOD) or as_number(name) is not None:
         raise ValueError("Give the series a name that is no number, for a cell may hold a number or the name of a series.")
     if not labels:
         raise ValueError("The model has no snapshots. Set them in Model > Time first.")
     if (values is None) == (points is None):
         raise ValueError("Give values (one for each snapshot, in their order) or points ({snapshot, value}), one of them.")
     if values is None:
-        at = axis([str(p.get(INDEX)) for p in points or []]).get_indexer(axis(labels))
+        at = site.at_snapshots(model, points or [], INDEX)
         if (at < 0).any():
             raise ValueError(f"series {name!r}: no value at {labels[int((at < 0).argmax())]} ({int((at < 0).sum())} of {len(labels)} snapshots have none).")
         values = [(points or [])[i].get("value") for i in at]
@@ -124,13 +124,13 @@ def remove_series(model: dict[str, Any], name: str) -> list[dict[str, Any]]:
     if not any(name in r for r in rows):
         raise ValueError(f"There is no series {name!r}.")
     left = [{k: v for k, v in r.items() if k != name} for r in rows]
-    return left if any(len(r) > 1 for r in left) else []
+    return left if any(k not in (INDEX, PERIOD) for r in left for k in r) else []
 
 
 def series_summary(model: dict[str, Any]) -> list[dict[str, Any]]:
     rows = rows_of(model, SERIES)
     out = []
-    for name in dict.fromkeys(k for r in rows for k in r if k != INDEX):
+    for name in dict.fromkeys(k for r in rows for k in r if k not in (INDEX, PERIOD)):
         values = [v for r in rows if (v := as_number(r.get(name))) is not None]
         out.append({"name": name, "count": len(values), "min": min(values, default=None), "max": max(values, default=None), "mean": sum(values) / len(values) if values else None})
     return out

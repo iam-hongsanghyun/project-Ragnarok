@@ -82,7 +82,7 @@ def test_a_target_out_of_reach_says_how_much_can_be_reached() -> None:
 
 @pytest.mark.parametrize(("offers", "target", "said"), [
     ((), {"share": ""}, "share is missing"), ((), {"share": 80}, "share is 80"), ((), {"matching": ""}, "matching is missing"), ((), {"matching": "week"}, "week"),
-    ((), {"matching": "hour", "counts": "certificates"}, "same hour"), ((), {"counts": "nuclear"}, "nuclear"), ((), {"year": 2035}, "several years"), ((), {"site": "X"}, "'X'"),
+    ((), {"matching": "hour", "counts": "certificates"}, "same hour"), ((), {"counts": "nuclear"}, "nuclear"), ((), {"year": 2035.5}, "whole number"), ((), {"site": "X"}, "'X'"),
     (({**PAPER, "max_mw": 5},), {}, "max_mwh"), (({**PAPER, "price": ""},), {}, "price is missing"), (({**PAPER, "signed": "yes"},), {}, "max_mwh is missing"), (({**SUN, "max_mwh": 5},), {}, "only a certificate"),
 ])
 def test_a_wrong_or_missing_value_of_a_target_is_named(offers: tuple[dict[str, Any], ...], target: dict[str, Any], said: str) -> None:

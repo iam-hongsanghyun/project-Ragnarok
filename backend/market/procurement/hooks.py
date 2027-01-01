@@ -11,6 +11,7 @@ from backend.app.hook_registry.table import use
 from . import bill, choice, least, resolve, site, solve
 from .series import realign
 from .tables import ENERGIES, OPTION, SERIES, SITES, has_rows, rows_of
+from .years import Axis
 
 mh = use("hook_registry.module_hooks")
 
@@ -20,7 +21,7 @@ _log = logging.getLogger(__name__)
 
 #: Option -> what it is called, where a run of a site cannot be combined with it.
 WITHOUT = {
-    "pathwayConfig": "investment periods (several years come with a later step)", "rollingConfig": "a rolling horizon", "securityConstrainedConfig": "security-constrained (N-1)",
+    "rollingConfig": "a rolling horizon", "securityConstrainedConfig": "security-constrained (N-1)",
     "powerFlowConfig": "power flow", "contingencyConfig": "contingency analysis", "reserveConfig": "operating reserve", "capacityMarketConfig": "the capacity market", **mh.STUDIES_WITHOUT_RUN_LIMITS,
 }
 
@@ -67,7 +68,8 @@ def _build(ctx: mh.RunContext) -> None:
         return
     try:
         n = ctx.network
-        run = solve.ProcurementRun(n, resolve.on(ctx.model or {}, n.snapshots, n.snapshot_weightings["objective"].to_numpy(dtype=float)))
+        time = Axis.of_network(n)
+        run = solve.ProcurementRun(n, resolve.on(ctx.model or {}, time), time)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     setattr(ctx.network, ATTR, run)

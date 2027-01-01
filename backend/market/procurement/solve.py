@@ -19,8 +19,15 @@ Algorithm:
     [currency/MW/year]; F: fixed part of the tariff [currency/year]; h: payment of a settled offer j; g: profile; w: hours of a snapshot; n: hours of the
     run / 8760.
 
-    Variables exist only where a value asks for them: s with ``excess_share``, u with ``take_share``, the binary z with ``min_mw`` or
-    ``choose_one``, whole lots with ``lot_mw``. Without these, and without tiers whose price falls, the problem stays linear.
+    Several years: the sum runs over the modelled years p with the weight omega_p (:mod:`.years`), prices, n, u and F are those of each year, and an offer that can begin in several
+    years is there once for each start s, as equipment with build_year = s and lifetime = its term:
+    $$ \sum_s z_{k,s} \le 1, \qquad \kappa_k = \frac{\sum_{p \in A} \omega_p\, \kappa_{k,p}}{\sum_{p \in A} \omega_p} $$
+    ASCII: sum over s of z[k,s] <= 1;  kappa[k] = sum over A of omega*kappa[k,p] / sum over A of omega
+    kappa_p: cost of 1 MW in the year p (fixed cost, settlement) [currency/MW]; A: the years in which it is in force. PyPSA charges one capital_cost in each active year with omega_p, so kappa
+    gives the present value of the yearly costs.
+
+    Variables exist only where a value asks for them: s with ``excess_share``, u with ``take_share``, the binary z with ``min_mw``,
+    ``choose_one`` or several years to begin in, whole lots with ``lot_mw``. Without these, and without tiers whose price falls, the problem stays linear.
 """
 from __future__ import annotations
 
@@ -38,6 +45,7 @@ from .resolve import OfferRun, SiteRun
 from .tables import ENERGIES, POWER, TARIFFS
 from .target import Targets
 from .tariff import Drawn, TariffRun
+from .years import Axis, Year
 
 emission_charges = use("emission_charges.package")
 shedding_names = use("utils.shedding_names")
@@ -51,15 +59,19 @@ _UNUSED, _SIGNED = "procurement_unused", "procurement_signed"
 class ProcurementRun:
     """The sites of one run: what was added to the network, and its solution."""
 
-    def __init__(self, network: Any, sites: list[SiteRun]) -> None:
+    def __init__(self, network: Any, sites: list[SiteRun], axis: Axis) -> None:
         self.n, self.sites = network, sites
-        self.years = float(network.nyears)
+        self.axis = axis
         weights = network.snapshot_weightings
         #: Hours of each snapshot in the cost, and in quantities of energy.
         self.cost_hours, self.hours = weights["objective"].to_numpy(dtype=float), weights["generators"].to_numpy(dtype=float)
+        #: What 1 of a cost or of energy at each snapshot counts in the objective, and its inverse for dual values (0 where nothing counts).
+        self.money = self.cost_hours * self.axis.discount
+        self.per_money = np.divide(1.0, self.money, out=np.zeros(len(self.money)), where=self.money > 0)
         self.resold: dict[str, np.ndarray] = {}  # offer -> MW by snapshot
-        self.unused: dict[str, float] = {}  # offer -> MWh
+        self.unused: dict[str, np.ndarray] = {}  # offer -> MWh by year
         self.whole_numbers = False
+        self.choices_of_year: set[str] = set()  # the yes or no of offers that can begin in several years
         #: Site and energy -> the tariff its problem is built with; :mod:`.choice` changes it from one solve to the next.
         self.chosen: dict[Key, TariffRun] = {(s.site.name, e): found[0] for s in sites for e in ENERGIES if (found := s.sold(e))}
         #: The own equipment of sites with gas keeps its present size: the reference :mod:`.choice` compares the plan with.
@@ -103,15 +115,41 @@ class ProcurementRun:
     def _add_offer(self, run: SiteRun, x: OfferRun) -> None:
         o = x.offer
         size = {"p_nom_min": o.max_mw, "p_nom_max": o.max_mw} if o.signed else {"p_nom_max": o.max_mw, **({"p_nom_mod": o.lot_mw} if o.lot_mw else {})}
-        fixed = self.years * o.fixed_cost
+        if self.axis.several:
+            size |= {"build_year": x.start, "lifetime": np.inf if o.term_years is None else o.term_years}
+        fixed = self._level(x, self.fixed_cost)
         if o.delivered:
-            self.add_generator(OFFER, o.name, run, o.energy, **size, p_max_pu=x.profile, marginal_cost=x.price + o.delivery_charge, capital_cost=fixed)
+            self.add_generator(OFFER, x.label, run, o.energy, **size, p_max_pu=x.profile, marginal_cost=x.price + o.delivery_charge, capital_cost=fixed)
         elif o.settled:
-            self.add_generator(OFFER, o.name, run, o.energy, **size, p_max_pu=0.0, capital_cost=fixed + self.settlement(x))
+            self.add_generator(OFFER, x.label, run, o.energy, **size, p_max_pu=0.0, capital_cost=fixed + self._level(x, self.settlement))
 
-    def settlement(self, x: OfferRun) -> float:
-        """What 1 MW of a settled offer costs in the run [currency/MW]."""
-        return float(self.cost_hours @ (x.profile * x.price))
+    def fixed_cost(self, x: OfferRun, year: Year) -> float:
+        """Fixed cost of 1 MW of an offer in a year [currency/MW]."""
+        return year.share * x.offer.fixed_cost if any(y is year for y in x.years) else 0.0
+
+    def settlement(self, x: OfferRun, year: Year) -> float:
+        """What 1 MW of a settled offer costs in a year [currency/MW]."""
+        return float((self.cost_hours * year.at) @ (x.profile * x.price))
+
+    @staticmethod
+    def _level(x: OfferRun, of: Any) -> float:
+        """One amount for each year in force whose present value is that of the yearly amounts ``of(x, year)``."""
+        weight = sum(y.weight for y in x.years)
+        return sum(y.weight * of(x, y) for y in x.years) / weight if weight > 0 else sum(of(x, y) for y in x.years) / len(x.years)
+
+    def stands(self, component: str, name: str) -> np.ndarray:
+        """1 at the snapshots in which own equipment stands, else 0: its years of build_year and lifetime in a run of several."""
+        if not self.axis.several:
+            return np.ones(len(self.hours))
+        row = self.n.components[component].static.loc[name]
+        return sum((y.at for y in self.axis.years if row["active"] and row["build_year"] <= y.number < row["build_year"] + row["lifetime"]), np.zeros(len(self.hours)))
+
+    def cohorts(self, run: SiteRun) -> list[list[OfferRun]]:
+        """The offers of a site, each with all the years in which it could begin."""
+        found: dict[str, list[OfferRun]] = {}
+        for x in run.offers:
+            found.setdefault(x.offer.name, []).append(x)
+        return list(found.values())
 
     def offers(self, *, resale: bool = False, take: bool = False) -> list[OfferRun]:
         found = [x for s in self.sites for x in s.offers if x.offer.delivered]
@@ -120,18 +158,18 @@ class ProcurementRun:
     def size_is_free(self, x: OfferRun) -> bool:
         """Whether a larger size of an offer would cost the same: it is chosen, and nothing is paid for its size."""
         o = x.offer
-        if o.signed or o.certificate or (o.delivered and o.take_share and self.mean_price(x)):
+        if o.signed or o.certificate or (o.delivered and o.take_share and any(self.mean_price(x, y) for y in x.years)):
             return False
-        return self.cost_of_size("Generator", OFFER + o.name) == 0
+        return self.cost_of_size("Generator", OFFER + x.label) == 0
 
     def cost_of_size(self, component: str, name: str) -> float:
-        """Investment and fixed cost of 1 MW (a store: 1 MWh) in the run, as the problem charges it [currency]."""
+        """Investment and fixed cost of 1 MW (a store: 1 MWh) in a modelled year, as the problem charges it [currency]."""
         return float(self.n.components[component].periodized_cost.sel(name=name))
 
-    def mean_price(self, x: OfferRun) -> float:
-        """The price of energy that is paid for and not taken [currency/MWh]: the mean over the profile; a price below 0 is not paid out for it."""
-        made = self.cost_hours * x.profile
-        return max(0.0, float(made @ x.price) / float(made.sum()))
+    def mean_price(self, x: OfferRun, year: Year) -> float:
+        """The price of energy that is paid for and not taken in a year [currency/MWh]: the mean over the profile; a price below 0 is not paid out for it."""
+        made = self.cost_hours * x.profile * year.at
+        return max(0.0, float(made @ x.price) / float(made.sum())) if made.any() else 0.0
 
     # ── the problem ──────────────────────────────────────────────────────────
 
@@ -143,27 +181,33 @@ class ProcurementRun:
         extra: list[Any] = []
         sold: dict[str, Any] = {}
         for i, x in enumerate(self.offers(resale=True)):
-            name = OFFER + x.offer.name
-            s = sold[x.offer.name] = m.add_variables(lower=0.0, coords=[index], name=f"{RESALE}_{i}")
+            name = OFFER + x.label
+            s = sold[x.label] = m.add_variables(lower=0.0, coords=[index], name=f"{RESALE}_{i}")
             m.add_constraints(of(p, name) + s - over_time(x.profile) * of(size, name) <= 0, name=f"{RESALE}_limit_{i}")
-            extra.append((s * over_time(self.cost_hours * (x.price - x.resale))).sum())
+            extra.append((s * over_time(self.money * (x.price - x.resale))).sum())
         for i, x in enumerate(self.offers(take=True)):
-            name = OFFER + x.offer.name
-            u = m.add_variables(lower=0.0, name=f"{_UNUSED}_{i}")
-            paid = (of(p, name) * over_time(self.hours)).sum()
-            if x.offer.name in sold:
-                paid = paid + (sold[x.offer.name] * over_time(self.hours)).sum()
-            m.add_constraints(u + paid - x.offer.take_share * float(self.hours @ x.profile) * of(size, name) >= 0, name=f"{_UNUSED}_duty_{i}")
-            extra.append(self.mean_price(x) * u)
-        groups: dict[str, list[Any]] = {}
-        for i, x in enumerate(x for s in self.sites for x in s.offers if (x.offer.min_mw > 0 or x.offer.choose_one) and not x.offer.signed and not x.offer.certificate):
+            name = OFFER + x.label
+            for year in x.years:
+                tag, hours = f"{i}{self.axis.tag(year)}", self.hours * year.at
+                u = m.add_variables(lower=0.0, name=f"{_UNUSED}_{tag}")
+                paid = (of(p, name) * over_time(hours)).sum()
+                if x.label in sold:
+                    paid = paid + (sold[x.label] * over_time(hours)).sum()
+                m.add_constraints(u + paid - x.offer.take_share * float(hours @ x.profile) * of(size, name) >= 0, name=f"{_UNUSED}_duty_{tag}")
+                extra.append(year.weight * self.mean_price(x, year) * u)
+        groups: dict[tuple[str, str], list[Any]] = {}
+        chosen = [(x, len(xs) > 1) for s in self.sites for xs in self.cohorts(s) for x in xs if not x.offer.signed and not x.offer.certificate]
+        for i, (x, several) in enumerate((x, several) for x, several in chosen if x.offer.min_mw > 0 or x.offer.choose_one or several):
             z = m.add_variables(binary=True, name=f"{_SIGNED}_{i}")
+            self.choices_of_year |= {f"{_SIGNED}_{i}"} if several else set()
             if x.offer.choose_one:
-                groups.setdefault(x.offer.choose_one, []).append(z)
-            m.add_constraints(of(size, OFFER + x.offer.name) - x.offer.min_mw * z >= 0, name=f"{_SIGNED}_least_{i}")
-            m.add_constraints(of(size, OFFER + x.offer.name) - x.offer.max_mw * z <= 0, name=f"{_SIGNED}_most_{i}")
-        for i, (group, members) in enumerate(groups.items()):
-            in_force = sum(x.offer.signed for s in self.sites for x in s.offers if x.offer.choose_one == group)
+                groups.setdefault(("group", x.offer.choose_one), []).append(z)
+            elif several:  # an offer is signed once, in one of the years
+                groups.setdefault(("offer", x.offer.name), []).append(z)
+            m.add_constraints(of(size, OFFER + x.label) - x.offer.min_mw * z >= 0, name=f"{_SIGNED}_least_{i}")
+            m.add_constraints(of(size, OFFER + x.label) - x.offer.max_mw * z <= 0, name=f"{_SIGNED}_most_{i}")
+        for i, ((kind, group), members) in enumerate(groups.items()):
+            in_force = sum(x.offer.signed for s in self.sites for x in s.offers if kind == "group" and x.offer.choose_one == group)
             m.add_constraints(sum(members[1:], 1.0 * members[0]) <= 1 - in_force, name=f"{_SIGNED}_one_of_{i}")
         for i, run in enumerate(self.sites):
             for tariff in run.tariffs:
@@ -173,9 +217,9 @@ class ProcurementRun:
                         m.add_constraints(1.0 * of(size, name) <= 0, name=f"procurement_not_chosen_{tariff.name}")
                 elif tariff.charged:
                     bought = [of(p, name)] if tariff.sells else []
-                    meter = [*bought, *(of(p, OFFER + x.offer.name) for x in run.offers if x.offer.delivered and x.offer.energy == tariff.energy)]
+                    meter = [*bought, *(of(p, OFFER + x.label) for x in run.offers if x.offer.delivered and x.offer.energy == tariff.energy)]
                     use = Drawn(bought[0] if bought else None, sum(meter[1:], 1.0 * meter[0]) if meter else None)
-                    extra += tariff.contribute(m, use, over_time, self.cost_hours, self._most.get(key), f"procurement_tariff_{i}{'' if tariff.energy == POWER else '_gas'}")
+                    extra += tariff.contribute(m, use, over_time, self.cost_hours, self._most.get(key), f"procurement_tariff_{i}{'' if tariff.energy == POWER else '_gas'}", self.axis)
                     self._on_meter[key] = tariff.peaks
         for run in self.sites:
             if run.export is not None:
@@ -278,22 +322,23 @@ class ProcurementRun:
         for key, peaks in self._on_meter.items():
             worth = self._peak_worth[key] = np.zeros(len(self.hours))
             for name, at in peaks if not self.whole_numbers else ():
-                worth[at] += np.asarray(m.constraints[name].dual, dtype=float).reshape(-1) / self.cost_hours[at]
+                worth[at] += np.asarray(m.constraints[name].dual, dtype=float).reshape(-1) * self.per_money[at]
         for i, x in enumerate(self.offers(resale=True)):
-            self.resold[x.offer.name] = np.maximum(np.asarray(m.variables[f"{RESALE}_{i}"].solution, dtype=float), 0.0)
+            self.resold[x.label] = np.maximum(np.asarray(m.variables[f"{RESALE}_{i}"].solution, dtype=float), 0.0)
         for x in self.offers():
             if self.size_is_free(x):  # the solver keeps to its tolerance: take the noise off
-                n.generators.loc[OFFER + x.offer.name, "p_nom_opt"] = self._least_size(x)
+                n.generators.loc[OFFER + x.label, "p_nom_opt"] = self._least_size(x)
         for x in self.offers(take=True):
-            due = x.offer.take_share * float(self.hours @ x.profile) * self.size(x)
-            left = due - float(self.hours @ (self.power(OFFER + x.offer.name) + self.resold.get(x.offer.name, 0.0)))
-            self.unused[x.offer.name] = left if left > 1e-6 * due else 0.0
+            used = self.power(OFFER + x.label) + self.resold.get(x.label, 0.0)
+            due = np.array([x.offer.take_share * float((self.hours * y.at) @ x.profile) * self.size(x) for y in self.axis.years])
+            left = due - [float((self.hours * y.at) @ used) for y in self.axis.years]
+            self.unused[x.label] = np.where(left > 1e-6 * due, left, 0.0)
         for name in n.generators.index[n.generators.index.str.startswith((TARIFF, EXPORT))]:
             n.generators.loc[name, "p_nom_opt"] = float(self.power(name).max(initial=0.0))
 
     def _least_size(self, x: OfferRun) -> float:
         """The smallest power that carries what was taken, within the least power and the lots of the offer [MW]."""
-        o, used = x.offer, self.power(OFFER + x.offer.name) + self.resold.get(x.offer.name, 0.0)
+        o, used = x.offer, self.power(OFFER + x.label) + self.resold.get(x.label, 0.0)
         on = x.profile > 0
         need = float((used[on] / x.profile[on]).max(initial=0.0))
         if need <= 1e-6 * o.max_mw:
@@ -308,27 +353,37 @@ class ProcurementRun:
         return -found if name.startswith(EXPORT) else found
 
     def size(self, x: OfferRun) -> float:
-        found = float(self.n.generators.at[OFFER + x.offer.name, "p_nom_opt"])
+        found = float(self.n.generators.at[OFFER + x.label, "p_nom_opt"])
         return 0.0 if abs(found) <= 1e-6 * x.offer.max_mw else found
 
-    def resale_cost(self, x: OfferRun) -> tuple[float, float]:
-        """``(what the output that is sold on costs, what it brings)`` [currency]."""
-        s = self.resold.get(x.offer.name)
-        return (0.0, 0.0) if s is None or x.resale is None else (float(self.cost_hours @ (s * x.price)), float(self.cost_hours @ (s * x.resale)))
+    def resale_cost(self, x: OfferRun, year: Year) -> tuple[float, float]:
+        """``(what the output that is sold on costs, what it brings)`` in a year [currency]."""
+        s, w = self.resold.get(x.label), self.cost_hours * year.at
+        return (0.0, 0.0) if s is None or x.resale is None else (float(w @ (s * x.price)), float(w @ (s * x.resale)))
+
+    def unused_cost(self, x: OfferRun, year: Year) -> float:
+        """What energy that is paid for and not taken costs in a year [currency]."""
+        left = float(self.unused[x.label][year.place]) if x.label in self.unused else 0.0
+        return self.mean_price(x, year) * left if left else 0.0
+
+    def present(self, of: Any) -> float:
+        """The present value of yearly amounts ``of(year)``."""
+        return sum(y.weight * of(y) for y in self.axis.years)
 
     def objective_terms(self) -> list[dict[str, Any]]:
-        """What the cost breakdown of the engine does not see, with its value at the solution."""
-        resale = sum(cost - income for cost, income in map(self.resale_cost, self.offers(resale=True)))
-        unused = sum(self.mean_price(x) * self.unused.get(x.offer.name, 0.0) for x in self.offers(take=True))
+        """What the cost breakdown of the engine does not see, with its present value at the solution."""
+        resale = sum(self.present(lambda y, x=x: np.subtract(*self.resale_cost(x, y))) for x in self.offers(resale=True))
+        unused = sum(self.present(lambda y, x=x: self.unused_cost(x, y)) for x in self.offers(take=True))
         tariff: dict[str, float] = {}
         for run in self.sites:
             for t in self.in_force(run):
-                for label, value in t.beyond_energy(self.tariff_bill(t)).items():
-                    tariff[label] = tariff.get(label, 0.0) + value
-        return [{"label": "Procurement: output sold on", "value": resale}, {"label": "Procurement: paid and not taken", "value": unused},
-                {"label": "Procurement: certificates", "value": sum(self.certificate_cost(x) for x in self.targets.offers)},
-                {"label": "Procurement: shortfall of a target", "value": sum(t.shortfall * (t.target.shortfall_price or 0.0) for t in self.targets.all)},
-                {"label": "Procurement: penalty of a program", "value": sum(self.programs.penalty(x) for _, x in self.programs.all)},
+                for year in self.axis.years:
+                    for label, value in t.in_year(year).beyond_energy(self.tariff_bill(t, year)).items():
+                        tariff[label] = tariff.get(label, 0.0) + year.weight * value
+        return [{"label": "Procurement: output sold on", "value": float(resale)}, {"label": "Procurement: paid and not taken", "value": unused},
+                {"label": "Procurement: certificates", "value": sum(self.present(lambda y, x=x: self.certificate_cost(x, y)) for x in self.targets.offers)},
+                {"label": "Procurement: shortfall of a target", "value": sum(t.year.weight * t.shortfall * (t.target.shortfall_price or 0.0) for t in self.targets.all)},
+                {"label": "Procurement: penalty of a program", "value": sum(x.year.weight * self.programs.penalty(x) for _, x in self.programs.all)},
                 *({"label": f"Procurement: {label}", "value": value} for label, value in tariff.items())]
 
     def in_force(self, run: SiteRun) -> list[TariffRun]:
@@ -340,19 +395,23 @@ class ProcurementRun:
         adder = emission_charges.adder_frame(self.n, emission_charges.plan_of(self.n))
         return adder[name].to_numpy(dtype=float) if name in adder.columns else np.zeros(len(self.hours))
 
-    def certificate_cost(self, x: OfferRun) -> float:
-        """What the certificates of an offer cost in the run [currency]."""
-        return x.offer.price * float(self.targets.bought[x.offer.name].sum())
+    def certificates(self, x: OfferRun, year: Year) -> float:
+        """Certificates of an offer that are bought in a year [MWh]."""
+        return float(sum(q for m, q in zip(self.targets.months, self.targets.bought[x.offer.name], strict=True) if m.year == year.place))
+
+    def certificate_cost(self, x: OfferRun, year: Year) -> float:
+        """What the certificates of an offer cost in a year [currency]."""
+        return x.offer.price * x.factor(year) * self.certificates(x, year)
 
     def drawn(self, tariff: TariffRun) -> Drawn:
         """The power drawn in this solution, with ``tariff`` in force."""
         bought = self.power(TARIFF + tariff.name)
         site = next(s for s in self.sites if tariff in s.tariffs)
-        return Drawn(bought, sum((self.power(OFFER + x.offer.name) for x in site.offers if x.offer.delivered and x.offer.energy == tariff.energy), bought))
+        return Drawn(bought, sum((self.power(OFFER + x.label) for x in site.offers if x.offer.delivered and x.offer.energy == tariff.energy), bought))
 
-    def tariff_bill(self, tariff: TariffRun, drawn: Drawn | None = None) -> list[dict[str, Any]]:
-        """The bill of a tariff for the power drawn in this solution, or for ``drawn``."""
-        return tariff.bill(self.drawn(tariff) if drawn is None else drawn, self.cost_hours, self.hours, self.years)
+    def tariff_bill(self, tariff: TariffRun, year: Year, drawn: Drawn | None = None) -> list[dict[str, Any]]:
+        """The bill of a tariff in a year, for the power drawn in this solution or for ``drawn``."""
+        return tariff.in_year(year).bill(self.drawn(tariff) if drawn is None else drawn, self.cost_hours, self.hours)
 
     # ── the price at which an offer would be taken ───────────────────────────
 
@@ -366,15 +425,36 @@ class ProcurementRun:
             The value of 1 MW at a price changed by d: the best hours are taken first. lambda: marginal price at the meter, plus what renewable energy is worth to the
             targets for a renewable offer, less what it adds to a demand charge that counts all power through the meter; G: energy of 1 MW of the
             profile [MWh]; Y: energy taken, at the end of each hour in the order of m, or theta*G. Settled: d = -(cost of 1 MW) / G.
+
+            Several years: d is the change of the price of price_year, and the one at which the present value of 1 MW over the years in force is 0,
+            $$ \sum_p \omega_p \max_Y \big( v_p(Y) - \delta f_p \max(Y, \theta G_p) \big) = 0 $$
+            ASCII: sum over p of omega[p] * max over Y of ( v[p](Y) - d*f[p]*max(Y, theta*G[p]) ) = 0
+            with v_p the numerator above and f_p what indexation makes of 1 in the year p. The sum is convex and falls with d, so Newton from a d that is too low finds the root.
         """
-        o, made = x.offer, self.cost_hours * x.profile
-        total, fixed = float(made.sum()), self.years * o.fixed_cost
-        if total <= 0:
+        found = [(y.weight * value, y.weight * per) for y in x.years for value, per in [self._worth_of(run, x, y)]]
+        found = [(value, per) for value, per in found if (per > 0).any()]
+        if not found:
             return None
+        shift = min(float(np.max(value[per > 0] / per[per > 0])) for value, per in found)
+        for _ in range(sum(len(v) for v, _ in found) + 1 if len(found) > 1 else 0):
+            best = [int(np.argmax(value - shift * per)) for value, per in found]
+            value, per = (sum(pair[k][i] for pair, i in zip(found, best, strict=True)) for k in (0, 1))
+            if per <= 0 or value / per <= shift:  # from here on it is used in no year
+                break
+            shift = value / per
+        return min(0.0, float(shift)) if math.isfinite(shift) else None
+
+    def _worth_of(self, run: SiteRun, x: OfferRun, year: Year) -> tuple[np.ndarray, np.ndarray]:
+        """What 1 MW of an offer is worth in a year at its price, for each quantity that may be best [currency], and by how much a price that is 1 higher lowers it [MWh]."""
+        o, made = x.offer, self.cost_hours * x.profile * year.at
+        total, fixed = float(made.sum()), self.fixed_cost(x, year)
+        if total <= 0:
+            return np.zeros(1), np.zeros(1)
+        factor = x.factor(year)
         if not o.delivered:
-            return min(0.0, -(self.settlement(x) + fixed) / total)
+            return np.array([-(self.settlement(x, year) + fixed)]), np.array([total * factor])
         marginal = self.n.buses_t.marginal_price[run.site.bus(o.energy)].to_numpy(dtype=float)
-        worth = marginal - x.price - o.delivery_charge - self._peak_worth.get((run.site.name, o.energy), 0.0) - self.carbon_price(OFFER + o.name)
+        worth = marginal - x.price - o.delivery_charge - self._peak_worth.get((run.site.name, o.energy), 0.0) - self.carbon_price(OFFER + x.label)
         worth = worth + (self.targets.worth(run) if o.renewable and o.energy == POWER else 0.0)
         if x.resale is not None:
             worth = np.maximum(worth, x.resale - x.price)
@@ -383,7 +463,4 @@ class ProcurementRun:
         value = np.concatenate([[0.0], np.cumsum((made * worth)[order])])
         duty = o.take_share * total
         at = np.unique(np.append(energy, duty))
-        found = np.interp(at, energy, value) - np.maximum(duty - at, 0.0) * (self.mean_price(x) if duty else 0.0) - fixed
-        per = np.maximum(at, duty)
-        shift = float(np.max(found[per > 0] / per[per > 0]))
-        return min(0.0, shift) if math.isfinite(shift) else None
+        return np.interp(at, energy, value) - np.maximum(duty - at, 0.0) * (self.mean_price(x, year) if duty else 0.0) - fixed, np.maximum(at, duty) * factor

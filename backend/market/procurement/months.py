@@ -22,13 +22,14 @@ LEAP_DAY = 24.0
 
 @dataclass(frozen=True)
 class Month:
-    """A calendar month of a run. ``count``: months since year 0, so two months next to each other differ by 1."""
+    """A calendar month of a run. ``count``: months since year 0, so two months next to each other differ by 1; ``year``: place of its year among those of the run."""
 
     label: str
     number: int
     count: int
     at: np.ndarray
     share: float
+    year: int = 0
 
 
 def spacing(index: pd.DatetimeIndex) -> np.ndarray:

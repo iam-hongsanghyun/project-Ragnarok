@@ -85,6 +85,11 @@ OFFER_COLUMNS = {
     "delivery_charge": "grid and other charges [currency/MWh]; blank = 0",
     "fixed_cost": "yearly cost [currency/MW/year]; blank = 0",
     "renewable": "yes = its energy is renewable",
+    "start_from": "first year in which it can begin; signed: the year in which it began, also one before the run; blank = the first year of the run",
+    "start_to": "last year in which it can begin; the run chooses between the years it models; blank = start_from",
+    "term_years": "how long it lasts from the year in which it begins [years]; blank = no end",
+    "indexation": "change of price, cap_price, margin and premium for each year after price_year (0.02 = 2 %, below 0 = they fall); blank = 0",
+    "price_year": "the year for which the prices are entered; blank = the year in which it begins",
 }
 TARIFF_COLUMNS = {
     "tariff": "name; the lines of one tariff have the same",
@@ -99,12 +104,16 @@ TARIFF_COLUMNS = {
     "from_mwh": "for energy: the line is a tier and begins at this quantity of a month [MWh]; blank = 0",
     "to_mwh": "for energy: the tier ends at this quantity of a month [MWh]; blank = no end",
     "price": "currency/MWh for energy, currency/MW/month for demand, currency/month for fixed, a share for levy (0.1 = 10 %)",
-    "demand_basis": "for demand, the power that is paid: month (highest power of the month), last_months (the same, and at least a share of the months before) or contracted (one power for the whole run, not below any hour)",
+    "demand_basis": "for demand, the power that is paid: month (highest power of the month), last_months (the same, and at least a share of the months before) or contracted (one power for the whole year, not below any hour)",
     "demand_of": "for demand, whose power counts: tariff (bought under the tariff) or meter (all power through the meter: what offers deliver too); blank = tariff",
     "look_back_months": "for last_months: how many months before count",
     "floor_share": "for last_months: share of the highest power of these months that is paid at least [0 to 1]",
     "earlier_peaks": "for last_months: highest power of the months before the run [MW], the oldest first, one for each month of look_back_months; one number stands for all",
     "levy_on": "for levy: parts (energy, demand, fixed) or names of lines it is taken on, separated by a comma; blank = every line of the tariff that is no levy",
+    "from_year": "first year in which the line holds; blank = from the beginning",
+    "to_year": "last year in which the line holds; blank = no end",
+    "change": "change of the price for each year after price_year (0.02 = 2 %); blank = 0",
+    "price_year": "the year for which the price is entered; blank = from_year",
 }
 TARGET_COLUMNS = {
     "target": "name",
@@ -113,7 +122,7 @@ TARGET_COLUMNS = {
     "matching": "year (over the hours of the run), month (in each month) or hour (only renewable energy of the same hour counts)",
     "counts": "what counts, separated by a comma: offers, own, certificates, and sold (renewable output of these offers and own equipment that is sold, where its certificates are kept); blank = offers, own, certificates (by hour: offers, own)",
     "shortfall_price": "price of each MWh that is missing [currency/MWh]; blank = the target must be met",
-    "year": "the year of the run; blank = every run",
+    "year": "the year in which it holds, so a share can rise from one row to the next; blank = every year of the run",
 }
 PROGRAM_COLUMNS = {
     "program": "name",
@@ -127,7 +136,7 @@ PROGRAM_COLUMNS = {
     "hours": "hours it can be called in, counted by their start, such as 17-20; blank = all",
     "call_hours": "longest call [h]; storage holds the energy for it",
     "calls": "the calls: a series with the share of the promised power that is called in each hour [0 to 1]; blank = no call is in the plan, the power is only kept ready",
-    "most_calls": "most calls in the run; after them nothing is kept ready; blank = no limit",
+    "most_calls": "most calls in a year of the run; after them nothing is kept ready; blank = no limit",
     "rest_hours": "hours after a call in which it is not called again [h]; blank = 0",
     "penalty": "for energy that is called and not delivered [currency/MWh]; blank = every call must be met",
     "equipment": "names of the own equipment that may take part, separated by a comma; blank = all that makes or stores power",
@@ -140,17 +149,8 @@ PART_USES = {
 _LOOK_BACK = ("look_back_months", "floor_share", "earlier_peaks")
 #: Column -> what it is for. Known to the plan, not built yet: a value is refused, for the run could not keep it.
 LATER: dict[str, dict[str, str]] = {
-    OFFERS: {
-        "indexation": "several years", "start_from": "several years", "start_to": "several years",
-        "term_years": "several years", "place": "the link with Siting",
-    },
-    TARIFFS: {
-        "from_year": "several years", "to_year": "several years", "change": "several years",
-    },
-    SITES: {}, TARGETS: {}, PROGRAMS: {},
+    OFFERS: {"place": "the link with Siting"}, TARIFFS: {}, SITES: {}, TARGETS: {}, PROGRAMS: {},
 }
-#: Later columns whose 0 says the same as a blank.
-_ZERO_IS_NONE = ("indexation", "change")
 COLUMNS = {SITES: SITE_COLUMNS, OFFERS: OFFER_COLUMNS, TARIFFS: TARIFF_COLUMNS, TARGETS: TARGET_COLUMNS, PROGRAMS: PROGRAM_COLUMNS}
 KEY = {SITES: ("site",), OFFERS: ("offer",), TARIFFS: ("tariff", "line"), TARGETS: ("target",), PROGRAMS: ("program",)}
 NAMES = {SITES: "site", OFFERS: "offer", TARIFFS: "tariff", TARGETS: "target", PROGRAMS: "program"}
@@ -159,10 +159,12 @@ _USES = {FIXED: ("price",), FOLLOWS: ("margin",), FLOOR: ("price", "premium"), C
 _NEEDS = {FIXED: ("price",), FOLLOWS: (), FLOOR: ("price",), CAP: ("cap_price",), COLLAR: ("price", "cap_price")}
 _ONLY_DELIVERED = ("take_share", "excess_share", "delivery_charge")
 #: What a certificate, which is no power, does not use.
-_NO_CERTIFICATE = ("choose_one", "cap_price", "margin", "premium", "min_mw", "max_mw", "lot_mw", "profile", "take_share", "excess_share", "delivery_charge", "fixed_cost")
+_NO_CERTIFICATE = ("choose_one", "cap_price", "margin", "premium", "min_mw", "max_mw", "lot_mw", "profile", "take_share", "excess_share", "delivery_charge", "fixed_cost", "start_to")
 _MONEY = ("price", "cap_price", "margin", "premium", "delivery_charge", "fixed_cost")
 _SIZES = ("min_mw", "max_mw", "lot_mw")
 _SHARES = ("take_share", "excess_share")
+#: The prices of an offer that ``indexation`` changes.
+INDEXED = ("price", "cap_price", "margin", "premium")
 
 
 @dataclass(frozen=True)
@@ -232,6 +234,20 @@ class Offer:
     choose_one: str = ""
     energy: str = POWER
     max_mwh: float | None = None  # certificates of a year; None = no limit
+    start_from: int | None = None
+    start_to: int | None = None
+    term_years: float | None = None  # None = no end
+    indexation: float = 0.0
+    price_year: int | None = None
+
+    @property
+    def dated(self) -> bool:
+        """Whether the row says anything about years."""
+        return bool(self.indexation) or any(v is not None for v in (self.start_from, self.start_to, self.term_years, self.price_year))
+
+    def at_prices_of(self, factor: float) -> Offer:
+        """The offer with the prices that indexation changes, multiplied."""
+        return self if factor == 1.0 else replace(self, **{c: getattr(self, c) * factor for c in INDEXED})
 
     @property
     def delivered(self) -> bool:
@@ -272,6 +288,23 @@ class Line:
     earlier_peaks: tuple[float, ...] = ()
     levy_on: tuple[str, ...] = ()
     energy: str = POWER
+    from_year: int | None = None
+    to_year: int | None = None
+    change: float = 0.0
+    price_year: int | None = None
+
+    @property
+    def dated(self) -> bool:
+        """Whether the row says anything about years."""
+        return bool(self.change) or any(v is not None for v in (self.from_year, self.to_year, self.price_year))
+
+    def holds_in(self, year: int | None) -> bool:
+        return year is None or ((self.from_year is None or self.from_year <= year) and (self.to_year is None or year <= self.to_year))
+
+    def in_year(self, year: int | None) -> Line:
+        """The line with its price in a year."""
+        base = self.price_year if self.price_year is not None else self.from_year
+        return self if not self.change or year is None or base is None else replace(self, price=self.price * (1.0 + self.change) ** (year - base))
 
     @property
     def tier(self) -> bool:
@@ -416,8 +449,7 @@ class _Row:
             if blank(value) or column in known:
                 continue
             if column in LATER[sheet]:
-                if not (column in _ZERO_IS_NONE and as_number(value) == 0):
-                    self.wrong(f"{column} is entered ({value}), and {LATER[sheet][column]} is not available yet. Clear it.")
+                self.wrong(f"{column} is entered ({value}), and {LATER[sheet][column]} is not available yet. Clear it.")
             else:
                 self.wrong(f"{column} is no column of this table. The columns are {', '.join(known)}.")
 
@@ -467,6 +499,35 @@ class _Row:
         return found
 
 
+    def whole_year(self, column: str) -> int | None:
+        """A year; ``None`` where the cell is blank or wrong."""
+        if blank(self.row.get(column)):
+            return None
+        found = self.number(column)
+        if found != int(found):
+            self.wrong(f"{column} is {found:g}; a year is a whole number.")
+        return int(found)
+
+
+def _first_and_last(r: _Row, first: str, last: str) -> tuple[int | None, int | None]:
+    """Two columns with the first and the last year of something."""
+    a, b = r.whole_year(first), r.whole_year(last)
+    if a is not None and b is not None and b < a:
+        r.wrong(f"{last} {b} is before {first} {a}.")
+    return a, b
+
+
+def _term(r: _Row, signed: bool) -> dict[str, Any]:
+    """The columns of an offer that say when it begins and ends, and how its prices change."""
+    first, last = _first_and_last(r, "start_from", "start_to")
+    change, base = r.number("indexation", above=-1.0), r.whole_year("price_year")
+    if signed and last is not None:
+        r.wrong("start_to is entered, and a contract in force has begun already. Clear it; start_from is the year in which it began.")
+    if signed and change and first is None and base is None:
+        r.missing("price_year", "the contract is in force and its prices change, so the run needs the year for which they are entered, or start_from")
+    return {"start_from": first, "start_to": last, "term_years": None if blank(r.row.get("term_years")) else r.number("term_years", above=0.0), "indexation": change, "price_year": base}
+
+
 def offer_needs(kind: str, structure: str) -> tuple[str, ...]:
     """The columns an offer must state beside ``offer``, ``kind`` and ``structure``."""
     return ("price",) if kind == CERTIFICATE else (*_NEEDS.get(structure, ()), "max_mw")
@@ -502,6 +563,7 @@ def _offer(row: dict[str, Any], number: int) -> tuple[Offer | None, list[Problem
     signed, renewable = r.yes("signed"), r.yes("renewable")
     if not signed and values["lot_mw"] > values["max_mw"] > 0:
         r.wrong(f"lot_mw {values['lot_mw']:g} is above max_mw {values['max_mw']:g}, so no lot fits.")
+    values |= _term(r, signed)
     if r.problems:
         return None, r.problems
     return Offer(name=text(row["offer"]), site=text(row.get("site")), kind=kind, structure=structure, seller=text(row.get("seller")), signed=signed,
@@ -513,7 +575,7 @@ def _certificate(r: _Row, row: dict[str, Any], structure: str) -> tuple[Offer | 
         r.wrong(f"structure is {structure}, and a certificate has a fixed price. Choose fixed or leave it blank.")
     for column in _NO_CERTIFICATE:
         if not blank(row.get(column)):
-            r.wrong(f"{column} is entered, and a certificate is no power and does not use it. Clear it{'; its most is max_mwh' if column == 'max_mw' else ''}.")
+            r.wrong(f"{column} is entered, and a certificate is no power and does not use it. Clear it{'; its most is max_mwh' if column == 'max_mw' else '; it can be bought from start_from on' if column == 'start_to' else ''}.")
     if r.word("energy", ENERGIES, POWER) == GAS:
         r.wrong("energy is gas, and a certificate counts in a target for power. Leave energy blank.")
     price, signed = r.number("price", needed=True, least=0.0), r.yes("signed")
@@ -521,9 +583,10 @@ def _certificate(r: _Row, row: dict[str, Any], structure: str) -> tuple[Offer | 
     if signed and most is None:
         r.missing("max_mwh", "a certificate contract in force needs its quantity [MWh/year]")
     r.yes("renewable")
+    term = _term(r, signed)
     if r.problems:
         return None, r.problems
-    return Offer(name=text(row["offer"]), site=text(row.get("site")), kind=CERTIFICATE, structure=FIXED, max_mw=0.0, seller=text(row.get("seller")), signed=signed, price=price, renewable=True, max_mwh=most), []
+    return Offer(name=text(row["offer"]), site=text(row.get("site")), kind=CERTIFICATE, structure=FIXED, max_mw=0.0, seller=text(row.get("seller")), signed=signed, price=price, renewable=True, max_mwh=most, **term), []
 
 
 def _target(row: dict[str, Any], number: int) -> tuple[Target | None, list[Problem]]:
@@ -535,12 +598,10 @@ def _target(row: dict[str, Any], number: int) -> tuple[Target | None, list[Probl
     if matching == HOUR and (papers := [c for c in (CERTIFICATES, COUNT_SOLD) if c in counts]):
         r.wrong(f"counts names {' and '.join(papers)}, and a target by hour is met only by renewable energy that is used in the same hour. Take that out, or choose matching year or month.")
     price = None if blank(row.get("shortfall_price")) else r.number("shortfall_price", least=0.0)
-    year = None if blank(row.get("year")) else r.number("year")
-    if year is not None and year != int(year):
-        r.wrong(f"year is {year:g}; it must be a whole number.")
+    year = r.whole_year("year")
     if r.problems:
         return None, r.problems
-    return Target(text(row["target"]), text(row.get("site")), share, matching, counts, price, None if year is None else int(year)), []
+    return Target(text(row["target"]), text(row.get("site")), share, matching, counts, price, year), []
 
 
 def _line(row: dict[str, Any], number: int, name: str) -> tuple[Line | None, list[Problem]]:
@@ -562,9 +623,13 @@ def _line(row: dict[str, Any], number: int, name: str) -> tuple[Line | None, lis
         more = _demand(r)
     elif part == LEVY_PART:
         more = {"levy_on": names_in(row.get("levy_on"))}
+    first, last = _first_and_last(r, "from_year", "to_year")
+    change, base = r.number("change", above=-1.0), r.whole_year("price_year")
+    if change and first is None and base is None:
+        r.missing("price_year", "the price changes from year to year, so the run needs the year for which it is entered, or from_year")
     if r.problems:
         return None, r.problems
-    return Line(tariff=text(row["tariff"]), name=name, site=text(row.get("site")), part=part, price=price, choose_one=text(row.get("choose_one")), energy=energy, **when, **more), []
+    return Line(tariff=text(row["tariff"]), name=name, site=text(row.get("site")), part=part, price=price, choose_one=text(row.get("choose_one")), energy=energy, from_year=first, to_year=last, change=change, price_year=base, **when, **more), []
 
 
 def _when(r: _Row) -> dict[str, frozenset[int]]:
@@ -745,8 +810,18 @@ def _tariffs_of(lines: list[Line], site: str, energy: str) -> list[Problem]:
         out.append(Problem(f"{TARIFFS}: the site {site!r} has {len(tariffs)} tariffs for {energy} ({', '.join(tariffs)}), and only one can be in force. "
                            "Enter the same choose_one for all of them, and the run takes the cheapest; or keep one.", missing=True))
     for tariff, of in tariffs.items():
-        out += _levies(tariff, of) + _tiers(tariff, of)
+        out += _levies(tariff, of)
+        out += list(dict.fromkeys(p for first, last in year_spans(of) for p in _tiers(tariff, [x for x in of if x.holds_in(last if first is None else first)])))
     return out
+
+
+def year_spans(lines: list[Line]) -> list[tuple[int | None, int | None]]:
+    """The spans of years in which the same lines hold: ``(first, last)``; ``None`` = no end. One span without an end where no line states a year."""
+    cuts = sorted({x.from_year for x in lines if x.from_year is not None} | {x.to_year + 1 for x in lines if x.to_year is not None})
+    if not cuts:
+        return [(None, None)]
+    spans = [(None, cuts[0] - 1), *((a, b - 1) for a, b in pairwise(cuts)), (cuts[-1], None)]
+    return [(a, b) for a, b in spans if any(x.holds_in(b if a is None else a) for x in lines)]
 
 
 def _levies(tariff: str, lines: list[Line]) -> list[Problem]:

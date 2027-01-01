@@ -12,6 +12,8 @@ Algorithm:
     The reference of a site with gas: the same site with the equipment that stands today, under the tariffs of the plan and with the same offers, and without targets that
     must be met. It is solved once more, only when the run may choose the size of own equipment, and shows what the plan changes: gas, power and both bills.
 
+    Several years: the site is under one tariff for the whole run, whose lines may change from year to year, and the costs are present values.
+
     Several sites: each choice is compared with the other sites on their first tariff, and then the best of each are solved together. That is exact while no limit
     ties the sites to each other.
 """
@@ -33,8 +35,8 @@ _log = logging.getLogger(__name__)
 
 
 def _offline(run: ProcurementRun, tariff: TariffRun) -> float:
-    """The fixed part with its levies, which is no part of the problem [currency]."""
-    return sum(row["cost"] * tariff.factor(x) for row in run.tariff_bill(tariff) for x in tariff.lines if x.name == row["line"] and x.part == FIXED_PART)
+    """The fixed part with its levies, which is no part of the problem [currency, present value]."""
+    return run.present(lambda y: sum(row["cost"] * tariff.in_year(y).factor(x) for row in run.tariff_bill(tariff, y) for x in tariff.in_year(y).lines if x.name == row["line"] and x.part == FIXED_PART))
 
 
 def compares_today(run: ProcurementRun) -> bool:
