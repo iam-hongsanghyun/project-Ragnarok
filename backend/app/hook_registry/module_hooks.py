@@ -396,7 +396,7 @@ def guard_refusals(ctx: RunContext) -> list[HTTPException]:
         except Exception:
             if not found:
                 raise
-            _log.warning("guard %s could not be run after another one refused the run", h.key, exc_info=True)
+            _log.warning("guard %s could not be run after another one refused the run", h.hook_id, exc_info=True)
     return found
 
 

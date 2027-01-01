@@ -131,6 +131,7 @@ backend/
     constraints/             user constraints and the constraint language
       control_panel/         switch PyPSA limits off by rule
     log/                     whose entries stand in the log of this part: global constraints
+  market/procurement/        what one buyer of energy signs: its site, offers, tariff and bill
   structure/                 how the problem is solved
     horizon/                 the window and what is uncertain in it
       stochastic/            weighted scenarios inside one solve
@@ -240,6 +241,7 @@ Their files are directly in the folder of the part.
 | `settings` | addresses of the app settings, stored keys, the Settings view |
 | `plugins` | plugins and installed tab modules |
 | `training` | tutorials and tours, on the screen only |
+| `procurement` | the purchases of one buyer: site, offers, tariffs, the run of the site and its bill |
 
 ### The other places
 
@@ -316,6 +318,7 @@ A tool file has the name of a function or sub-function of its part. These have a
 | `market/auction.py` | `market/rules` | inputs of the auction |
 | `market/company_rules.py` | `market/companies` | what each company decides by |
 | `market/fuel_costs.py` | `market/fuel` | fuel prices, contracts, variable O&M |
+| `market/procurement.py` | `procurement` | site, offers, tariffs and bill of a buyer |
 | `model/model_check.py` | `model/check` | checks and the fixes they point to |
 | `model/project_file.py` | `file/files` | open, save, export a project; the tool files of `file` stay in `model` |
 | `model/pypsa_io.py` | `file/files` | PyPSA, MATPOWER and pandapower files |
@@ -366,6 +369,8 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `file/files` | `plugins` | a plugin can read a file format |
 | `file/files` | `results/history`, `run/scenarios` | a file with results becomes a stored run; the template states run settings |
 | `plugins` | `results/history` | a plugin can read a stored run |
+| `procurement` | `analysis/contracts` | the one formula of a settlement |
+| `procurement` | `results/history`, `run/scenarios` | the market price of a stored run; whether the run settings solve the site |
 | `network/expansion` | `run/scenarios` | the project setting of the iterative expansion |
 | `policy/limits` | `results/analytics` | its report reads a stored run |
 | `policy/limits` | `structure/stages` | a limit is carried over from stage to stage |

@@ -1,0 +1,90 @@
+"""Procurement tools: the site of a buyer, its offers and its tariff.
+
+Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``. The run is an ordinary ``submit_solve``; its result is read with
+``get_study_result(study='procurement')``. ``optimize_procurement`` is another tool: a hedging mix over one price series, without a model.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import _EDIT, _RO, _needs_confirm, _preview, get_client, mcp
+
+
+async def _post(path: str, body: dict[str, Any]) -> Any:
+    client = get_client()
+    return await client._post(path, {"sessionId": client.session_id, **body})
+
+
+@mcp.tool(annotations=_RO, description=(
+    "Read the procurement of a buyer (a factory, a data centre): its sites, the offers made to it, its retail tariff, the price series, and the energy price of the tariff by month, day and hour (tariffByHour). "
+    "problems = what is missing or wrong in the rows; columns = every column with its meaning and unit; enabled = whether a run solves the site (options.procurementConfig.enabled). "
+    "check=true also reads the tables as a run would: the site taken out of the model, every price and profile on the snapshots of the run window; check.ready says whether submit_solve will accept it."))
+async def get_procurement(check: bool = False) -> Any:
+    client = get_client()
+    return await client._get("/api/procurement/tables", {"session_id": client.session_id, "check": str(check).lower()})
+
+
+@mcp.tool(annotations=_EDIT, description=(
+    "Make the site of a buyer: its row in RAGNAROK_BuySites and, unless buses names buses of the model, a bus with its load. Give the load once: load_mw (the same every hour), load_series (MW, one for each snapshot) "
+    "or yearly_mwh (with load_shape = the name of a series or a load for its shape; blank = flat). buses = bus names of the model separated by a comma, the first with the meter; their own loads, generators, storage and links are the site. "
+    "market_price [currency/MWh] is a number or the name of a series (set_procurement_series), or price_run with price_bus takes the price of a stored run; only index, floor, cap, collar and settled offers need one. "
+    "export_price: surplus of own output is sold at it; blank = nothing is sold. Own equipment (solar, battery, CHP) is added on the site bus with add_generator, add_plant or add_component. "
+    "The numbers come from the user; never invent one. The model needs snapshots first."))
+async def make_procurement_site(
+    site: str,
+    buses: str = "",
+    load_mw: float | None = None,
+    load_series: list[float] | None = None,
+    yearly_mwh: float | None = None,
+    load_shape: str = "",
+    market_price: float | str | None = None,
+    price_run: str | None = None,
+    price_bus: str | None = None,
+    export_price: float | str | None = None,
+    confirm: bool = False,
+) -> Any:
+    body = {"site": site, "buses": buses, "load_mw": load_mw, "load_series": load_series, "yearly_mwh": yearly_mwh, "load_shape": load_shape, "market_price": market_price,
+            "price_run": price_run, "price_bus": price_bus, "export_price": export_price}
+    given = {k: v for k, v in body.items() if v not in (None, "")}
+    shown = {**given, **({"load_series": f"{len(load_series)} values"} if load_series is not None else {})}
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(f"Make the site {site!r}.", shown)
+    return await _post("/api/procurement/site", given)
+
+
+@mcp.tool(annotations=_EDIT, description=(
+    "Set or delete rows of the procurement tables. table = sites | offers | tariffs. A row changes the one with the same name (offers: offer; sites: site; tariffs: tariff and line) and keeps the columns it does not state; "
+    "remove: true deletes it; replace=true makes the list the whole table.\n"
+    "offers: {offer, kind: delivered (energy arrives) | settled (money only, against the market price), structure, max_mw [MW]} and what the structure needs, fixed: price; index: the market price plus margin; floor: price; cap: cap_price; collar: price and cap_price; premium on top of the last three [currency/MWh]. Optional: "
+    "signed yes (in force with max_mw), min_mw, lot_mw, profile (a generator, a series or 24 factors; blank = every hour the same), "
+    "take_share (share paid for even if not taken, 0 to 1), excess_share (share of the market price for output the site does not use), delivery_charge [currency/MWh], fixed_cost [currency/MW/year], seller, renewable, site.\n"
+    "tariffs: one row for each price line: {tariff, part: energy [currency/MWh] | fixed [currency/month], price}, optional line (its name), months (1-3, 11), days (mon-fri), hours (9-17 = 9:00 to 18:00, 22-6), site. "
+    "Energy lines that hold in the same hour add up; an hour that no line covers is refused. One tariff for each site.\n"
+    "Not available yet and refused by name: demand charge, tiers, several years, choice between offers. The answer lists in problems what a stored row still lacks. Prices and quantities come from the user; never invent one."))
+async def set_procurement_rows(table: str, rows: list[dict[str, Any]], replace: bool = False, confirm: bool = False) -> Any:
+    body = {"table": table, "rows": rows, "replace": replace}
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(f"Replace the procurement {table}." if replace else f"Change rows of the procurement {table}.", body)
+    return await _post("/api/procurement/rows", body)
+
+
+@mcp.tool(annotations=_EDIT, description=(
+    "Set or delete a series of procurement (sheet RAGNAROK_BuySeries): hourly market or export prices [currency/MWh], or the output of an offer for each MW [0 to 1]. Name it in market_price or export_price of a site, or in profile of an offer. "
+    "Give values (one number for each snapshot, in their order) or points [{snapshot, value}] that cover every snapshot; remove=true deletes the series."))
+async def set_procurement_series(
+    name: str, values: list[float] | None = None, points: list[dict[str, Any]] | None = None, remove: bool = False, confirm: bool = False,
+) -> Any:
+    body = {"name": name, **({"remove": True} if remove else {"values": values, "points": points})}
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(f"Delete the series {name!r}." if remove else f"Set the series {name!r}.", {"name": name, "remove": remove, "count": len(values or points or [])})
+    return await _post("/api/procurement/series", body)
+
+
+# Tool areas (see catalogue.py).
+declare_areas({
+    "get_procurement": "procurement",
+    "make_procurement_site": "procurement",
+    "set_procurement_rows": "procurement",
+    "set_procurement_series": "procurement",
+})

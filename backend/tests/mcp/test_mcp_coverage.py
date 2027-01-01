@@ -89,6 +89,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "retirement": {"inputs": ("set_run_settings", "edit_sheet", "submit_solve"), "reads": ("list_retirement_units", "get_run_settings", "get_study_result", "get_world_state")},
     "emissions": {"inputs": ("set_pollutants", "submit_solve"), "reads": ("get_pollutants", "get_study_result", "get_kpis")},
     "ev": {"inputs": ("apply_ev_fleets",), "reads": ("get_ev_fleets", "get_study_result")},
+    "procurement": {"inputs": ("make_procurement_site", "set_procurement_rows", "set_procurement_series", "submit_solve"), "reads": ("get_procurement", "get_study_result")},
     "fuel": {"inputs": ("set_fuel_price", "set_vom", "set_fuel_price_scenario", "set_fuel_contracts"), "reads": ("get_fuel_inputs", "get_fuel_costs", "get_fuel_contracts", "get_study_result")},
     "expansion": {"inputs": ("set_run_settings", "submit_solve"), "reads": ("list_expansion_room", "get_run_settings", "describe_optimise_options", "get_analytics")},
     **{key: {"inputs": ("submit_solve", "set_auction_inputs"), "reads": ("get_auction_inputs", "get_study_result", "describe_studies", "optimize_procurement")} for key in ("bidding", "contracts", "prices", "rules")},

@@ -18,6 +18,7 @@ class Layout(NamedTuple):
     shared: str  # the part every other may import
     tools: str  # the MCP tools: <part>/<function>.py
     screen: str  # the folder that holds the parts of the screen
+    whole: tuple[str, ...] = ()  # parts that are one unit: their files stand directly in the folder and import each other
 
     @property
     def read(self) -> tuple[str, ...]:
@@ -40,7 +41,8 @@ class Layout(NamedTuple):
         """``('backend', 'market', 'market', 'fuel', 'plan')`` -> ``market/fuel``; ``('backend', 'run', 'engine', 'rolling')`` -> ``run/engine/rolling``."""
         if self.in_engine(module):
             return "/".join(module[1:self.engine.count("/") + 2])
-        return "/".join((self.below_top(module) or ())[:2]) or "app"
+        below = self.below_top(module) or ()
+        return "/".join(below[:1 if below[:1] and below[0] in self.whole else 2]) or "app"
 
 
 LAYOUT = Layout(
@@ -50,4 +52,5 @@ LAYOUT = Layout(
     shared="app",
     tools="backend/mcp/tools",
     screen="frontend/Ragnarok_default/src",
+    whole=("procurement",),
 )

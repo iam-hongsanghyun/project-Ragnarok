@@ -1,0 +1,127 @@
+"""Procurement: the tables of a buyer.
+
+* ``GET  /api/procurement/tables`` - sites, offers, tariffs (with the price by hour) and series, and what is wrong; ``check=true`` also reads them on the snapshots of a run
+* ``POST /api/procurement/site`` - make a site: its bus, its load and its row
+* ``POST /api/procurement/rows`` - set or delete rows of a table
+* ``POST /api/procurement/series`` - set or delete a series of prices or output
+
+A run with ``options.procurementConfig.enabled`` solves the site; its result is the block ``procurement``.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from backend.app.hook_registry.table import use
+
+from . import edit, resolve, site
+from .hooks import is_on
+from .tables import COLUMNS, OFFERS, SERIES, SITES, TARIFFS
+
+model_store = use("session.model_store")
+load_system_defaults = use("project_settings.load_system_defaults")
+run_settings = use("scenarios.run_settings")
+
+router = APIRouter(tags=["procurement"])
+
+
+def _model(session_id: str, whole: bool = False) -> dict[str, Any]:
+    model = model_store.load_full_model(session_id, static_only=not whole)
+    if not model:
+        raise HTTPException(status_code=400, detail=f"No model loaded in session {session_id!r}.")
+    if not whole:  # the series of the module are few and short; those of the model are not read for a table
+        page = model_store.get_sheet_page(session_id, SERIES, 0, 10_000_000)
+        model[SERIES] = [dict(r) for r in (page or {}).get("rows") or [] if isinstance(r, dict)]
+    return model
+
+
+def _bad(exc: ValueError) -> HTTPException:
+    return HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/api/procurement/tables")
+def procurement_tables(session_id: str = "default", check: bool = False) -> dict[str, Any]:
+    """The tables and their problems. ``check``: as a run would read them, with the site taken out of the model and the window of the project's run."""
+    model = _model(session_id, whole=check)
+    _, options = run_settings.complete(model_store.get_app_state(session_id), None, None)
+    out = {**edit.summary(model), "enabled": is_on(options), "columns": {"sites": COLUMNS[SITES], "offers": COLUMNS[OFFERS], "tariffs": COLUMNS[TARIFFS]}}
+    if check:
+        out["check"] = {"ready": True, "problems": [], "notes": []}
+        try:
+            cut, notes = site.take_out(model)
+            resolve.on(cut, resolve.window(cut, options))
+            out["check"]["notes"] = notes
+        except ValueError as exc:
+            out["check"] |= {"ready": False, "problems": [str(exc)]}
+    return out
+
+
+class NewSite(BaseModel):
+    """A site. Give its load once: ``load_mw``, ``load_series`` or ``yearly_mwh``; with ``buses`` of the model the load may stay blank."""
+
+    sessionId: str = "default"
+    site: str
+    buses: str = ""
+    load_mw: float | None = None
+    load_series: list[float] | None = None
+    yearly_mwh: float | None = None
+    load_shape: str = ""
+    market_price: float | str | None = None
+    price_run: str | None = None
+    price_bus: str | None = None
+    export_price: float | str | None = None
+
+
+@router.post("/api/procurement/site")
+def procurement_site(body: NewSite) -> dict[str, Any]:
+    model = _model(body.sessionId, whole=True)
+    hours = float(load_system_defaults().get("simulation", {}).get("hours_in_year", 8760.0))
+    try:
+        static, moving = site.make(model, hours_in_year=hours, **body.model_dump(exclude={"sessionId"}))
+        problems = [p.text for p in resolve.read({**model, **static}).problems]
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    if moving:
+        model_store.merge_series_sheets(body.sessionId, moving)
+    model_store.merge_static_model(body.sessionId, static)
+    return {"site": body.site.strip(), "written": {sheet: len(rows) for sheet, rows in {**static, **moving}.items()}, "problems": problems}
+
+
+class Rows(BaseModel):
+    sessionId: str = "default"
+    table: str  # sites | offers | tariffs
+    rows: list[dict[str, Any]]
+    #: The given rows are the whole table.
+    replace: bool = False
+
+
+@router.post("/api/procurement/rows")
+def procurement_rows(body: Rows) -> dict[str, Any]:
+    model = _model(body.sessionId)
+    try:
+        sheet, rows, problems = edit.set_rows(model, body.table, body.rows, body.replace)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    model_store.merge_static_model(body.sessionId, {sheet: rows})
+    return {"table": body.table, "sheet": sheet, "rows": rows, "problems": [p.text for p in problems]}
+
+
+class OneSeries(BaseModel):
+    sessionId: str = "default"
+    name: str
+    values: list[Any] | None = None  # one for each snapshot, in their order
+    points: list[dict[str, Any]] | None = None  # or [{snapshot, value}]
+    remove: bool = False
+
+
+@router.post("/api/procurement/series")
+def procurement_series(body: OneSeries) -> dict[str, Any]:
+    model = _model(body.sessionId)
+    try:
+        rows = edit.remove_series(model, body.name) if body.remove else edit.set_series(model, body.name, body.values, body.points)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    model_store.merge_series_sheets(body.sessionId, {SERIES: rows})
+    return {"sheet": SERIES, "series": edit.series_summary({SERIES: rows})}

@@ -164,6 +164,8 @@ SPECS: tuple[Spec, ...] = (
     Spec("assetSwapConfig", "object", "", run_modes.default("assetSwapConfig"),
          "Retire units and add a replacement, before and after: {enabled, removeFilters, addCarrier, replaceRatio, ...}. " + _MODE_TEXT),
     Spec("ppaConfig", "object", "", run_modes.default("ppaConfig"), "Value of a power purchase agreement: {enabled, owner, volumeType, flatMW, strikePrice}. " + _MODE_TEXT),
+    Spec("procurementConfig", "object", "", run_modes.default("procurementConfig"),
+         "Solve the site of a buyer instead of the whole model, from the tables of Market > Procurement (get_procurement): {enabled}. " + _MODE_TEXT),
     Spec("financeConfig", "object", "", run_modes.default("financeConfig"),
          "Debt assumed in the company results: {gearing, interestRate, tenorYears}; no on/off. " + _MODE_TEXT.replace("{} = off", "{} = the defaults")),
     Spec("constraints", "object", "", [], "Standard constraints, a list of rows {metric, carrier, value, enabled, label}: metric co2_cap, max_load_shed or "
@@ -629,7 +631,7 @@ _SCENARIO_OPTION_KEYS = (
     "samplingConfig", "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "dayAheadConfig", "retirementConfig", "capacityMarketConfig", "outageMcConfig",
     "correlatedSamplingConfig", "rampConfig", "elccConfig", "convergenceConfig", "lmpDecompositionConfig",
     "powerFlowConfig", "marketSimConfig", "contingencyConfig", "mgaConfig", "merchantConfig", "bidStrategyConfig",
-    "assetSwapConfig", "essConfig", "ppaConfig", "demandResponseConfig", "ownerColumn", "financeConfig",
+    "assetSwapConfig", "essConfig", "ppaConfig", "procurementConfig", "demandResponseConfig", "ownerColumn", "financeConfig",
     "carbonPriceSchedule",
 )
 _SETTINGS_OPTION_KEYS = ("backend", "solverType", "solverThreads", "solveAcceptance", "objectiveAutoScale",

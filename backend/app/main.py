@@ -337,6 +337,9 @@ with mh.part_may_be_absent():
 with mh.part_may_be_absent():
     _fuel_costs_router = use("fuel.routes")
     app.include_router(_fuel_costs_router.router)
+with mh.part_may_be_absent():
+    _procurement_tables_routes = use("procurement_market.routes")
+    app.include_router(_procurement_tables_routes.router)
 _stepping_options = use("options.stepping")  # (registers options.rollingConfig and samplingConfig)
 _temporal_routes = use("time.routes")
 app.include_router(_temporal_routes.router)

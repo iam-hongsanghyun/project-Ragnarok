@@ -110,6 +110,8 @@ STUDIES: tuple[dict[str, Any], ...] = (
     {"id": "capacity-market", "title": "Capacity market: price, requirement, credited MW and income per unit, total payment", "optionKey": "capacityMarketConfig",
      "resultKeys": ("capacityMarket",), "hook": "capacity-market",
      "enable": "options.capacityMarketConfig={enabled: true, mode: clearing | fixed, requirement: peak | mw | target, marginPct, requirementMw, shortfallPrice, payment, credits: [{carrier, credit}]} in a run that chooses capacity (new units or retirementConfig). price is in currency per credited MW and year; null = none, priceReason says why. The payment is a transfer and not in the system cost. capacityIncome of each company is in the company results."},
+    {"id": "procurement", "title": "Procurement of a buyer: purchase plan, bill by line, own equipment, total cost", "optionKey": "procurementConfig", "resultKeys": ("procurement",), "hook": "procurement",
+     "enable": "options.procurementConfig={enabled: true}: the run solves the site of make_procurement_site with its offers and tariff (set_procurement_rows) instead of the whole model."},
     {"id": "piecewise", "title": "Piecewise-linear cost / efficiency curves as solved", "optionKey": "piecewiseOptions", "resultKeys": ("piecewise",), "hook": None,
      "enable": "Curves on the model (set_piecewise_curve)."},
     {"id": "phase-shifters", "title": "Phase-shifting transformers", "optionKey": None, "resultKeys": ("phaseShifters",), "hook": None,

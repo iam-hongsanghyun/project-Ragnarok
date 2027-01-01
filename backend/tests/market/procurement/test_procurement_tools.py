@@ -1,0 +1,82 @@
+"""Procurement through the tools of an agent, and the app without its folder."""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from backend.paths import REPO_ROOT
+from backend.tests.market.procurement.test_procurement_run import H, a_day, close, one_hour
+from backend.tests.mcp.test_mcp_results_function_checks import Agent
+
+ON = {"procurementConfig": {"enabled": True}, "enableLoadShedding": False}
+
+
+@pytest.fixture()
+def agent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Agent:
+    return Agent(tmp_path, monkeypatch)
+
+
+def rows(agent: Agent, table: str, *changes: dict[str, Any], **how: Any) -> dict[str, Any]:
+    return agent.call("set_procurement_rows", table=table, rows=list(changes), confirm=True, **how)
+
+
+def test_an_agent_makes_a_site_and_reads_its_plan(agent: Agent) -> None:
+    """A site of its own bus beside the model: 8 MW, an index offer of 20 + 3 up to 5 MW, a tariff of 50."""
+    agent.open({k: v for k, v in one_hour().items() if not k.startswith("RAGNAROK_Buy")})
+    assert agent.call("get_procurement")["sites"] == []
+    made = agent.call("make_procurement_site", site="Plant", load_mw=8, market_price="spot", confirm=True)
+    assert made["written"]["buses"] == 2 and any("spot" in p for p in agent.call("get_procurement", check=True)["check"]["problems"])
+    agent.call("set_procurement_series", name="spot", values=[20], confirm=True)
+    assert "max_mw is missing" in " ".join(rows(agent, "offers", {"offer": "A", "kind": "delivered", "structure": "index", "margin": 3})["problems"])
+    assert "max_mw is missing" in agent.refuses(**ON)
+    rows(agent, "offers", {"offer": "A", "max_mw": 5})
+    rows(agent, "tariffs", {"tariff": "T", "part": "energy", "price": 50}, {"tariff": "T", "part": "fixed", "price": 100})
+    read = agent.call("get_procurement", check=True)
+    assert read["problems"] == [] and read["check"]["ready"] and read["offers"] == [{"offer": "A", "kind": "delivered", "structure": "index", "margin": 3, "max_mw": 5}]
+    assert read["tariffByHour"]["T"][0]["hours"] == [50] * 24 and [r["line"] for r in read["tariffs"]] == ["energy 1", "fixed 1"]
+    found = agent.result("procurement", **ON)
+    close(found["result"]["procurement"]["total"], (5 * 23 + 3 * 50) * H + 1200)
+
+
+def test_what_a_tool_refuses_writes_nothing(agent: Agent) -> None:
+    agent.open(a_day())
+    before = agent.call("get_procurement")
+    for table, row, said in (
+        ("offers", {"offer": "dear", "structure": "dutch"}, "dutch"), ("offers", {"offer": "dear", "choose_one": "x"}, "choose_one"), ("offers", {"offer": "dear", "prise": 1}, "prise"),
+        ("tariffs", {"tariff": "T", "line": "day", "hours": "25"}, "hours"), ("sites", {"buses": "b"}, "needs a name"),
+    ):
+        assert said in agent.fails("set_procurement_rows", table=table, rows=[row], confirm=True)
+    assert "24" not in agent.fails("set_procurement_series", name="spot", values=[1], confirm=True) and agent.call("get_procurement") == before
+    left = rows(agent, "offers", {"offer": "dear", "remove": True})["rows"]
+    assert [r["offer"] for r in left] == ["base"] and rows(agent, "offers", replace=True)["rows"] == []
+
+
+def test_the_same_day_through_the_tools(agent: Agent) -> None:
+    """The case of test_solar_battery_two_offers_and_a_tariff from a stored project: the same plan."""
+    agent.open(a_day())
+    site = agent.result("procurement", **ON)["result"]["procurement"]["sites"][0]
+    close([x["mw"] for x in site["offers"]], [3, 0])
+    w = H / 4
+    close(site["total"], (3 * 45 * 4 + 9 * 30 + 14 * 70 + 50) * w + 6000)
+
+
+def test_the_app_runs_without_the_folder(tmp_path: Path) -> None:
+    shutil.copytree(REPO_ROOT / "backend", tmp_path / "backend", ignore=lambda at, names: [
+        n for n in names if n in ("tests", "__pycache__") or (Path(at).name == "data" and Path(at).parent.name == "backend" and n not in ("config", "__init__.py"))])
+    shutil.rmtree(tmp_path / "backend/market/procurement")
+    code = (
+        "from backend.app.main import app\nfrom backend.run.engine.results import run_pypsa\n"
+        "assert not [r for r in app.openapi()['paths'] if r.startswith('/api/procurement/tables')]\n"
+        "m={'snapshots':[{'snapshot':'2030-01-01T00:00:00','objective':1,'generators':1,'stores':1}],'buses':[{'name':'b'}],'loads':[{'name':'L','bus':'b','p_set':10}],"
+        "'generators':[{'name':'g','bus':'b','p_nom':20,'marginal_cost':7}],'RAGNAROK_Schema':[{'ragnarok_schema_version':4}]}\n"
+        "r=run_pypsa(m,{},{'enableLoadShedding':False})\nassert abs(r['runMeta']['totalCost']-70)<1e-6 and 'procurement' not in r\nprint('runs')\n"
+    )
+    done = subprocess.run([sys.executable, "-X", "utf8", "-c", code], cwd=tmp_path, env={**os.environ, "RAGNAROK_DATA_DIR": str(tmp_path / "data"), "PYTHONPATH": str(tmp_path)},
+                          capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    assert "runs" in done.stdout, done.stderr[-2000:]

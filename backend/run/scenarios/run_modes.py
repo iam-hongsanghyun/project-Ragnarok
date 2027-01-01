@@ -22,7 +22,7 @@ from backend.run.scenarios import presets
 MODE_KEYS = ("pathwayConfig", "stochasticConfig", "reserveConfig", "dayAheadConfig", "retirementConfig", "capacityMarketConfig", "marketSimConfig", "essConfig", "securityConstrainedConfig",
              "samplingConfig", "rampConfig", "demandResponseConfig", "contingencyConfig", "powerFlowConfig", "mgaConfig", "outageMcConfig",
              "correlatedSamplingConfig", "elccConfig", "convergenceConfig", "lmpDecompositionConfig", "merchantConfig", "bidStrategyConfig",
-             "assetSwapConfig", "ppaConfig", "financeConfig")
+             "assetSwapConfig", "ppaConfig", "procurementConfig", "financeConfig")
 #: Settings that are a table: rows with the fields of the run-options entry of this path.
 ROW_KEYS = {"constraints": "scenario.constraints[]", "carbonPriceSchedule": "options.carbonPriceSchedule[]"}
 

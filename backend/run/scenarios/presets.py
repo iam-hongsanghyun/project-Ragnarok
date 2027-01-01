@@ -338,6 +338,10 @@ def default_ppa_config() -> dict[str, Any]:
     return {"enabled": False, "owner": "", "volumeType": "generation", "flatMW": None, "strikePrice": None}
 
 
+def default_procurement_config() -> dict[str, Any]:
+    return {"enabled": False}
+
+
 def default_demand_response_config() -> dict[str, Any]:
     return {
         "enabled": False,
@@ -507,6 +511,7 @@ CONFIG_BLOCKS: dict[str, tuple[Callable[[], dict[str, Any]], Callable[[dict[str,
     "assetSwapConfig": (default_asset_swap_config, _clone_asset_swap),
     "essConfig": (default_ess_config, _clone_flat),
     "ppaConfig": (default_ppa_config, _clone_flat),
+    "procurementConfig": (default_procurement_config, lambda c: {"enabled": bool(c.get("enabled"))}),
     "demandResponseConfig": (default_demand_response_config, _clone_list_field("loads")),
     "financeConfig": (default_finance_config, _clone_flat),
     "samplingConfig": (default_sampling_config, lambda c: normalize_sampling_config(c)),
@@ -916,7 +921,7 @@ def build_run_payload(
         "correlatedSamplingConfig", "rampConfig", "elccConfig", "convergenceConfig",
         "lmpDecompositionConfig", "powerFlowConfig", "marketSimConfig", "contingencyConfig",
         "mgaConfig", "merchantConfig", "bidStrategyConfig", "assetSwapConfig", "essConfig",
-        "ppaConfig", "demandResponseConfig", "ownerColumn", "financeConfig", "carbonPriceSchedule",
+        "ppaConfig", "procurementConfig", "demandResponseConfig", "ownerColumn", "financeConfig", "carbonPriceSchedule",
     ):
         options[key] = preset[key]
     if preset.get("modelOverrides"):

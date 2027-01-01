@@ -28,7 +28,7 @@ _TOP = ("carbonPrice", "carbonPriceSchedule", "snapshotStart", "snapshotEnd", "s
 FIELDS = (*_TOP, *_IN_SETTINGS, "ownerColumn", "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "dayAheadConfig", "retirementConfig", "capacityMarketConfig", "outageMcConfig",
           "correlatedSamplingConfig", "rampConfig", "elccConfig", "convergenceConfig", "lmpDecompositionConfig", "powerFlowConfig",
           "marketSimConfig", "contingencyConfig", "mgaConfig", "merchantConfig", "bidStrategyConfig", "assetSwapConfig", "essConfig",
-          "ppaConfig", "demandResponseConfig", "financeConfig")
+          "ppaConfig", "procurementConfig", "demandResponseConfig", "financeConfig")
 #: The blocks the screen reads even when a run does not name them (the defaults of backend/run/scenarios/presets.py).
 NO_PATHWAY = {"planningMode": "single_period", "enabled": False, "snapshotMappingMode": "explicit_period_column", "periods": [], "selectedPeriod": None}
 NO_ROLLING = {"enabled": False, "horizonSnapshots": None, "overlapSnapshots": None, "stepSnapshots": None}

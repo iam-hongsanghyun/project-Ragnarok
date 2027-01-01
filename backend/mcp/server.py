@@ -201,6 +201,7 @@ from .tools.policy import emissions  # noqa: F401
 from .tools.demand import ev_fleet  # noqa: F401
 from .tools.generation import expansion  # noqa: F401
 from .tools.market import fuel_costs  # noqa: F401
+from .tools.market import procurement as procurement_tables  # noqa: F401
 from .tools.results import results  # noqa: F401
 from .tools.analysis import studies  # noqa: F401
 from .tools.analysis import physical_risk  # noqa: F401

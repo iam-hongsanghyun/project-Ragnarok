@@ -445,7 +445,7 @@ SETTING_OF: dict[str, str] = {name: function for function, names in {
     "generation/plants": "linearizedUnitCommitment committableBigM rampConfig cofiringConfig", "model/editor": "piecewiseOptions", "analysis/reliability": "adequacyReadout outageMcConfig correlatedSamplingConfig "
     "elccConfig convergenceConfig", "app/outages": "", "demand/flexible": "flexDemandFixed demandResponseConfig", "market/reserves": "reserveConfig", "market/day_ahead": "dayAheadConfig",
     "app/retirement": "retirementConfig", "market/capacity": "capacityMarketConfig", "market/rules": "marketSimConfig", "analysis/company": "essConfig assetSwapConfig limitEssSteps ownerColumn",
-    "app/finance": "financeConfig limitFinanceYears", "analysis/prices": "lmpDecompositionConfig", "analysis/bidding": "merchantConfig bidStrategyConfig limitBidSteps", "analysis/contracts": "ppaConfig",
+    "app/finance": "financeConfig limitFinanceYears", "analysis/prices": "lmpDecompositionConfig", "analysis/bidding": "merchantConfig bidStrategyConfig limitBidSteps", "analysis/contracts": "ppaConfig", "procurement": "procurementConfig",
     "policy/constraints": "constraints", "run/queue": "queuePollSeconds", "run/scenarios": "loadShedding loadSheddingCost", "app/journal": "limitJournalEntries limitJournalMb limitUndoSteps",
     "renewables/siting": "limitSitingCandidates limitDatasetSites limitMatrixSites limitStructureSites limitLagHours sitingScreeningConfig", "tools/data": "limitDemandYears",
     "results/analytics": "limitCompareRuns limitResultRows limitStatisticsTimes limitChartSeries limitRunFileMb",
@@ -465,7 +465,7 @@ SETTING_VALUES: dict[str, Any] = {
     "correlatedSamplingConfig": {"enabled": True, "nMembers": 201} | inputs.FACTORS, "convergenceConfig": {"enabled": True, "tolerance": 0.045} | inputs.OUTAGES,
     "reserveConfig": {"enabled": True, "fraction": 0.073}, "rampConfig": {"enabled": True, "rampLimitUp": 0.45, "rampLimitDown": 0.55}, "mgaConfig": {"enabled": True, "slack": 0.045},
     "bidStrategyConfig": {"enabled": True, "owner": "South", "markup": 0.18, "steps": 9}, "essConfig": {"enabled": True, "steps": 7, "maxHours": 4, "capitalCostPerMW": 30000, "minSizeMW": 10, "maxSizeMW": 90, "lifetimeYears": 14},
-    "ppaConfig": {"enabled": True, "owner": "South", "strikePrice": 61.7}, "samplingConfig": {"enabled": True, "mode": "count", "blockSize": 1, "blockCount": 2, "gapSnapshots": 1},
+    "ppaConfig": {"enabled": True, "owner": "South", "strikePrice": 61.7}, "procurementConfig": {"enabled": True}, "samplingConfig": {"enabled": True, "mode": "count", "blockSize": 1, "blockCount": 2, "gapSnapshots": 1},
     "merchantConfig": {"enabled": True, "owner": "South", "priceSource": "series", "flatPrice": 53.7}, "demandResponseConfig": {"enabled": True, "shiftFraction": 0.137, "maxShiftHours": 3},
     "assetSwapConfig": {"enabled": True, "removeCarrier": "gas", "addCarrier": "coal", "replaceRatio": 2, "addCapitalCost": 1234, "addMarginalCost": 23.7}, "rollingOverlapHours": 5,  # shorter than the window
     "constraints": [{"enabled": True, "metric": "carrier_max_gen", "carrier": "gas", "value": 1375.5, "label": "check"}], "carbonPriceSchedule": [{"year": 2030, "price": 37.7}],

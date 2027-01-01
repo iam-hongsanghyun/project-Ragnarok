@@ -446,6 +446,38 @@ AREAS: dict[str, Area] = {
             ),
         ),
         Area(
+            "procurement",
+            "Procurement (site of a buyer: offers, tariff, own equipment)",
+            "What a buyer of electricity should sign: a site with its load, offers made to it, its retail tariff, own solar or battery on the site bus. "
+            "A run of the site gives the cheapest purchase plan and the bill by line. Each part is there when it has rows.",
+            ("get_procurement", "make_procurement_site", "set_procurement_rows"),
+            "buyer factory data centre site supply contract offer ppa index floor cap collar cfd retail tariff time of use bill purchase plan behind the meter "
+            "self consumption export price take-or-pay procurement",
+            (
+                (
+                    "which offers should a factory sign",
+                    (
+                        "make_procurement_site(confirm=true)",
+                        "set_procurement_rows(confirm=true)",
+                        "get_procurement(check=true)",
+                        "submit_solve(confirm=true)",
+                        "get_study_result",
+                    ),
+                ),
+                (
+                    "solar and a battery behind the meter against a tariff",
+                    (
+                        "make_procurement_site(confirm=true)",
+                        "add_generator",
+                        "add_plant(confirm=true)",
+                        "set_procurement_rows(confirm=true)",
+                        "submit_solve(confirm=true)",
+                        "get_study_result",
+                    ),
+                ),
+            ),
+        ),
+        Area(
             "policy",
             "Policy (carbon, pollutants, budgets, constraints, demand response, EV fleets)",
             "Carbon price (flat or schedule), SOx / NOx / dust factors, prices, limits and abatement, annual energy/emission budgets, custom constraint DSL, carrier growth limits, "
@@ -923,6 +955,10 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_FuelPriceScenarios": ("fuel price scenarios", ("get_fuel_inputs", "set_fuel_price_scenario")),
     "RAGNAROK_VariableOM": ("variable O&M per generator or carrier", ("get_fuel_inputs", "set_vom")),
     "RAGNAROK_FuelContracts": ("fuel contracts: price, quantity, take-or-pay", ("get_fuel_contracts", "set_fuel_contracts")),
+    "RAGNAROK_BuySites": ("procurement: the sites of a buyer, their buses and market price", ("get_procurement", "make_procurement_site", "set_procurement_rows")),
+    "RAGNAROK_BuyOffers": ("procurement: offers made to the buyer", ("get_procurement", "set_procurement_rows")),
+    "RAGNAROK_BuyTariffs": ("procurement: lines of the retail tariff", ("get_procurement", "set_procurement_rows")),
+    "RAGNAROK_BuySeries": ("procurement: hourly prices and profiles", ("get_procurement", "set_procurement_series")),
     "RAGNAROK_FlexDemand": ("flexible demand: reduce, shift, move between sites", ("list_flex_demand", "set_flex_demand", "remove_flex_demand")),
     "RAGNAROK_FlexDemandMin": ("lowest power of a flexible demand by hour (MW)", ("get_sheet_page", "edit_sheet", "list_flex_demand")),
     "RAGNAROK_FlexDemandMax": ("highest power of a flexible demand by hour (MW)", ("get_sheet_page", "edit_sheet", "list_flex_demand")),

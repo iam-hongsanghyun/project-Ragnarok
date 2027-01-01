@@ -192,6 +192,7 @@ _BLOCK_INFO: dict[str, tuple[str, str]] = {
     "assetSwapConfig": ("Asset-swap / repowering what-if: retire matched generators, add a replacement, compare before/after.", "backend/results/analysis/company/asset_swap.py"),
     "essConfig": ("ESS business case: sweep battery sizes against arbitrage on the run's prices; NPV / IRR / payback per size.", "backend/results/analysis/company/ess.py"),
     "ppaConfig": ("PPA contract valuation: fixed-price CfD vs the run's LMP, both sides.", "backend/results/analysis/contracts/ppa.py"),
+    "procurementConfig": ("Procurement: solve the site of a buyer, from the tables of Market > Procurement, instead of the whole model. Result key procurement.", "backend/market/procurement/hooks.py"),
     "demandResponseConfig": ("Demand response: shiftable load (energy conserved) and optional price-elastic demand. The visible step POST /api/demand-response/apply writes the dr_* rows into the workbook and the run builds them; a workbook without those rows is rewired at build time (legacy, said in the notes).", "backend/component/demand/flexible"),
     "financeConfig": ("Optional debt assumptions for the company-finance DSCR. gearing 0 = all equity.", "backend/results/analysis/company/finance.py"),
 }
@@ -530,6 +531,9 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "flatMW": (_N, "MW", "Block size when volumeType is flat."),
         "strikePrice": (_N, "currency/MWh", "Contract strike price."),
     },
+    "procurementConfig": {
+        "enabled": (_B, None, "Solve the sites of RAGNAROK_BuySites instead of the whole model: offers, tariff, market price and own equipment of a buyer (Market > Procurement)."),
+    },
     "demandResponseConfig": {
         "enabled": (_B, None, "Make loads shiftable."),
         "loads": ("string[]", None, "Load names to make shiftable; empty = all loads."),
@@ -553,6 +557,7 @@ _API_ONLY: list[RunOption] = [
     RunOption("options.assetSwapConfig.removeCarrier", "string", "Legacy single-carrier spelling of removeFilters (kept as an alias).", None, source="alias", reader="backend/results/analysis/company/asset_swap.py"),
     RunOption("options.merchantConfig.ownerColumn", "string", "Legacy home of ownerColumn for scenarios saved before options.ownerColumn existed.", None, source="alias", reader=_RESULTS),
     RunOption("options.financeConfig.enabled", "boolean", "Not needed: company finance is in the results of every run. false leaves this block out of the checks before a run.", None, source="api", reader="backend/app/required_inputs"),
+    RunOption("options.procurementConfig.notes", "string[]", "Filled in by the backend at submit time (how the site was taken out of the model); do not send.", None, source="api", reader="backend/market/procurement/hooks.py"),
     RunOption("options.outageMcConfig.forRateUpliftNote", "string", "Filled in by the backend beside forRateUplift; do not send.", None, source="api", reader="backend/results/analysis/climate_risk/uplift.py"),
     RunOption("options.outageMcConfig.forRateUplift", "object", "Filled in by the backend from physicalRiskUplift at submit time; do not send.", None, source="api", reader="backend/results/analysis/climate_risk/uplift.py"),
 ]

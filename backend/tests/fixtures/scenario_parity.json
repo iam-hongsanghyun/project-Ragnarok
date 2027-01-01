@@ -219,6 +219,9 @@
         "strikePrice": null,
         "volumeType": "generation"
        },
+       "procurementConfig": {
+        "enabled": false
+       },
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
@@ -505,6 +508,9 @@
         "strikePrice": null,
         "volumeType": "generation"
        },
+       "procurementConfig": {
+        "enabled": false
+       },
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
@@ -763,6 +769,9 @@
         "owner": "",
         "strikePrice": null,
         "volumeType": "generation"
+       },
+       "procurementConfig": {
+        "enabled": false
        },
        "rampConfig": {
         "appliesTo": "all",
@@ -1237,6 +1246,9 @@
         "strikePrice": null,
         "volumeType": "generation"
        },
+       "procurementConfig": {
+        "enabled": false
+       },
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
@@ -1573,6 +1585,9 @@
         "owner": "",
         "strikePrice": null,
         "volumeType": "generation"
+       },
+       "procurementConfig": {
+        "enabled": false
        },
        "rampConfig": {
         "appliesTo": "all",
@@ -1948,6 +1963,9 @@
         "owner": "",
         "strikePrice": null,
         "volumeType": "generation"
+       },
+       "procurementConfig": {
+        "enabled": false
        },
        "rampConfig": {
         "appliesTo": "all",

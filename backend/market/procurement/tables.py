@@ -1,0 +1,475 @@
+"""The tables of a buyer and what is wrong in a row.
+
+``RAGNAROK_BuySites``, one row for each site:
+
+=================  ==================================================================================================
+``site``           name
+``buses``          its buses, separated by a comma; the first one has the meter
+``market_price``   currency/MWh: a number, or the name of a series of ``RAGNAROK_BuySeries``; blank = none
+``price_run``      instead of ``market_price``: a stored run, and in ``price_bus`` the bus whose price it is
+``export_price``   currency/MWh paid for a surplus of the site's own output: a number or a series; blank = nothing is sold
+=================  ==================================================================================================
+
+``RAGNAROK_BuyOffers``, one row for each offer, and ``RAGNAROK_BuyTariffs``, one row for each line of a tariff: see :data:`OFFER_COLUMNS` and
+:data:`TARIFF_COLUMNS`. ``site`` may stay blank while there is one site.
+
+Required are only the values that the meaning of a row needs (:func:`offer_needs`). A value that a row cannot use, and a column whose function does not
+exist yet (:data:`LATER`), is refused by its name: nothing that was entered is passed over.
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+SITES, OFFERS, TARIFFS, SERIES = "RAGNAROK_BuySites", "RAGNAROK_BuyOffers", "RAGNAROK_BuyTariffs", "RAGNAROK_BuySeries"
+INDEX = "snapshot"
+#: Run option: solve the sites only.
+OPTION = "procurementConfig"
+
+DELIVERED, SETTLED = "delivered", "settled"
+KINDS = (DELIVERED, SETTLED)
+FIXED, FOLLOWS, FLOOR, CAP, COLLAR = "fixed", "index", "floor", "cap", "collar"
+STRUCTURES = (FIXED, FOLLOWS, FLOOR, CAP, COLLAR)
+ENERGY_PART, FIXED_PART = "energy", "fixed"
+PARTS = (ENERGY_PART, FIXED_PART)
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+#: Column -> what it means (unit in brackets). The screen, the MCP tools and the manual say the same.
+SITE_COLUMNS = {
+    "site": "name of the site",
+    "buses": "its buses, separated by a comma; the first has the meter",
+    "market_price": "market price [currency/MWh]: a number or the name of a series",
+    "price_run": "instead of market_price: a stored run whose price is taken",
+    "price_bus": "the bus of that run",
+    "export_price": "price of sold surplus of own output [currency/MWh]: a number or a series; blank = nothing is sold",
+}
+OFFER_COLUMNS = {
+    "offer": "name",
+    "site": "site; blank = the only one",
+    "energy": "power; blank = power",
+    "kind": "delivered (energy arrives) or settled (money only)",
+    "seller": "text",
+    "signed": "yes = in force today with max_mw: a fact, not a choice",
+    "structure": "fixed, index (market price plus margin), floor, cap or collar",
+    "price": "fixed price, or the floor of a floor or collar [currency/MWh]",
+    "cap_price": "the cap of a cap or collar [currency/MWh]",
+    "margin": "on top of the market price of an index offer [currency/MWh]; blank = 0",
+    "premium": "on top of the price of a floor, cap or collar [currency/MWh]; blank = 0",
+    "min_mw": "least power if it is signed [MW]; blank = none",
+    "max_mw": "most power [MW]",
+    "lot_mw": "only whole lots of this size [MW]; blank = any size",
+    "profile": "output for each MW by hour: a generator, a series or 24 factors; blank = 1 in every hour",
+    "take_share": "share of the quantity paid for even if it is not taken [0 to 1]; blank = 0",
+    "excess_share": "share of the market price paid for output the site does not use [0 to 1]; blank = nothing is paid",
+    "delivery_charge": "grid and other charges [currency/MWh]; blank = 0",
+    "fixed_cost": "yearly cost [currency/MW/year]; blank = 0",
+    "renewable": "yes = its energy is renewable",
+}
+TARIFF_COLUMNS = {
+    "tariff": "name; the lines of one tariff have the same",
+    "line": "name of the line; blank = its part and number",
+    "site": "site; blank = the only one",
+    "energy": "power; blank = power",
+    "part": "energy (price per MWh) or fixed (price per month)",
+    "months": "months it holds in, such as 1-3, 11; blank = all",
+    "days": "days it holds on, such as mon-fri; blank = all",
+    "hours": "hours it holds in, counted by their start, such as 9-17 (9:00 to 18:00) or 22-6; blank = all",
+    "price": "currency/MWh for energy, currency/month for fixed",
+}
+#: Column -> what it is for. Known to the plan, not built yet: a value is refused, for the run could not keep it.
+LATER: dict[str, dict[str, str]] = {
+    OFFERS: {
+        "choose_one": "the choice between offers", "indexation": "several years", "start_from": "several years", "start_to": "several years",
+        "term_years": "several years", "place": "the link with Siting",
+    },
+    TARIFFS: {
+        "choose_one": "the choice between tariffs", "from_mwh": "tiers", "to_mwh": "tiers", "demand_basis": "the demand charge",
+        "look_back_months": "the demand charge", "floor_share": "the demand charge", "from_year": "several years", "to_year": "several years", "change": "several years",
+    },
+    SITES: {},
+}
+#: Later columns whose 0 says the same as a blank.
+_ZERO_IS_NONE = ("indexation", "change")
+_LATER_WORDS = {
+    "kind": {"certificate": "the renewable target"}, "part": {"demand": "the demand charge", "levy": "the demand charge and levies"},
+    "energy": {"gas": "heat and gas"},
+}
+COLUMNS = {SITES: SITE_COLUMNS, OFFERS: OFFER_COLUMNS, TARIFFS: TARIFF_COLUMNS}
+KEY = {SITES: ("site",), OFFERS: ("offer",), TARIFFS: ("tariff", "line")}
+NAMES = {SITES: "site", OFFERS: "offer", TARIFFS: "tariff"}
+
+_USES = {FIXED: ("price",), FOLLOWS: ("margin",), FLOOR: ("price", "premium"), CAP: ("cap_price", "premium"), COLLAR: ("price", "cap_price", "premium")}
+_NEEDS = {FIXED: ("price",), FOLLOWS: (), FLOOR: ("price",), CAP: ("cap_price",), COLLAR: ("price", "cap_price")}
+_ONLY_DELIVERED = ("take_share", "excess_share", "delivery_charge")
+_MONEY = ("price", "cap_price", "margin", "premium", "delivery_charge", "fixed_cost")
+_SIZES = ("min_mw", "max_mw", "lot_mw")
+_SHARES = ("take_share", "excess_share")
+
+
+@dataclass(frozen=True)
+class Problem:
+    """What keeps a row from a run. ``missing``: a value is not entered yet, so the row may be stored; otherwise a value is wrong."""
+
+    text: str
+    missing: bool = False
+
+
+@dataclass(frozen=True)
+class Site:
+    name: str
+    buses: tuple[str, ...]
+    market_price: float | str | None = None
+    export_price: float | str | None = None
+    price_run: str = ""
+    price_bus: str = ""
+
+    @property
+    def meter(self) -> str:
+        return self.buses[0]
+
+    @property
+    def has_market_price(self) -> bool:
+        return self.market_price is not None or bool(self.price_run)
+
+
+@dataclass(frozen=True)
+class Offer:
+    """One offer. Prices in currency/MWh, sizes in MW, ``fixed_cost`` in currency/MW/year."""
+
+    name: str
+    site: str
+    kind: str
+    structure: str
+    max_mw: float
+    seller: str = ""
+    signed: bool = False
+    price: float = 0.0
+    cap_price: float = 0.0
+    margin: float = 0.0
+    premium: float = 0.0
+    min_mw: float = 0.0
+    lot_mw: float = 0.0
+    profile: str = ""
+    take_share: float = 0.0
+    excess_share: float = 0.0
+    delivery_charge: float = 0.0
+    fixed_cost: float = 0.0
+    renewable: bool = False
+
+    @property
+    def delivered(self) -> bool:
+        return self.kind == DELIVERED
+
+    @property
+    def needs_market_price(self) -> bool:
+        return self.structure != FIXED or not self.delivered or self.excess_share > 0
+
+
+@dataclass(frozen=True)
+class Line:
+    """One line of a tariff. ``price`` in currency/MWh (energy) or currency/month (fixed)."""
+
+    tariff: str
+    name: str
+    site: str
+    part: str
+    price: float
+    months: frozenset[int] = frozenset(range(1, 13))
+    days: frozenset[int] = frozenset(range(7))
+    hours: frozenset[int] = frozenset(range(24))
+
+    @property
+    def always(self) -> bool:
+        return len(self.months) == 12 and len(self.days) == 7 and len(self.hours) == 24
+
+
+@dataclass
+class Tables:
+    sites: list[Site] = field(default_factory=list)
+    offers: list[Offer] = field(default_factory=list)
+    lines: list[Line] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
+
+
+# ── cells ────────────────────────────────────────────────────────────────────
+
+def blank(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip()) or (isinstance(value, float) and math.isnan(value))
+
+
+def text(value: Any) -> str:
+    return "" if blank(value) else str(value).strip()
+
+
+def as_number(value: Any) -> float | None:
+    """The finite number in a cell; ``None`` when there is none."""
+    try:
+        found = math.nan if isinstance(value, bool) else float(value)
+    except (TypeError, ValueError):
+        return None
+    return found if math.isfinite(found) else None
+
+
+def rows_of(model: dict[str, Any] | None, sheet: str) -> list[dict[str, Any]]:
+    """The rows of a sheet that hold something."""
+    return [r for r in (model or {}).get(sheet) or [] if isinstance(r, dict) and any(not blank(v) for v in r.values())]
+
+
+def has_rows(model: dict[str, Any] | None) -> bool:
+    return any(rows_of(model, sheet) for sheet in COLUMNS)
+
+
+def names_in(value: Any, known: Iterable[str] = ()) -> tuple[str, ...]:
+    """The names in a cell, separated by a comma. A cell that is one known name stays one, whatever it holds."""
+    whole = text(value)
+    if whole in set(known):
+        return (whole,)
+    return tuple(dict.fromkeys(part.strip() for part in whole.split(",") if part.strip()))
+
+
+def number_or_series(value: Any) -> float | str | None:
+    """A cell that holds a number or the name of a series."""
+    if blank(value):
+        return None
+    found = as_number(value)
+    return text(value) if found is None else found
+
+
+def _numbers_in(value: Any, low: int, high: int, words: tuple[str, ...] = ()) -> frozenset[int]:
+    """The whole numbers in ``1-3, 11``; ``22-6`` goes over the end. ``words`` may stand for numbers. Raises ``ValueError``."""
+    def one(part: str) -> int:
+        part = part.strip().lower()
+        found = words.index(part) if part in words else int(part)
+        if not low <= found <= high:
+            raise ValueError(part)
+        return found
+
+    if blank(value):
+        return frozenset(range(low, high + 1))
+    if isinstance(value, float) and value == int(value):
+        value = int(value)
+    out: set[int] = set()
+    for part in str(value).split(","):
+        ends = [one(e) for e in part.split("-")]
+        if len(ends) > 2:
+            raise ValueError(part)
+        first, last = ends[0], ends[-1]
+        out |= set(range(first, last + 1)) if first <= last else {*range(first, high + 1), *range(low, last + 1)}
+    return frozenset(out)
+
+
+# ── one row ──────────────────────────────────────────────────────────────────
+
+class _Row:
+    """Reads the cells of a row and keeps what is wrong with them."""
+
+    def __init__(self, sheet: str, row: dict[str, Any], number: int) -> None:
+        self.sheet, self.row = sheet, row
+        name = text(row.get(NAMES[sheet]))
+        self.where = f"{sheet}, {NAMES[sheet]} {name!r}" if name else f"{sheet} row {number}"
+        if sheet == TARIFFS and text(row.get("line")):
+            self.where += f", line {text(row['line'])!r}"
+        self.problems: list[Problem] = []
+        if not name:
+            self.missing(NAMES[sheet], "a name")
+        known = COLUMNS[sheet]
+        for column, value in row.items():
+            if blank(value) or column in known:
+                continue
+            if column in LATER[sheet]:
+                if not (column in _ZERO_IS_NONE and as_number(value) == 0):
+                    self.wrong(f"{column} is entered ({value}), and {LATER[sheet][column]} is not available yet. Clear it.")
+            else:
+                self.wrong(f"{column} is no column of this table. The columns are {', '.join(known)}.")
+
+    def wrong(self, said: str) -> None:
+        self.problems.append(Problem(f"{self.where}: {said}"))
+
+    def missing(self, column: str, what: str = "") -> None:
+        self.problems.append(Problem(f"{self.where}: {column} is missing{f' ({what})' if what else ''}.", missing=True))
+
+    def word(self, column: str, allowed: tuple[str, ...], default: str | None = None) -> str:
+        found = text(self.row.get(column)).lower()
+        if not found:
+            if default is None:
+                self.missing(column, f"one of {', '.join(allowed)}")
+            return default or ""
+        if found in allowed:
+            return found
+        later = _LATER_WORDS.get(column, {}).get(found)
+        self.wrong(f"{column} is {found!r}: {later} is not available yet." if later else f"{column} is {found!r}, which is not one of {', '.join(allowed)}.")
+        return ""
+
+    def yes(self, column: str) -> bool:
+        value = self.row.get(column)
+        found = text(value).lower()
+        if found in ("", "no", "false", "0", "0.0"):
+            return False
+        if found in ("yes", "true", "1", "1.0"):
+            return True
+        self.wrong(f"{column} is {value!r}, which is neither yes nor no.")
+        return False
+
+    def number(self, column: str, *, needed: bool = False, least: float | None = None, most: float | None = None, above: float | None = None) -> float:
+        """The number of a cell, 0 where it is blank."""
+        value = self.row.get(column)
+        if blank(value):
+            if needed:
+                self.missing(column, COLUMNS[self.sheet][column])
+            return 0.0
+        found = as_number(value)
+        if found is None:
+            self.wrong(f"{column} is {value!r}, which is not a number.")
+            return 0.0
+        said = [f"at least {least:g}"] if least is not None and found < least else []
+        said += [f"at most {most:g}"] if most is not None and found > most else []
+        said += [f"above {above:g}"] if above is not None and found <= above else []
+        if said:
+            self.wrong(f"{column} is {found:g}; it must be {' and '.join(said)}.")
+        return found
+
+
+def offer_needs(kind: str, structure: str) -> tuple[str, ...]:
+    """The columns an offer must state beside ``offer``, ``kind`` and ``structure``."""
+    return (*_NEEDS.get(structure, ()), "max_mw")
+
+
+def _offer(row: dict[str, Any], number: int) -> tuple[Offer | None, list[Problem]]:
+    r = _Row(OFFERS, row, number)
+    r.word("energy", ("power",), "power")
+    kind, structure = r.word("kind", KINDS), r.word("structure", STRUCTURES)
+    if structure:
+        for column in ("price", "cap_price", "margin", "premium"):
+            if not blank(row.get(column)) and column not in _USES[structure]:
+                r.wrong(f"{column} is entered, and the structure {structure} does not use it. Clear it or choose another structure.")
+    if kind == SETTLED:
+        if structure == FOLLOWS:
+            r.wrong("a settled offer pays the difference from the market price, and an index offer has none. Choose another structure, or kind delivered.")
+        for column in _ONLY_DELIVERED:
+            if not blank(row.get(column)):
+                r.wrong(f"{column} is entered, and a settled offer delivers no energy. Clear it or choose kind delivered.")
+    needed = offer_needs(kind, structure)
+    values = {c: r.number(c, needed=c in needed) for c in _MONEY}
+    values |= {c: r.number(c, needed=c in needed, above=0.0 if c != "min_mw" else None, least=0.0 if c == "min_mw" else None) for c in _SIZES}
+    values |= {c: r.number(c, least=0.0, most=1.0) for c in _SHARES}
+    if values["max_mw"] > 0 and values["min_mw"] > values["max_mw"]:
+        r.wrong(f"min_mw {values['min_mw']:g} is above max_mw {values['max_mw']:g}.")
+    if structure == COLLAR and not blank(row.get("price")) and not blank(row.get("cap_price")) and values["price"] > values["cap_price"]:
+        r.wrong(f"the floor (price {values['price']:g}) is above the cap (cap_price {values['cap_price']:g}).")
+    signed, renewable = r.yes("signed"), r.yes("renewable")
+    if not signed and values["lot_mw"] > values["max_mw"] > 0:
+        r.wrong(f"lot_mw {values['lot_mw']:g} is above max_mw {values['max_mw']:g}, so no lot fits.")
+    if r.problems:
+        return None, r.problems
+    return Offer(name=text(row["offer"]), site=text(row.get("site")), kind=kind, structure=structure, seller=text(row.get("seller")), signed=signed,
+                 renewable=renewable, profile=text(row.get("profile")), **values), []
+
+
+def _line(row: dict[str, Any], number: int, name: str) -> tuple[Line | None, list[Problem]]:
+    r = _Row(TARIFFS, row, number)
+    r.word("energy", ("power",), "power")
+    part, price = r.word("part", PARTS), r.number("price", needed=True)
+    when: dict[str, frozenset[int]] = {}
+    for column, low, high, words, like in (("months", 1, 12, (), "1-3, 11"), ("days", 0, 6, DAYS, "mon-fri, sun"), ("hours", 0, 23, (), "9-17 or 22-6")):
+        try:
+            when[column] = _numbers_in(row.get(column), low, high, words)
+        except ValueError:
+            r.wrong(f"{column} is {row.get(column)!r}, which cannot be read. Write it like {like}.")
+    if part == FIXED_PART:
+        for column in ("days", "hours"):
+            if not blank(row.get(column)):
+                r.wrong(f"{column} is entered, and a fixed part is paid by the month. Clear it.")
+    if r.problems:
+        return None, r.problems
+    return Line(tariff=text(row["tariff"]), name=name, site=text(row.get("site")), part=part, price=price, **when), []
+
+
+def _site(row: dict[str, Any], number: int, buses: Iterable[str]) -> tuple[Site | None, list[Problem]]:
+    r = _Row(SITES, row, number)
+    found = names_in(row.get("buses"), buses)
+    if not found:
+        r.missing("buses", "the bus with the meter first")
+    run, bus = text(row.get("price_run")), text(row.get("price_bus"))
+    if run and not blank(row.get("market_price")):
+        r.wrong("market_price and price_run are both entered. Keep one of them.")
+    if run and not bus:
+        r.missing("price_bus", "the bus of the stored run whose price is taken")
+    if bus and not run:
+        r.missing("price_run", "the stored run that has the price")
+    if r.problems:
+        return None, r.problems
+    return Site(text(row["site"]), found, number_or_series(row.get("market_price")), number_or_series(row.get("export_price")), run, bus), []
+
+
+def line_names(rows: list[dict[str, Any]]) -> list[str]:
+    """The name of each tariff line: its own, else its part and its number within that part of the tariff."""
+    seen: dict[tuple[str, str], int] = {}
+    out = []
+    for row in rows:
+        key = (text(row.get("tariff")), text(row.get("part")).lower())
+        seen[key] = seen.get(key, 0) + 1
+        out.append(text(row.get("line")) or f"{key[1] or 'line'} {seen[key]}")
+    return out
+
+
+# ── all rows ─────────────────────────────────────────────────────────────────
+
+def _twice(names: list[Any], sheet: str, what: str) -> list[Problem]:
+    return [Problem(f"{sheet}: {what} {name!r} is there twice. Each needs a name of its own.") for name in dict.fromkeys(n for n in names if names.count(n) > 1)]
+
+
+def _placed(rows: list[Any], sheet: str, sites: list[str], given: bool) -> tuple[list[Any], list[Problem]]:
+    """The rows with their site filled in, and those whose site is not there. ``given``: the sheet of sites has rows, if only unreadable ones."""
+    out, problems = [], []
+    for row in rows:
+        where = f"{sheet}, {NAMES[sheet]} {row.tariff if sheet == TARIFFS else row.name!r}"
+        if row.site and row.site not in sites:
+            if given and not sites:
+                continue  # the row of the site says what is wrong
+            problems.append(Problem(f"{where}: the site {row.site!r} is not in {SITES}{f'. Sites: {chr(44).join(sites)}' if sites else ''}."))
+        elif not row.site and len(sites) > 1:
+            problems.append(Problem(f"{where}: site is missing (there are several: {', '.join(sites)}).", missing=True))
+        elif row.site or sites:
+            out.append(row if row.site else replace(row, site=sites[0]))
+    return out, problems
+
+
+def read(model: dict[str, Any] | None) -> Tables:
+    """Every readable row, and every problem of the others. Nothing is raised: a table is also read while it is being filled."""
+    out = Tables()
+    buses = [text(r.get("name")) for r in rows_of(model, "buses")]
+    site_rows = rows_of(model, SITES)
+    for i, row in enumerate(site_rows, start=1):
+        site, problems = _site(row, i, buses)
+        out.problems += problems
+        out.sites += [site] if site else []
+    offers: list[Offer] = []
+    for i, row in enumerate(rows_of(model, OFFERS), start=1):
+        offer, problems = _offer(row, i)
+        out.problems += problems
+        offers += [offer] if offer else []
+    rows, lines = rows_of(model, TARIFFS), []
+    for i, (row, name) in enumerate(zip(rows, line_names(rows), strict=True), start=1):
+        line, problems = _line(row, i, name)
+        out.problems += problems
+        lines += [line] if line else []
+    out.problems += _twice([text(r.get("site")) for r in site_rows if text(r.get("site"))], SITES, "site")
+    out.problems += _twice([o.name for o in offers], OFFERS, "offer")
+    out.problems += [Problem(f"{TARIFFS}, tariff {t!r}: the line {n!r} is there twice. Give each line a name of its own.")
+                     for t, n in dict.fromkeys(k for k in [(x.tariff, x.name) for x in lines] if [(x.tariff, x.name) for x in lines].count(k) > 1)]
+    names = list(dict.fromkeys(text(r.get("site")) for r in site_rows if text(r.get("site"))))
+    out.offers, wrong_offers = _placed(offers, OFFERS, names, bool(site_rows))
+    out.lines, wrong_lines = _placed(lines, TARIFFS, names, bool(site_rows))
+    out.problems += [*wrong_offers, *dict.fromkeys(wrong_lines)]
+    owner: dict[str, str] = {}
+    for site in out.sites:
+        for bus in site.buses:
+            if owner.setdefault(bus, site.name) != site.name:
+                out.problems.append(Problem(f"{SITES}: the bus {bus!r} is in two sites, {owner[bus]!r} and {site.name!r}."))
+    for name in names:
+        tariffs = list(dict.fromkeys(x.tariff for x in out.lines if x.site == name))
+        if len(tariffs) > 1:
+            out.problems.append(Problem(f"{TARIFFS}: the site {name!r} has {len(tariffs)} tariffs ({', '.join(tariffs)}), and the choice between tariffs is not available yet. Keep one."))
+    return out
