@@ -33,7 +33,7 @@ _MODE_DOC = (
     annotations=_MUT,
     description=(
         "Increase, decrease or set values in bulk, e.g. scale all gas generator capacity or costs by a percentage (Forge bulk adjust): " + _ADJUSTMENT_DOC + " The lines of one call all act, in order. multiply/add skip rows "
-        "whose attribute is not numeric; set always writes. " + _MODE_DOC + " Returns {changed, perAdjustment, baseline, log}: log has the entries "
+        "whose attribute is not numeric; set always writes. A sheet, column or filter column that is not in the model, and a filter without a value, is refused. " + _MODE_DOC + " Returns {changed, perAdjustment, baseline, log}: log has the entries "
         "with original and new values; baseline holds the originals for revert_adjustments. Without "
         "confirm=true returns the dry run."
     ),

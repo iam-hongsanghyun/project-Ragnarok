@@ -89,3 +89,28 @@ def test_text_in_the_place_of_a_number_stops_the_run_and_a_column_that_is_not_re
         assert words in said
     notes = project.client.post("/api/validate", json={"model": small(colour="red"), "scenario": {}, "options": {}}).json()["notes"]
     assert any("colour" in n and "owner" in n for n in notes)
+
+
+# ── Forge ────────────────────────────────────────────────────────────────────
+
+
+def test_an_edit_in_bulk_names_what_is_not_in_the_model(project: Project) -> None:
+    def adjust(**line: Any) -> Any:
+        return project.client.post("/api/forge/adjust", json={"sessionId": SID, "apply": True, "adjustments": [{"sheet": "generators", "attribute": "p_nom", "action": "multiply", "amount": 50, **line}]})
+
+    def query(edit: dict[str, Any], *filters: dict[str, Any], **body: Any) -> Any:
+        return project.client.post("/api/forge/query/apply", json={"sessionId": SID, "target": "generators", "attribute": "p_nom", "edit": edit, "filters": list(filters), **body})
+
+    before, half = rows("generators"), {"op": "multiply", "amount": 0.5}
+    refused(adjust(sheet="generator"), "no rows", "'generator'")
+    refused(adjust(attribute="p_nomm", action="set"), "no column 'p_nomm'")
+    refused(adjust(attribute="name", action="set"), "text")
+    refused(adjust(filters=[{"column": "carrier", "value": ""}]), "'carrier' has no value")
+    refused(adjust(filters=[{"column": "fuel", "value": "gas"}]), "no column 'fuel'")
+    refused(query(half, target="plants"), "'plants'")
+    refused(query(half, {"column": "fuel", "op": "eq", "value": "gas"}), "'fuel'")
+    refused(query(half, {"column": "p_nom", "op": "gt", "value": "big"}), "'big' is not one")
+    refused(query({"op": "derive", "source_attr": "p_max"}), "'p_max'")
+    assert rows("generators") == before
+    assert query(half, {"column": "carrier", "op": "eq", "value": "gas"}).json()["changed"] == 1
+    assert rows("generators")[0]["p_nom"] == 20
