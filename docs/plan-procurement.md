@@ -1,0 +1,295 @@
+# Plan: procurement, one module for the buyer of energy
+
+Status: **designed, not started** (2027-01-01). Nothing here is built.
+
+The module answers one question for a company, a plant, a campus or a public body that buys energy:
+
+> Which offers do I sign, how much, from when and on which terms, under which tariff, with which equipment of my own, and what do I
+> electrify, so that the total cost is least and my renewable target is met?
+
+Statements about today's code are marked **[read]** (the code was read), **[run]** (tried on a small example) or **[to check]**.
+
+Contents:
+[Short answer](#short-answer) ·
+[1 What there is today](#1-what-there-is-today) ·
+[2 What goes where](#2-what-goes-where) ·
+[3 Design](#3-design) ·
+[4 Equations](#4-equations) ·
+[5 Screen, MCP, results](#5-screen-mcp-results) ·
+[6 Steps](#6-steps) ·
+[7 Limits](#7-limits) ·
+[8 To decide](#8-to-decide)
+
+## Short answer
+
+- The site of the buyer is a small PyPSA network. Offers, own equipment, electrification and the multi-year choice are mostly things PyPSA can already
+  express. New are the **offer table, the tariff table, the demand charge, the renewable target and the choice between offers**.
+- It works **without a grid model**: load, prices, offers and a tariff are enough. With a grid model, prices come from one of its stored runs.
+- The cost of the buyer is not the cost of the system. So the site is solved as a network of its own, never inside the objective of the grid model.
+- Today's three buyer functions (procurement mix, PPA value, bill of flexible demand) each work out a bill of their own. After this there is one.
+- No tariff, price, target or country rule is in the code. All of it is input.
+
+## 1. What there is today
+
+| Function | Code | Does | Does not |
+|---|---|---|---|
+| Procurement strategy | `backend/results/analysis/contracts/procurement/` (474 lines), `Procurement.tsx` (609) | MW of a PPA, a forward, a retail price, swaps, caps and floors, by expected cost under a CVaR limit **[read]** | years, terms, lots, choice between offers, demand charge, target, own equipment |
+| PPA value | `ppa.py` (216), `Ppa.tsx`, `PpaCard.tsx` | settlement of one contract with a stated strike, for both sides **[read]** | choose anything |
+| PPA explorer | `ppa_explorer.py` (136), `PpaExplorerCard.tsx` | ranks contract shapes by the price they capture **[read]** | use offers that exist |
+| Value of flexible demand | `component/demand/flexible/flexibility.py` (269) | bill with and without flexibility: spot, one PPA, hourly matching **[read]** | choose the size of the contract |
+| PPA signing in the actor market | `market/market/contracts/market_contracts/` | who signs with whom in a simulated market **[read]** | the best choice of one buyer |
+| Tariffs in the actor market | `market_tariffs/`, `tariff_rules.py`, `supply_tariff.py` | price by hour and a capacity price on the yearly peak, which follow the cost of the seller **[read]** | months, tiers, ratchets, a choice of tariff |
+
+**A fault found on the way [run].** `generate_scenarios` cuts the price into blocks that start at any hour and joins them, while load and PPA output stay
+where they are. Output of the day then meets prices of the night. Example: price 20 by day and 100 by night, output by day only. The captured price is 20; the
+mean over 200 scenarios is 67.9 (50.4 to 84.8). The value and the risk of a solar PPA are wrong by that. Step 0 corrects it.
+
+## 2. What goes where
+
+### 2.1 Moves into the module
+
+| From | To | Change |
+|---|---|---|
+| `procurement/__init__.py`: CVaR linear program, frontier | `procurement/risk.py` | takes any offer with its cash flow by scenario, not four fixed kinds |
+| `procurement/__init__.py`: `generate_scenarios` | `procurement/scenarios.py` | price, load and output are cut in the same blocks, and blocks keep the hour of the day |
+| `procurement/routes.py` | `procurement/routes.py` in the new folder | see 2.4 |
+| `ppa.py`: `seller_payment` (cfd, floor, cap, collar), `block_shape` | stay in `ppa.py`, taken through the hook table | one formula for a settlement, used by both |
+| `flexibility.py`: `Contract`, `_Buyer` (bill, excess output, matching by the hour) | `procurement/bill.py` | the one place that works out a bill |
+
+### 2.2 Used as it is, never copied
+
+| Need | Existing function |
+|---|---|
+| battery, solar and wind of the buyer, sizes to choose | plants and storage builders, extendable capacity |
+| gas boiler, heat pump, electric heater, CHP | conversions (`backend/model/build/conversions.py`) |
+| demand that moves, EV fleets | flexible demand, EV |
+| solar and wind profiles | weather profiles |
+| several years, build year and lifetime | multi-year planning |
+| other uncertainty inside the solve | stochastic runs and CVaR of PyPSA |
+| carbon price on gas burnt at the site | policy, carbon |
+| discount rate, currency | project Settings |
+| variants and loops | scenarios, Flow |
+
+### 2.3 New
+
+| Part | Why it is new |
+|---|---|
+| offer table with terms, and the choice between offers | no buyer side offers exist |
+| tariff table: energy, demand, fixed, tiers, seasons, types of day | the tariffs of the actor market are another thing (prices that follow the seller's cost) |
+| demand charge with its billing rule | no constraint on a monthly peak exists |
+| renewable target of the buyer and certificates | the only matching is that of electrolysers, with the rules of one Regulation |
+| site network taken out of a model, or made from a few inputs | runs solve the whole model |
+| bill, comparison with today's supply, report | |
+
+### 2.4 Goes away, each when its replacement has passed the same case
+
+| Removed | Replaced by | Step |
+|---|---|---|
+| folder `results/analysis/contracts/procurement/`, its screen, `api.ts`, `hourly.ts` | the module | 5 |
+| the fields `ppa`, `forward`, `retail`, `others` of `POST /api/procurement/optimize` | rows of the offer table | 5 |
+| `ppa_explorer.py`, its card, its part of the report and the result key `ppaExplorer` | ranking of the real offers | 5 |
+| `peakShare` of `ppaConfig`, which only the explorer uses | nothing | 5 |
+| cases `ppa` and `matched` and the contract inputs of `flexibility.py` | the site solved with and without flexibility | 5 |
+| browser keys `ui:procurement:*` | rows in the project | 5 |
+| experimental entry `contracts-procurement` | entry of the module | 1 |
+
+A saved project with the old fields opens without an error. The old procurement form is offered once as rows of the offer table; nothing is dropped without saying so.
+
+### 2.5 Stays where it is
+
+- **PPA value** (`analysis/contracts`): a seller needs it too, and it reads any run.
+- **Value of flexible demand to the system**: it is about the system, not the bill.
+- **Contracts and tariffs of the actor market**: rules of a simulated market. No code is shared except the settlement formulas.
+- **RFNBO matching**: rules of a Regulation for hydrogen.
+- **Fuel contracts**: fuel of power plants in a system run. A site buys gas through offers and tariffs like power.
+
+### 2.6 Place
+
+`backend/market/market/procurement/`, screen `src/market/market/procurement/`, MCP `backend/mcp/tools/market/procurement.py`, tests `backend/tests/market/market/`.
+Menu: **Market > Market > Procurement**. One folder; the core runs without it. It is experimental until the user confirms it.
+
+## 3. Design
+
+### 3.1 The site
+
+```
+ market price ─┐
+ offers ───────┼─> [meter] ──> [site power] ──> load, heat pump, EV, flexible demand
+ tariff ───────┘      │            ^
+ export price <───────┘            └── own solar, battery, CHP
+ gas tariff / gas offers ─> [site gas] ─> boiler ─> [site heat] ─> heat demand
+```
+
+Two ways in:
+
+1. **From a few inputs**: hourly load (or a yearly total with a profile), market price, offers, tariff. The module writes the buses and the load as ordinary rows.
+2. **From a model**: name the buses of the site. What stands on them comes along, and the market price is that of the grid bus in a stored run.
+
+A run with `procurementConfig.enabled` solves only the site. It goes through the normal queue and is stored like any run, so History, comparison, Flow, export and MCP need nothing new.
+
+### 3.2 Offers: `RAGNAROK_BuyOffers`
+
+One row is one offer **with one set of terms**. The same seller can have several rows; rows with the same `choose_one` exclude each other. So "10 years at a fixed
+price" and "15 years with indexation" are two rows, and the solve takes one of them, or none.
+
+| Column | Meaning | Required |
+|---|---|---|
+| `offer` | name | yes |
+| `energy` | power, or gas | blank = power |
+| `kind` | `delivered` (energy arrives), `settled` (money only), `certificate` | yes |
+| `seller` | text | no |
+| `choose_one` | group of which at most one row is signed | no |
+| `signed` | `yes` = in force today: a fact, not a choice | no |
+| `structure` | `fixed`, `index` (market plus a margin), `floor`, `cap`, `collar` | yes, not for a certificate |
+| `price`, `cap_price`, `margin`, `premium` | per MWh | what the structure needs |
+| `indexation` | change of the price per year | blank = 0 |
+| `start_from`, `start_to` | years in which it can begin | with several years |
+| `term_years` | length | with several years |
+| `min_mw`, `max_mw` | if signed, at least and at most | `max_mw` yes |
+| `lot_mw` | whole lots only | no |
+| `profile` | generator of the model, a series, or 24 factors; blank = the same in all hours | no |
+| `take_share` | share of the quantity that is paid for even if not taken | blank = 0 |
+| `excess_share` | share of the market price paid for output that the site cannot use | needed if a surplus is possible |
+| `delivery_charge` | grid and other charges per MWh | blank = 0 |
+| `fixed_cost` | per MW and year | blank = 0 |
+| `renewable` | its MWh count for the target | blank = no |
+
+Buying at the market price is an `index` offer. Without any offer, tariff or market price there is no supply, and the run says so.
+
+### 3.3 Tariffs: `RAGNAROK_BuyTariffs`
+
+One row is one line of a price table. Rows with the same `tariff` belong together; tariffs with the same `choose_one` exclude each other.
+
+| Column | Meaning |
+|---|---|
+| `tariff`, `energy`, `choose_one` | name, power or gas, group |
+| `part` | `energy` (per MWh), `demand` (per MW), `fixed` (per month), `levy` (share of the bill) |
+| `months`, `days`, `hours` | when the line holds; blank = always |
+| `from_mwh`, `to_mwh` | tier of the monthly quantity |
+| `price` | in the unit of the part |
+| `demand_basis` | for `demand`: `month`, `last_months`, `contracted` |
+| `look_back_months`, `floor_share` | for `last_months`: how far back, and which share of that peak counts |
+| `from_year`, `to_year`, `change` | years it holds, change per year |
+
+Two lines that hold in the same hour for the same part are added, and the screen shows the sum by hour, so a gap or an overlap is seen before a run.
+Importing a published tariff means filling this table. No national tariff is shipped.
+
+### 3.4 Targets: `RAGNAROK_BuyTargets`
+
+`year`, `share`, `matching` (`year`, `month`, `hour`), `counts` (offers, own generation, certificates), `shortfall_price` (blank = the target must be met).
+
+The share is that of **all** power the site uses, so a heat pump raises the amount to cover. Hours can be matched only by energy of that hour; certificates count for
+`month` and `year` only.
+
+### 3.5 Own equipment and electrification
+
+Ordinary components on the site buses. An asset with `p_nom_extendable` is a choice; one without is a fact. Gas demand for heat is entered as heat demand with its
+present boiler, or as gas with the boiler's efficiency. Heat pumps and heaters are candidates beside it. The gas bill uses the same tariff and offer tables, so the saving on gas
+and the larger power bill meet in one objective.
+
+### 3.6 Risk
+
+1. The plan is solved for the expected prices.
+2. `risk.py` then works out the cost of the signed offers in many scenarios, with the operation of the site held as planned, and finds the mix at each level of risk.
+3. Who wants operation to react in each scenario uses a stochastic run of PyPSA. That is the exact way and the slow one.
+
+The results state the limit of way 2: it does not move the battery or the heat pump.
+
+## 4. Equations
+
+Symbols: $t$ hour with weight $w_t$ [h]; $y$ year with objective weight $\omega_y$; $k$ offer with its start year; $x_k$ signed MW; $z_k \in \{0,1\}$ signed or not; $g_{k,t}$ profile [-];
+$q_{k,t}$ energy taken [MW]; $i_t$ power through the meter under the tariff [MW]; $\pi_t$ market price; $K_k$ offer price, $c_k$ charges, $\tau_t$ tariff price [currency/MWh]; $P_m$ billed demand of month $m$ [MW];
+$\kappa_m$ demand price [currency/MW]; $D_t$ power used by the site [MW]; $\sigma$ target [-].
+
+**Objective**
+
+$$ \min \sum_y \omega_y \Big[ \sum_{t \in y} w_t \Big( \tau_t i_t + \sum_k (K_k + c_k)\, q_{k,t} - \pi^{x}_t e_t \Big) + \sum_{m \in y} \kappa_m P_m + \sum_k f_k x_k + C^{own}_y \Big] $$
+
+ASCII: `min sum_y omega*[ sum_t w*(tau*i + sum_k (K+c)*q - px*e) + sum_m kappa*P + sum_k f*x + own ]`, with $e$ export, $\pi^x$ its price, $f$ fixed cost, $C^{own}$ yearly cost of own equipment.
+
+**Offer.** Signed between its least and its most, and one of each group:
+
+$$ \underline{x}_k z_k \le x_k \le \overline{x}_k z_k, \qquad \sum_{k \in G} z_k \le 1, \qquad 0 \le q_{k,t} \le g_{k,t} x_k $$
+
+ASCII: `xmin*z <= x <= xmax*z; sum over the group of z <= 1; 0 <= q <= g*x`
+
+A group holds all start years of its rows, so an offer is signed once. The binary is used only where there is a minimum or a group; otherwise the problem stays linear.
+
+**Take-or-pay.** $u_{k,y} \ge \theta_k \sum_t w_t g_{k,t} x_k - \sum_t w_t q_{k,t}$, $u \ge 0$, paid at $K_k$. ASCII: `u >= theta*sum(w*g*x) - sum(w*q)`.
+
+**Settled offer.** No energy; the cost is $x_k \sum_t w_t g_{k,t}\, h(\pi_t)$ with $h$ of `ppa.py`. ASCII: `x * sum(w*g*h(p))`.
+
+**Demand charge**
+
+$$ P_m \ge i_t \;\; \forall t \in m, \qquad P_m \ge \rho\, P_{m'} \;\; \forall m' \in \{m-n, \dots, m-1\} $$
+
+ASCII: `P[m] >= i[t] for t in m; P[m] >= rho*P[m'] for the n months before`. Peaks before the run are input. For `contracted`, $P$ is one value for the year.
+
+**Tiers.** The monthly quantity is split into parts with their own price. Rising prices stay linear; falling prices need a binary per part, which the run notes say.
+
+**Target**
+
+$$ \text{year, month: } \sum_{t \in T} w_t R_t + N_T + s_T \ge \sigma \sum_{t \in T} w_t D_t; \qquad
+   \text{hour: } m_t \le R_t,\; m_t \le D_t,\; \sum_t w_t m_t + s \ge \sigma \sum_t w_t D_t $$
+
+ASCII: `sum(w*R) + N + s >= sigma*sum(w*D)`; by the hour `m <= R, m <= D, sum(w*m) + s >= sigma*sum(w*D)`
+
+$R$: renewable energy taken from offers and own generation [MW], $N$: certificates [MWh], $s$: shortfall, 0 unless it has a price.
+
+**Mapping.** An offer that is delivered is a generator with `p_nom_extendable`, `build_year` = start, `lifetime` = term, `p_max_pu` = profile, `marginal_cost` = price of each year. The rest is added
+through the hooks that fuel contracts use today (`guard`, `build_step`, `constraints`, `study`). The engine is not changed, except for the step that takes the site out of a model.
+
+## 5. Screen, MCP, results
+
+Screen, in the order of use: **Site** · **Offers** · **Tariffs** · **Target** · **Own equipment** (opens the existing builders) · **Run** · **Result**.
+
+| Result | |
+|---|---|
+| purchase plan | offer, MW, start, end, MWh and cost by year; offers not taken, with the price at which each would be |
+| tariff chosen | and the bill under each of the others |
+| bill | by year and by line of the tariff: energy, demand, fixed, levies |
+| equipment | size, year, investment |
+| electrification | gas replaced, power added, change of both bills and of emissions |
+| target | share reached by year, month and hour; certificates; shortfall |
+| comparison | with today's supply (rows that are signed, equipment that exists), solved on the same data |
+| risk | cost against CVaR |
+
+"The price at which each would be taken" comes from the reduced cost where the problem is linear. With binaries there is none, and the field stays empty with the reason.
+
+MCP with each step: read, set and delete rows of the three tables; make a site; check; result. `submit_solve` runs it. `optimize_procurement` keeps its name and moves to the new inputs in step 5.
+
+## 6. Steps
+
+Each step is usable on its own, with screen, MCP, manual and tests. Tests: one bus and one snapshot where enough, never above 24 snapshots and 3 buses; 24 snapshots are the year.
+
+| Step | Content | Done when |
+|---|---|---|
+| 0 | correct the scenarios of today's function | the example in part 1 gives 20 in every scenario |
+| 1 | site, offers for one year, market price, energy and fixed part of a tariff, experimental entry | the cheaper of two offers is taken up to its most; the bill equals the sum by hand |
+| 2 | demand charge, tiers, choice between tariffs and between terms | a battery lowers the peak only if the charge is above its cost; one row of a group is signed |
+| 3 | renewable target, certificates, own equipment, heat and gas | a target by the hour costs at least as much as by the year; a heat pump is chosen on the right side of the break-even price |
+| 4 | several years: start, term, indexation, investment | a 10-year contract ends after 10 years; the present value equals the sum by hand |
+| 5 | risk, comparison, report; the removals of 2.4 | the old examples give the same mix through the new tables |
+| 6 | link with the grid model: a large buyer changes the price (Flow loop) | the loop stops, or says that it did not |
+
+Steps 0 to 2 are already useful for a tender. Step 3 depends on 1, step 4 on 2, step 5 on 4.
+
+## 7. Limits
+
+- **The site takes prices as given.** A very large buyer changes them; before step 6 the results say so.
+- **Perfect foresight** within a run, so a battery saves more peak than in reality.
+- **Metering.** Demand is often billed on 15 minutes. An hourly load understates the peak; the run states the step it used.
+- **Averaged or sampled hours** lose the peak. With a demand charge they are refused. Rolling windows cannot see a yearly quantity or a contract of several years and are refused too.
+- **Size [to check].** 8,760 hours times several years with binaries can be slow. Representative days that keep the peak day are a later option.
+- **Stochastic and several years together [to check].** PyPSA 1.4.0 shows no message that refuses it; it has not been tried. Ragnarok refuses custom constraints in stochastic runs today, so the demand charge and the target need the
+  scenario dimension first.
+- **Not covered:** tax, accounting of derivatives, credit risk of the seller, legal terms.
+
+## 8. To decide
+
+| | Question | Recommended |
+|---|---|---|
+| 1 | Place: Market > Market > Procurement, or a top menu of its own? | Market, since menu and folders are one tree |
+| 2 | Old procurement screen: gone in step 5, or at once? | step 5, when the new one gives the same answers |
+| 3 | PPA value: stays a study of its own? | yes, sellers use it |
+| 4 | Several sites with one contract (a group of plants): from the start? | yes as a `site` column in the tables from step 1; the screen shows one site until step 4 |

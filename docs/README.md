@@ -53,4 +53,5 @@ New here? Start with [user-manual.md](./user-manual.md) (§1 launches the app in
 | [plan-experimental.md](./plan-experimental.md) | Design plan for Experimental function registry and UI/MCP gating |
 | [plan-flow.md](./plan-flow.md) | Design plan for **Flow** graphical project process and layered scenario tree |
 | [plan-confirm.md](./plan-confirm.md) | Design plan for pre-run project confirmation |
+| [plan-procurement.md](./plan-procurement.md) | Design plan for **Procurement**: offers, tariffs, renewable target, own equipment and electrification of an energy buyer |
 | [function-log-todo.md](./function-log-todo.md) | Tracking list for functions pending change-log integration |
