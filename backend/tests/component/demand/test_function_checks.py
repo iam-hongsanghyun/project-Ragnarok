@@ -365,3 +365,20 @@ def test_5_the_load_reaches_what_can_be_shifted(desk: Desk) -> None:
     desk.store(two_prices(**{"loads-p_set": [{"snapshot": t, "l": 2 * mw} for t, mw in zip(STAMPS, LOAD)], "generators": [
         {"name": "g", "bus": "b", "carrier": "gas", "p_nom": 400}]}))
     assert_allclose(cost(desk.solve({"demandResponseConfig": SHIFT})), 2 * (APART - (DEAR - CHEAP) * 80), rtol=1e-6)
+
+
+def test_2_demand_inputs_out_of_range_are_refused_not_clipped(desk: Desk) -> None:
+    """A share of 2 was applied as 1, 0 tiers as 1, a home share of 3 as 1; a window that starts at a word waited for the run."""
+    desk.store(one_day())
+    shift = {"enabled": True, "shiftFraction": 0.2, "maxShiftHours": 2}
+    elastic = {"elasticEnabled": True, "elasticFraction": 0.5, "wtpMax": 50, "elasticTiers": 2}
+    for config, name in (({**shift, "shiftFraction": 2}, "shiftFraction"), ({**shift, "enabled": "maybe"}, "enabled"), ({**elastic, "elasticTiers": 0}, "elasticTiers"), ({**elastic, "wtpMax": -5}, "wtpMax")):
+        said = desk.post("/api/demand-response/apply", config=config)
+        assert said.status_code == 400 and name in said.text, said.text
+    said = desk.post("/api/session/snapshots/ev-demand", **{**EV_LOAD, "homeChargingShare": 3})
+    assert said.status_code == 400 and "homeChargingShare" in said.text, said.text
+    said = desk.post("/api/ev-fleet/apply", **_fleet(v2gshare=0.5))
+    assert said.status_code == 400 and "v2gshare" in said.text, said.text
+    desk.store({**one_day(), "RAGNAROK_FlexDemand": [_resource("late", kind="reduce", load="l", p_max_mw=5, cost=1, start="soon")["resource"]]})
+    said = desk.submit()
+    assert said.status_code == 400 and "'soon' is not a date" in said.text, said.text

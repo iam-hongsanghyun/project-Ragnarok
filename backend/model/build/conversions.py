@@ -167,6 +167,8 @@ def build_conversion_fragment(
         asked["capitalCost"] = f"the capital cost (currency per MW of {template['capacityBasis']})"
     elif p_nom is None:
         raise ValueError(f"{template['label']}: enter the capacity (pNom, MW of {template['capacityBasis']}) in Build > Add conversion technology, or let the solver size it.")
+    elif p_nom < 0:
+        raise ValueError(f"{template['label']}: the capacity (pNom, MW of {template['capacityBasis']}) cannot be below 0, got {p_nom:g}.")
     _needed(template, asked)
     buses = model.get("buses") or []
     anchor = next((b for b in buses if cell_text(b.get("name")) == anchor_bus), None)

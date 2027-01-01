@@ -15,7 +15,7 @@ from typing import Any
 from backend.app.hook_registry.table import use
 
 from . import types
-from .fields import default_ac_bus, num, opt
+from .fields import default_ac_bus, num, opt, read_fields
 from .registry import (
     PLANT_COLUMN,
     REGISTRY_SHEET,
@@ -85,6 +85,7 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
     for key in _STORED_WHEN_SET:       # fields added later: stored only when chosen, so older plants re-derive unchanged
         if spec.get(key) in (None, "", []):
             spec.pop(key, None)
+    read_fields(spec, kind.fields)
     note = kind.prepare(spec, spec_in or {}) if kind.prepare else None
     unknown = sorted(set(spec_in or {}) - keys)
     pid = check_plant_id(plant_id or spec.get("plantId") or next_plant_id(type_id, model), model)

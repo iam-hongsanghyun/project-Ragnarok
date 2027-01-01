@@ -300,7 +300,20 @@ def read(model: Model | None) -> list[FlexResource]:
             if r.load in moved:
                 raise ValueError(f"Flexible demand {r.name!r}: the load {r.load!r} already moves by {moved[r.load]!r}. One load can have one shift resource.")
             moved[r.load] = r.name
+    _check_dates(out, model)
     return out
+
+
+def _check_dates(resources: list[FlexResource], model: Model | None) -> None:
+    """On a model with dated snapshots a window starts and ends at a date. Raises ``ValueError``."""
+    first = next((row.get("snapshot") or row.get("name") for row in (model or {}).get("snapshots") or [] if isinstance(row, dict)), None)
+    if first is None or not isinstance(instant(first), pd.Timestamp):
+        return
+    for r in resources:
+        for column in ("start", "end"):
+            label = getattr(r, column)
+            if label and not isinstance(instant(label), pd.Timestamp):
+                raise ValueError(f"Flexible demand {r.name!r}: {column} {label!r} is not a date and time.")
 
 
 def check_places(resources: Iterable[FlexResource], loads: Iterable[str], buses: Iterable[str]) -> None:

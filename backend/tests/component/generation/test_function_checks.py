@@ -211,3 +211,15 @@ def test_5_the_factor_of_the_gas_carrier_reaches_a_plant_that_states_none(desk: 
     desk.store({**day, "carriers": [*day["carriers"], {"name": "gas", "co2_emissions": 0.3}]}, {"carbonPrice": 50})
     assert desk.post("/api/build/plant", type="ccgt", spec={"plantId": "p", **TURBINE, "efficiency": 0.5}, apply=True).status_code == 200
     assert_allclose(cost(desk.solve()), (GAS + 0.3 * 50) / 0.5 * ENERGY, rtol=1e-6)
+
+
+def test_2_a_plant_reads_its_words_and_numbers_as_written(desk: Desk) -> None:
+    """``"no"`` is a no; a word, a text in a number field and a minimum load above the capacity are refused by name."""
+    desk.store(one_day())
+    gas = {"bus": "b", "pNom": 10, "gasPrice": 10, "efficiency": 0.5}
+    for spec, name in (({"committable": "maybe"}, "committable"), ({"pNomMax": "x"}, "pNomMax"), ({"committable": True, "params": {"ccgt.min_load": 2}}, "ccgt.min_load")):
+        said = desk.post("/api/build/plant", type="ccgt", spec={**gas, "plantId": "u", **spec}, apply=True)
+        assert said.status_code == 400 and name in said.text, said.text
+    said = desk.post("/api/build/plant", type="ccgt", spec={**gas, "plantId": "u", "committable": "no"}, apply=True)
+    assert said.status_code == 200, said.text
+    assert not desk.model()["links"][0].get("committable")

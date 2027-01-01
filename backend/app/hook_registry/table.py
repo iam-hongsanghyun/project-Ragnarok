@@ -984,6 +984,7 @@ TABLE: dict[str, str] = {
     "utils.filter_series_by_period": "backend.app.utils.series:filter_series_by_period",
     "utils.fixed_mw": "backend.app.utils.capacity:fixed_mw",
     "utils.is_on": "backend.app.utils.coerce:is_on",
+    "utils.yes_no": "backend.app.utils.coerce:yes_no",
     "utils.is_shedding": "backend.app.utils.shedding:is_shedding",
     "utils.is_variable_renewable": "backend.app.utils.renewables:is_variable_renewable",
     "utils.iso_text": "backend.app.utils.date_text:iso_text",

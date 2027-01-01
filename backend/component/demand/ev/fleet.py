@@ -38,6 +38,10 @@ import re
 from datetime import datetime
 from typing import Any
 
+from backend.app.hook_registry.table import use
+
+yes_no = use("utils.yes_no")
+
 _log = logging.getLogger(__name__)
 
 Model = dict[str, Any]
@@ -49,6 +53,8 @@ SHEET = "storage_units"
 SERIES_SHEETS = ("storage_units-p_max_pu", "storage_units-p_min_pu", "storage_units-inflow")
 _INDEX_KEYS = ("snapshot", "name", "datetime", "timestep", "index")
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\- ]*$")
+_FIELDS = {"name", "bus", "vehicles", "batteryKWh", "chargerKW", "dailyKWh", "cyclic", "driving", "initialSoc", "availability", "chargeEfficiency",
+           "dischargeEfficiency", "v2gShare", "degradationCost"}
 HOURS_PER_DAY = 24
 HOURS_PER_WEEK = 168
 KW_PER_MW = 1000.0
@@ -113,6 +119,8 @@ def normalise_fleet(spec: dict[str, Any], buses: set[str]) -> dict[str, Any]:
     name = str(spec.get("name") or "").strip()
     if not _NAME_RE.match(name):
         raise ValueError(f"EV fleet name {name!r}: use letters, digits, space, '_', '-' or '.', starting with a letter or digit.")
+    if unknown := sorted(set(spec) - _FIELDS):
+        raise ValueError(f"EV fleet {name!r}: {', '.join(unknown)} is not an input of a fleet. A fleet takes {', '.join(sorted(_FIELDS))}.")
     bus = str(spec.get("bus") or "").strip()
     if bus not in buses:
         raise ValueError(f"EV fleet {name!r}: bus {bus!r} is not in the buses sheet.")
@@ -130,7 +138,7 @@ def normalise_fleet(spec: dict[str, Any], buses: set[str]) -> dict[str, Any]:
 
     if not stated("cyclic"):
         raise _missing(name, "cyclic", " (true: the battery ends where it started; false: it starts at initialSoc)")
-    out["cyclic"] = bool(spec["cyclic"])
+    out["cyclic"] = yes_no(spec["cyclic"], f"EV fleet {name!r}: cyclic")
     if not out["cyclic"] and not stated("initialSoc"):
         raise _missing(name, "initialSoc", " when the battery is not cyclic")
     out["initialSoc"] = _number(spec, "initialSoc", name, high=1.0) if stated("initialSoc") else None

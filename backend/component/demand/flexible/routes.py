@@ -29,6 +29,9 @@ def _model(session_id: str) -> dict[str, Any]:
     return model
 
 
+_SETTINGS = {"enabled", "loads", "shiftFraction", "maxShiftHours", "elasticEnabled", "elasticFraction", "wtpMax", "elasticTiers"}
+
+
 class SessionBody(BaseModel):
     sessionId: str = "default"
 
@@ -36,6 +39,12 @@ class SessionBody(BaseModel):
 class DemandResponseBody(SessionBody):
     config: dict[str, Any] | None = None
     pathwayConfig: dict[str, Any] | None = None
+
+
+def _known_config(body: DemandResponseBody) -> None:
+    """Refuse a setting this step does not have: a misspelt one would be left out without a word."""
+    if unknown := sorted(set(body.config or {}) - _SETTINGS):
+        raise HTTPException(status_code=400, detail=f"Demand response: {', '.join(unknown)} is not a setting (demandResponseConfig). It takes {', '.join(sorted(_SETTINGS))}.")
 
 
 def _dr_rows(body: DemandResponseBody) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -50,6 +59,7 @@ def _dr_rows(body: DemandResponseBody) -> tuple[dict[str, Any], dict[str, Any]]:
 @router.post("/api/demand-response/preview")
 def demand_response_preview(body: DemandResponseBody) -> dict[str, Any]:
     """The rows the module would write for ``config``, the rows it already wrote, and the sheets that would change."""
+    _known_config(body)
     model, out = _dr_rows(body)
     return {"existing": demand_response.workbook_rows(model), "rows": out["rows"], "removed": out["removed"],
             "sheets": out["sheets"], "notes": out["notes"]}
@@ -58,6 +68,7 @@ def demand_response_preview(body: DemandResponseBody) -> dict[str, Any]:
 @router.post("/api/demand-response/apply")
 def demand_response_apply(body: DemandResponseBody) -> dict[str, Any]:
     """Write the module's rows into the session workbook (previous ``dr_*`` rows replaced)."""
+    _known_config(body)
     options = {"pathwayConfig": body.pathwayConfig} if body.pathwayConfig else None
     out = store.changed(body.sessionId, "Demand response", lambda book: on_log.write(book, body.config, options))
     return {"rows": out["rows"], "removed": out["removed"], "sheetsWritten": sorted(out["sheets"]), "notes": out["notes"], "log": out["log"]}

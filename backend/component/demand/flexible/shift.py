@@ -23,6 +23,7 @@ model infeasible, it only ever lowers cost.
 """
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import pypsa
@@ -44,6 +45,7 @@ from .flex_network import (
 
 input_of = use("required_inputs.input_of")
 weighted_sum = use("utils.weighted_sum")
+number_of = use("utils.number")
 
 
 def _load_peak(network: pypsa.Network, load: str) -> float:
@@ -96,7 +98,18 @@ def elastic_resources(peaks: dict[str, float], fraction: float, wtp_max: float, 
 def _needed(value: Any, key: str, switch: str) -> float:
     if value in (None, ""):
         raise input_of("demandResponseConfig", key).error(why=f"{switch} is on")
-    return float(value)
+    given = input_of("demandResponseConfig", key)
+    number = number_of(value, default=math.nan)
+    low, high, whole = _RANGES[key]
+    if not low <= number <= high or (whole and number != int(number)):
+        bounds = f"{low:g} or more" if high == math.inf else f"from {low:g} to {high:g}"
+        raise ValueError(f"Demand response: {given.what[0].lower()}{given.what[1:]} (demandResponseConfig.{key}) must be a {'whole ' if whole else ''}number {bounds}, got {value!r}.")
+    return number
+
+
+#: Least and greatest value of each number, and whether it is a whole one.
+_RANGES = {"shiftFraction": (0.0, 1.0, False), "maxShiftHours": (0.0, math.inf, False), "elasticFraction": (0.0, 1.0, False),
+           "elasticTiers": (1.0, math.inf, True), "wtpMax": (0.0, math.inf, False)}
 
 
 def refuse_incomplete(shift: dict[str, Any], elastic: dict[str, Any]) -> None:
@@ -135,8 +148,8 @@ def apply_demand_response(
     """
     if not enabled:
         return
-    shift_fraction = max(0.0, min(1.0, _needed(shift_fraction, "shiftFraction", "shiftable demand")))
-    max_shift_hours = max(0.0, _needed(max_shift_hours, "maxShiftHours", "shiftable demand"))
+    shift_fraction = _needed(shift_fraction, "shiftFraction", "shiftable demand")
+    max_shift_hours = _needed(max_shift_hours, "maxShiftHours", "shiftable demand")
     if shift_fraction <= 0 or max_shift_hours <= 0:
         notes.append("Demand response enabled but shift fraction/hours are zero — no loads shifted.")
         return
@@ -187,9 +200,9 @@ def apply_price_elastic(
     """
     if not enabled:
         return
-    fraction = max(0.0, min(1.0, _needed(fraction, "elasticFraction", "price-elastic demand")))
-    tiers = max(1, int(_needed(tiers, "elasticTiers", "price-elastic demand")))
-    wtp_max = max(0.0, _needed(wtp_max, "wtpMax", "price-elastic demand"))
+    fraction = _needed(fraction, "elasticFraction", "price-elastic demand")
+    tiers = int(_needed(tiers, "elasticTiers", "price-elastic demand"))
+    wtp_max = _needed(wtp_max, "wtpMax", "price-elastic demand")
     if fraction <= 0 or wtp_max <= 0:
         notes.append("Price-elastic demand enabled but fraction/WTP are zero — no elastic blocks added.")
         return
