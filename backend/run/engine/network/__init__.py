@@ -482,6 +482,8 @@ def build_network(
                 if len(windowed) != len(full):
                     network.set_snapshots(windowed)
                 notes.append(f"Modelled {len(windowed)} snapshots (rows {start} → {stop} of {len(full)}).")
+                if raw_count not in (None, "") and start + count > len(full):
+                    notes.append(f"Warning: the window asked for {count} snapshots from row {start}, and the model ends after {len(full)}; the run models the {stop - start} there are.")
         _normalize_dynamic_snapshot_index_names(network)
 
     # A time-series sheet that skips snapshots the run actually models leaves NaN

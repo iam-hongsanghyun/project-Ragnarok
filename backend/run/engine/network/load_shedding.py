@@ -112,7 +112,7 @@ def add_load_shedding(
     if not enable_load_shedding:
         notes.append("Load shedding disabled — infeasibility will surface as a solver error.")
         return
-    if load_shedding_cost is None:
+    if load_shedding_cost in (None, ""):
         load_shedding_cost = use("project_settings.run_settings").reader().BY_KEY["loadSheddingCost"].default
     cost = float(load_shedding_cost)
     p_nom = max(system_peak_load(network), 1.0)

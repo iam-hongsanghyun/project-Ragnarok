@@ -836,6 +836,7 @@ TABLE: dict[str, str] = {
     "rules.text": "backend.market.market.rules.market_view:text",
     "rules.types": "backend.market.market.rules.market_view:types",
     "scenarios.generator_carriers": "backend.run.scenarios.presets:generator_carriers",
+    "scenarios.override_problems": "backend.run.scenarios.overrides:override_problems",
     "scenarios.parse_constraint_dsl": "backend.run.scenarios.presets:parse_constraint_dsl",
     "scenarios.presets": "backend.run.scenarios.presets",
     "scenarios.read_custom_dsl": "backend.run.scenarios.presets:read_custom_dsl",
