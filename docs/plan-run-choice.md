@@ -50,6 +50,8 @@ Flow and the climate risk analysis start from their own pages and are not in the
 4. A choice that is only preselected changes no saved setting. What the user starts is saved in the same settings as the switches of the pages, so both always show the same.
 5. The queue, History and the result say what the run solved.
 6. *Run several in order* goes to Flow with the chosen ones as boxes; order and values handed on are set there.
+7. *Cancel* stands on both pages of the box, the choice and the conditions: it closes the box, starts nothing and changes no saved setting. *Back* goes from the conditions to the choice.
+8. A run that is going can be cancelled from *Running* in the top bar, without opening the queue.
 
 ## One list, one set of rules
 
