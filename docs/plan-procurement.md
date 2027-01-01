@@ -1,6 +1,6 @@
 # Plan: procurement, one module for the buyer of energy
 
-Status: **steps 0 to 5 done** (2027-01-02). Steps 6 and 7 are designed, not started. What the steps have, and where they differ from the design: [6.1](#61-step-1-as-built), [6.2](#62-step-2-as-built), [6.3](#63-step-3-as-built), [6.4](#64-step-4-as-built), [6.5](#65-step-5-as-built). Part 1 describes the code before the module.
+Status: **steps 0 to 6 done** (2027-01-02). Step 7 is designed, not started. What the steps have, and where they differ from the design: [6.1](#61-step-1-as-built), [6.2](#62-step-2-as-built), [6.3](#63-step-3-as-built), [6.4](#64-step-4-as-built), [6.5](#65-step-5-as-built), [6.6](#66-step-6-as-built). Part 1 describes the code before the module.
 
 The module answers one question for a company, a plant, a campus or a public body that buys energy:
 
@@ -170,6 +170,7 @@ price" and "15 years with indexation" are two rows, and the solve takes one of t
 | `min_mw`, `max_mw` | if signed, at least and at most | `max_mw` yes |
 | `lot_mw` | whole lots only | no |
 | `profile` | generator of the model, a series, or 24 factors; blank = the same in all hours | no |
+| `in_grid` | delivered power, used by the price loop: `yes` = the grid model makes its energy, `no` = it comes from outside | no; the result names it where nothing says it |
 | `take_share` | share of the quantity that is paid for even if not taken | blank = 0 |
 | `excess_share` | share of the market price paid for output that the site cannot use | needed if a surplus is possible |
 | `delivery_charge` | grid and other charges per MWh | blank = 0 |
@@ -338,7 +339,7 @@ Each step is usable on its own, with screen, MCP, manual and tests. Tests: one b
 | 3 (done 2027-01-02) | renewable target, certificates, heat and gas, programs that pay DER | a target by the hour costs at least as much as by the year; a heat pump is chosen on the right side of the break-even price |
 | 4 (done 2027-01-02) | several years: start, term, indexation, investment | a 10-year contract ends after 10 years; the present value equals the sum by hand |
 | 5 (done 2027-01-02) | risk, comparison, report; the removals of 2.4 | the old examples give the same mix through the new tables |
-| 6 | link with the grid model: a large buyer changes the price (Flow loop) | the loop stops, or says that it did not |
+| 6 (done 2027-01-02) | link with the grid model: a large buyer changes the price (Flow loop) | the loop stops, or says that it did not |
 | 7 | PPA from a place: Siting sends places, the plan goes back to the map | of two places with the same energy the one that fits the load is signed; the break-even price equals the sum by hand |
 
 Steps 0 to 2 are already useful for a tender. Step 3 depends on 1, step 4 on 2, step 5 on 4, step 7 on 1 (better after 4, for the terms).
@@ -464,11 +465,50 @@ One difference of meaning, not of numbers: the old retail share was one share of
 **Old projects.** They open and run. The former form and the contract of *Value of flexible demand* are offered once, on the pages Offers and Risk, as rows; what has no place in the tables is said there. `ppaConfig.peakShare` is read by nothing and the run
 says so. A stored run keeps its key `ppaExplorer`, which no screen shows. A saved dashboard with that card says that the card is gone. A contract sent to `POST /api/procurement/flexibility` is refused with the place where it belongs.
 
+### 6.6 Step 6 as built
+
+Equations: [ALGORITHM.md](./ALGORITHM.md#procurement-of-a-site), *A buyer that changes the price*. Code: `grid.py` (the two runs), `loop.py` (the Flow and what its passes found). Page *Price loop*. MCP `set_procurement_loop`, `get_procurement_loop`, and the existing `run_flow`.
+
+**No second loop engine.** The loop is a loop of Flow with its stop rule, queue and cache. Flow hands on the *name of a stored run*; each run reads from that run what it needs. So every pass is an ordinary stored run that can be opened, and solved again alone.
+
+What Flow got for it, all of it general ([plan-flow.md](./plan-flow.md)): `run` as a source of an extract box and of a carry rule; a carry box that hands on to another solve box of its loop (`toNodeId`); run options as the target of a carry rule or an arrow
+(`options.<name>`); a metric that is a path in the result; a stop rule on the value of the metric (`measure` = `value`) and on stated solve boxes (`nodeIds`).
+
+**Grid run** (`procurementGridConfig`: `enabled`, `siteRun`, `beforeRun`, `damping`). The whole model with each site as one load at its meter.
+- What stands on the buses of the site, and what leads only there, is left out; the line to the grid stays. Where the grid is joined to the site at another bus than the meter too, lines between its power buses stay, since power of the grid can pass them.
+- A site made from a few inputs has no line to the model. It draws at `price_bus`, which can now be entered without `price_run`. Without it the run is refused by name.
+- First pass: the loads on the power buses of the site, as entered. Later: what passed the meter in the run of the site (tariff, delivered offers, less export and programs).
+- The change is made in the copy that is submitted. The sheets of the user stay.
+
+**Site run** (`procurementConfig.gridRun`). The price of each site is the one at its bus in the grid run, in the place of the market price of the table. Hours, periods and currency have to be the same; what does not fit is refused with the first snapshots and the remedy.
+
+**Offers.** The column `in_grid` says whether the grid model makes the energy of a delivered offer already. `no`: its energy is taken off the draw, so it meets a part of it at the bus of the site. Blank: `yes` where `profile` is a generator of the model; else it
+counts as `yes` and the result names the offer. Settled offers and certificates move no energy, and the column is refused there.
+
+**Stop rule.** The larger of two changes, over all sites: the price against the pass before, and the answer against the load *of the same pass*. The second is never made small by damping, so a slow loop is not taken for a settled one. The first pass has no change, so a loop
+has at least two. Tolerance and the highest number of passes are required; damping is optional. The state is *settled* or *not settled*, never anything in between.
+
+**Several years** run as investment periods: each period has its own price. **Refused by name**: rolling horizon and chains (site run), sampled blocks, stochastic runs, power flow and market simulation (grid run), whole numbers in the grid run.
+
+**Checked by hand** (`test_procurement_loop.py`), low unit at 30, high unit at 60:
+
+| Case | By hand |
+|---|---|
+| low 10 MW, site 12 MW with own 12 MW at 45, 3 passes | load 12, 0, 12; price 60, 30, 60; answer 0, 12, 0: not settled |
+| 4 MW at 30, 5 at 45, then 60; site 12 MW with 6 MW at 40 and 6 at 50; damping 0.5 | load 12, 6, 6; price 60, 45, 45; answer 0, 6, 6: settled after pass 3, cost 510 against 540 an hour |
+| 2 MW in a grid of 10 MW | settled after pass 2, the plan of a single run |
+| 4 MW of sun in one of two hours, battery | the grid makes 8 MWh of 12; sun and battery are not in its run |
+| 12 MW: 3 from a unit of the grid, 4 from outside, 1 not stated, the rest spot | the grid makes 8 |
+| two sites, two periods | each draws in both periods, one of them at `price_bus` |
+
 ## 7. Limits
 
 - **Years between the modelled ones** are not in the run: a tariff line or a target that holds only in such a year does nothing, and a term is rounded to whole periods.
 
-- **The site takes prices as given.** A very large buyer changes them; before step 6 the results say so.
+- **The site takes prices as given** within one run, and the result says so. A large buyer changes them: the price loop (6.6) solves grid and site in turns. Its end point is a plan that is best at the price it leads to. It is no proof that the buyer
+  uses its power over the price (the plan never counts on lowering it), nor that only one such point exists.
+- **The price loop** changes the power price only. The price of sold surplus stays as entered, gas that the site buys is not put on a gas bus of the grid model, and the CO2 of own equipment is in no limit of the grid. A grid run with whole numbers (unit
+  commitment) has no prices and is refused. Where two prices are right at once (the draw ends exactly where one unit is full, or nothing is drawn from an empty grid), the solver gives one of them.
 - **Perfect foresight** within a run, so a battery saves more peak than in reality.
 - **Metering.** Demand is often billed on 15 minutes. An hourly load understates the peak; the run states the step it used.
 - **Averaged or sampled hours** lose the peak. With a demand charge they are refused. Hours that were averaged before the site was made, or in another program, cannot be recognised when they have no gap.

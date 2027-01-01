@@ -28,7 +28,7 @@ async def get_procurement(check: bool = False) -> Any:
 @mcp.tool(annotations=_EDIT, description=(
     "Make the site of a buyer: its row in RAGNAROK_BuySites and, unless buses names buses of the model, a bus with its load. Give the load once: load_mw (the same every hour), load_series (MW, one for each snapshot) "
     "or yearly_mwh (with load_shape = the name of a series or a load for its shape; blank = flat). buses = bus names of the model separated by a comma, the first with the meter; their own loads, generators, storage and links are the site. "
-    "market_price [currency/MWh] is a number or the name of a series (set_procurement_series), or price_run with price_bus takes the price of a stored run; only index, floor, cap, collar and settled offers need one. "
+    "market_price [currency/MWh] is a number or the name of a series (set_procurement_series), or price_run with price_bus takes the price of a stored run (price_bus alone: the bus of the grid model at which a site of its own bus draws in the price loop); only index, floor, cap, collar and settled offers need one. "
     "export_price: surplus of own output is sold at it; blank = nothing is sold. gas_bus = the bus of its gas (add_procurement_heat makes one), gas_market_price = a number or a series for gas offers that follow the market. Own equipment (solar, battery, CHP) is added on the site bus with add_generator, add_plant or add_component. "
     "The numbers come from the user; never invent one. The model needs snapshots first."))
 async def make_procurement_site(
@@ -83,7 +83,7 @@ async def add_procurement_heat(
     "remove: true deletes it; replace=true makes the list the whole table. active = no leaves a row out of a run (offers, tariffs, targets, programs, risk, scenarios): a case such as 'without the PPA'.\n"
     "offers: {offer, kind: delivered (energy arrives) | settled (money only, against the market price) | certificate (proof of renewable energy for a target: price, optional max_mwh a year, no structure or max_mw), structure, max_mw [MW]} and what the structure needs, fixed: price; index: the market price plus margin; floor: price; cap: cap_price; collar: price and cap_price; premium on top of the last three [currency/MWh]. Optional: "
     "signed yes (in force with max_mw), side (settled only: buy or sell, blank = buy), min_mw, lot_mw, profile (a generator, a series or 24 factors; blank = every hour the same), "
-    "take_share (share paid for even if not taken, 0 to 1), excess_share (share of the market price for output the site does not use), delivery_charge [currency/MWh], fixed_cost [currency/MW/year], seller, renewable (yes = counts in a target), energy (power or gas), site, choose_one (name of a group: at most one of its offers is signed, such as two terms of one seller). "
+    "take_share (share paid for even if not taken, 0 to 1), excess_share (share of the market price for output the site does not use), delivery_charge [currency/MWh], in_grid (only used by the price loop, set_procurement_loop: yes = the grid model makes its energy already, no = it comes from outside the model; blank = yes where profile is a generator of the model, else the result names the offer), fixed_cost [currency/MW/year], seller, renewable (yes = counts in a target), energy (power or gas), site, choose_one (name of a group: at most one of its offers is signed, such as two terms of one seller). "
     "Years of an offer: start_from (first year in which it can begin; signed = the year it began, also before the run; blank = the first year of the run), start_to (last year in which it can begin; the run picks one modelled year and signs it once), "
     "term_years (blank = no end), indexation (change a year of price, cap_price, margin and premium, 0.02 = 2 %) with price_year = the year the prices are entered for (blank = the year it begins).\n"
     "tariffs: one row for each price line: {tariff, part, price}, optional line (its name), site and energy (power or gas; the same for all lines of a tariff). part = energy [currency/MWh], demand [currency/MW/month], fixed [currency/month] or levy (a share, 0.1 = 10 %). "
@@ -132,8 +132,32 @@ async def compare_procurement_cases(run_names: list[str]) -> Any:
     return await get_client()._get("/api/procurement/compare", {"runs": ",".join(run_names)})
 
 
+@mcp.tool(annotations=_EDIT, description=(
+    "Set up the price loop of a large buyer, whose draw changes the market price: the grid model and the site are solved in turns. It writes an ordinary loop into the project's Flow (other boxes stay; get_flow and save_flow show and change it) and solves nothing. "
+    "Each pass: a run of the whole model with each site as one load at its meter (the first pass with its present load; its own equipment is left out, so it counts once), then a run of the site at the price of that bus. "
+    "tolerance (required, 0 or more; 0.01 = 1 %): the loop has settled when price and draw of every site moved by no more than this share. max_iterations (required): the highest number of passes. "
+    "damping (optional, above 0 to 1, blank = 1): load of the next pass = load + damping x (answer - load); below 1 it can settle a draw that jumps between two plans. Ask the user for these values; never invent them. "
+    "An offer whose energy comes from outside the grid model needs in_grid = no (set_procurement_rows). Then run_flow(target_node_ids=['procurement-loop-site'], confirm=true), again after each solve, until get_procurement_loop says settled, not settled or error."))
+async def set_procurement_loop(tolerance: float, max_iterations: int, damping: float | None = None, confirm: bool = False) -> Any:
+    body = {"tolerance": tolerance, "maxIterations": max_iterations, "damping": damping}
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview("Write the price loop (grid and site in turns) into the Flow of the project.", body)
+    return await _post("/api/procurement/loop", body)
+
+
+@mcp.tool(annotations=_RO, description=(
+    "Read the price loop of a large buyer (set_procurement_loop). state: none | ready | running | next (call run_flow with targets again) | settled | not settled (the passes ran out) | error | changed (the model changed since). "
+    "passes: for each, the stored runs, the mean price at the meter [currency/MWh], the load the grid run had and the answer of the site [MWh], the energy from outside, the cost of the site, and the change of price and draw (a share; change is the larger and is what tolerance is compared with). "
+    "end: the last plan, its cost against that of the first pass, and the change of the price. notes say what the end point is not: no proof that the buyer uses its power over the price, nor that only one such point exists. Report a loop that is not settled as such."))
+async def get_procurement_loop() -> Any:
+    client = get_client()
+    return await client._get("/api/procurement/loop", {"session_id": client.session_id})
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
+    "set_procurement_loop": "procurement",
+    "get_procurement_loop": "procurement",
     "get_procurement": "procurement",
     "make_procurement_site": "procurement",
     "add_procurement_heat": "procurement",

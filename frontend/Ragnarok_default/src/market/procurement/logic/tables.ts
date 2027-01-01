@@ -24,6 +24,11 @@ export interface Field {
 const YES: [string, string][] = [['', 'No'], ['yes', 'Yes']];
 /** A row that is left out of a run and kept in the table, so that a case can do without it. */
 export const ACTIVE: Field = { key: 'active', label: 'Used in a run', blank: '', options: [['', 'Yes'], ['no', 'No: left out']] };
+/** Three answers: what is not stated is named in the result. */
+const IN_GRID: Field = {
+  key: 'in_grid', label: 'Its energy is made in the grid model already', blank: '', options: [['', 'Not stated'], ['yes', 'Yes'], ['no', 'No: it comes from outside']],
+  hint: 'Only the price loop uses it. Not stated counts as yes where the output by hour is a generator of the model; else it counts as yes too, and the result names the offer.',
+};
 const SIDE: Field = { key: 'side', label: 'Side of the site', blank: '', options: [['', 'Buys: pays the price, is paid the market price'], ['sell', 'Sells: is paid the price, pays the market price']] };
 
 export const KINDS: [string, string][] = [['delivered', 'Delivered: energy arrives'], ['settled', 'Settled: money only'], ['certificate', 'Certificate: proof of renewable energy']];
@@ -53,7 +58,7 @@ export const TARIFF_GROUP: Field = {
 };
 const PRICE_KEYS = ['price', 'cap_price', 'margin', 'premium'];
 const ONLY_SETTLED = ['side'];
-const ONLY_DELIVERED = ['take_share', 'excess_share', 'delivery_charge'];
+const ONLY_DELIVERED = ['take_share', 'excess_share', 'delivery_charge', 'in_grid'];
 /** What a certificate, which is no power, does not use. */
 const NO_CERTIFICATE = ['side', 'structure', 'energy', 'renewable', 'choose_one', 'cap_price', 'margin', 'premium', 'min_mw', 'max_mw', 'lot_mw', 'profile', ...ONLY_DELIVERED, 'fixed_cost', 'start_to'];
 
@@ -98,6 +103,7 @@ export function offerFields(row: Draft): { basics: Field[]; price: Field[]; volu
       ...(delivered ? [
         { key: 'take_share', label: 'Share paid for even if it is not taken (0 to 1)', blank: '0', hint: 'Take-or-pay, of the energy of the whole run.' },
         { key: 'excess_share', label: 'Share of the market price for output the site does not use (0 to 1)', blank: 'nothing is paid' },
+        ...(row.energy === 'gas' ? [] : [IN_GRID]),
       ] : []),
     ],
   };
@@ -109,7 +115,7 @@ export function setOffer(row: Draft, key: string, value: string): Draft {
   const clear = key === 'structure' ? PRICE_KEYS.filter((k) => !(PRICES[value] ?? []).some((f) => f.key === k))
     : key === 'kind' && value === 'settled' ? ONLY_DELIVERED
       : key === 'kind' && value === 'certificate' ? NO_CERTIFICATE
-        : key === 'kind' ? ['max_mwh', ...ONLY_SETTLED] : key === 'energy' && value === 'gas' ? ['renewable'] : key === 'signed' && value ? ['start_to'] : [];
+        : key === 'kind' ? ['max_mwh', ...ONLY_SETTLED] : key === 'energy' && value === 'gas' ? ['renewable', 'in_grid'] : key === 'signed' && value ? ['start_to'] : [];
   for (const k of clear) delete next[k];
   return next;
 }
@@ -152,7 +158,7 @@ export const SITE_FIELDS: { place: Field[]; market: Field[]; gas: Field[] } = {
   market: [
     { key: 'market_price', label: 'Market price (currency/MWh)', blank: 'none', suggest: 'series', hint: 'A number or the name of a series. Index, floor, cap, collar and settled offers need it.' },
     { key: 'price_run', label: 'or the price of a stored run', blank: 'none', suggest: 'run' },
-    { key: 'price_bus', label: 'and its bus', blank: 'none' },
+    { key: 'price_bus', label: 'and its bus', blank: 'none', suggest: 'bus', hint: 'The price loop also needs it for a site that no line joins to the model: the bus at which it draws.' },
     { key: 'export_price', label: 'Price of sold surplus (currency/MWh)', blank: 'nothing is sold', suggest: 'series', hint: 'For own output the site does not use. A number or the name of a series.' },
   ],
   gas: [
@@ -307,7 +313,7 @@ export const SCENARIO_FIELDS: Field[] = [
 ];
 
 const TEXT = new Set(['active', 'side', 'risk', 'scenario', 'draws', 'offer', 'site', 'tariff', 'line', 'seller', 'kind', 'structure', 'part', 'energy', 'months', 'days', 'hours', 'buses', 'price_run', 'price_bus', 'profile', 'signed', 'renewable', 'choose_one', 'demand_basis', 'earlier_peaks', 'levy_on', 'resampled',
-  'gas_bus', 'demand_of', 'target', 'matching', 'counts', 'program', 'available_per', 'calls', 'equipment']);
+  'gas_bus', 'in_grid', 'demand_of', 'target', 'matching', 'counts', 'program', 'available_per', 'calls', 'equipment']);
 
 function saidOf(cell: unknown): string {
   const said = String(cell ?? '').trim().toLowerCase();
@@ -315,7 +321,7 @@ function saidOf(cell: unknown): string {
 }
 
 export const draftOf = (rows: readonly object[] | undefined): Draft[] =>
-  (rows ?? []).map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== undefined && v !== '').filter(([k, v]) => k !== 'active' || saidOf(v) !== 'yes').map(([k, v]) => [k, k === 'active' && saidOf(v) === 'no' ? 'no' : v === true ? 'yes' : v === false ? '' : String(v)])));
+  (rows ?? []).map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== undefined && v !== '').filter(([k, v]) => k !== 'active' || saidOf(v) !== 'yes').map(([k, v]) => [k, (k === 'active' || k === 'in_grid') && saidOf(v) === 'no' ? 'no' : v === true ? 'yes' : v === false ? '' : String(v)])));
 
 /** The rows to send: blank cells are left out, numbers are numbers, and a text in a number cell stays for the server to name. */
 export const cellsOf = (draft: readonly Draft[]): Cells[] => draft.map((r) => Object.fromEntries(

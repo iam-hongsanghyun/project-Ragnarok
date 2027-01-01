@@ -1636,7 +1636,27 @@ Several years count with their present value. Terms that a scenario cannot hold 
 Checked by hand (`test_procurement_risk.py`): a market price of 50 that becomes 30, 40, 50 or 80. 1 MW fixed costs the same in all four, 1 MW of index has all of the spread, a cap of 45 cuts only the two dear ones. With $\alpha$ = 0.75 a MW of index
 costs $50 + 30\lambda$ and a fixed one 60, so the mix changes at $\lambda = 1/3$. The mixes of the former hedging function are the same to the cent ([plan](./plan-procurement.md#65-step-5-as-built)).
 
-**Not in it.** The effect of the purchase on the market price, and what a peak near the end of the run raises in the months after it. The run knows every hour before it comes, so a battery lowers the peak by more than in operation. The
+*A buyer that changes the price* (`grid.py`, `loop.py`; [plan](./plan-procurement.md#66-step-6-as-built)). Grid model and site are solved in turns by a loop of Flow. Pass $k$:
+
+$$ \pi^k = P(L^k), \qquad A^k = D(\pi^k) - O^k, \qquad L^{k+1} = L^k + \theta\,(A^k - L^k), \qquad L^1 = \text{present load} $$
+
+$$ d(a,b) = \frac{\max_t |a_t - b_t|}{\max_t \max(|a_t|, |b_t|)}, \qquad c^k = \max_{\text{sites}} \max\big( d(A^k, L^k),\; d(\pi^k, \pi^{k-1}) \big) $$
+
+ASCII: `price = P(load); answer = draw(price) - outside; next load = load + theta*(answer - load)`; `c = max over the sites of the change of price and of the gap between answer and load`, each the largest difference over the largest size.
+
+| Symbol | Meaning | Unit | Input |
+|---|---|---|---|
+| $L$, $A$ | load that stands for the site in the grid run; its answer | MW | |
+| $\pi$ | price at the bus of the site: dual value of its balance | currency/MWh | |
+| $D$ | power through the meter: tariff and delivered offers, less export and programs | MW | |
+| $O$ | energy of offers from outside the grid model | MW | `in_grid` = `no` |
+| $\theta$ | damping, above 0 to 1 | - | `damping`, blank = 1 |
+| $c$ | what is compared with the tolerance, from pass 2 on | - | `tolerance`, `maxIterations` |
+
+The loop has settled when $c^k$ is within the tolerance. $d(A^k, L^k)$ holds the answer against the load of the same pass, so a small $\theta$ does not make $c$ small. The end point is a fixed point: each side answers the last answer of the other. That is a plan of a
+buyer who takes the price as given; a buyer who counts on lowering the price could do better, and another start can end elsewhere.
+
+**Not in it.** The effect of the purchase on the market price within one run (the loop above is for that), and what a peak near the end of the run raises in the months after it. The run knows every hour before it comes, so a battery lowers the peak by more than in operation. The
 result says so.
 
 Checked by hand (one day, one bus; `test_solar_battery_two_offers_and_a_tariff`): an offer of 3 MW at 45 in force, one at 80 to choose, a tariff of 30 at night and 70 by day, solar and a battery. The offer at 80 is

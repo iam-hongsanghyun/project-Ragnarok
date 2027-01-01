@@ -66,6 +66,29 @@ export interface Comparison {
 }
 export const compareCases = async (runs: string[]) => answer<Comparison>(await fetch(`${API_BASE}/api/procurement/compare?runs=${runs.map(encodeURIComponent).join(',')}`));
 
+/** The price loop: grid and site in turns. */
+export interface LoopSite {
+  site: string; bus: string; meanPrice: number | null; loadMwh: number; drawMwh: number | null; outsideMwh: number | null; answerMwh: number | null;
+  priceChange: number | null; drawChange: number | null; change: number | null; cost: number | null;
+}
+export interface LoopPass { pass: number; gridRun: string | null; siteRun: string | null; start: boolean; error: string | null; cost: number | null; change: number | null; sites: LoopSite[] }
+export interface LoopEnd {
+  siteRun: string; cost: number | null; firstCost: number | null; costChange: number | null;
+  sites: { site: string; bus: string; meanPrice: number; firstMeanPrice: number; meanPriceChange: number; drawMwh: number; firstDrawMwh: number; cost: number; firstCost: number }[];
+  plan: { site: string; total: number; offers: { offer: string; mw: number | null; energyMwh: number | null }[]; equipment: { name: string; size: number | null; unit: string | null }[] }[];
+}
+export interface PriceLoop {
+  state: 'none' | 'ready' | 'running' | 'next' | 'settled' | 'not settled' | 'error' | 'changed';
+  message: string;
+  inputs: { tolerance: number | null; maxIterations: number | null; damping: number | null };
+  targets: string[];
+  passes: LoopPass[];
+  end: LoopEnd | null;
+  notes: string[];
+}
+export const getLoop = async () => answer<PriceLoop>(await fetch(`${API_BASE}/api/procurement/loop?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`));
+export const setLoop = (rule: { tolerance: number | string | null; maxIterations: number | string | null; damping: number | string | null }) => post<PriceLoop>('loop', rule);
+
 export const makeSite = (site: NewSite) => post<{ site: string; problems: string[] }>('site', site);
 export const addHeat = (heat: NewHeat) => post<{ problems: string[] }>('heat', heat);
 /** Replace a table. A wrong value is refused; a missing one is stored and named in `problems`. */

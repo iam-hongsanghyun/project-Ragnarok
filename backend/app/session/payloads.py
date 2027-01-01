@@ -4,6 +4,9 @@ from typing import Any
 
 from pydantic import BaseModel
 
+#: In the place of the name of a stored run in a check before that run is there (a Flow checks every box before it queues the first). Never solved with.
+RUN_TO_COME = "(a run to come)"
+
 
 class RunPayload(BaseModel):
     """Body for ``POST /api/queue`` / ``/api/validate``.

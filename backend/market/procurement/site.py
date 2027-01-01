@@ -6,6 +6,7 @@ the profile of a generator that stays behind are written into ``RAGNAROK_BuySeri
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -69,10 +70,41 @@ def set_series(model: dict[str, Any], name: str, values: list[float], sheet: str
     return [{INDEX: label, **({k: v for k, v in rows[i].items() if k not in (key, PERIOD)} if i >= 0 else {}), **period, name: value} for label, i, period, value in zip(labels, at, of, values, strict=True)]
 
 
+def place(model: dict[str, Any], rows: Any, name: str, values: np.ndarray, sheet: str = SERIES) -> list[dict[str, Any]]:
+    """The rows of a series sheet with a column of values that stand on the snapshots of a stored run.
+
+    A snapshot of the model that the run did not solve stays blank. A run of several periods over one set of snapshots gives rows for each ``period``, and
+    the other columns of the sheet are repeated in them.
+
+    Args:
+        rows: the snapshots of the values (``times``, ``periods``); ``None`` = those of the model.
+    """
+    time = time_of(model)
+    if rows is None:
+        return set_series(model, name, list(values), sheet)
+    if time.several or None in rows.periods:
+        at = match(rows.times, rows.periods, time.times, time.index.get_level_values(0) if time.several else None)
+        return set_series(model, name, [None if i < 0 else float(values[i]) for i in at], sheet)
+    held = [r for r in model.get(sheet) or [] if isinstance(r, dict)]
+    key = series_index_col(list(held[0])) if held else INDEX
+    at = match(axis([str(r.get(key)) for r in held]), [as_number(r.get(PERIOD)) for r in held], rows.times, np.array(rows.periods)) if held else np.full(len(values), -1)
+    label = dict(zip(time.times, snapshot_labels(model), strict=True))
+    return [{INDEX: label.get(t, str(t)), **({k: v for k, v in held[i].items() if k not in (key, PERIOD)} if i >= 0 else {}), PERIOD: int(p), name: float(v)}
+            for t, p, i, v in zip(rows.times, rows.periods, at, values, strict=True)]
+
+
 # ── prices of a stored run ───────────────────────────────────────────────────
 
-def price_of_run(model: dict[str, Any], run: str, bus: str) -> list[float]:
-    """The price of ``bus`` in the stored run ``run`` at each snapshot of the model. Raises ``ValueError`` naming what is missing."""
+@dataclass
+class Times:
+    """The snapshots that values of a stored run stand on."""
+
+    times: pd.Index
+    periods: list[float | None]
+
+
+def price_of_run(run: str, bus: str) -> tuple[Times, np.ndarray]:
+    """The price of ``bus`` in the stored run ``run`` and the snapshots it stands on. Raises ``ValueError`` naming what is missing."""
     sheets = run_store.run_series_sheets(run, lambda sheet: sheet == PRICES_OF_RUN)
     if sheets is None:
         raise ValueError(f"price_run: there is no stored run {run!r}.")
@@ -83,12 +115,7 @@ def price_of_run(model: dict[str, Any], run: str, bus: str) -> list[float]:
     if bus not in rows[0]:
         buses = [c for c in rows[0] if c not in (key, PERIOD)]
         raise ValueError(f"price_bus: the run {run!r} has no price at {bus!r}. Buses: {', '.join(buses[:8])}{' ...' if len(buses) > 8 else ''}.")
-    labels = snapshot_labels(model)
-    at = at_snapshots(model, rows, key)
-    if (at < 0).any():
-        raise ValueError(f"price_run: the run {run!r} has no price at {labels[int(np.flatnonzero(at < 0)[0])]} ({int((at < 0).sum())} of {len(labels)} snapshots of the model). "
-                         "Take a run over the same snapshots.")
-    return [float(rows[i][bus]) for i in at]
+    return Times(axis([str(r.get(key)) for r in rows]), [as_number(r.get(PERIOD)) for r in rows]), np.array([float(r[bus]) for r in rows])
 
 
 def _freeze(model: dict[str, Any], sites: list[Site], gone: set[str]) -> tuple[dict[str, Any], list[str]]:
@@ -96,8 +123,8 @@ def _freeze(model: dict[str, Any], sites: list[Site], gone: set[str]) -> tuple[d
     notes: list[str] = []
     for site in (s for s in sites if s.price_run):
         name = f"price of {site.price_bus} in {site.price_run}"
-        values = price_of_run(model, site.price_run, site.price_bus)
-        model = {**model, SERIES: set_series(model, name, values), SITES: [
+        rows, values = price_of_run(site.price_run, site.price_bus)  # an hour of the run without a price is named when the series is read
+        model = {**model, SERIES: place(model, rows, name, values), SITES: [
             {**r, "market_price": name, "price_run": None, "price_bus": None} if text(r.get("site")) == site.name else r for r in rows_of(model, SITES)]}
         notes.append(f"Procurement: the market price of the site {site.name} is the price of the bus {site.price_bus} in the run {site.price_run}.")
     for name in dict.fromkeys(text(r.get("profile")) for r in rows_of(model, OFFERS)):
@@ -114,6 +141,37 @@ def _freeze(model: dict[str, Any], sites: list[Site], gone: set[str]) -> tuple[d
 
 def _named(names: list[str]) -> str:
     return f"{', '.join(names[:5])}{f' and {len(names) - 5} more' if len(names) > 5 else ''}"
+
+
+def drop(model: dict[str, Any], gone: dict[str, set[str]], limits: bool = False) -> tuple[dict[str, Any], list[str]]:
+    """``(the model without these components, what else went with them)``: also their series, and the rows of other sheets that name them.
+
+    Args:
+        gone: sheet -> names.
+        limits: leave out the limits of the whole model too.
+    """
+    out: dict[str, Any] = {}
+    lost: list[str] = []
+    left = {text(r.get("name")) for s in components(model) for r in rows_of(model, s) if text(r.get("name")) not in gone.get(s, ())}
+    left |= {text(r.get("name")) for r in rows_of(model, "buses") if text(r.get("name")) not in gone["buses"]} | {text(r.get("name")) for r in rows_of(model, "carriers")}
+    names = set().union(*gone.values()) - left
+    for sheet, rows in model.items():
+        part = sheet.split("-", 1)[0]
+        if not isinstance(rows, list) or sheet.startswith(_KEPT_SHEETS):
+            out[sheet] = rows
+        elif limits and sheet == "global_constraints":
+            out[sheet] = []
+            lost += [f"the limits of the whole model ({_named([text(r.get('name')) for r in rows])})"] if rows else []
+        elif sheet in gone:
+            out[sheet] = [r for r in rows if text(r.get("name")) not in gone[sheet]]
+        elif part in gone and "-" in sheet:
+            out[sheet] = [{k: v for k, v in r.items() if k not in gone[part]} for r in rows if not (sheet.endswith("-pw") and text(r.get("name")) in gone[part])]
+        elif sheet.startswith("RAGNAROK_"):
+            out[sheet] = [r for r in rows if not (isinstance(r, dict) and any(text(r.get(c)) in names for c in _NAMING))]
+            lost += [f"{len(rows) - len(out[sheet])} row(s) of {sheet}"] if len(out[sheet]) < len(rows) else []
+        else:
+            out[sheet] = rows
+    return out, lost
 
 
 def take_out(model: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
@@ -137,28 +195,8 @@ def take_out(model: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     model, notes = _freeze(model, sites, dropped.get("generators", set()))
     if not cut:
         return model, notes
+    out, lost = drop(model, {"buses": set(known) - keep, **dropped}, limits=True)
     crossing = [text(r.get("name")) for rows in parts.values() for r, ends in rows if len(ends) > 1 and set(ends) & keep and not set(ends) <= keep]
-    gone = {"buses": set(known) - keep, **dropped}
-    out: dict[str, Any] = {}
-    lost: list[str] = []
-    left = {text(r.get("name")) for s, rows in parts.items() for r, _ in rows if text(r.get("name")) not in gone[s]} | keep | {text(r.get("name")) for r in rows_of(model, "carriers")}
-    names = set().union(*gone.values()) - left
-    for sheet, rows in model.items():
-        part = sheet.split("-", 1)[0]
-        if not isinstance(rows, list) or sheet.startswith(_KEPT_SHEETS):
-            out[sheet] = rows
-        elif sheet == "global_constraints":
-            out[sheet] = []
-            lost += [f"the limits of the whole model ({_named([text(r.get('name')) for r in rows])})"] if rows else []
-        elif sheet in gone:
-            out[sheet] = [r for r in rows if text(r.get("name")) not in gone[sheet]]
-        elif part in gone and "-" in sheet:
-            out[sheet] = [{k: v for k, v in r.items() if k not in gone[part]} for r in rows if not (sheet.endswith("-pw") and text(r.get("name")) in gone[part])]
-        elif sheet.startswith("RAGNAROK_"):
-            out[sheet] = [r for r in rows if not (isinstance(r, dict) and any(text(r.get(c)) in names for c in _NAMING))]
-            lost += [f"{len(rows) - len(out[sheet])} row(s) of {sheet}"] if len(out[sheet]) < len(rows) else []
-        else:
-            out[sheet] = rows
     notes.append(f"Procurement: the run solves the site alone, {len(keep)} of {len(known)} buses ({_named([b for b in known if b in keep])}).")
     if came:
         notes.append(f"Procurement: these buses lead to the site only, so they came along: {_named(came)}.")

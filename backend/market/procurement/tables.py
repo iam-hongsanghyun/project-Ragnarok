@@ -62,7 +62,7 @@ SITE_COLUMNS = {
     "buses": "its buses, separated by a comma; the first has the meter",
     "market_price": "market price [currency/MWh]: a number or the name of a series",
     "price_run": "instead of market_price: a stored run whose price is taken",
-    "price_bus": "the bus of that run",
+    "price_bus": "the bus of that run; in the loop with the grid, the bus at which a site draws that no line joins to the model",
     "export_price": "price of sold surplus of own output [currency/MWh]: a number or a series; blank = nothing is sold",
     "gas_bus": "the bus of its gas, for a boiler or a CHP; gas offers and tariffs are bought there; blank = no gas",
     "gas_market_price": "market price of gas [currency/MWh]: a number or the name of a series, for gas offers that follow it",
@@ -90,6 +90,7 @@ OFFER_COLUMNS = {
     "profile": "output for each MW by hour: a generator, a series or 24 factors; blank = 1 in every hour",
     "take_share": "share of the quantity paid for even if it is not taken [0 to 1]; blank = 0",
     "excess_share": "share of the market price paid for output the site does not use [0 to 1]; blank = nothing is paid",
+    "in_grid": "for delivered power, in the loop with the grid: yes = its energy is made in the grid model already, no = it comes from outside and is added there; blank = yes where profile is a generator of the model, else the run names the offer",
     "delivery_charge": "grid and other charges [currency/MWh]; blank = 0",
     "fixed_cost": "yearly cost [currency/MW/year]; blank = 0",
     "renewable": "yes = its energy is renewable",
@@ -193,9 +194,9 @@ NAMES = {SITES: "site", OFFERS: "offer", TARIFFS: "tariff", TARGETS: "target", P
 
 _USES = {FIXED: ("price",), FOLLOWS: ("margin",), FLOOR: ("price", "premium"), CAP: ("cap_price", "premium"), COLLAR: ("price", "cap_price", "premium")}
 _NEEDS = {FIXED: ("price",), FOLLOWS: (), FLOOR: ("price",), CAP: ("cap_price",), COLLAR: ("price", "cap_price")}
-_ONLY_DELIVERED = ("take_share", "excess_share", "delivery_charge")
+_ONLY_DELIVERED = ("take_share", "excess_share", "delivery_charge", "in_grid")
 #: What a certificate, which is no power, does not use.
-_NO_CERTIFICATE = ("choose_one", "side", "cap_price", "margin", "premium", "min_mw", "max_mw", "lot_mw", "profile", "take_share", "excess_share", "delivery_charge", "fixed_cost", "start_to")
+_NO_CERTIFICATE = ("choose_one", "side", "cap_price", "margin", "premium", "min_mw", "max_mw", "lot_mw", "profile", "take_share", "excess_share", "delivery_charge", "in_grid", "fixed_cost", "start_to")
 _MONEY = ("price", "cap_price", "margin", "premium", "delivery_charge", "fixed_cost")
 _SIZES = ("min_mw", "max_mw", "lot_mw")
 _SHARES = ("take_share", "excess_share")
@@ -275,6 +276,7 @@ class Offer:
     term_years: float | None = None  # None = no end
     indexation: float = 0.0
     price_year: int | None = None
+    in_grid: bool | None = None  # whether the grid model makes its energy already; None = not stated
     sold: bool = False  # a settled contract in which the site takes the side of the seller
 
     @property
@@ -643,14 +645,16 @@ def _offer(row: dict[str, Any], number: int) -> tuple[Offer | None, list[Problem
     sold = r.word("side", SIDES, BUY) == SELL
     if sold and kind == DELIVERED:
         r.wrong("side is sell, and only a settled contract can be sold. Power the site sells is its export_price.")
-    signed, renewable = r.yes("signed"), r.yes("renewable")
+    signed, renewable, known = r.yes("signed"), r.yes("renewable"), r.yes("in_grid")
+    if energy == GAS and not blank(row.get("in_grid")):
+        r.wrong("in_grid is entered, and it is about power. Leave it blank for gas.")
     if not signed and values["lot_mw"] > values["max_mw"] > 0:
         r.wrong(f"lot_mw {values['lot_mw']:g} is above max_mw {values['max_mw']:g}, so no lot fits.")
     values |= _term(r, signed)
     if r.problems:
         return None, r.problems
     return Offer(name=text(row["offer"]), site=text(row.get("site")), kind=kind, structure=structure, seller=text(row.get("seller")), signed=signed,
-                 renewable=renewable, profile=text(row.get("profile")), choose_one=text(row.get("choose_one")), energy=energy, sold=sold, **values), []
+                 renewable=renewable, profile=text(row.get("profile")), choose_one=text(row.get("choose_one")), energy=energy, sold=sold, in_grid=None if blank(row.get("in_grid")) else known, **values), []
 
 
 def _certificate(r: _Row, row: dict[str, Any], structure: str) -> tuple[Offer | None, list[Problem]]:
@@ -849,8 +853,6 @@ def _site(row: dict[str, Any], number: int, buses: Iterable[str]) -> tuple[Site 
         r.wrong("market_price and price_run are both entered. Keep one of them.")
     if run and not bus:
         r.missing("price_bus", "the bus of the stored run whose price is taken")
-    if bus and not run:
-        r.missing("price_run", "the stored run that has the price")
     resampled = r.yes("resampled")
     if r.problems:
         return None, r.problems

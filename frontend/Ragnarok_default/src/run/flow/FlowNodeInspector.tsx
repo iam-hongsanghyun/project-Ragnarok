@@ -401,6 +401,7 @@ export function FlowNodeInspector({
                 <option value="total_cost">Total system cost</option>
                 <option value="co2_emissions">CO₂ emissions</option>
                 <option value="kpi">Named KPI</option>
+                <option value="run">Name of the run</option>
               </select>
             </div>
             <div className="flow-field">
@@ -500,6 +501,13 @@ export function FlowNodeInspector({
               </button>
             </div>
           ))}
+          <div className="flow-field">
+            <label>Solve box that takes it (empty = the one above)</label>
+            <select className="flow-input" aria-label="Solve box that takes it" value={String(p.toNodeId ?? '')} onChange={(e) => setParam('toNodeId', e.target.value || undefined)}>
+              <option value="">The one above</option>
+              {flow.nodes.filter((n) => n.kind === 'solve' && n.groupId === node.groupId).map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+            </select>
+          </div>
         </div>
       )}
 
