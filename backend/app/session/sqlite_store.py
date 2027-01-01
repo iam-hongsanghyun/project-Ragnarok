@@ -1137,6 +1137,18 @@ def validate_file(path: Path) -> dict[str, Any]:
     return meta
 
 
+def read_file(path: Path) -> dict[str, list[dict[str, Any]]]:
+    """The sheets of the project file ``path`` (validated and upgraded in place first), without its settings."""
+    meta = validate_file(path)
+    conn = sqlite3.connect(str(path))
+    try:
+        tables = _tables(conn)
+        return {name: [json.loads(r[0]) for r in conn.execute(f"SELECT d FROM {tables[name]} ORDER BY __row")]
+                for name in (str(s["name"]) for s in meta["sheets"])}
+    finally:
+        conn.close()
+
+
 def import_file(session_id: str, src: Path, filename: str = "") -> dict[str, Any]:
     """Make the project file ``src`` the session's project (validated and upgraded first). Returns the meta.
 

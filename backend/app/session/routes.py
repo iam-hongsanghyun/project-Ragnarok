@@ -174,6 +174,8 @@ def get_sheet_distinct(
     values = model_store.distinct_values(session_id, name, column)
     if values is None:
         raise HTTPException(status_code=404, detail=f"Sheet {name!r} not found in session.")
+    if not values and column not in next((s["columns"] for s in (model_store.get_meta(session_id) or {}).get("sheets", []) if s["name"] == name), []):
+        raise HTTPException(status_code=404, detail=f"Sheet {name!r} has no column {column!r}.")
     return {"sheet": name, "column": column, "values": values}
 
 

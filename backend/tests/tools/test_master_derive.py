@@ -170,7 +170,7 @@ def test_derive_remove_mode_deletes_and_prunes_series() -> None:
 
 
 def test_derive_rejects_empty_selection() -> None:
-    with pytest.raises(ValueError, match="leave no snapshots"):
+    with pytest.raises(ValueError, match="no snapshots of 1999"):
         model_derive.derive_model(_master_model(), years=[1999], mode="deactivate")
     with pytest.raises(ValueError, match="No master model"):
         model_derive.derive_model({}, mode="deactivate")

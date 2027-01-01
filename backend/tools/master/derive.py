@@ -177,6 +177,8 @@ def derive_model(
     # 1 — year selection on the time axis and every series sheet (real removal:
     # there is no "inactive snapshot" in PyPSA — the time axis itself changes).
     if year_set:
+        if absent := sorted(year_set - set(there := snapshot_years(model, first_month))):
+            raise ValueError(f"The master has no snapshots of {', '.join(map(str, absent))}; it has {', '.join(map(str, there)) or 'none with a date'}.")
         for sheet, rows in model.items():
             if not rows or sheet.startswith(_METADATA_PREFIX):
                 continue
@@ -199,8 +201,14 @@ def derive_model(
         column = str(flt.get("column") or "")
         values = {_norm(v) for v in (flt.get("values") or []) if _norm(v)}
         rows = model.get(sheet)
-        if not sheet or not column or not values or rows is None or sheet not in excluded:
-            continue
+        if rows is None or sheet not in excluded:
+            raise ValueError(f"Filter: the master has no components on a sheet {sheet!r}.")
+        if not any(column in r for r in rows):
+            raise ValueError(f"Filter: {sheet} of the master has no column {column!r}.")
+        if not values:
+            raise ValueError(f"Filter: choose the values of {sheet}.{column} to keep, or remove the filter.")
+        if unknown := sorted(values - {_norm(r.get(column)) for r in rows}):
+            raise ValueError(f"Filter: no row of {sheet} has {', '.join(map(repr, unknown))} in {column}.")
         for i, r in enumerate(rows):
             if _norm(r.get(column)) not in values:
                 excluded[sheet].add(i)
