@@ -14,6 +14,8 @@ from backend.paths import REPO_ROOT
 from backend.tests.market.procurement.test_procurement_programs import everything
 from backend.tests.market.procurement.test_procurement_run import H, a_day, close, one_hour, site_of, solve
 from backend.tests.market.procurement.test_procurement_tariff import combined
+from backend.tests.market.procurement.test_procurement_years import RATE, check_combined, over_years
+from backend.tests.market.procurement.test_procurement_years import combined as of_two_years
 from backend.tests.mcp.test_mcp_results_function_checks import Agent
 
 ON = {"procurementConfig": {"enabled": True}, "enableLoadShedding": False}
@@ -50,7 +52,7 @@ def test_what_a_tool_refuses_writes_nothing(agent: Agent) -> None:
     agent.open(a_day())
     before = agent.call("get_procurement")
     for table, row, said in (
-        ("offers", {"offer": "dear", "structure": "dutch"}, "dutch"), ("offers", {"offer": "dear", "term_years": 5}, "term_years"), ("offers", {"offer": "dear", "prise": 1}, "prise"),
+        ("offers", {"offer": "dear", "structure": "dutch"}, "dutch"), ("offers", {"offer": "dear", "term_years": -5}, "term_years"), ("offers", {"offer": "dear", "prise": 1}, "prise"),
         ("tariffs", {"tariff": "T", "line": "day", "hours": "25"}, "hours"), ("sites", {"buses": "b"}, "needs a name"),
     ):
         assert said in agent.fails("set_procurement_rows", table=table, rows=[row], confirm=True)
@@ -101,6 +103,26 @@ def test_heat_targets_and_programs_through_the_tools(agent: Agent) -> None:
     assert agent.call("get_procurement", check=True)["check"] == {"ready": True, "problems": [], "notes": []}
     site = agent.result("procurement", **ON)["result"]["procurement"]["sites"][0]
     close([site["total"], site["bills"]["gas"], site["targets"][0]["reached"], site["programs"][0]["income"]], [want["total"], want["bills"]["gas"], 0.3, want["programs"][0]["income"]])
+
+
+def test_several_years_through_the_tools(agent: Agent) -> None:
+    """The case of test_contract_tariff_battery_target_and_program_over_two_periods, its tables entered by an agent. A year without a tariff line is named by the check, the run and the dry run."""
+    whole, costs = of_two_years()
+    years = over_years(2030, 2035, stands=5, rate=RATE)
+    tables = {"offers": "RAGNAROK_BuyOffers", "tariffs": "RAGNAROK_BuyTariffs", "targets": "RAGNAROK_BuyTargets", "programs": "RAGNAROK_BuyPrograms"}
+    agent.open({k: v for k, v in whole.items() if k not in tables.values()})
+    agent.call("set_run_settings", values=years, confirm=True)
+    for table, sheet in tables.items():
+        assert rows(agent, table, *whole[sheet])["problems"] == []
+    lines = [{"tariff": "T", "line": r["line"]} for r in agent.call("get_procurement")["tariffs"]]
+    rows(agent, "tariffs", *({**x, "to_year": 2034} for x in lines))
+    said = "no energy line holds in 2035, and the run models 2030, 2035"
+    assert said in agent.call("get_procurement", check=True)["check"]["problems"][0] and said in agent.refuses(**ON, **years)
+    rows(agent, "tariffs", *({**x, "to_year": None} for x in lines))
+    assert agent.call("get_procurement", check=True)["check"]["ready"]
+    found = agent.result("procurement", **ON, **years)["result"]["procurement"]
+    check_combined(found["sites"][0], found["total"], costs)
+    assert [p["weight"] for p in found["periods"]] != [5, 5] and found["sites"][0]["offers"][0]["countedTo"] == 2034
 
 
 def test_the_app_runs_without_the_folder(tmp_path: Path) -> None:
