@@ -74,7 +74,8 @@ def _refuse_price_series(options: dict[str, Any], count: int) -> None:
 
 def _price_series_of_the_window(ctx: mh.RunContext) -> None:
     """Before the run is built, where the rows and the window of the run say how many snapshots it has."""
-    if ctx.pathway.enabled or ctx.sampling.enabled or not (ctx.model or {}).get("snapshots"):
+    of_years_or_draws = any(part is not None and part.enabled for part in (ctx.pathway, ctx.sampling))  # None: a run built for the market simulation
+    if of_years_or_draws or not (ctx.model or {}).get("snapshots"):
         return
     rows, start = len(ctx.model["snapshots"]), int(number(ctx.options.get("snapshotStart")))
     stated = [ctx.options.get(k) for k in ("snapshotCount", "snapshotEnd")]
