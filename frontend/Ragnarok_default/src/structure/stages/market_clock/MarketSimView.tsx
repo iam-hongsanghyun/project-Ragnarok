@@ -5,7 +5,7 @@
 import React from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { useServerChange } from 'app/hooks/useServerChange';
-import { ViewPaneHeader, ViewPanel } from 'app/components/primitives';
+import { SectionTab, SectionTabs, ViewPaneHeader, ViewPanel } from 'app/components/primitives';
 import {
   checkInputs, continueRun, deleteRun, getRun, getStored, isActive, listRuns, MARKET_SETTINGS_KEY, setsOf, STAGES, startRun, stopRun, wayOf,
   type ChainSettingsUsed, type Connected, type InputCheck, type MarketRun, type MarketRunDetail, type MarketSettings, type Stage,
@@ -156,13 +156,21 @@ export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain, onOpenF
             For the actor market, where companies decide by year, month and day.{' '}
             <button type="button" className="ghost-button sm" onClick={() => onOpenFunction('structure/stages')}>Set up and run it</button>
           </p>
-          {cards.filter((c): c is InputCard => c.place === 'inputs').map((c) => (
-            <section key={c.id} className="msim-section" aria-label={c.title}>
-              <h4>{c.title}</h4>
-              {isUsed(c, settings) ? <c.Card {...inputs} /> : <NotUsed card={c} />}
-            </section>
-          ))}
-          <Results cards={cards.filter((c): c is ResultCard => c.place === 'run')} tab={null} runs={runs} open={open} detail={result} onOpen={setOpen} />
+          <SectionTabs id={`actor-${home}`} label={HOME_LABEL[home]}>
+            {cards.filter((c): c is InputCard => c.place === 'inputs').map((c) => (
+              <SectionTab key={c.id} id={c.id} label={c.title}>
+                <section className="msim-section" aria-label={c.title}>
+                  <h4>{c.title}</h4>
+                  {isUsed(c, settings) ? <c.Card {...inputs} /> : <NotUsed card={c} />}
+                </section>
+              </SectionTab>
+            ))}
+            {cards.some((c) => c.place === 'run') && (
+              <SectionTab id="results" label="Results">
+                <Results cards={cards.filter((c): c is ResultCard => c.place === 'run')} tab={null} runs={runs} open={open} detail={result} onOpen={setOpen} />
+              </SectionTab>
+            )}
+          </SectionTabs>
         </div>
       </ViewPanel>
     );
@@ -181,13 +189,23 @@ export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain, onOpenF
       </ViewPaneHeader>
       {there.filter((t) => visited.current.has(t)).map((t) => (
         <div key={t} className="msim-scroll" data-tab={t} style={t === tab ? undefined : { display: 'none' }}>
-          {t === 'run' && first}
-          {t !== 'run' && <StageHead stage={t} settings={settings} onChange={setSettings} chain={chainUsed[t]} onOpenChain={onOpenChain} />}
-          <Elsewhere tab={t} cards={cardsOf(t, there)} onOpen={onOpenFunction} />
-          {cardsOf(t, there).map((c) => c.place === 'inputs' && !c.home && isUsed(c, settings) && (
-            <section key={c.id} className="msim-section" aria-label={c.title}><h4>{c.title}</h4><c.Card {...inputs} /></section>
-          ))}
-          <Results cards={cardsOf(t, there).filter((c): c is ResultCard => c.place === 'run' && !c.home)} tab={t} runs={runs} open={open} detail={result} onOpen={setOpen} />
+          <SectionTabs id={`actor-stage-${t}`} label={TAB_LABEL[t]}>
+            <SectionTab id="setup" label={t === 'run' ? 'Set up' : 'When it decides'}>
+              {t === 'run' && first}
+              {t !== 'run' && <StageHead stage={t} settings={settings} onChange={setSettings} chain={chainUsed[t]} onOpenChain={onOpenChain} />}
+              <Elsewhere tab={t} cards={cardsOf(t, there)} onOpen={onOpenFunction} />
+            </SectionTab>
+            {cardsOf(t, there).map((c) => c.place === 'inputs' && !c.home && isUsed(c, settings) && (
+              <SectionTab key={c.id} id={c.id} label={c.title}>
+                <section className="msim-section" aria-label={c.title}><h4>{c.title}</h4><c.Card {...inputs} /></section>
+              </SectionTab>
+            ))}
+            {(t !== 'run' || result) && (
+              <SectionTab id="results" label="Results">
+                <Results cards={cardsOf(t, there).filter((c): c is ResultCard => c.place === 'run' && !c.home)} tab={t} runs={runs} open={open} detail={result} onOpen={setOpen} />
+              </SectionTab>
+            )}
+          </SectionTabs>
         </div>
       ))}
     </ViewPanel>

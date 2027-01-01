@@ -8,7 +8,7 @@
  * The user composes the chain from cards (`Compose.tsx`): stages, their order and settings, what passes and how, or a template.
  *
  * "Run chain" does it at once: LT chooses the capacities that are free, PASA gives dates to maintenance that has none, then MT, then a rolling run (ST) on its plans, as one job. What passes and the ST windows are
- * the chain definition, a project setting too (`CHAIN_DEFINITION_KEY`). Its results are compared below it, and ST alone can be
+ * the chain definition, a project setting too (`CHAIN_DEFINITION_KEY`). Its results are compared in the sub-tab Results, and ST alone can be
  * solved again with the definition and settings now on the screen.
  *
  * With a reliability target on, LT and PASA take turns in that job until PASA measures the target, and the results show every pass.
@@ -21,7 +21,7 @@
  */
 import React from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
-import { ViewPaneHeader, ViewPanel } from 'app/components/primitives';
+import { SectionTab, SectionTabs, ViewPaneHeader, ViewPanel } from 'app/components/primitives';
 import {
   applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths,
   getChainRuns, getChainTables, getMadePlan, planLinks, setInflowScenarios, pointsToText, previewChain, rerunChainSt, runChain, setChainPath,
@@ -295,7 +295,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
   const save = (next: ChainDefinition) => { setPreview(null); onDefinition(next); };
   const { seen, failed } = useChainCheck(definition);
   const blocked = !!seen?.problems.length;
-  // A stage may state a setting itself. The switches below then show and change that value, not the project's.
+  // A stage may state a setting itself. The switches of the run then show and change that value, not the project's.
   const ownerOf = (key: string) => definition.stages.find((s) => s.settings && key in s.settings);
   const own: ChainSettings = Object.assign({}, ...definition.stages.map((s) => s.settings ?? {}));
   const values = { ...stated, ...own };
@@ -320,7 +320,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
   ];
   const loop = valueOf('adequacyLoop') === 'on';
   const hasStages = (['invest', 'adequacy'] as const).every((kind) => definition.stages.some((s) => s.kind === kind));
-  // PASA needs these settings of the outages too; those that forced outages already show are in the table above.
+  // PASA needs these settings of the outages too; those that forced outages already show are in the sub-tab of the outages.
   const usedLoopSpecs = [...loopSpecs.filter((s) => s.key !== 'adequacyLoop' && !usedSpecs.includes(s) && (s.group !== 'network' || networkSpecs.includes(s))), ...outageSpecs.filter((s) => s.key === 'largeUnitWarnPct' && (outages === 'off' || !usedSpecs.includes(s)))];
   const status = !job ? 'Queued.' : job.progress ? `${progressLabel(job.progress)}.` : `The run is ${job.status}.`;
 
@@ -333,71 +333,75 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
         <button type="button" className="ghost-button sm" disabled={busy || blocked}
           onClick={() => void onCheck(definition).then(setPreview)}>Check</button>
         {running && <span className="chain-muted" role="status">{status}</span>}
-        {job?.status === 'done' && <span role="status">Finished. The result is {job.runName ?? 'the newest run'}; it is compared with its MT run below.</span>}
+        {job?.status === 'done' && <span role="status">Finished. The result is {job.runName ?? 'the newest run'}; it is compared with its MT run under Results.</span>}
       </div>
       <p className="chain-note">
         One run in steps. LT chooses the capacities that are extendable. PASA gives dates to maintenance that has none. MT then solves the whole run window on coarse time steps and makes the plans; ST then solves it in
         windows and follows them. Capacities, dates and plans stay in the run: the project does not change. MT uses the settings
-        under "Make plans with an MT run", unless its card states its own; everything else comes from the run settings of the Run button.
+        under "Make plans with an MT run" (sub-tab Plans), unless its card states its own; everything else comes from the run settings of the Run button.
         When those have a multi-year pathway, LT solves all investment periods together, and PASA, MT and ST then run for each period as a year of its own. Without LT, limits over all periods are divided by years. A reliability target holds in every period.
       </p>
       {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See Run → Queue.'}</p>}
       {job?.status === 'cancelled' && <p className="chain-warning" role="status">The run was cancelled.</p>}
-      {OPTIONAL_STAGES.map((o) => (
-        <label key={o.kind}>
-          <input type="checkbox" aria-label={o.name} checked={definition.stages.some((s) => s.kind === o.kind)}
-            onChange={(e) => save(e.target.checked ? addStage(definition, o.kind, tables) : withoutStages(definition, (s) => s.kind === o.kind, tables))} />{' '}
-          {o.text}
-        </label>
-      ))}
-      <Compose definition={definition} onDefinition={save} tables={tables} seen={seen} failed={failed} stated={stated} method={method} band={band} busy={busy} />
-      {outageSpecs.length > 0 && (
-        <>
-          <div className="chain-row">
-            <label className="chain-field">
-              <span>Forced outages</span>
-              <select aria-label="Forced outages" value={String(outages)}
-                onChange={(e) => turn('outages', e.target.value)}>
-                <option value="off">Off: no unit fails</option>
-                <option value="average">Average: every unit smaller by its outage rate</option>
-                <option value="samples">Samples: units fail, ST solved once per sample</option>
-              </select>
+      <SectionTabs id="chainRun" label="What the chain runs">
+        <SectionTab id="stages" label="Stages and links">
+          {OPTIONAL_STAGES.map((o) => (
+            <label key={o.kind}>
+              <input type="checkbox" aria-label={o.name} checked={definition.stages.some((s) => s.kind === o.kind)}
+                onChange={(e) => save(e.target.checked ? addStage(definition, o.kind, tables) : withoutStages(definition, (s) => s.kind === o.kind, tables))} />{' '}
+              {o.text}
             </label>
-            {outages === 'samples' && <span className="chain-muted">{String(valueOf('outageSamples'))} ST run(s), one after the other{ranks && `, chosen from the ${String(valueOf('loleSamples'))} samples that PASA ranks`}</span>}
-          </div>
-          {outages !== 'off' && (
-            <>
-              <p className="chain-note">
-                Dispatchable generators fail, and links that state a rate. The columns <code>forced_outage_rate</code> (share of time),{' '}
-                <code>mean_time_to_repair</code> (h) and <code>outage_unit_mw</code> (size of one unit, for a row that stands for several) set
-                one unit; <em>Partial outages</em> below adds a state in which a part is left. LT and MT always use the average, since they must not know when a unit fails.
-              </p>
-              <SettingsTable specs={shown(usedSpecs)} stated={values} onChange={change} />
-            </>
-          )}
-        </>
-      )}
-      {loopSpecs.length > 0 && (
-        <>
-          <label className="chain-row">
-            <input type="checkbox" aria-label="Build to a reliability target" checked={loop}
-              onChange={(e) => turn('adequacyLoop', e.target.checked ? 'on' : 'off')} />
-            <span>Build to a reliability target: LT builds more until PASA measures it</span>
-          </label>
-          {loop && !hasStages && <p className="chain-warning" role="status">This needs the LT and PASA stages. Switch both on.</p>}
-          {loop && (
-            <>
-              <p className="chain-note">
-                PASA draws outages on the capacities LT chose and counts the hours per year without enough power (LOLE). Above the target, LT is
-                solved again and must build more firm capacity. Units fail by the same columns and settings as under <em>Forced outages</em>, also
-                when that is off. An extendable row that stands for several units needs <code>outage_unit_mw</code>: without it the row fails as one
-                block, and building more of it does not lower LOLE. PASA sees the electric system as one bus, so it does not see a shortfall behind a line.
-              </p>
-              <SettingsTable specs={shown(usedLoopSpecs)} stated={values} onChange={change} />
-            </>
-          )}
-        </>
-      )}
+          ))}
+          <Compose definition={definition} onDefinition={save} tables={tables} seen={seen} failed={failed} stated={stated} method={method} band={band} busy={busy} />
+        </SectionTab>
+        {outageSpecs.length > 0 && (
+          <SectionTab id="outages" label="Outages">
+            <div className="chain-row">
+              <label className="chain-field">
+                <span>Forced outages</span>
+                <select aria-label="Forced outages" value={String(outages)}
+                  onChange={(e) => turn('outages', e.target.value)}>
+                  <option value="off">Off: no unit fails</option>
+                  <option value="average">Average: every unit smaller by its outage rate</option>
+                  <option value="samples">Samples: units fail, ST solved once per sample</option>
+                </select>
+              </label>
+              {outages === 'samples' && <span className="chain-muted">{String(valueOf('outageSamples'))} ST run(s), one after the other{ranks && `, chosen from the ${String(valueOf('loleSamples'))} samples that PASA ranks`}</span>}
+            </div>
+            {outages !== 'off' && (
+              <>
+                <p className="chain-note">
+                  Dispatchable generators fail, and links that state a rate. The columns <code>forced_outage_rate</code> (share of time),{' '}
+                  <code>mean_time_to_repair</code> (h) and <code>outage_unit_mw</code> (size of one unit, for a row that stands for several) set
+                  one unit; <em>Partial outages</em> (sub-tab PASA) adds a state in which a part is left. LT and MT always use the average, since they must not know when a unit fails.
+                </p>
+                <SettingsTable specs={shown(usedSpecs)} stated={values} onChange={change} />
+              </>
+            )}
+          </SectionTab>
+        )}
+        {loopSpecs.length > 0 && (
+          <SectionTab id="reliability" label="Reliability target" problem={loop && !hasStages && 'This needs the LT and PASA stages.'}>
+            <label className="chain-row">
+              <input type="checkbox" aria-label="Build to a reliability target" checked={loop}
+                onChange={(e) => turn('adequacyLoop', e.target.checked ? 'on' : 'off')} />
+              <span>Build to a reliability target: LT builds more until PASA measures it</span>
+            </label>
+            {loop && !hasStages && <p className="chain-warning" role="status">This needs the LT and PASA stages. Switch both on.</p>}
+            {loop && (
+              <>
+                <p className="chain-note">
+                  PASA draws outages on the capacities LT chose and counts the hours per year without enough power (LOLE). Above the target, LT is
+                  solved again and must build more firm capacity. Units fail by the same columns and settings as under <em>Forced outages</em>, also
+                  when that is off. An extendable row that stands for several units needs <code>outage_unit_mw</code>: without it the row fails as one
+                  block, and building more of it does not lower LOLE. PASA sees the electric system as one bus, so it does not see a shortfall behind a line.
+                </p>
+                <SettingsTable specs={shown(usedLoopSpecs)} stated={values} onChange={change} />
+              </>
+            )}
+          </SectionTab>
+        )}
+      </SectionTabs>
       {preview && !preview.canRun && <p className="chain-error" role="alert">It cannot run: {preview.problem}</p>}
       {preview?.canRun && preview.mt && preview.st && (
         <p className="chain-note" role="status">
@@ -767,7 +771,7 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
             {running && <span className="chain-muted" role="status">{job?.progress ? `${progressLabel(job.progress)}.` : `The run is ${job?.status ?? 'queued'}.`}</span>}
           </div>
           <p className="chain-note">
-            Solves only ST, on the same MT plans, with the methods, bands, windows and outage samples now on this tab. The model and all other settings
+            Solves only ST, on the same MT plans, with the methods, bands, windows and outage samples now stated in Chain. The model and all other settings
             are those stored with the chosen run. For a changed model or MT step, use Run chain.
           </p>
           {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See Run → Queue.'}</p>}
@@ -900,96 +904,104 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
         )}
 
         {info && (
-          <>
-            {tables && <ChainRun definition={definition} onDefinition={setDefinition} tables={tables} outageSpecs={info.settings.filter((s) => s.group === 'outages')} loopSpecs={info.settings.filter((s) => s.group === 'loop' || s.group === 'network' || s.key === 'pasaReserve')} stated={stated} onSetting={setSetting} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />}
+          <SectionTabs id="chain" label="Chain">
+            {tables && (
+              <SectionTab id="run" label="Run">
+                <ChainRun definition={definition} onDefinition={setDefinition} tables={tables} outageSpecs={info.settings.filter((s) => s.group === 'outages')} loopSpecs={info.settings.filter((s) => s.group === 'loop' || s.group === 'network' || s.key === 'pasaReserve')} stated={stated} onSetting={setSetting} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />
+              </SectionTab>
+            )}
+            <SectionTab id="results" label="Results">
+                <ChainResults definition={definition} specs={info.settings.filter((s) => s.group === 'report')} stated={stated} jobs={jobs} busy={busy}
+                  onSetting={setSetting} onAgain={solveStAgain} onCapacities={(name) => void change(() => applyCapacities(name).then(() => ({})))} />
+            </SectionTab>
+            <SectionTab id="lt" label="LT and periods">
+                <section className="chain-section">
+                  <h4>How LT chooses capacities</h4>
+                  <SettingsTable specs={info.settings.filter((s) => s.group === 'lt')} stated={stated} onChange={setSetting} />
+                </section>
 
-            <ChainResults definition={definition} specs={info.settings.filter((s) => s.group === 'report')} stated={stated} jobs={jobs} busy={busy}
-              onSetting={setSetting} onAgain={solveStAgain} onCapacities={(name) => void change(() => applyCapacities(name).then(() => ({})))} />
+                <section className="chain-section">
+                  <h4>What an investment period hands to the next</h4>
+                  <p className="chain-note">Used only by a run with a multi-year pathway.</p>
+                  <SettingsTable specs={info.settings.filter((s) => s.group === 'periods')} stated={stated} onChange={setSetting} />
+                </section>
+            </SectionTab>
+            <SectionTab id="pasa" label="PASA">
+                <Maintenance version={info} values={stated} busy={busy} sync={onSessionSync}
+                  settings={<SettingsTable specs={info.settings.filter((s) => s.group === 'pasa')} stated={stated} onChange={setSetting} />}
+                  onApply={() => change(() => placeMaintenance(stated).then(() => ({})))}
+                  onSave={(sheets) => change(() => setMaintenance(sheets).then(() => ({})))} />
 
-            <section className="chain-section">
-              <h4>How LT chooses capacities</h4>
-              <SettingsTable specs={info.settings.filter((s) => s.group === 'lt')} stated={stated} onChange={setSetting} />
-            </section>
+                <PasaRegionsPanel version={info} values={stated} busy={busy} sync={onSessionSync}
+                  settings={<SettingsTable specs={usedNetworkSpecs(info.settings, setting)} stated={stated} onChange={setSetting} />} />
+                <PartialOutages version={info} busy={busy} onSave={(rows) => change(() => setPartialOutages(rows).then(() => ({})))} />
+            </SectionTab>
+            <SectionTab id="water" label="Water">
+                <InflowScenariosPanel version={info} on={['on', 'sddp'].includes(String(setting('inflowScenarios')))} busy={busy}
+                  settings={<SettingsTable specs={info.settings.filter((s) => s.group === 'water' || (s.group === 'sddp' && setting('inflowScenarios') === 'sddp'))} stated={stated} onChange={setSetting} />}
+                  onSave={(body) => change(() => setInflowScenarios(body).then(() => ({})))} />
+            </SectionTab>
+            <SectionTab id="plans" label="Plans">
+                <section className="chain-section">
+                  <div className="chain-row">
+                    <h4>Plans</h4>
+                    <button type="button" className="primary-button sm" disabled={busy || !!editing} onClick={() => setEditing('new')}>Add plan</button>
+                  </div>
+                  {editing === 'new' && <PathEditor path={null} info={info} busy={busy} onSave={write} onCancel={() => setEditing(null)} />}
+                  {info.paths.length > 0 ? (
+                    <table className="chain-table">
+                      <thead><tr><th>Plan</th><th>Method</th><th>Band</th><th>Price</th><th>Points</th><th>Last value</th><th /></tr></thead>
+                      <tbody>
+                        {info.paths.map((p) => {
+                          const method = p.ownMethod ?? String(setting('method'));
+                          return (
+                            <React.Fragment key={`${p.kind}/${planLabel(p)}`}>
+                              <tr>
+                                <td><strong>{p.name}</strong><br /><span className="chain-muted">{KIND_LABELS[p.kind]}{p.period == null ? '' : `, period ${p.period}`}</span></td>
+                                <td>
+                                  <select aria-label={`Method of ${planLabel(p)}`} value={p.ownMethod ?? 'default'} disabled={busy}
+                                    onChange={(e) => write({ ...planRef(p), method: e.target.value })}>
+                                    <option value="default">As the setting ({String(setting('method'))})</option>
+                                    {info.methods.map((m) => <option key={m} value={m}>{m}</option>)}
+                                    {p.ownMethod === 'cuts' && <option value="cuts">cuts (SDDP)</option>}
+                                  </select>
+                                </td>
+                                <td>
+                                  {method === 'target'
+                                    ? (
+                                      <NumberField label={`Band of ${planLabel(p)}`} value={p.ownBand} bounds={bandSpec} placeholder={`${setting('band')} (setting)`}
+                                        onCommit={(v) => write({ ...planRef(p), band: v ?? 'default' })} />
+                                    )
+                                    : <span className="chain-muted">not used</span>}
+                                </td>
+                                <td>{priceText(p)}</td>
+                                <td title={`${p.firstTime} to ${p.lastTime}`}>{p.points}</td>
+                                <td>{shortNumber(p.lastValue)} {p.unit}</td>
+                                <td className="chain-row-actions">
+                                  <button type="button" className="ghost-button sm" disabled={busy || !!editing} onClick={() => openEditor(p)}>Edit points</button>
+                                  <button type="button" className="ghost-button sm" disabled={busy} onClick={() => void change(() => deleteChainPath(planRef(p)).then(() => ({})))}>Delete</button>
+                                </td>
+                              </tr>
+                              {editing && editing !== 'new' && editing.kind === p.kind && planLabel(editing) === planLabel(p) && (
+                                <tr><td colSpan={7}><PathEditor path={editing} info={info} busy={busy} onSave={write} onCancel={() => setEditing(null)} /></td></tr>
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  ) : (!editing && <p className="chain-note">No plans. Without one, each window gets a share of a yearly limit by its hours.</p>)}
+                </section>
 
-            <section className="chain-section">
-              <h4>What an investment period hands to the next</h4>
-              <p className="chain-note">Used only by a run with a multi-year pathway.</p>
-              <SettingsTable specs={info.settings.filter((s) => s.group === 'periods')} stated={stated} onChange={setSetting} />
-            </section>
+                <MtPlan specs={info.settings.filter((s) => s.group === 'mt')} stated={stated} jobs={jobs} busy={busy} onSetting={setSetting}
+                  onBuild={build} onApply={(name, names) => void change(() => applyMadePlan(name, names))} />
 
-            <Maintenance version={info} values={stated} busy={busy} sync={onSessionSync}
-              settings={<SettingsTable specs={info.settings.filter((s) => s.group === 'pasa')} stated={stated} onChange={setSetting} />}
-              onApply={() => change(() => placeMaintenance(stated).then(() => ({})))}
-              onSave={(sheets) => change(() => setMaintenance(sheets).then(() => ({})))} />
-
-            <PasaRegionsPanel version={info} values={stated} busy={busy} sync={onSessionSync}
-              settings={<SettingsTable specs={usedNetworkSpecs(info.settings, setting)} stated={stated} onChange={setSetting} />} />
-
-            <InflowScenariosPanel version={info} on={['on', 'sddp'].includes(String(setting('inflowScenarios')))} busy={busy}
-              settings={<SettingsTable specs={info.settings.filter((s) => s.group === 'water' || (s.group === 'sddp' && setting('inflowScenarios') === 'sddp'))} stated={stated} onChange={setSetting} />}
-              onSave={(body) => change(() => setInflowScenarios(body).then(() => ({})))} />
-
-            <PartialOutages version={info} busy={busy} onSave={(rows) => change(() => setPartialOutages(rows).then(() => ({})))} />
-
-            <section className="chain-section">
-              <div className="chain-row">
-                <h4>Plans</h4>
-                <button type="button" className="primary-button sm" disabled={busy || !!editing} onClick={() => setEditing('new')}>Add plan</button>
-              </div>
-              {editing === 'new' && <PathEditor path={null} info={info} busy={busy} onSave={write} onCancel={() => setEditing(null)} />}
-              {info.paths.length > 0 ? (
-                <table className="chain-table">
-                  <thead><tr><th>Plan</th><th>Method</th><th>Band</th><th>Price</th><th>Points</th><th>Last value</th><th /></tr></thead>
-                  <tbody>
-                    {info.paths.map((p) => {
-                      const method = p.ownMethod ?? String(setting('method'));
-                      return (
-                        <React.Fragment key={`${p.kind}/${planLabel(p)}`}>
-                          <tr>
-                            <td><strong>{p.name}</strong><br /><span className="chain-muted">{KIND_LABELS[p.kind]}{p.period == null ? '' : `, period ${p.period}`}</span></td>
-                            <td>
-                              <select aria-label={`Method of ${planLabel(p)}`} value={p.ownMethod ?? 'default'} disabled={busy}
-                                onChange={(e) => write({ ...planRef(p), method: e.target.value })}>
-                                <option value="default">As the setting ({String(setting('method'))})</option>
-                                {info.methods.map((m) => <option key={m} value={m}>{m}</option>)}
-                                {p.ownMethod === 'cuts' && <option value="cuts">cuts (SDDP)</option>}
-                              </select>
-                            </td>
-                            <td>
-                              {method === 'target'
-                                ? (
-                                  <NumberField label={`Band of ${planLabel(p)}`} value={p.ownBand} bounds={bandSpec} placeholder={`${setting('band')} (setting)`}
-                                    onCommit={(v) => write({ ...planRef(p), band: v ?? 'default' })} />
-                                )
-                                : <span className="chain-muted">not used</span>}
-                            </td>
-                            <td>{priceText(p)}</td>
-                            <td title={`${p.firstTime} to ${p.lastTime}`}>{p.points}</td>
-                            <td>{shortNumber(p.lastValue)} {p.unit}</td>
-                            <td className="chain-row-actions">
-                              <button type="button" className="ghost-button sm" disabled={busy || !!editing} onClick={() => openEditor(p)}>Edit points</button>
-                              <button type="button" className="ghost-button sm" disabled={busy} onClick={() => void change(() => deleteChainPath(planRef(p)).then(() => ({})))}>Delete</button>
-                            </td>
-                          </tr>
-                          {editing && editing !== 'new' && editing.kind === p.kind && planLabel(editing) === planLabel(p) && (
-                            <tr><td colSpan={7}><PathEditor path={editing} info={info} busy={busy} onSave={write} onCancel={() => setEditing(null)} /></td></tr>
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              ) : (!editing && <p className="chain-note">No plans. Without one, each window gets a share of a yearly limit by its hours.</p>)}
-            </section>
-
-            <MtPlan specs={info.settings.filter((s) => s.group === 'mt')} stated={stated} jobs={jobs} busy={busy} onSetting={setSetting}
-              onBuild={build} onApply={(name, names) => void change(() => applyMadePlan(name, names))} />
-
-            <section className="chain-section">
-              <h4>How a rolling run follows its plans</h4>
-              <SettingsTable specs={info.settings.filter((s) => s.group === 'follow')} stated={stated} onChange={setSetting} />
-            </section>
-          </>
+                <section className="chain-section">
+                  <h4>How a rolling run follows its plans</h4>
+                  <SettingsTable specs={info.settings.filter((s) => s.group === 'follow')} stated={stated} onChange={setSetting} />
+                </section>
+            </SectionTab>
+          </SectionTabs>
         )}
       </div>
     </ViewPanel>
