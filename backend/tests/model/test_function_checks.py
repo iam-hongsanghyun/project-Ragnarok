@@ -422,7 +422,7 @@ def test_2_the_time_and_series_tools_name_what_they_cannot_use(desk: Desk) -> No
     series = "/api/session/series/loads-p_set/transform"
     for path, body, word in (
         ("/api/session/snapshots/retarget", {"start": "2030-06-03", "end": "2030-06-04", "stepHours": 0, "fill": "tile"}, "stepHours"),
-        ("/api/transform/sample", {"options": {"samplingConfig": {"enabled": True, "mode": "foo", "blockSize": 1, "blockCount": 2}}}, "mode is 'foo'"),
+        ("/api/transform/sample", {"options": {"samplingConfig": {"enabled": True, "mode": "foo", "blockSize": 1, "blockCount": 2}}}, "is 'foo', which is not one of count, gap, average"),
         (series, {"op": "scale", "factor": 2, "columns": ["zz"]}, "no column 'zz'"),
         (series, {"op": "clip", "minValue": 5, "maxValue": 1}, "above the upper bound"),
     ):
