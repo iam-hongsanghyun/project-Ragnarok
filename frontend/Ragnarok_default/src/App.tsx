@@ -88,7 +88,7 @@ function AppInner() {
   const views = useViews(settings.showExperimental);
   useTellServer(settings.showExperimental);
   const { tab, setTab, externalModules, activeExternalModule, openItem, openFunction } = views;
-  const training = useTraining({ setTab, setRunDialogOpen });
+  const training = useTraining({ setTab, openItem, setRunDialogOpen });
   const {
     guide, setGuide, startGuide, completeGuide, trainingActiveId, setTrainingActiveId, trainingProgress, setTrainingProgress, trainingSection,
     setTrainingSection,

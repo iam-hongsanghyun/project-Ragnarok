@@ -552,6 +552,7 @@ export const MODULE_9_DECISION: TutorialStep[] = [
       },
       {
         selector: '[data-section-tab="projectDefaults.discount"]',
+        item: 'projectDefaults',
         title: 'The settings that travel separately',
         tab: 'Settings',
         note: 'The discount rate is in Project defaults; the carbon price and constraints are in the '

@@ -161,12 +161,14 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       },
       {
         selector: '[data-section-tab="outageMc.samples"]',
+        item: 'outageMc',
         title: 'Samples',
         tab: 'analysis/reliability',
         note: 'Set Mode to On to see the sub-tabs. This one holds the number of sampled years and the random seed.',
       },
       {
         selector: '[data-section-tab="outageMc.rates"]',
+        item: 'outageMc',
         title: 'Outage rates',
         tab: 'analysis/reliability',
         note: 'The next sub-tab holds the forced outage rate, as a percentage, and the mean time to repair in hours.',
@@ -493,6 +495,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       },
       {
         selector: '[data-section-tab="elcc.resources"]',
+        item: 'elcc',
         title: 'Resources',
         tab: 'analysis/reliability',
         note: 'With Mode on, this sub-tab holds the carriers to evaluate. Leave it empty for every carrier.',
@@ -586,6 +589,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       },
       {
         selector: '[data-section-tab="convergence.stop"]',
+        item: 'convergence',
         title: 'Stopping rule',
         tab: 'analysis/reliability',
         note: 'With Mode on, this sub-tab holds the target metric, the tolerance and the most members the study may draw.',

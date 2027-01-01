@@ -148,9 +148,15 @@ export function SpotlightOverlay({ stops, index, onIndexChange, onClose, onCompl
           // does not open it. Say what is missing either way; a genuinely stale
           // selector then looks like what it is.
           <p className="spotlight-callout__missing">
-            Not on screen right now (<code>{stop.selector}</code>). The walkthrough opens the view,
-            Build step and Run dialog a stop declares, so this is most likely a tutorial pointing at
-            something this build no longer renders — worth reporting.
+            {stop.item
+              ? 'Not on screen right now: this sub-tab is there once the Mode of the item is on. Turn it on, and the ring moves to it.'
+              : (
+                <>
+                  Not on screen right now (<code>{stop.selector}</code>). The walkthrough opens the view,
+                  Build step and Run dialog a stop declares, so this is most likely a tutorial pointing at
+                  something this build no longer renders — worth reporting.
+                </>
+              )}
           </p>
         )}
         <div className="spotlight-callout__foot">

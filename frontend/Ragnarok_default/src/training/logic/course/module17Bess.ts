@@ -699,6 +699,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       },
       {
         selector: '[data-section-tab="rolling.storage"]',
+        item: 'rolling',
         title: 'Storage at the end',
         tab: 'structure/horizon',
         note: 'With Mode on, this sub-tab holds the terminal state of charge, its penalty and the step that makes storage non-cyclic.',
@@ -815,12 +816,14 @@ export const MODULE_17_BESS: TutorialStep[] = [
       },
       {
         selector: '[data-section-tab="ess.costs"]',
+        item: 'ess',
         title: 'Costs',
         tab: 'analysis/company',
         note: 'The capital cost per MW and year is in this sub-tab. Its tab is marked until one capital cost is stated.',
       },
       {
         selector: '[data-section-tab="ess.sizes"]',
+        item: 'ess',
         title: 'Sizes',
         tab: 'analysis/company',
         note: 'The smallest and largest size and the number of steps between them are in this sub-tab.',
@@ -934,6 +937,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       },
       {
         selector: '[data-section-tab="elcc.resources"]',
+        item: 'elcc',
         title: 'Resources',
         tab: 'analysis/reliability',
         note: 'Name the carrier here. Samples and seed, and the outage rates, are in the two sub-tabs beside it.',

@@ -166,4 +166,10 @@ describe('the tutorials', () => {
     expect(stops.length).toBeGreaterThan(0);
     expect(stops.filter((x) => !pageOfTab(x.tab)?.items.some((i) => i.id === x.id))).toEqual([]);
   });
+
+  it('open the item whose sub-tab they point at', () => {
+    const stops = steps.flatMap((s) => (s.spotlights ?? []).map((x) => ({ step: s.id, tab: x.tab ?? s.tab, item: x.item, selector: x.selector }))).filter((x) => x.selector.includes('data-section-tab'));
+    expect(stops.length).toBeGreaterThan(0);
+    expect(stops.filter((x) => !pageOfTab(x.tab)?.items.some((i) => i.id === x.item))).toEqual([]);
+  });
 });

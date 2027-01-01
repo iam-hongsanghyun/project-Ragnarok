@@ -414,12 +414,14 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
       },
       {
         selector: '[data-section-tab="ppa.volume"]',
+        item: 'ppa',
         title: 'Volume',
         tab: 'analysis/contracts',
         note: 'With Mode on, this sub-tab says what is under contract: the output of an owner, or a block of constant size.',
       },
       {
         selector: '[data-section-tab="ppa.price"]',
+        item: 'ppa',
         title: 'Price',
         tab: 'analysis/contracts',
         note: 'The strike price is in this sub-tab, with what the contract pays when the market price differs from it.',

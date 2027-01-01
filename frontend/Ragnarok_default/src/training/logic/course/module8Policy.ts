@@ -218,6 +218,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     spotlights: [
       {
         selector: '[data-section-tab="carbon.price"]',
+        item: 'carbon',
         title: 'Carbon price',
         tab: 'policy/carbon',
         note: 'A scalar price, a year-indexed schedule, and a searchable library of published scenarios. '

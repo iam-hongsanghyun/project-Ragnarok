@@ -87,6 +87,8 @@ export interface Spotlight {
   note?: string;
   /** View to switch to before this stop, when the target lives inside one. */
   tab?: WorkspaceTab;
+  /** Item of the page to open before this stop, when the target is in a sub-tab of it (`[data-section-tab="<id>.<tab>"]`). */
+  item?: string;
   /**
    * Build wizard step id to open before this stop (`'snapshots'`, `'buses'`, …).
    *

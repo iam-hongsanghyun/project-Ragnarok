@@ -184,18 +184,21 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       },
       {
         selector: '[data-section-tab="planning.periods"]',
+        item: 'planning',
         title: 'Periods',
         tab: 'structure/horizon',
         note: 'With the mode on Pathway, this sub-tab holds the table of periods: label, objective weight and years of each.',
       },
       {
         selector: '[data-section-tab="planning.snapshots"]',
+        item: 'planning',
         title: 'Snapshot mapping',
         tab: 'structure/horizon',
         note: 'How the snapshots are given to the periods is in a sub-tab of its own, beside the periods.',
       },
       {
         selector: '[data-section-tab="projectDefaults.discount"]',
+        item: 'projectDefaults',
         title: 'The discount rate',
         tab: 'Settings',
         note: 'Still 0.05. It is written into each row\'s discount_rate, which PyPSA annuitises overnight_cost with '
@@ -731,6 +734,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     spotlights: [
       {
         selector: '[data-section-tab="carbon.price"]',
+        item: 'carbon',
         title: 'Market → Policy → Carbon → Carbon price',
         tab: 'policy/carbon',
         note: 'The schedule lives here, not in Settings, because a price changes what the solve optimises '
@@ -845,6 +849,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     spotlights: [
       {
         selector: '[data-section-tab="standardConstraints.sheet"]',
+        item: 'constraints',
         title: 'global_constraints',
         tab: 'policy/constraints',
         note: 'Three rows, one per period. The investment_period column is what ties a row to a decade; a '
@@ -976,6 +981,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       },
       {
         selector: '[data-section-tab="planning.periods"]',
+        item: 'planning',
         title: 'Periods',
         tab: 'structure/horizon',
         note: 'The weights and the years that this step changes are in the table of this sub-tab.',
@@ -1071,6 +1077,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       },
       {
         selector: '[data-section-tab="planning.periods"]',
+        item: 'planning',
         title: 'Periods',
         tab: 'structure/horizon',
         note: 'The weights and the years that this step changes are in the table of this sub-tab.',
@@ -1168,6 +1175,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     spotlights: [
       {
         selector: '[data-section-tab="standardConstraints.sheet"]',
+        item: 'constraints',
         title: 'Two caps made slack',
         tab: 'policy/constraints',
         note: 'Set 2030 and 2040 to 100,000,000 so they cannot bind, and leave 2050 at 300,000. The '

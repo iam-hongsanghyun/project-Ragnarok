@@ -89,6 +89,7 @@ export const MODULE_15_MARKET_DESIGN: TutorialStep[] = [
       },
       {
         selector: '[data-section-tab="marketSimulation.settlement"]',
+        item: 'marketsim',
         title: 'Settlement',
         tab: 'market/rules',
         note: 'With Mode on, this sub-tab holds both inputs of this step: how units are paid, and the value of lost load.',
