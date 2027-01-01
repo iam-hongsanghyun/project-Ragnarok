@@ -62,4 +62,4 @@ Where the order is seen, the kind has an `order`.
 
 Delete its folder and build: the script writes the register without it, and its menu entry, cards, settings and dialogs are gone. What it kept stays in a project, except the settings of a run: a scenario is saved without the block of a function that is not there.
 
-Four functions carry the app itself and cannot be taken away: `run/queue`, `results/results/history`, `file/files` and `settings`. The build does not check types. `npx tsc --noEmit` then lists every place that takes something of the removed function; such a place draws nothing there, or needs a `has`.
+Three functions carry the app itself and cannot be taken away: `run/queue`, `results/results/history` and `file/files`. `App.tsx` takes their hooks with `use`. The build does not check types. `npx tsc --noEmit` then lists every place that takes something of the removed function; such a place draws nothing there, or needs a `has`.
