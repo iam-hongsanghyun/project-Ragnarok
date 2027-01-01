@@ -21,7 +21,7 @@ import {
   StrategicBiddingConfig,
   WorkbookModel,
 } from 'app/types';
-import { defaultAuctionConfig } from 'app/run_settings/logic/scenarios';
+import { defaultAuctionConfig } from 'market/market/rules/logic/settings';
 import { AuctionSettings, storageHoldsReserve } from 'market/market/rules/sections/Auction';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
@@ -120,18 +120,18 @@ export interface MarketSimulationSectionProps {
   stochasticConfig: StochasticConfig;
   pathwayConfig: PathwayConfig;
   samplingConfig: SamplingConfig;
-  sclopfConfig: SecurityConstrainedConfig;
+  securityConstrainedConfig: SecurityConstrainedConfig;
   reserveConfig?: ReserveConfig;
 }
 
 export function MarketSimulationSection(props: MarketSimulationSectionProps) {
   const cfg = props.marketSimConfig;
   const blockReason =
-    props.powerFlowConfig.enabled ? 'power flow' :
+    props.powerFlowConfig?.enabled ? 'power flow' :
     props.rollingConfig.enabled ? 'rolling horizon' :
-    props.stochasticConfig.enabled ? 'stochastic mode' :
+    props.stochasticConfig?.enabled ? 'stochastic mode' :
     props.pathwayConfig.enabled ? 'pathway mode' :
-    props.sclopfConfig.enabled ? 'security-constrained (SCLOPF)' :
+    props.securityConstrainedConfig?.enabled ? 'security-constrained (SCLOPF)' :
     props.samplingConfig.enabled ? 'sampled snapshot blocks' : '';
   const blocked = blockReason !== '';
 

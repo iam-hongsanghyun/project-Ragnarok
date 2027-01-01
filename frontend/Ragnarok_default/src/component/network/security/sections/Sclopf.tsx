@@ -13,8 +13,8 @@ import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { useOptionFields } from 'app/run_settings/OptionRow';
 
 export interface SclopfSectionProps {
-  sclopfConfig: SecurityConstrainedConfig;
-  onSclopfConfigChange: (config: SecurityConstrainedConfig) => void;
+  securityConstrainedConfig: SecurityConstrainedConfig;
+  onSecurityConstrainedConfigChange: (config: SecurityConstrainedConfig) => void;
   rollingConfig: RollingHorizonConfig;
   stochasticConfig: StochasticConfig;
   pathwayConfig: PathwayConfig;
@@ -35,11 +35,11 @@ export function SclopfSection(props: SclopfSectionProps) {
     ...namesOf(props.model.lines).map((n) => ({ value: n, label: `Line ${n}` })),
     ...namesOf(props.model.transformers).map((n) => ({ value: `${TRANSFORMER_PREFIX}${n}`, label: `Transformer ${n}` })),
   ];
-  const outages = props.sclopfConfig.branchOutages ?? [];
-  const blocked = props.rollingConfig.enabled || props.stochasticConfig.enabled || props.pathwayConfig.enabled;
+  const outages = props.securityConstrainedConfig.branchOutages ?? [];
+  const blocked = props.rollingConfig.enabled || props.stochasticConfig?.enabled || props.pathwayConfig.enabled;
   const blockReason =
     props.rollingConfig.enabled ? 'rolling horizon' :
-    props.stochasticConfig.enabled ? 'stochastic mode' :
+    props.stochasticConfig?.enabled ? 'stochastic mode' :
     props.pathwayConfig.enabled ? 'pathway mode' : '';
 
   return (
@@ -52,16 +52,16 @@ export function SclopfSection(props: SclopfSectionProps) {
         <label className="sg-setting-label">Mode</label>
         <div className="sg-btn-row">
           <button
-            className={`tb-btn sg-solver-btn${!props.sclopfConfig.enabled ? '' : ' tb-btn--muted'}`}
-            onClick={() => props.onSclopfConfigChange({ ...props.sclopfConfig, enabled: false })}
+            className={`tb-btn sg-solver-btn${!props.securityConstrainedConfig.enabled ? '' : ' tb-btn--muted'}`}
+            onClick={() => props.onSecurityConstrainedConfigChange({ ...props.securityConstrainedConfig, enabled: false })}
           >
             Off
           </button>
           <button
-            className={`tb-btn sg-solver-btn${props.sclopfConfig.enabled ? '' : ' tb-btn--muted'}`}
+            className={`tb-btn sg-solver-btn${props.securityConstrainedConfig.enabled ? '' : ' tb-btn--muted'}`}
             disabled={blocked}
             title={blocked ? `Disable ${blockReason} to enable SCLOPF` : undefined}
-            onClick={() => props.onSclopfConfigChange({ ...props.sclopfConfig, enabled: true })}
+            onClick={() => props.onSecurityConstrainedConfigChange({ ...props.securityConstrainedConfig, enabled: true })}
           >
             On
           </button>
@@ -72,7 +72,7 @@ export function SclopfSection(props: SclopfSectionProps) {
           </p>
         )}
       </div>
-      {props.sclopfConfig.enabled && (
+      {props.securityConstrainedConfig.enabled && (
         <>
           <div className="sg-setting-divider" />
           <div className="sg-setting-row">
@@ -93,8 +93,8 @@ export function SclopfSection(props: SclopfSectionProps) {
               options={branchOptions}
               placeholder="All lines and transformers"
               onChange={(vals) => {
-                const { branchOutages: _previous, ...rest } = props.sclopfConfig;
-                props.onSclopfConfigChange(vals.length > 0 ? { ...rest, branchOutages: vals } : rest);
+                const { branchOutages: _previous, ...rest } = props.securityConstrainedConfig;
+                props.onSecurityConstrainedConfigChange(vals.length > 0 ? { ...rest, branchOutages: vals } : rest);
               }}
             />
             <p className="sg-setting-hint">

@@ -3,38 +3,14 @@ import type {
   AppliedConstraint,
   CarbonPriceScheduleEntry,
   CarbonScheduleProfile,
-  ConvergenceConfig,
-  CorrelatedSamplingConfig,
   CustomConstraint,
   PathwayConfig,
-  ContingencyConfig,
-  MarketSimConfig,
-  PowerFlowConfig,
-  MgaConfig,
-  MerchantConfig,
-  BidStrategyConfig,
-  AssetSwapConfig,
-  EssConfig,
-  PpaConfig,
-  DemandResponseConfig,
-  ElccConfig,
-  FinanceConfig,
-  LmpDecompositionConfig,
-  OutageMcConfig,
   Primitive,
-  RampConfig,
-  CapacityMarketConfig,
-  ProcurementConfig,
   ProcurementPlanResult,
   SheetName,
-  DayAheadConfig,
-  RetirementConfig,
-  ReserveConfig,
   RollingHorizonConfig,
   SamplingConfig,
   ScenarioCatalog,
-  SecurityConstrainedConfig,
-  StochasticConfig,
   WorkbookModel,
 } from 'app/types';
 import type { DateFormat, SolveAcceptance, SolverType } from 'app/project_settings/logic/types';
@@ -42,6 +18,7 @@ import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import type { BatchMode } from 'run/scenarios/ScenarioDiffTable';
 import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 import type { Limits } from 'app/project_settings/logic/limits';
+import type { RunBlockProps } from 'app/run_settings/logic/blocks';
 import type { ModuleConfigKey, ModuleConfigs } from 'app/project_settings/logic/moduleConfigs';
 import type { Thresholds } from 'app/project_settings/logic/thresholds';
 import type { ForgeViewProps } from 'tools/forge/ForgeView';
@@ -50,7 +27,8 @@ import type { QueueViewProps } from 'run/queue/QueueView';
 import type { FileToolbarProps } from 'file/files/project_file/FileToolbar';
 import type { ExternalModulesApi } from './external/useExternalModules';
 
-export interface SectionProps {
+/** Of every block of run settings also `<block>` and `on<Block>Change`. */
+export interface SectionProps extends RunBlockProps {
   /** Open a section wherever it lives: its function, then the section on it. */
   onNavigate: (section: string) => void;
   model: WorkbookModel;
@@ -80,18 +58,6 @@ export interface SectionProps {
   onRollingConfigChange: (config: RollingHorizonConfig) => void;
   samplingConfig: SamplingConfig;
   onSamplingConfigChange: (config: SamplingConfig) => void;
-  stochasticConfig: StochasticConfig;
-  onStochasticConfigChange: (config: StochasticConfig) => void;
-  sclopfConfig: SecurityConstrainedConfig;
-  onSclopfConfigChange: (config: SecurityConstrainedConfig) => void;
-  dayAheadConfig: DayAheadConfig;
-  onDayAheadConfigChange: (config: DayAheadConfig) => void;
-  retirementConfig: RetirementConfig;
-  onRetirementConfigChange: (config: RetirementConfig) => void;
-  capacityMarketConfig: CapacityMarketConfig;
-  onCapacityMarketConfigChange: (config: CapacityMarketConfig) => void;
-  procurementConfig: ProcurementConfig;
-  onProcurementConfigChange: (config: ProcurementConfig) => void;
   /** The plan of the shown run; null when it did not solve a site. */
   procurementResult: ProcurementPlanResult | null;
   /** Add a row on this bus and open it in the Model editor. */
@@ -100,47 +66,11 @@ export interface SectionProps {
   onBuildOnBus: (tab: string, bus: string) => void;
   /** Put a conversion that was built (a heat pump, a CHP) into the model. */
   onApplyConversion: (fragment: WorkbookFragment, label: string) => void;
-  reserveConfig: ReserveConfig;
-  onReserveConfigChange: (config: ReserveConfig) => void;
-  outageMcConfig: OutageMcConfig;
-  onOutageMcConfigChange: (config: OutageMcConfig) => void;
-  correlatedSamplingConfig: CorrelatedSamplingConfig;
-  onCorrelatedSamplingConfigChange: (config: CorrelatedSamplingConfig) => void;
-  rampConfig: RampConfig;
-  onRampConfigChange: (config: RampConfig) => void;
-  elccConfig: ElccConfig;
-  onElccConfigChange: (config: ElccConfig) => void;
-  convergenceConfig: ConvergenceConfig;
-  onConvergenceConfigChange: (config: ConvergenceConfig) => void;
-  lmpDecompositionConfig: LmpDecompositionConfig;
-  onLmpDecompositionConfigChange: (config: LmpDecompositionConfig) => void;
-  powerFlowConfig: PowerFlowConfig;
-  onPowerFlowConfigChange: (config: PowerFlowConfig) => void;
-  marketSimConfig: MarketSimConfig;
-  onMarketSimConfigChange: (config: MarketSimConfig) => void;
-  mgaConfig: MgaConfig;
-  onMgaConfigChange: (config: MgaConfig) => void;
-  merchantConfig: MerchantConfig;
-  onMerchantConfigChange: (config: MerchantConfig) => void;
-  bidStrategyConfig: BidStrategyConfig;
-  onBidStrategyConfigChange: (config: BidStrategyConfig) => void;
-  assetSwapConfig: AssetSwapConfig;
-  onAssetSwapConfigChange: (config: AssetSwapConfig) => void;
-  essConfig: EssConfig;
-  onEssConfigChange: (config: EssConfig) => void;
-  ppaConfig: PpaConfig;
-  onPpaConfigChange: (config: PpaConfig) => void;
-  demandResponseConfig: DemandResponseConfig;
-  onDemandResponseConfigChange: (config: DemandResponseConfig) => void;
   modelCarriers: string[];
   modelBuses: string[];
   merchantOwners: string[];
   ownerColumn: string;
   onOwnerColumnChange: (column: string) => void;
-  financeConfig: FinanceConfig;
-  onFinanceConfigChange: (config: FinanceConfig) => void;
-  contingencyConfig: ContingencyConfig;
-  onContingencyConfigChange: (config: ContingencyConfig) => void;
   maxSnapshots: number;
   snapshotStart: number;
   snapshotEnd: number;

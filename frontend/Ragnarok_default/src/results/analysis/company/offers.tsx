@@ -84,3 +84,5 @@ export const resultCards: readonly ResultCard[] = [
     ),
   },
 ];
+
+export { runBlocks } from './logic/settings';

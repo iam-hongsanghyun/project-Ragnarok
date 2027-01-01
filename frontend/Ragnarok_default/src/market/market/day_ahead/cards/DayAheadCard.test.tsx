@@ -5,7 +5,8 @@ import { DayAheadConfig, DayAheadResult } from 'app/types';
 import { defaultPathwayConfig } from 'app/run_settings/logic/pathway';
 import { defaultRollingConfig } from 'app/run_settings/logic/rolling';
 import { DayAheadSection } from 'market/market/day_ahead/sections/DayAhead';
-import { buildScenarioPreset, defaultDayAheadConfig } from 'app/run_settings/logic/scenarios';
+import { buildScenarioPreset } from 'app/run_settings/logic/scenarios';
+import { defaultDayAheadConfig } from 'market/market/day_ahead/logic/settings';
 import { DayAheadCard } from './DayAheadCard';
 
 jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));

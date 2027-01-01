@@ -24,7 +24,7 @@ export interface ContingencySectionProps {
   stochasticConfig: StochasticConfig;
   pathwayConfig: PathwayConfig;
   samplingConfig: SamplingConfig;
-  sclopfConfig: SecurityConstrainedConfig;
+  securityConstrainedConfig: SecurityConstrainedConfig;
   powerFlowConfig: PowerFlowConfig;
   lineCount: number;
   transformerCount: number;
@@ -34,9 +34,9 @@ export function ContingencySection(props: ContingencySectionProps) {
   const cfg = props.contingencyConfig;
   const blockReason =
     props.rollingConfig.enabled ? 'rolling horizon' :
-    props.stochasticConfig.enabled ? 'stochastic mode' :
+    props.stochasticConfig?.enabled ? 'stochastic mode' :
     props.pathwayConfig.enabled ? 'pathway mode' :
-    props.sclopfConfig.enabled ? 'security-constrained (SCLOPF)' :
+    props.securityConstrainedConfig.enabled ? 'security-constrained (SCLOPF)' :
     props.samplingConfig.enabled ? 'sampled snapshot blocks' :
     props.powerFlowConfig.enabled ? 'power flow' : '';
   const blocked = blockReason !== '';

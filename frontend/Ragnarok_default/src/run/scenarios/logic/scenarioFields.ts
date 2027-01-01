@@ -14,6 +14,7 @@
  * shown read-only here.
  */
 import type { ConstraintMetric, CustomConstraint, ModelOverride, ScenarioPreset } from 'app/types';
+import { runBlocks } from 'app/run_settings/logic/blocks';
 import { METRIC_DEFS } from 'app/constants';
 
 /** Top-level preset keys that are identity/metadata, not comparable settings. */
@@ -21,28 +22,13 @@ const SKIP_TOP = new Set(['id', 'label', 'notes', 'modelOverrides']);
 
 export const OVERRIDE_PREFIX = 'model';
 
-/** Friendly group name for a flattened path's top-level segment. */
+/** Friendly group name for a flattened path's top-level segment; a block of run settings states its own. */
 const GROUP_LABELS: Record<string, string> = {
   snapshotStart: 'Window', snapshotEnd: 'Window', snapshotWeight: 'Window',
   carbonPrice: 'Economics', carbonPriceSchedule: 'Economics', discountRate: 'Economics',
   enableLoadShedding: 'Solve', loadSheddingCost: 'Solve', forceLp: 'Solve',
   pathwayConfig: 'Pathway', rollingConfig: 'Rolling', samplingConfig: 'Sampling',
-  stochasticConfig: 'Stochastic', securityConstrainedConfig: 'Security',
-  reserveConfig: 'Reserve',
-  dayAheadConfig: 'Day-ahead and real time',
-  retirementConfig: 'Economic retirement',
-  capacityMarketConfig: 'Capacity market',
-  procurementConfig: 'Procurement',
-  outageMcConfig: 'Outage risk',
-  correlatedSamplingConfig: 'Correlated risk',
-  rampConfig: 'Ramp',
-  elccConfig: 'ELCC',
-  convergenceConfig: 'Convergence',
-  lmpDecompositionConfig: 'LMP decomposition',
-  powerFlowConfig: 'Power flow', marketSimConfig: 'Market', contingencyConfig: 'Contingency',
-  mgaConfig: 'MGA', merchantConfig: 'Merchant', bidStrategyConfig: 'Bidding',
-  assetSwapConfig: 'Asset swap', essConfig: 'Storage', ppaConfig: 'PPA',
-  demandResponseConfig: 'Demand response', ownerColumn: 'Ownership', financeConfig: 'Finance',
+  ownerColumn: 'Ownership',
   constraints: 'Constraints',
   [OVERRIDE_PREFIX]: 'Model',
 };
@@ -122,7 +108,7 @@ function toColumn(path: string): DiffColumn {
   const top = path.split('.')[0];
   const isOverride = top === OVERRIDE_PREFIX;
   const label = isOverride ? path.slice(OVERRIDE_PREFIX.length + 1).replace(/\./g, ' · ') : path;
-  return { path, label, group: GROUP_LABELS[top] ?? top, isOverride };
+  return { path, label, group: GROUP_LABELS[top] ?? runBlocks().find((b) => b.key === top)?.label ?? top, isOverride };
 }
 
 /** The columns of the diff table: every path that differs across the scenarios

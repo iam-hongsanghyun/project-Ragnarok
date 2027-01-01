@@ -1,10 +1,9 @@
 import { useEffect } from 'react';
 import type { WorkingModel } from 'app/session/useWorkingModel';
-import { readCustomDslFromModel, writeCustomDslToModel } from 'market/policy/constraints/logic/custom';
 import { readPathwayConfigFromModel, samePathwayConfig, writePathwayConfigToModel } from 'app/run_settings/logic/pathway';
 import { readRollingConfigFromModel, sameRollingConfig, writeRollingConfigToModel } from 'app/run_settings/logic/rolling';
 import { readSamplingConfigFromModel, sameSamplingConfig, writeSamplingConfigToModel } from 'app/run_settings/logic/sampling';
-import { readCarbonLibraryFromModel, sameCarbonLibrary, writeCarbonLibraryToModel } from 'market/policy/carbon/carbon_pricing/logic/carbonLibrary';
+import { writeModelSettings } from './logic/modelSettings';
 import { readScenarioCatalogFromModel, sameScenarioCatalog, writeScenarioCatalogToModel } from './logic/scenarios';
 import type { RunControls } from './useRunControls';
 import type { Scenarios } from './useScenarios';
@@ -18,7 +17,7 @@ export function useConfigSheets({
   scenarios: Scenarios;
 }) {
   const { setModel, requestStaticResync } = workingModel;
-  const { pathwayConfig, rollingConfig, samplingConfig, customDsl, carbonLibrary } = runControls;
+  const { pathwayConfig, rollingConfig, samplingConfig, modelSettings } = runControls;
   const { scenarioCatalog } = scenarios;
 
   // Config writes land in RAGNAROK_* model sheets; when one actually changes,
@@ -51,13 +50,14 @@ export function useConfigSheets({
     });
   }, [samplingConfig, requestStaticResync, setModel]);
 
+  // What a function keeps in a sheet of its own: the custom constraints, the carbon schedules.
   useEffect(() => {
     setModel((current) => {
-      if (readCustomDslFromModel(current) === customDsl) return current;
-      requestStaticResync();
-      return writeCustomDslToModel(current, customDsl);
+      const next = writeModelSettings(current, modelSettings);
+      if (next !== current) requestStaticResync();
+      return next;
     });
-  }, [customDsl, requestStaticResync, setModel]);
+  }, [modelSettings, requestStaticResync, setModel]);
 
   useEffect(() => {
     setModel((current) => {
@@ -67,14 +67,4 @@ export function useConfigSheets({
       return next;
     });
   }, [scenarioCatalog, requestStaticResync, setModel]);
-
-  // Persist the carbon-schedule library into its model sheet (travels with export).
-  useEffect(() => {
-    setModel((current) => {
-      const next = writeCarbonLibraryToModel(current, carbonLibrary);
-      if (sameCarbonLibrary(readCarbonLibraryFromModel(current), carbonLibrary)) return current;
-      requestStaticResync();
-      return next;
-    });
-  }, [carbonLibrary, requestStaticResync, setModel]);
 }

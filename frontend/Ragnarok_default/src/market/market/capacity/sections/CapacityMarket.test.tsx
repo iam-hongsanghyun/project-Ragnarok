@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from '@jest/globals';
 import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { CapacityMarketConfig, CapacityMarketResult, RetirementConfig, RetirementResult, WorkbookModel } from 'app/types';
-import { defaultCapacityMarketConfig } from 'app/run_settings/logic/scenarios';
+import { defaultCapacityMarketConfig } from 'market/market/capacity/logic/settings';
 import { defaultRetirementConfig } from 'app/retirement/logic/config';
 import { RetirementCard } from 'app/retirement/cards/RetirementCard';
 import { RetirementSection } from 'app/retirement/sections/Retirement';

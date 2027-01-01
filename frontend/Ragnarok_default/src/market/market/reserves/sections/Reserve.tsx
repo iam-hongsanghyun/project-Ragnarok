@@ -22,7 +22,7 @@ export function ReserveSection(props: ReserveSectionProps) {
   const set = (patch: Partial<ReserveConfig>) => props.onReserveConfigChange({ ...cfg, ...patch });
 
   // The run holds the reserve in rolling windows and in every investment period; scenarios it refuses.
-  const blocked = props.stochasticConfig.enabled;
+  const blocked = props.stochasticConfig?.enabled;
 
   const showFraction = cfg.requirementType === 'fraction' || cfg.requirementType === 'both';
   const isFixed = cfg.requirementType === 'fixed';

@@ -144,7 +144,7 @@ describe('menu bar and function page visibility', () => {
       onBidStrategyConfigChange: () => {},
       rollingConfig: { enabled: false },
       stochasticConfig: { enabled: false },
-      sclopfConfig: { enabled: false },
+      securityConstrainedConfig: { enabled: false },
       samplingConfig: { enabled: false },
       powerFlowConfig: { enabled: false },
       contingencyConfig: { enabled: false },

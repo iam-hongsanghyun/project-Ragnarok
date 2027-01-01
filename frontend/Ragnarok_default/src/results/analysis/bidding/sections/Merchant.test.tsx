@@ -3,7 +3,8 @@ import React from 'react';
 import { afterEach, expect, it, jest } from '@jest/globals';
 import type { PowerFlowConfig, StochasticConfig } from 'app/types';
 import { button, click, mount, type Mounted } from 'app/testing/dom';
-import { defaultContingencyConfig, defaultMerchantConfig } from 'app/run_settings/logic/scenarios';
+import { defaultBlock } from 'app/run_settings/logic/blocks';
+import { defaultMerchantConfig } from 'results/analysis/bidding/logic/settings';
 import { MerchantSection } from './Merchant';
 
 let mounted: Mounted | null = null;
@@ -19,7 +20,7 @@ it('shows the price signal as needed and empty, and takes the choice', async () 
       ownerColumn="owner"
       stochasticConfig={{ enabled: false } as StochasticConfig}
       powerFlowConfig={{ enabled: false } as PowerFlowConfig}
-      contingencyConfig={defaultContingencyConfig()}
+      contingencyConfig={defaultBlock('contingencyConfig')}
     />,
   );
   const lmp = button(mounted.container, 'System price (LMP)');

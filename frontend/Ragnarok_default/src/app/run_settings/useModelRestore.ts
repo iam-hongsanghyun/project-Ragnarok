@@ -5,12 +5,11 @@ import { windowOfControls } from 'app/session/logic/sessionStore';
 import type { LiveControls, ModelRestore } from 'app/session/modelRestore';
 import type { ScenarioCatalog } from 'app/types';
 import { snapshotMaxFromWorkbook } from 'app/utils/helpers';
-import { readCarbonLibraryFromModel } from 'market/policy/carbon/carbon_pricing/logic/carbonLibrary';
-import { readCustomDslFromModel } from 'market/policy/constraints/logic/custom';
 import type { ShownRun } from 'app/runs/useShownRun';
 import { getDefaultSelectedPeriod, readPathwayConfigFromModel } from 'app/run_settings/logic/pathway';
 import { normalizeRollingConfig, readRollingConfigFromModel } from 'app/run_settings/logic/rolling';
 import { normalizeSamplingConfig, readSamplingConfigFromModel } from 'app/run_settings/logic/sampling';
+import { readModelSettings } from './logic/modelSettings';
 import { scenarioFilename } from './logic/scenarioFilename';
 import { buildScenarioPreset, readScenarioCatalogFromModel } from './logic/scenarios';
 import type { RunControls } from './useRunControls';
@@ -28,10 +27,7 @@ export function useModelRestore({
   const {
     maxSnapshots, setMaxSnapshots, snapshotStart, setSnapshotStart, snapshotEnd, setSnapshotEnd, snapshotWeight, setSnapshotWeight, constraints,
     setConstraints, carbonPrice, setCarbonPrice, forceLp, setForceLp, dryRun, setDryRun, pathwayConfig, setPathwayConfig, rollingConfig, setRollingConfig,
-    samplingConfig, setSamplingConfig, setCustomDsl, stochasticConfig, sclopfConfig, dayAheadConfig, retirementConfig, capacityMarketConfig, procurementConfig, reserveConfig,
-    outageMcConfig, correlatedSamplingConfig, rampConfig, elccConfig, convergenceConfig, lmpDecompositionConfig, powerFlowConfig, marketSimConfig,
-    contingencyConfig, mgaConfig, merchantConfig, ownerColumn, financeConfig, bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig,
-    demandResponseConfig, carbonPriceSchedule, setCarbonPriceSchedule, setCarbonLibrary, captureCurrentScenario, applyScenarioConfigs,
+    samplingConfig, setSamplingConfig, modes, ownerColumn, carbonPriceSchedule, setCarbonPriceSchedule, setModelSettings, captureCurrentScenario, applyScenarioConfigs,
   } = runControls;
   const { setScenarioCatalog, loadedScenarioLabelRef, filename, setFilename, projectNameRef } = scenarios;
   const { setResults, setResultsModel, setAnalyticsFocus, setChartSections, setHydratedRunSeries, setValidateResult } = shownRun;
@@ -58,8 +54,7 @@ export function useModelRestore({
       const nextPathway = readPathwayConfigFromModel(nextModel);
       const nextRolling = readRollingConfigFromModel(nextModel);
       const nextSampling = readSamplingConfigFromModel(nextModel);
-      setCustomDsl(readCustomDslFromModel(nextModel));
-      setCarbonLibrary(readCarbonLibraryFromModel(nextModel));
+      setModelSettings(readModelSettings(nextModel));
       setMaxSnapshots(snapshotMax);
       setSnapshotEnd(snapshotMax);
       setSnapshotStart(RUN_WINDOW.initialSnapshotStart);
@@ -103,33 +98,7 @@ export function useModelRestore({
         constraints,
         // A scenario-less load resets the mode configs to their defaults (omitted
         // here); an in-place refresh of the SAME model keeps the live ones.
-        ...(keepRunModes ? {
-          stochasticConfig,
-          securityConstrainedConfig: sclopfConfig,
-          reserveConfig,
-          dayAheadConfig,
-          retirementConfig,
-          capacityMarketConfig,
-          procurementConfig,
-          outageMcConfig,
-          correlatedSamplingConfig,
-          rampConfig,
-          elccConfig,
-          convergenceConfig,
-          lmpDecompositionConfig,
-          powerFlowConfig,
-          marketSimConfig,
-          contingencyConfig,
-          mgaConfig,
-          merchantConfig,
-          bidStrategyConfig,
-          assetSwapConfig,
-          essConfig,
-          ppaConfig,
-          demandResponseConfig,
-          ownerColumn,
-          financeConfig,
-        } : {}),
+        ...(keepRunModes ? { ...modes, ownerColumn } : {}),
       });
       const fallbackScenarioCatalog: ScenarioCatalog = {
         activeScenarioId: fallbackBase.id,
@@ -159,11 +128,9 @@ export function useModelRestore({
     };
     return { filename: builtFilename, scenarioName: activeImportedScenario?.label ?? '', apply };
   }, [
-    settings.discountRate, settings.enableLoadShedding, settings.loadSheddingCost, setCustomDsl, setCarbonLibrary, setMaxSnapshots, setSnapshotEnd,
+    settings.discountRate, settings.enableLoadShedding, settings.loadSheddingCost, setModelSettings, setMaxSnapshots, setSnapshotEnd,
     setSnapshotStart, setResults, setResultsModel, setHydratedRunSeries, setValidateResult, snapshotWeight, carbonPrice, carbonPriceSchedule, forceLp,
-    constraints, stochasticConfig, sclopfConfig, dayAheadConfig, retirementConfig, capacityMarketConfig, procurementConfig, reserveConfig, outageMcConfig,
-    correlatedSamplingConfig, rampConfig, elccConfig, convergenceConfig, lmpDecompositionConfig, powerFlowConfig, marketSimConfig, contingencyConfig,
-    mgaConfig, merchantConfig, bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig, demandResponseConfig, ownerColumn, financeConfig,
+    constraints, modes, ownerColumn,
     loadedScenarioLabelRef, setScenarioCatalog, setFilename, projectNameRef, setChartSections, setAnalyticsFocus, applyScenarioConfigs, setPathwayConfig,
     setRollingConfig, setSamplingConfig,
   ]);
@@ -182,9 +149,8 @@ export function useModelRestore({
       loadedScenarioLabelRef.current = nextCatalog.scenarios.find((s) => s.id === nextCatalog.activeScenarioId)?.label?.trim() ?? null;
       setScenarioCatalog(nextCatalog);
     }
-    setCustomDsl(readCustomDslFromModel(saved));
-    setCarbonLibrary(readCarbonLibraryFromModel(saved));
-  }, [setMaxSnapshots, setSnapshotEnd, setSnapshotStart, loadedScenarioLabelRef, setScenarioCatalog, setCustomDsl, setCarbonLibrary]);
+    setModelSettings(readModelSettings(saved));
+  }, [setMaxSnapshots, setSnapshotEnd, setSnapshotStart, loadedScenarioLabelRef, setScenarioCatalog, setModelSettings]);
 
   const applyControls = useCallback<ModelRestore['applyControls']>((controls, { modelSnapshots, withWindow }) => {
     setCarbonPrice(controls.carbonPrice);

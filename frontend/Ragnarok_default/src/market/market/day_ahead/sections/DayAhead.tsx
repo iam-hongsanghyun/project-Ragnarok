@@ -4,7 +4,7 @@
 import React from 'react';
 import { DayAheadConfig, RollingHorizonConfig } from 'app/types';
 import { OptionalNumber } from 'app/components/OptionalNumber';
-import { defaultDayAheadConfig } from 'app/run_settings/logic/scenarios';
+import { defaultDayAheadConfig } from 'market/market/day_ahead/logic/settings';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 export interface DayAheadSectionProps {

@@ -5,7 +5,7 @@ import React from 'react';
 import { OutageMcConfig } from 'app/types';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultOutageMcConfig } from 'app/run_settings/logic/scenarios';
+import { defaultOutageMcConfig } from 'results/analysis/reliability/logic/settings';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 /** What a field that is left empty stands for. */

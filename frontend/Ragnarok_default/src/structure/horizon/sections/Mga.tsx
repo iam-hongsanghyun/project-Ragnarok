@@ -25,7 +25,7 @@ export interface MgaSectionProps {
   rollingConfig: RollingHorizonConfig;
   stochasticConfig: StochasticConfig;
   samplingConfig: SamplingConfig;
-  sclopfConfig: SecurityConstrainedConfig;
+  securityConstrainedConfig: SecurityConstrainedConfig;
   powerFlowConfig: PowerFlowConfig;
   contingencyConfig: ContingencyConfig;
 }
@@ -35,10 +35,10 @@ export function MgaSection(props: MgaSectionProps) {
   const blockReason =
     props.rollingConfig.enabled ? 'rolling horizon' :
     props.stochasticConfig.enabled ? 'stochastic mode' :
-    props.sclopfConfig.enabled ? 'security-constrained (SCLOPF)' :
+    props.securityConstrainedConfig?.enabled ? 'security-constrained (SCLOPF)' :
     props.samplingConfig.enabled ? 'sampled snapshot blocks' :
-    props.powerFlowConfig.enabled ? 'power flow' :
-    props.contingencyConfig.enabled ? 'N-1 contingency' : '';
+    props.powerFlowConfig?.enabled ? 'power flow' :
+    props.contingencyConfig?.enabled ? 'N-1 contingency' : '';
   const blocked = blockReason !== '';
 
   const set = (patch: Partial<MgaConfig>) =>

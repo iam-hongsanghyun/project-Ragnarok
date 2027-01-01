@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppSettings } from 'app/project_settings/logic/types';
-import { readCustomDslFromModel } from 'market/policy/constraints/logic/custom';
 import { defaultPathwayConfig } from 'app/run_settings/logic/pathway';
 import { defaultRollingConfig } from 'app/run_settings/logic/rolling';
 import { defaultSamplingConfig } from 'app/run_settings/logic/sampling';
@@ -9,16 +8,10 @@ import { ScenarioCatalog, ScenarioPreset, WorkbookModel } from 'app/types';
 import { snapshotMaxFromWorkbook } from 'app/utils/helpers';
 import { useDialog } from 'app/components/Dialog';
 import { useToast } from 'app/components/Toast';
-import { readCarbonLibraryFromModel } from 'market/policy/carbon/carbon_pricing/logic/carbonLibrary';
 import { filenameForScenario } from './logic/scenarioFilename';
-import {
-  buildScenarioPreset, defaultAssetSwapConfig, defaultBidStrategyConfig, defaultContingencyConfig, defaultConvergenceConfig,
-  defaultCorrelatedSamplingConfig, defaultDemandResponseConfig, defaultElccConfig, defaultEssConfig, defaultFinanceConfig,
-  defaultLmpDecompositionConfig, defaultMerchantConfig, defaultMgaConfig, defaultOutageMcConfig, defaultPowerFlowConfig, defaultPpaConfig,
-  defaultRampConfig, defaultCapacityMarketConfig, defaultProcurementConfig, defaultDayAheadConfig, defaultReserveConfig, defaultScenarioCatalog, defaultSclopfConfig,
-  defaultStochasticConfig, readScenarioCatalogFromModel, defaultMarketSimConfig,
-} from './logic/scenarios';
-import { defaultRetirementConfig } from 'app/retirement/logic/config';
+import { takeBlocks } from './logic/blocks';
+import { readModelSettings } from './logic/modelSettings';
+import { buildScenarioPreset, defaultScenarioCatalog, readScenarioCatalogFromModel } from './logic/scenarios';
 import type { RunControls } from './useRunControls';
 import type { RunStart } from 'app/run_settings/logic/runChoice';
 
@@ -32,7 +25,7 @@ export function useScenarios({
 }) {
   const { showToast } = useToast();
   const { prompt: promptDialog } = useDialog();
-  const { maxSnapshots, setCustomDsl, setCarbonLibrary, captureCurrentScenario, captureChoice, applyChoice, applyScenarioConfigs } = runControls;
+  const { maxSnapshots, setModelSettings, captureCurrentScenario, captureChoice, applyChoice, applyScenarioConfigs } = runControls;
 
   const [scenarioCatalog, setScenarioCatalog] = useState<ScenarioCatalog>(() => defaultScenarioCatalog({
     snapshotStart: RUN_WINDOW.initialSnapshotStart,
@@ -47,31 +40,8 @@ export function useScenarios({
     pathwayConfig: defaultPathwayConfig(),
     rollingConfig: defaultRollingConfig(),
     samplingConfig: defaultSamplingConfig(),
-    stochasticConfig: defaultStochasticConfig(),
-    securityConstrainedConfig: defaultSclopfConfig(),
-    reserveConfig: defaultReserveConfig(),
-    dayAheadConfig: defaultDayAheadConfig(),
-    retirementConfig: defaultRetirementConfig(),
-    capacityMarketConfig: defaultCapacityMarketConfig(),
-    procurementConfig: defaultProcurementConfig(),
-    outageMcConfig: defaultOutageMcConfig(),
-    correlatedSamplingConfig: defaultCorrelatedSamplingConfig(),
-    rampConfig: defaultRampConfig(),
-    elccConfig: defaultElccConfig(),
-    convergenceConfig: defaultConvergenceConfig(),
-    lmpDecompositionConfig: defaultLmpDecompositionConfig(),
-    powerFlowConfig: defaultPowerFlowConfig(),
-    marketSimConfig: defaultMarketSimConfig(),
-    contingencyConfig: defaultContingencyConfig(),
-    mgaConfig: defaultMgaConfig(),
-    merchantConfig: defaultMerchantConfig(),
-    bidStrategyConfig: defaultBidStrategyConfig(),
-    assetSwapConfig: defaultAssetSwapConfig(),
-    essConfig: defaultEssConfig(),
-    ppaConfig: defaultPpaConfig(),
-    demandResponseConfig: defaultDemandResponseConfig(),
+    ...takeBlocks({}),
     ownerColumn: 'owner',
-    financeConfig: defaultFinanceConfig(),
     constraints: DEFAULT_CONSTRAINTS,
   }));
 
@@ -126,14 +96,13 @@ export function useScenarios({
   // run-mode configs. Without it they kept describing the previous project and
   // the next export/scenario edit would write the old ones into the new model.
   const applyProjectConfigFromModel = useCallback((source: WorkbookModel) => {
-    setCustomDsl(readCustomDslFromModel(source));
-    setCarbonLibrary(readCarbonLibraryFromModel(source));
+    setModelSettings(readModelSettings(source));
     const catalog = readScenarioCatalogFromModel(source);
     if (catalog.scenarios.length === 0) return;
     setScenarioCatalog(catalog);
     const active = catalog.scenarios.find((row) => row.id === catalog.activeScenarioId) ?? catalog.scenarios[0];
     applyScenarioConfigs(active, snapshotMaxFromWorkbook(source.snapshots));
-  }, [applyScenarioConfigs, setCarbonLibrary, setCustomDsl]);
+  }, [applyScenarioConfigs, setModelSettings]);
 
   const handleSelectScenario = (scenarioId: string) => {
     const scenario = scenarioCatalog.scenarios.find((row) => row.id === scenarioId);

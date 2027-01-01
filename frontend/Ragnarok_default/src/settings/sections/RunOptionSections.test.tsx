@@ -137,14 +137,14 @@ describe('SclopfSection branch outages', () => {
 
   it('keeps the secured branches when toggling the mode and states the coverage', async () => {
     const onChange = jest.fn<(v: SecurityConstrainedConfig) => void>();
-    mounted = await mount(<SclopfSection {...base} sclopfConfig={{ enabled: true, branchOutages: ['L1', 'Transformer:T1'] }} onSclopfConfigChange={onChange} />);
+    mounted = await mount(<SclopfSection {...base} securityConstrainedConfig={{ enabled: true, branchOutages: ['L1', 'Transformer:T1'] }} onSecurityConstrainedConfigChange={onChange} />);
     expect(mounted.container.textContent).toContain('2 of 3 branch(es) secured.');
     await click(button(mounted.container, 'Off'));
     expect(onChange).toHaveBeenLastCalledWith({ enabled: false, branchOutages: ['L1', 'Transformer:T1'] });
   });
 
   it('says every branch is secured when none is picked', async () => {
-    mounted = await mount(<SclopfSection {...base} sclopfConfig={{ enabled: true }} onSclopfConfigChange={() => {}} />);
+    mounted = await mount(<SclopfSection {...base} securityConstrainedConfig={{ enabled: true }} onSecurityConstrainedConfigChange={() => {}} />);
     expect(mounted.container.textContent).toContain('Every one of the 3 passive branch(es) is secured.');
   });
 });
@@ -155,7 +155,7 @@ describe('MarketSimulationSection offers of single generators', () => {
     const off = { enabled: false };
     const props = {
       model: { generators: [{ name: 'coal' }, { name: 'gas' }] }, onMarketSimConfigChange: onChange, powerFlowConfig: off, rollingConfig: off,
-      stochasticConfig: off, pathwayConfig: off, samplingConfig: off, sclopfConfig: off,
+      stochasticConfig: off, pathwayConfig: off, samplingConfig: off, securityConstrainedConfig: off,
       marketSimConfig: { enabled: true, pricing: 'uniform', voll: 3000, chargeQuantile: 0.25, dischargeQuantile: 0.75, clearingModel: 'singleSided', demandElasticFraction: 0, demandWtp: 0, markups: { coal: 5 } },
     } as unknown as React.ComponentProps<typeof MarketSimulationSection>;
     mounted = await mount(<MarketSimulationSection {...props} />);

@@ -3,7 +3,7 @@ import React from 'react';
 import { CapacityMarketConfig, WorkbookModel } from 'app/types';
 import { OptionalNumber } from 'app/components/OptionalNumber';
 import { Choice } from 'app/retirement/sections/Retirement';
-import { defaultCapacityMarketConfig } from 'app/run_settings/logic/scenarios';
+import { defaultCapacityMarketConfig } from 'market/market/capacity/logic/settings';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 export interface CapacityMarketSectionProps {

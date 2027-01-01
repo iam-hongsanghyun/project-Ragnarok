@@ -9,7 +9,7 @@ import React, { useMemo, useState } from 'react';
 import type { AuctionConfig, ReserveConfig, WorkbookModel } from 'app/types';
 import { saveAuctionInputs, type AuctionList, type AuctionRow } from 'market/market/rules/api';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultAuctionConfig } from 'app/run_settings/logic/scenarios';
+import { defaultAuctionConfig } from 'market/market/rules/logic/settings';
 
 /** What a field that is left empty stands for. */
 const unset = defaultAuctionConfig();

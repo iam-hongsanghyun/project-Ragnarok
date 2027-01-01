@@ -20,7 +20,7 @@ import { stringValue } from 'app/utils/helpers';
 import { SearchableSelect } from 'app/components/SearchableSelect';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultAssetSwapConfig } from 'app/run_settings/logic/scenarios';
+import { defaultAssetSwapConfig } from 'results/analysis/company/logic/settings';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 /** What a field that is left empty stands for. */
@@ -33,7 +33,7 @@ export interface AssetSwapSectionProps {
   model: WorkbookModel;
   rollingConfig: RollingHorizonConfig;
   stochasticConfig: StochasticConfig;
-  sclopfConfig: SecurityConstrainedConfig;
+  securityConstrainedConfig: SecurityConstrainedConfig;
   powerFlowConfig: PowerFlowConfig;
   contingencyConfig: ContingencyConfig;
 }
@@ -63,10 +63,10 @@ export function AssetSwapSection(props: AssetSwapSectionProps) {
 
   const blockReason =
     props.rollingConfig.enabled ? 'rolling horizon' :
-    props.stochasticConfig.enabled ? 'stochastic mode' :
-    props.sclopfConfig.enabled ? 'security-constrained (SCLOPF)' :
-    props.powerFlowConfig.enabled ? 'power flow' :
-    props.contingencyConfig.enabled ? 'N-1 contingency' : '';
+    props.stochasticConfig?.enabled ? 'stochastic mode' :
+    props.securityConstrainedConfig?.enabled ? 'security-constrained (SCLOPF)' :
+    props.powerFlowConfig?.enabled ? 'power flow' :
+    props.contingencyConfig?.enabled ? 'N-1 contingency' : '';
   const blocked = blockReason !== '';
   const set = (patch: Partial<AssetSwapConfig>) => props.onAssetSwapConfigChange({ ...cfg, ...patch });
   const filters = cfg.removeFilters ?? [];

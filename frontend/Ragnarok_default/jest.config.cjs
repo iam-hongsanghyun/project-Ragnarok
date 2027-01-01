@@ -1,5 +1,7 @@
 /** Jest 29 configuration (replaces CRA react-scripts test) using ts-jest (isolatedModules). */
 module.exports = {
+  // The first test that asks the register for what the functions offer loads their files too; with an empty cache that is more than the usual 5 s.
+  testTimeout: 30_000,
   testEnvironment: 'jsdom',
   testEnvironmentOptions: {
     customExportConditions: ['node', 'node-addons'],

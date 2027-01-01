@@ -48,6 +48,8 @@ def test_every_key_build_run_payload_sends_is_documented() -> None:
     scenario_keys = _object_keys(source, "const scenario = {")
     option_keys = _object_keys(source, "const options: Record<string, unknown> = {")
     option_keys += re.findall(r"^\s+options\.(\w+) = ", source, re.MULTILINE)
+    # The blocks that the functions state: each in the settings file of its folder.
+    option_keys += [key for path in SRC.rglob("logic/settings.ts") for key in re.findall(r"key: '(\w+Config)'", path.read_text("utf-8"))]
     assert len(option_keys) > 40 and "carbonPrice" in scenario_keys  # the parse found the objects
     keys = ref.top_level_keys()
     missing_scenario = sorted(set(scenario_keys) - set(keys["scenario"]))
@@ -141,26 +143,26 @@ _TS_DEFAULTS = {
     "pathwayConfig": ("app/run_settings/logic/pathway.ts", "defaultPathwayConfig"),
     "rollingConfig": ("app/run_settings/logic/rolling.ts", "defaultRollingConfig"),
     "samplingConfig": ("app/run_settings/logic/sampling.ts", "defaultSamplingConfig"),
-    "stochasticConfig": ("app/run_settings/logic/scenarios.ts", "defaultStochasticConfig"),
-    "securityConstrainedConfig": ("app/run_settings/logic/scenarios.ts", "defaultSclopfConfig"),
-    "reserveConfig": ("app/run_settings/logic/scenarios.ts", "defaultReserveConfig"),
-    "outageMcConfig": ("app/run_settings/logic/scenarios.ts", "defaultOutageMcConfig"),
-    "correlatedSamplingConfig": ("app/run_settings/logic/scenarios.ts", "defaultCorrelatedSamplingConfig"),
-    "rampConfig": ("app/run_settings/logic/scenarios.ts", "defaultRampConfig"),
-    "elccConfig": ("app/run_settings/logic/scenarios.ts", "defaultElccConfig"),
-    "convergenceConfig": ("app/run_settings/logic/scenarios.ts", "defaultConvergenceConfig"),
-    "lmpDecompositionConfig": ("app/run_settings/logic/scenarios.ts", "defaultLmpDecompositionConfig"),
-    "powerFlowConfig": ("app/run_settings/logic/scenarios.ts", "defaultPowerFlowConfig"),
-    "marketSimConfig": ("app/run_settings/logic/scenarios.ts", "defaultMarketSimConfig"),
-    "contingencyConfig": ("app/run_settings/logic/scenarios.ts", "defaultContingencyConfig"),
-    "mgaConfig": ("app/run_settings/logic/scenarios.ts", "defaultMgaConfig"),
-    "merchantConfig": ("app/run_settings/logic/scenarios.ts", "defaultMerchantConfig"),
-    "bidStrategyConfig": ("app/run_settings/logic/scenarios.ts", "defaultBidStrategyConfig"),
-    "assetSwapConfig": ("app/run_settings/logic/scenarios.ts", "defaultAssetSwapConfig"),
-    "essConfig": ("app/run_settings/logic/scenarios.ts", "defaultEssConfig"),
-    "ppaConfig": ("app/run_settings/logic/scenarios.ts", "defaultPpaConfig"),
-    "demandResponseConfig": ("app/run_settings/logic/scenarios.ts", "defaultDemandResponseConfig"),
-    "financeConfig": ("app/run_settings/logic/scenarios.ts", "defaultFinanceConfig"),
+    "stochasticConfig": ("structure/horizon/logic/settings.ts", "defaultStochasticConfig"),
+    "securityConstrainedConfig": ("component/network/security/logic/settings.ts", "defaultSclopfConfig"),
+    "reserveConfig": ("market/market/reserves/logic/settings.ts", "defaultReserveConfig"),
+    "outageMcConfig": ("results/analysis/reliability/logic/settings.ts", "defaultOutageMcConfig"),
+    "correlatedSamplingConfig": ("results/analysis/reliability/logic/settings.ts", "defaultCorrelatedSamplingConfig"),
+    "rampConfig": ("component/generation/plants/logic/settings.ts", "defaultRampConfig"),
+    "elccConfig": ("results/analysis/reliability/logic/settings.ts", "defaultElccConfig"),
+    "convergenceConfig": ("results/analysis/reliability/logic/settings.ts", "defaultConvergenceConfig"),
+    "lmpDecompositionConfig": ("results/analysis/prices/logic/settings.ts", "defaultLmpDecompositionConfig"),
+    "powerFlowConfig": ("component/network/security/logic/settings.ts", "defaultPowerFlowConfig"),
+    "marketSimConfig": ("market/market/rules/logic/settings.ts", "defaultMarketSimConfig"),
+    "contingencyConfig": ("component/network/security/logic/settings.ts", "defaultContingencyConfig"),
+    "mgaConfig": ("structure/horizon/logic/settings.ts", "defaultMgaConfig"),
+    "merchantConfig": ("results/analysis/bidding/logic/settings.ts", "defaultMerchantConfig"),
+    "bidStrategyConfig": ("results/analysis/bidding/logic/settings.ts", "defaultBidStrategyConfig"),
+    "assetSwapConfig": ("results/analysis/company/logic/settings.ts", "defaultAssetSwapConfig"),
+    "essConfig": ("results/analysis/company/logic/settings.ts", "defaultEssConfig"),
+    "ppaConfig": ("results/analysis/contracts/logic/settings.ts", "defaultPpaConfig"),
+    "demandResponseConfig": ("component/demand/flexible/logic/settings.ts", "defaultDemandResponseConfig"),
+    "financeConfig": ("results/analysis/company/logic/settings.ts", "defaultFinanceConfig"),
 }
 
 

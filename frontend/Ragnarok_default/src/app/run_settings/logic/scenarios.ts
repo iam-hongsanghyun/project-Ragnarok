@@ -1,46 +1,21 @@
-import {
-  CapacityMarketConfig,
-  ProcurementConfig,
-  DayAheadConfig,
-  RetirementConfig,
+import type {
   CarbonPriceScheduleEntry,
-  ContingencyConfig,
-  AssetSwapConfig,
-  BidStrategyConfig,
-  ConvergenceConfig,
-  CorrelatedSamplingConfig,
   CustomConstraint,
-  ElccConfig,
-  EssConfig,
-  PpaConfig,
-  DemandResponseConfig,
-  FinanceConfig,
   GridRow,
-  LmpDecompositionConfig,
-  MgaConfig,
-  MerchantConfig,
   ModelOverride,
-  OutageMcConfig,
   PathwayConfig,
-  AuctionConfig,
-  MarketSimConfig,
-  PowerFlowConfig,
   Primitive,
-  RampConfig,
-  ReserveConfig,
   RollingHorizonConfig,
   SamplingConfig,
   ScenarioCatalog,
   ScenarioPreset,
-  SecurityConstrainedConfig,
-  StochasticConfig,
   WorkbookModel,
 } from 'app/types';
+import { SCENARIO_SHEET } from 'app/workbook/sheetNames';
+import { takeBlocks, type RunBlockConfigs } from './blocks';
 import { defaultPathwayConfig } from './pathway';
 import { defaultRollingConfig, normalizeRollingConfig } from './rolling';
 import { cloneSamplingConfig, defaultSamplingConfig } from './sampling';
-import { SCENARIO_SHEET } from 'app/workbook/sheetNames';
-import { defaultRetirementConfig } from 'app/retirement/logic/config';
 
 function primitiveBoolean(value: Primitive, fallback: boolean): boolean {
   if (typeof value === 'boolean') return value;
@@ -81,271 +56,8 @@ function cloneConstraints(constraints: CustomConstraint[]): CustomConstraint[] {
   return constraints.map((row) => ({ ...row }));
 }
 
-export function defaultStochasticConfig(): StochasticConfig {
-  return { enabled: false, scenarios: [] };
-}
-
-export function defaultSclopfConfig(): SecurityConstrainedConfig {
-  return { enabled: false };
-}
-
-export function defaultReserveConfig(): ReserveConfig {
-  return { enabled: false, requirementType: 'fraction', fraction: null, providers: 'all', reserveCost: 0 };
-}
-
-export function defaultProcurementConfig(): ProcurementConfig {
-  return { enabled: false };
-}
-
-/** The numbers are blank: a run asks for them, because none of them has a usual value. */
-export function defaultCapacityMarketConfig(): CapacityMarketConfig {
-  return { enabled: false, mode: 'clearing', requirement: 'peak', marginPct: null, requirementMw: null, shortfallPrice: null, payment: null, credits: [] };
-}
-
-function cloneRetirementConfig(config?: Partial<RetirementConfig>): RetirementConfig {
-  return { ...defaultRetirementConfig(), ...config, rules: (config?.rules ?? []).map((r) => ({ ...r, values: [...(r.values ?? [])] })) };
-}
-
-function cloneCapacityMarketConfig(config?: Partial<CapacityMarketConfig>): CapacityMarketConfig {
-  return { ...defaultCapacityMarketConfig(), ...config, credits: (config?.credits ?? []).map((r) => ({ ...r })) };
-}
-
-/** Mirrors backend/run/engine/day_ahead_config.py DEFAULTS. */
-export function defaultDayAheadConfig(): DayAheadConfig {
-  return {
-    enabled: false,
-    intervalHours: null,
-    lookaheadHours: null,
-    loadErrorPct: 0,
-    windErrorPct: 0,
-    solarErrorPct: 0,
-    errorPersistence: null,
-    errorCorrelation: null,
-    seed: 1,
-    knownHours: 0,
-    slowMinUpHours: 4,
-    reserveHeldPct: 0,
-    storageBandPct: 25,
-    outages: 'known',
-    pricing: true,
-  };
-}
-
-export function defaultOutageMcConfig(): OutageMcConfig {
-  return {
-    enabled: false,
-    nMembers: 200,
-    seed: 42,
-    forcedOutageRate: null,
-    mttrHours: null,
-    includeRenewableEnsemble: false,
-    physicalRiskUplift: false,
-    physicalRiskSessionId: '',
-  };
-}
-
-export function defaultCorrelatedSamplingConfig(): CorrelatedSamplingConfig {
-  return {
-    enabled: false,
-    nMembers: 200,
-    seed: 42,
-    loadSensitivity: null,
-    renewableSensitivity: null,
-    inflowSensitivity: null,
-    loadStd: null,
-    renewableStd: null,
-    inflowStd: null,
-  };
-}
-
-export function defaultRampConfig(): RampConfig {
-  return { enabled: false, rampLimitUp: null, rampLimitDown: null, appliesTo: 'all' };
-}
-
-export function defaultElccConfig(): ElccConfig {
-  return {
-    enabled: false,
-    nMembers: 200,
-    seed: 42,
-    forcedOutageRate: null,
-    mttrHours: null,
-    carriers: [],
-  };
-}
-
-export function defaultConvergenceConfig(): ConvergenceConfig {
-  return {
-    enabled: false,
-    targetMetric: 'eue',
-    tolerance: 0.05,
-    batchSize: 50,
-    maxMembers: 2000,
-    seed: 42,
-    forcedOutageRate: null,
-    mttrHours: null,
-    maintenanceEnabled: false,
-    maintenanceWeeks: null,
-    maintenanceCarriers: [],
-  };
-}
-
-export function defaultLmpDecompositionConfig(): LmpDecompositionConfig {
-  return { enabled: false, referenceMode: 'load-weighted', referenceBus: '' };
-}
-
-export function defaultPowerFlowConfig(): PowerFlowConfig {
-  return { enabled: false, linear: false };
-}
-
-export function defaultAuctionConfig(): AuctionConfig {
-  return defaultMarketSimConfig().auction as AuctionConfig;
-}
-
-export function defaultMarketSimConfig(): MarketSimConfig {
-  return {
-    enabled: false, pricing: 'uniform', voll: null, chargeQuantile: null, dischargeQuantile: null,
-    clearingModel: 'singleSided', demandElasticFraction: null, demandWtp: null, demandBids: [],
-    engine: 'stack', auction: {
-      network: 'single', zoneColumn: 'zone', zoneLimits: 'lines', hours: 24, unitCommitment: false, ramps: false,
-      storage: 'rule', blockLoss: 'mark', makeWhole: false, mipGap: 0.0001,
-    },
-  };
-}
-
-export function defaultContingencyConfig(): ContingencyConfig {
-  return { enabled: false };
-}
-
-export function defaultMgaConfig(): MgaConfig {
-  return { enabled: false, slack: null, carriers: [] };
-}
-
-export function defaultMerchantConfig(): MerchantConfig {
-  return { enabled: false, owner: '', priceSource: '', flatPrice: null };
-}
-
-export function defaultBidStrategyConfig(): BidStrategyConfig {
-  return { enabled: false, mode: 'fixed', owner: '', markupType: 'percent', markup: null, maxMarkup: null, steps: 8 };
-}
-
-export function defaultAssetSwapConfig(): AssetSwapConfig {
-  return { enabled: false, removeFilters: [], addCarrier: '', addCapitalCost: null, addMarginalCost: null, replaceRatio: 1, sizeReplacement: false, addStorageMW: 0, addStorageHours: null, addStorageCapexPerMW: null };
-}
-
-export function defaultEssConfig(): EssConfig {
-  return { enabled: false, bus: '', maxHours: null, capitalCostPerMW: null, minSizeMW: null, maxSizeMW: null, steps: 6, roundTripEfficiency: 1 };
-}
-
-export function defaultPpaConfig(): PpaConfig {
-  return { enabled: false, owner: '', volumeType: 'generation', flatMW: null, strikePrice: null };
-}
-
-export function defaultDemandResponseConfig(): DemandResponseConfig {
-  return { enabled: false, loads: [], shiftFraction: null, maxShiftHours: null, elasticEnabled: false, elasticFraction: null, wtpMax: null, elasticTiers: 4 };
-}
-
 export function defaultOwnerColumn(): string {
   return 'owner';
-}
-
-export function defaultFinanceConfig(): FinanceConfig {
-  return { gearing: 0, interestRate: null, tenorYears: null };
-}
-
-function cloneStochasticConfig(config: StochasticConfig): StochasticConfig {
-  return {
-    ...config,
-    scenarios: (config.scenarios ?? []).map((s) => ({
-      ...s,
-      overrides: (s.overrides ?? []).map((o) => ({ ...o })),
-    })),
-  };
-}
-
-function cloneSclopfConfig(config: SecurityConstrainedConfig): SecurityConstrainedConfig {
-  return { ...config };
-}
-
-function cloneReserveConfig(config: ReserveConfig): ReserveConfig {
-  return { ...cloneReserveRegions(config), ...(config.products?.length ? { products: config.products.map(cloneReserveRegions) } : {}) };
-}
-
-function cloneReserveRegions<T extends Pick<ReserveConfig, 'regions' | 'regionSharing'>>(product: T): T {
-  return {
-    ...product,
-    ...(product.regions ? { regions: product.regions.map((r) => ({ ...r })) } : {}),
-    ...(product.regionSharing ? { regionSharing: product.regionSharing.map((r) => ({ ...r })) } : {}),
-  };
-}
-
-function cloneOutageMcConfig(config: OutageMcConfig): OutageMcConfig {
-  return { ...config };
-}
-
-function cloneCorrelatedSamplingConfig(config: CorrelatedSamplingConfig): CorrelatedSamplingConfig {
-  return { ...config };
-}
-
-function cloneRampConfig(config: RampConfig): RampConfig {
-  return { ...config };
-}
-
-function cloneElccConfig(config: ElccConfig): ElccConfig {
-  return { ...config, carriers: [...(config.carriers ?? [])] };
-}
-
-function cloneConvergenceConfig(config: ConvergenceConfig): ConvergenceConfig {
-  return { ...config, maintenanceCarriers: [...(config.maintenanceCarriers ?? [])] };
-}
-
-function cloneLmpDecompositionConfig(config: LmpDecompositionConfig): LmpDecompositionConfig {
-  return { ...config };
-}
-
-function clonePowerFlowConfig(config: PowerFlowConfig): PowerFlowConfig {
-  return { ...config };
-}
-
-function cloneMarketSimConfig(config: MarketSimConfig): MarketSimConfig {
-  // Merge over defaults so scenarios saved before the clearing-model fields
-  // existed pick them up rather than carrying undefined.
-  return { ...defaultMarketSimConfig(), ...config, auction: { ...defaultAuctionConfig(), ...config.auction } };
-}
-
-function cloneContingencyConfig(config: ContingencyConfig): ContingencyConfig {
-  return { ...config };
-}
-
-function cloneMgaConfig(config: MgaConfig): MgaConfig {
-  return { ...config, carriers: [...(config.carriers ?? [])] };
-}
-
-function cloneMerchantConfig(config: MerchantConfig): MerchantConfig {
-  return { ...config, priceSeries: config.priceSeries ? [...config.priceSeries] : undefined };
-}
-
-function cloneBidStrategyConfig(config: BidStrategyConfig): BidStrategyConfig {
-  return { ...config };
-}
-
-function cloneAssetSwapConfig(config: AssetSwapConfig): AssetSwapConfig {
-  return { ...config, removeFilters: (config.removeFilters ?? []).map((f) => ({ ...f, values: [...(f.values ?? [])] })) };
-}
-
-function cloneEssConfig(config: EssConfig): EssConfig {
-  return { ...config };
-}
-
-function clonePpaConfig(config: PpaConfig): PpaConfig {
-  return { ...config };
-}
-
-function cloneDemandResponseConfig(config: DemandResponseConfig): DemandResponseConfig {
-  return { ...config, loads: [...(config.loads ?? [])] };
-}
-
-function cloneFinanceConfig(config: FinanceConfig): FinanceConfig {
-  return { ...config };
 }
 
 function cloneSchedule(schedule: CarbonPriceScheduleEntry[]): CarbonPriceScheduleEntry[] {
@@ -377,37 +89,12 @@ export function buildScenarioPreset(input: {
   loadSheddingCost: number | null;
   pathwayConfig: PathwayConfig;
   rollingConfig: RollingHorizonConfig;
-  // Optional for backward compatibility — presets saved before these modes
-  // were captured default to disabled.
-  stochasticConfig?: StochasticConfig;
-  securityConstrainedConfig?: SecurityConstrainedConfig;
-  dayAheadConfig?: DayAheadConfig;
-  retirementConfig?: RetirementConfig;
-  capacityMarketConfig?: CapacityMarketConfig;
-  procurementConfig?: ProcurementConfig;
-  reserveConfig?: ReserveConfig;
-  outageMcConfig?: OutageMcConfig;
-  correlatedSamplingConfig?: CorrelatedSamplingConfig;
-  rampConfig?: RampConfig;
-  elccConfig?: ElccConfig;
-  convergenceConfig?: ConvergenceConfig;
-  lmpDecompositionConfig?: LmpDecompositionConfig;
-  powerFlowConfig?: PowerFlowConfig;
-  marketSimConfig?: MarketSimConfig;
-  contingencyConfig?: ContingencyConfig;
-  mgaConfig?: MgaConfig;
-  merchantConfig?: MerchantConfig;
-  bidStrategyConfig?: BidStrategyConfig;
-  assetSwapConfig?: AssetSwapConfig;
-  essConfig?: EssConfig;
-  ppaConfig?: PpaConfig;
-  demandResponseConfig?: DemandResponseConfig;
   ownerColumn?: string;
-  financeConfig?: FinanceConfig;
   samplingConfig?: SamplingConfig;
   constraints: CustomConstraint[];
   modelOverrides?: ModelOverride[];
-}): ScenarioPreset {
+  // A mode that is not stated (saved before it existed) has the values of its function.
+} & Partial<RunBlockConfigs>): ScenarioPreset {
   return {
     id: input.id ?? createScenarioId(),
     label: input.label?.trim() || 'Scenario',
@@ -423,31 +110,8 @@ export function buildScenarioPreset(input: {
     loadSheddingCost: input.loadSheddingCost,
     pathwayConfig: clonePathwayConfig(input.pathwayConfig),
     rollingConfig: cloneRollingConfig(input.rollingConfig),
-    stochasticConfig: cloneStochasticConfig(input.stochasticConfig ?? defaultStochasticConfig()),
-    securityConstrainedConfig: cloneSclopfConfig(input.securityConstrainedConfig ?? defaultSclopfConfig()),
-    reserveConfig: cloneReserveConfig(input.reserveConfig ?? defaultReserveConfig()),
-    dayAheadConfig: { ...defaultDayAheadConfig(), ...input.dayAheadConfig },
-    retirementConfig: cloneRetirementConfig(input.retirementConfig),
-    capacityMarketConfig: cloneCapacityMarketConfig(input.capacityMarketConfig),
-    procurementConfig: { ...defaultProcurementConfig(), ...input.procurementConfig },
-    outageMcConfig: cloneOutageMcConfig(input.outageMcConfig ?? defaultOutageMcConfig()),
-    correlatedSamplingConfig: cloneCorrelatedSamplingConfig(input.correlatedSamplingConfig ?? defaultCorrelatedSamplingConfig()),
-    rampConfig: cloneRampConfig(input.rampConfig ?? defaultRampConfig()),
-    elccConfig: cloneElccConfig(input.elccConfig ?? defaultElccConfig()),
-    convergenceConfig: cloneConvergenceConfig(input.convergenceConfig ?? defaultConvergenceConfig()),
-    lmpDecompositionConfig: cloneLmpDecompositionConfig(input.lmpDecompositionConfig ?? defaultLmpDecompositionConfig()),
-    powerFlowConfig: clonePowerFlowConfig(input.powerFlowConfig ?? defaultPowerFlowConfig()),
-    marketSimConfig: cloneMarketSimConfig(input.marketSimConfig ?? defaultMarketSimConfig()),
-    contingencyConfig: cloneContingencyConfig(input.contingencyConfig ?? defaultContingencyConfig()),
-    mgaConfig: cloneMgaConfig(input.mgaConfig ?? defaultMgaConfig()),
-    merchantConfig: cloneMerchantConfig(input.merchantConfig ?? defaultMerchantConfig()),
-    bidStrategyConfig: cloneBidStrategyConfig(input.bidStrategyConfig ?? defaultBidStrategyConfig()),
-    assetSwapConfig: cloneAssetSwapConfig(input.assetSwapConfig ?? defaultAssetSwapConfig()),
-    essConfig: cloneEssConfig(input.essConfig ?? defaultEssConfig()),
-    ppaConfig: clonePpaConfig(input.ppaConfig ?? defaultPpaConfig()),
-    demandResponseConfig: cloneDemandResponseConfig(input.demandResponseConfig ?? defaultDemandResponseConfig()),
+    ...takeBlocks(input),
     ownerColumn: (input.ownerColumn ?? defaultOwnerColumn()) || defaultOwnerColumn(),
-    financeConfig: cloneFinanceConfig(input.financeConfig ?? defaultFinanceConfig()),
     samplingConfig: cloneSamplingConfig(input.samplingConfig ?? defaultSamplingConfig()),
     constraints: cloneConstraints(input.constraints),
     modelOverrides: cloneModelOverrides(input.modelOverrides),
@@ -484,31 +148,8 @@ function normalizeScenarioCatalog(catalog: ScenarioCatalog): ScenarioCatalog {
       carbonPriceSchedule: cloneSchedule(scenario.carbonPriceSchedule ?? []),
       pathwayConfig: clonePathwayConfig(scenario.pathwayConfig ?? defaultPathwayConfig()),
       rollingConfig: cloneRollingConfig(scenario.rollingConfig ?? defaultRollingConfig()),
-      stochasticConfig: cloneStochasticConfig(scenario.stochasticConfig ?? defaultStochasticConfig()),
-      securityConstrainedConfig: cloneSclopfConfig(scenario.securityConstrainedConfig ?? defaultSclopfConfig()),
-      reserveConfig: cloneReserveConfig(scenario.reserveConfig ?? defaultReserveConfig()),
-      dayAheadConfig: { ...defaultDayAheadConfig(), ...scenario.dayAheadConfig },
-      retirementConfig: cloneRetirementConfig(scenario.retirementConfig),
-      capacityMarketConfig: cloneCapacityMarketConfig(scenario.capacityMarketConfig),
-      procurementConfig: { ...defaultProcurementConfig(), ...scenario.procurementConfig },
-      outageMcConfig: cloneOutageMcConfig(scenario.outageMcConfig ?? defaultOutageMcConfig()),
-      correlatedSamplingConfig: cloneCorrelatedSamplingConfig(scenario.correlatedSamplingConfig ?? defaultCorrelatedSamplingConfig()),
-      rampConfig: cloneRampConfig(scenario.rampConfig ?? defaultRampConfig()),
-      elccConfig: cloneElccConfig(scenario.elccConfig ?? defaultElccConfig()),
-      convergenceConfig: cloneConvergenceConfig(scenario.convergenceConfig ?? defaultConvergenceConfig()),
-      lmpDecompositionConfig: cloneLmpDecompositionConfig(scenario.lmpDecompositionConfig ?? defaultLmpDecompositionConfig()),
-      powerFlowConfig: clonePowerFlowConfig(scenario.powerFlowConfig ?? defaultPowerFlowConfig()),
-      marketSimConfig: cloneMarketSimConfig(scenario.marketSimConfig ?? defaultMarketSimConfig()),
-      contingencyConfig: cloneContingencyConfig(scenario.contingencyConfig ?? defaultContingencyConfig()),
-      mgaConfig: cloneMgaConfig(scenario.mgaConfig ?? defaultMgaConfig()),
-      merchantConfig: cloneMerchantConfig(scenario.merchantConfig ?? defaultMerchantConfig()),
-      bidStrategyConfig: cloneBidStrategyConfig(scenario.bidStrategyConfig ?? defaultBidStrategyConfig()),
-      assetSwapConfig: cloneAssetSwapConfig(scenario.assetSwapConfig ?? defaultAssetSwapConfig()),
-      essConfig: cloneEssConfig(scenario.essConfig ?? defaultEssConfig()),
-      ppaConfig: clonePpaConfig(scenario.ppaConfig ?? defaultPpaConfig()),
-      demandResponseConfig: cloneDemandResponseConfig(scenario.demandResponseConfig ?? defaultDemandResponseConfig()),
+      ...takeBlocks(scenario),
       ownerColumn: (scenario.ownerColumn ?? defaultOwnerColumn()) || defaultOwnerColumn(),
-      financeConfig: cloneFinanceConfig(scenario.financeConfig ?? defaultFinanceConfig()),
       samplingConfig: cloneSamplingConfig(scenario.samplingConfig ?? defaultSamplingConfig()),
       constraints: cloneConstraints(scenario.constraints ?? []),
       modelOverrides: cloneModelOverrides(scenario.modelOverrides),
@@ -543,31 +184,8 @@ export function readScenarioCatalogFromModel(model: WorkbookModel): ScenarioCata
         loadSheddingCost: primitiveNumber(payload.loadSheddingCost as Primitive, null),
         pathwayConfig: payload.pathwayConfig ?? defaultPathwayConfig(),
         rollingConfig: payload.rollingConfig ?? defaultRollingConfig(),
-        stochasticConfig: payload.stochasticConfig ?? defaultStochasticConfig(),
-        securityConstrainedConfig: payload.securityConstrainedConfig ?? defaultSclopfConfig(),
-        reserveConfig: payload.reserveConfig ?? defaultReserveConfig(),
-        dayAheadConfig: payload.dayAheadConfig ?? defaultDayAheadConfig(),
-        retirementConfig: payload.retirementConfig ?? defaultRetirementConfig(),
-        capacityMarketConfig: payload.capacityMarketConfig ?? defaultCapacityMarketConfig(),
-        procurementConfig: payload.procurementConfig ?? defaultProcurementConfig(),
-        outageMcConfig: payload.outageMcConfig ?? defaultOutageMcConfig(),
-        correlatedSamplingConfig: payload.correlatedSamplingConfig ?? defaultCorrelatedSamplingConfig(),
-        rampConfig: payload.rampConfig ?? defaultRampConfig(),
-        elccConfig: payload.elccConfig ?? defaultElccConfig(),
-        convergenceConfig: payload.convergenceConfig ?? defaultConvergenceConfig(),
-        lmpDecompositionConfig: payload.lmpDecompositionConfig ?? defaultLmpDecompositionConfig(),
-        powerFlowConfig: payload.powerFlowConfig ?? defaultPowerFlowConfig(),
-        marketSimConfig: payload.marketSimConfig ?? defaultMarketSimConfig(),
-        contingencyConfig: payload.contingencyConfig ?? defaultContingencyConfig(),
-        mgaConfig: payload.mgaConfig ?? defaultMgaConfig(),
-        merchantConfig: payload.merchantConfig ?? defaultMerchantConfig(),
-        bidStrategyConfig: payload.bidStrategyConfig ?? defaultBidStrategyConfig(),
-        assetSwapConfig: payload.assetSwapConfig ?? defaultAssetSwapConfig(),
-        essConfig: payload.essConfig ?? defaultEssConfig(),
-        ppaConfig: payload.ppaConfig ?? defaultPpaConfig(),
-        demandResponseConfig: payload.demandResponseConfig ?? defaultDemandResponseConfig(),
+        ...takeBlocks(payload),
         ownerColumn: payload.ownerColumn ?? payload.merchantConfig?.ownerColumn ?? defaultOwnerColumn(),
-        financeConfig: payload.financeConfig ?? defaultFinanceConfig(),
         samplingConfig: payload.samplingConfig ?? defaultSamplingConfig(),
         constraints: Array.isArray(payload.constraints) ? payload.constraints : [],
         modelOverrides: Array.isArray(payload.modelOverrides) ? payload.modelOverrides : [],
@@ -591,52 +209,8 @@ export function writeScenarioCatalogToModel(
   catalog: ScenarioCatalog,
 ): WorkbookModel {
   const normalized = normalizeScenarioCatalog(catalog);
-  const rows: GridRow[] = normalized.scenarios.map((scenario) => ({
-    id: scenario.id,
-    label: scenario.label,
-    active: scenario.id === normalized.activeScenarioId,
-    notes: scenario.notes,
-    json: JSON.stringify({
-      snapshotStart: scenario.snapshotStart,
-      snapshotEnd: scenario.snapshotEnd,
-      snapshotWeight: scenario.snapshotWeight,
-      carbonPrice: scenario.carbonPrice,
-      carbonPriceSchedule: scenario.carbonPriceSchedule,
-      discountRate: scenario.discountRate,
-      forceLp: scenario.forceLp,
-      enableLoadShedding: scenario.enableLoadShedding,
-      loadSheddingCost: scenario.loadSheddingCost,
-      pathwayConfig: scenario.pathwayConfig,
-      rollingConfig: scenario.rollingConfig,
-      stochasticConfig: scenario.stochasticConfig,
-      securityConstrainedConfig: scenario.securityConstrainedConfig,
-      reserveConfig: scenario.reserveConfig,
-      dayAheadConfig: scenario.dayAheadConfig,
-      retirementConfig: scenario.retirementConfig,
-      capacityMarketConfig: scenario.capacityMarketConfig,
-      procurementConfig: scenario.procurementConfig,
-      outageMcConfig: scenario.outageMcConfig,
-      correlatedSamplingConfig: scenario.correlatedSamplingConfig,
-      rampConfig: scenario.rampConfig,
-      elccConfig: scenario.elccConfig,
-      convergenceConfig: scenario.convergenceConfig,
-      lmpDecompositionConfig: scenario.lmpDecompositionConfig,
-      powerFlowConfig: scenario.powerFlowConfig,
-      marketSimConfig: scenario.marketSimConfig,
-      contingencyConfig: scenario.contingencyConfig,
-      mgaConfig: scenario.mgaConfig,
-      merchantConfig: scenario.merchantConfig,
-      bidStrategyConfig: scenario.bidStrategyConfig,
-      assetSwapConfig: scenario.assetSwapConfig,
-      essConfig: scenario.essConfig,
-      ppaConfig: scenario.ppaConfig,
-      demandResponseConfig: scenario.demandResponseConfig,
-      ownerColumn: scenario.ownerColumn,
-      financeConfig: scenario.financeConfig,
-      samplingConfig: scenario.samplingConfig,
-      constraints: scenario.constraints,
-      modelOverrides: scenario.modelOverrides,
-    }),
+  const rows: GridRow[] = normalized.scenarios.map(({ id, label, notes, ...settings }) => ({
+    id, label, active: id === normalized.activeScenarioId, notes, json: JSON.stringify(settings),
   }));
   return {
     ...model,

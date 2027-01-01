@@ -17,6 +17,7 @@
 import type { ConstraintSpec, ScenarioPreset } from 'app/types';
 import type { DateFormat, SolverType } from 'app/project_settings/logic/types';
 import type { AppSettings } from 'app/project_settings/logic/types';
+import { takeBlocks } from './blocks';
 import { getDefaultSelectedPeriod } from './pathway';
 import { normalizeRollingConfig } from './rolling';
 import { normalizeSamplingConfig } from './sampling';
@@ -88,31 +89,8 @@ export function buildRunPayload(
     },
     rollingConfig: normalizeRollingConfig(preset.rollingConfig),
     samplingConfig: normalizeSamplingConfig(preset.samplingConfig),
-    stochasticConfig: preset.stochasticConfig,
-    securityConstrainedConfig: preset.securityConstrainedConfig,
-    reserveConfig: preset.reserveConfig,
-    dayAheadConfig: preset.dayAheadConfig,
-    retirementConfig: preset.retirementConfig,
-    capacityMarketConfig: preset.capacityMarketConfig,
-    procurementConfig: preset.procurementConfig,
-    outageMcConfig: preset.outageMcConfig,
-    correlatedSamplingConfig: preset.correlatedSamplingConfig,
-    rampConfig: preset.rampConfig,
-    elccConfig: preset.elccConfig,
-    convergenceConfig: preset.convergenceConfig,
-    lmpDecompositionConfig: preset.lmpDecompositionConfig,
-    powerFlowConfig: preset.powerFlowConfig,
-    marketSimConfig: preset.marketSimConfig,
-    contingencyConfig: preset.contingencyConfig,
-    mgaConfig: preset.mgaConfig,
-    merchantConfig: preset.merchantConfig,
-    bidStrategyConfig: preset.bidStrategyConfig,
-    assetSwapConfig: preset.assetSwapConfig,
-    essConfig: preset.essConfig,
-    ppaConfig: preset.ppaConfig,
-    demandResponseConfig: preset.demandResponseConfig,
+    ...takeBlocks(preset),
     ownerColumn: preset.ownerColumn,
-    financeConfig: preset.financeConfig,
     carbonPriceSchedule: preset.carbonPriceSchedule,
   };
 

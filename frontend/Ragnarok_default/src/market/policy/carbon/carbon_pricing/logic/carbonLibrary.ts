@@ -58,6 +58,3 @@ export function writeCarbonLibraryToModel(
   return { ...model, [CARBON_LIBRARY_SHEET]: rows };
 }
 
-export function sameCarbonLibrary(a: CarbonScheduleProfile[], b: CarbonScheduleProfile[]): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}

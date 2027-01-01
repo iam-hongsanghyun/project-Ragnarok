@@ -31,9 +31,9 @@ export function MerchantSection(props: MerchantSectionProps) {
   const cfg = props.merchantConfig;
   const owners = props.merchantOwners;
   const blockReason =
-    props.stochasticConfig.enabled ? 'stochastic mode' :
-    props.powerFlowConfig.enabled ? 'power flow' :
-    props.contingencyConfig.enabled ? 'N-1 contingency' : '';
+    props.stochasticConfig?.enabled ? 'stochastic mode' :
+    props.powerFlowConfig?.enabled ? 'power flow' :
+    props.contingencyConfig?.enabled ? 'N-1 contingency' : '';
   const blocked = blockReason !== '';
 
   const set = (patch: Partial<MerchantConfig>) =>

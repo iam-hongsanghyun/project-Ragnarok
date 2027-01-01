@@ -4,7 +4,7 @@
 import React, { useState } from 'react';
 import { ConvergenceConfig } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultConvergenceConfig } from 'app/run_settings/logic/scenarios';
+import { defaultConvergenceConfig } from 'results/analysis/reliability/logic/settings';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 /** What a field that is left empty stands for. */

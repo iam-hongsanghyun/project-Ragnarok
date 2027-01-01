@@ -4,7 +4,7 @@
 import React, { useState } from 'react';
 import { CorrelatedSamplingConfig } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultCorrelatedSamplingConfig } from 'app/run_settings/logic/scenarios';
+import { defaultCorrelatedSamplingConfig } from 'results/analysis/reliability/logic/settings';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 /** What a field that is left empty stands for. */

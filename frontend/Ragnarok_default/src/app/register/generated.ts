@@ -64,6 +64,7 @@ import * as ev from 'component/demand/ev/offers';
 import * as flexible from 'component/demand/flexible/offers';
 import * as expansion_generation from 'component/generation/expansion/offers';
 import * as outages_generation from 'component/generation/outages/offers';
+import * as plants_generation from 'component/generation/plants/offers';
 import * as expansion_network from 'component/network/expansion/offers';
 import * as security from 'component/network/security/offers';
 import * as expansion_renewables from 'component/renewables/expansion/offers';
@@ -76,6 +77,7 @@ import * as fuel from 'market/market/fuel/offers';
 import * as reserves from 'market/market/reserves/offers';
 import * as rules from 'market/market/rules/offers';
 import * as carbon from 'market/policy/carbon/offers';
+import * as constraints from 'market/policy/constraints/offers';
 import * as limits from 'market/policy/limits/offers';
 import * as support from 'market/policy/support/offers';
 import * as procurement from 'market/procurement/offers';
@@ -98,6 +100,7 @@ export const OFFERS = {
   flexible,
   expansion_generation,
   outages_generation,
+  plants_generation,
   expansion_network,
   security,
   expansion_renewables,
@@ -110,6 +113,7 @@ export const OFFERS = {
   reserves,
   rules,
   carbon,
+  constraints,
   limits,
   support,
   procurement,

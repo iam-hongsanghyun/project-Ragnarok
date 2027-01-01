@@ -16,7 +16,7 @@ import {
   StochasticConfig,
 } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultBidStrategyConfig } from 'app/run_settings/logic/scenarios';
+import { defaultBidStrategyConfig } from 'results/analysis/bidding/logic/settings';
 
 /** What a field that is left empty stands for. */
 const unset = defaultBidStrategyConfig();
@@ -28,7 +28,7 @@ export interface BiddingSectionProps {
   ownerColumn: string;
   rollingConfig: RollingHorizonConfig;
   stochasticConfig: StochasticConfig;
-  sclopfConfig: SecurityConstrainedConfig;
+  securityConstrainedConfig: SecurityConstrainedConfig;
   powerFlowConfig: PowerFlowConfig;
   contingencyConfig: ContingencyConfig;
 }
@@ -38,10 +38,10 @@ export function BiddingSection(props: BiddingSectionProps) {
   const owners = props.merchantOwners;
   const blockReason =
     props.rollingConfig.enabled ? 'rolling horizon' :
-    props.stochasticConfig.enabled ? 'stochastic mode' :
-    props.sclopfConfig.enabled ? 'security-constrained (SCLOPF)' :
-    props.powerFlowConfig.enabled ? 'power flow' :
-    props.contingencyConfig.enabled ? 'N-1 contingency' : '';
+    props.stochasticConfig?.enabled ? 'stochastic mode' :
+    props.securityConstrainedConfig?.enabled ? 'security-constrained (SCLOPF)' :
+    props.powerFlowConfig?.enabled ? 'power flow' :
+    props.contingencyConfig?.enabled ? 'N-1 contingency' : '';
   const blocked = blockReason !== '';
   const set = (patch: Partial<BidStrategyConfig>) => props.onBidStrategyConfigChange({ ...cfg, ...patch });
 

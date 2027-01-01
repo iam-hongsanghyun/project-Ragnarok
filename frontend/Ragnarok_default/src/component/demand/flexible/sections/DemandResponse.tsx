@@ -12,7 +12,7 @@ import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { DemandResponseApply } from './DemandResponseApply';
 import { FlexDemand } from './FlexDemand';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultDemandResponseConfig } from 'app/run_settings/logic/scenarios';
+import { defaultDemandResponseConfig } from 'component/demand/flexible/logic/settings';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 /** The settings of a new project: only the number of steps has a value. */

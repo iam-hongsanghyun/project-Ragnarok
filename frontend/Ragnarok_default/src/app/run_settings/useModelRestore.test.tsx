@@ -18,6 +18,7 @@ import { createEmptyWorkbook } from 'app/workbook/workbook';
 import { writeCarbonLibraryToModel } from 'market/policy/carbon/carbon_pricing/logic/carbonLibrary';
 import { writeCustomDslToModel } from 'market/policy/constraints/logic/custom';
 import { useShownRun } from 'app/runs/useShownRun';
+import { runBlocks } from 'app/run_settings/logic/blocks';
 import { defaultPathwayConfig, writePathwayConfigToModel } from 'app/run_settings/logic/pathway';
 import { defaultRollingConfig, writeRollingConfigToModel } from 'app/run_settings/logic/rolling';
 import { defaultSamplingConfig, writeSamplingConfigToModel } from 'app/run_settings/logic/sampling';
@@ -39,23 +40,15 @@ jest.mock('app/components/Dialog', () => ({ useDialog: () => ({ alert: async () 
 jest.mock('app/components/Toast', () => ({ useToast: () => mockToast }));
 const mockToast = { showToast: () => undefined };
 
-/** Run controls that hold a mode of the next run: the state, and the same mode in a scenario. */
-const MODES = {
-  stochasticConfig: 'stochasticConfig', sclopfConfig: 'securityConstrainedConfig', reserveConfig: 'reserveConfig', dayAheadConfig: 'dayAheadConfig',
-  retirementConfig: 'retirementConfig', capacityMarketConfig: 'capacityMarketConfig', procurementConfig: 'procurementConfig', outageMcConfig: 'outageMcConfig',
-  correlatedSamplingConfig: 'correlatedSamplingConfig', rampConfig: 'rampConfig', elccConfig: 'elccConfig', convergenceConfig: 'convergenceConfig',
-  lmpDecompositionConfig: 'lmpDecompositionConfig', powerFlowConfig: 'powerFlowConfig', marketSimConfig: 'marketSimConfig',
-  contingencyConfig: 'contingencyConfig', mgaConfig: 'mgaConfig', merchantConfig: 'merchantConfig', bidStrategyConfig: 'bidStrategyConfig',
-  assetSwapConfig: 'assetSwapConfig', essConfig: 'essConfig', ppaConfig: 'ppaConfig', demandResponseConfig: 'demandResponseConfig',
-  financeConfig: 'financeConfig',
-} as const satisfies Record<string, keyof ScenarioPreset>;
+/** The blocks of run settings. */
+const MODES = runBlocks().map((b) => b.key);
 
 const constraint = (label: string) => ({ id: label, label, enabled: true, metric: 'co2_cap', value: 1, unit: '', carrier: '' }) as never;
 /** A scenario whose modes are all on or all off, with values of its own for everything else. */
 function scenario(label: string, on: boolean, n: number): ScenarioPreset {
   const horizon = { pathwayConfig: defaultPathwayConfig(), rollingConfig: { ...defaultRollingConfig(), enabled: on }, samplingConfig: { ...defaultSamplingConfig(), enabled: on } };
   const off = presets.defaultScenarioCatalog({ ...horizon, constraints: [], carbonPriceSchedule: [] } as never).scenarios[0];
-  const modes = Object.fromEntries(Object.values(MODES).map((key) => [key, { ...(off[key] as object), enabled: on }]));
+  const modes = Object.fromEntries(MODES.map((key) => [key, { ...(off[key] as object), enabled: on }]));
   return presets.buildScenarioPreset({
     ...modes, id: label, label, snapshotStart: n, snapshotEnd: n + 3, snapshotWeight: 1, carbonPrice: n * 10, carbonPriceSchedule: [{ year: 2030, price: n }],
     discountRate: n / 100, forceLp: on, enableLoadShedding: on, loadSheddingCost: n * 100, ownerColumn: `owner ${label}`, constraints: [constraint(label)],
@@ -124,8 +117,8 @@ async function start(): Promise<void> {
   await act(async () => { jest.advanceTimersByTime(2000); });
   await settle();
 }
-const modesOn = () => Object.fromEntries(Object.keys(MODES).map((key) => [key, (state[key] as { enabled?: boolean }).enabled === true])); // the finance settings have no switch of their own: here it only marks them
-const all = (on: boolean) => Object.fromEntries(Object.keys(MODES).map((key) => [key, on]));
+const modesOn = () => Object.fromEntries(MODES.map((key) => [key, (state.modes as Record<string, { enabled?: boolean }>)[key].enabled === true])); // the finance settings have no switch of their own: here it only marks them
+const all = (on: boolean) => Object.fromEntries(MODES.map((key) => [key, on]));
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -146,7 +139,7 @@ const open = async (model: WorkbookModel) => { await act(async () => { load.rese
 
 /** What every load of a model sets, in this order. The scenario brings the settings and every run mode. */
 const FROM_MODEL = [
-  'setCustomDsl', 'setCarbonLibrary', 'setMaxSnapshots', 'setSnapshotEnd', 'setSnapshotStart', 'setResults', 'setResultsModel', 'setHydratedRunSeries',
+  'setModelSettings', 'setMaxSnapshots', 'setSnapshotEnd', 'setSnapshotStart', 'setResults', 'setResultsModel', 'setHydratedRunSeries',
 ];
 const FROM_SCENARIO = ['setValidateResult', 'applyScenarioConfigs', 'settings', 'setScenarioCatalog', 'setFilename'];
 const TO_SCREEN = ['setSessionSeriesCounts', 'setModel'];
@@ -207,7 +200,7 @@ describe('useModelRestore', () => {
     const now = jest.mocked(saveSessionControls).mock.calls[0][0];
     expect(Object.keys(now).sort()).toEqual(Object.keys(saved).sort());
     expect(now).toMatchObject({ filename: 'my project', sessionId: 'default', snapshotStart: 1, snapshotEnd: 9, forceLp: true, dryRun: true, constraints: [{ label: 'controls' }] });
-    expect(Object.values(MODES).filter((key) => !(now.scenario![key] as { enabled: boolean }).enabled)).toEqual([]);
+    expect(MODES.filter((key) => !(now.scenario![key] as { enabled: boolean }).enabled)).toEqual([]);
   });
 
   it('opening a model takes its scenario, a name of its own and a clean view, and sends it to the session', async () => {
@@ -231,7 +224,7 @@ describe('useModelRestore', () => {
     jest.mocked(getSessionFullModel).mockResolvedValue(project(scenario('agent', false, 6), 6));
     log = [];
     await act(async () => { await load.refreshStaticFromSession(); });
-    expect(log).toEqual(['setModel', 'setMaxSnapshots', 'setSnapshotEnd', 'setSnapshotStart', 'setScenarioCatalog', 'setCustomDsl', 'setCarbonLibrary']);
+    expect(log).toEqual(['setModel', 'setMaxSnapshots', 'setSnapshotEnd', 'setSnapshotStart', 'setScenarioCatalog', 'setModelSettings']);
     expect(modesOn()).toEqual(all(true));
     expect(state).toMatchObject({ maxSnapshots: 6, snapshotStart: 4, snapshotEnd: 6, catalog: { activeScenarioId: 'agent' } });
     await act(async () => { await load.reloadSessionModel(); });

@@ -8,6 +8,7 @@
  */
 import React from 'react';
 import { useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
+import { placeOf } from 'app/shell/tabs/registry';
 import { isExperimentalItem } from 'app/project_settings/logic/experimental';
 import {
   AssetSwapConfig,
@@ -82,7 +83,7 @@ export function DecisionsSection(props: DecisionsSectionProps) {
       setup: () => { props.onNavigate('procurementSite'); },
     },
   ];
-  const cases = all.filter((c) => experimentalOn || !isExperimentalItem(...c.opens));
+  const cases = all.filter((c) => placeOf(c.opens[1]) && (experimentalOn || !isExperimentalItem(...c.opens)));
 
   return (
     <section className="constraints-workspace-section">

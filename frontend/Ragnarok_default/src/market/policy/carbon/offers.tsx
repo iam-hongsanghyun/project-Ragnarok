@@ -1,6 +1,8 @@
 /** What this function offers to the others (docs/screen-register.md). */
 import React from 'react';
 import { Missing, type ResultCard } from 'app/runs/resultCards';
+import type { ModelSetting } from 'app/run_settings/logic/modelSettings';
+import { readCarbonLibraryFromModel, writeCarbonLibraryToModel } from './carbon_pricing/logic/carbonLibrary';
 import { EmissionsBreakdownCard } from './emissions/cards/EmissionsBreakdownCard';
 import { PollutantsCard } from './emissions/cards/PollutantsCard';
 
@@ -27,3 +29,5 @@ export const resultCards: readonly ResultCard[] = [
     ),
   },
 ];
+
+export const modelSettings: readonly ModelSetting[] = [{ key: 'carbonLibrary', read: readCarbonLibraryFromModel, write: writeCarbonLibraryToModel }];

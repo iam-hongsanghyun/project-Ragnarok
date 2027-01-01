@@ -1,7 +1,8 @@
 /** The auction part of the Market simulation section (settings, rows, refusal) and the results card. */
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { defaultAuctionConfig, defaultMarketSimConfig, defaultReserveConfig } from 'app/run_settings/logic/scenarios';
+import { defaultAuctionConfig, defaultMarketSimConfig } from 'market/market/rules/logic/settings';
+import { defaultBlock } from 'app/run_settings/logic/blocks';
 import { saveAuctionInputs } from 'market/market/rules/api';
 import { AuctionCard } from 'market/market/rules/cards/AuctionCard';
 import { AuctionSettings, auctionRowsOf } from 'market/market/rules/sections/Auction';
@@ -59,7 +60,7 @@ describe('AuctionSettings', () => {
   });
 
   it('names the reserve products that are cleared, offers their rows, and warns about storage on the price rule', async () => {
-    const reserve = { ...defaultReserveConfig(), enabled: true, products: [{ name: 'down', direction: 'down', includeStorageUnits: true }] } as ReserveConfig;
+    const reserve = { ...defaultBlock('reserveConfig'), enabled: true, products: [{ name: 'down', direction: 'down', includeStorageUnits: true }] } as ReserveConfig;
     mounted = await mount(settings({}));
     expect(mounted.container.textContent).toContain('No reserve is cleared');
     expect(button(mounted.container, 'Add reserve offer')).toBeFalsy();
@@ -89,7 +90,7 @@ it('switches the market simulation to the auction and warns about strategic bidd
   const off = { enabled: false };
   const show = (patch: object) => (
     <MarketSimulationSection {...({
-      powerFlowConfig: off, rollingConfig: off, stochasticConfig: off, pathwayConfig: off, samplingConfig: off, sclopfConfig: off, onMarketSimConfigChange,
+      powerFlowConfig: off, rollingConfig: off, stochasticConfig: off, pathwayConfig: off, samplingConfig: off, securityConstrainedConfig: off, onMarketSimConfigChange,
       marketSimConfig: { ...defaultMarketSimConfig(), enabled: true, ...patch },
     } as unknown as MarketSimulationSectionProps)} />
   );

@@ -5,7 +5,8 @@
  * backward compatible with presets saved without them.
  */
 import { expect, test } from '@jest/globals';
-import { buildScenarioPreset, defaultSclopfConfig, defaultStochasticConfig, readScenarioCatalogFromModel, writeScenarioCatalogToModel } from './scenarios';
+import { buildScenarioPreset, readScenarioCatalogFromModel, writeScenarioCatalogToModel } from './scenarios';
+import { defaultBlock } from './blocks';
 import { SCENARIO_SHEET } from 'app/workbook/sheetNames';
 import { buildRunPayload, type RunUiOptions } from './buildRunPayload';
 import { defaultPathwayConfig } from './pathway';
@@ -88,8 +89,8 @@ test('presets saved before the new fields normalize to disabled', () => {
   rows[0].json = JSON.stringify(payload);
 
   const restored = readScenarioCatalogFromModel(model);
-  expect(restored.scenarios[0].stochasticConfig).toEqual(defaultStochasticConfig());
-  expect(restored.scenarios[0].securityConstrainedConfig).toEqual(defaultSclopfConfig());
+  expect(restored.scenarios[0].stochasticConfig).toEqual(defaultBlock('stochasticConfig'));
+  expect(restored.scenarios[0].securityConstrainedConfig).toEqual(defaultBlock('securityConstrainedConfig'));
   expect(restored.scenarios[0].samplingConfig).toEqual(defaultSamplingConfig());
 });
 

@@ -14,7 +14,7 @@ import {
   StochasticConfig,
 } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultEssConfig } from 'app/run_settings/logic/scenarios';
+import { defaultEssConfig } from 'results/analysis/company/logic/settings';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 /** What a field that is left empty stands for. */
@@ -33,9 +33,9 @@ export function EssSection(props: EssSectionProps) {
   const cfg = props.essConfig;
   const buses = props.modelBuses;
   const blockReason =
-    props.stochasticConfig.enabled ? 'stochastic mode' :
-    props.powerFlowConfig.enabled ? 'power flow' :
-    props.contingencyConfig.enabled ? 'N-1 contingency' : '';
+    props.stochasticConfig?.enabled ? 'stochastic mode' :
+    props.powerFlowConfig?.enabled ? 'power flow' :
+    props.contingencyConfig?.enabled ? 'N-1 contingency' : '';
   const blocked = blockReason !== '';
   const set = (patch: Partial<EssConfig>) => props.onEssConfigChange({ ...cfg, ...patch });
 

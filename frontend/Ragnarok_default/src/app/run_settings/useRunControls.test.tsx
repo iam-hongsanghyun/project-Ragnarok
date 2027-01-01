@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import type { AppSettings } from 'app/project_settings/logic/types';
 import { mount, type Mounted } from 'app/testing/dom';
+import type { RunBlockKey } from './logic/blocks';
 import { useRunControls } from './useRunControls';
 
 jest.mock('app/components/Toast', () => ({ useToast: () => mockToast }));
@@ -18,15 +19,12 @@ describe('useRunControls', () => {
     let controls = {} as ReturnType<typeof useRunControls>;
     function Host() { controls = useRunControls({ settings: SETTINGS, updateSettings: noUpdate }); return null; }
     mounted = await mount(<Host />);
-    const names = Object.keys(controls).filter((k) => /Config$/.test(k) && !/^set/.test(k) && 'enabled' in (controls as unknown as Record<string, object>)[k]);
+    const names = (Object.keys(controls.modes) as RunBlockKey[]).filter((k) => 'enabled' in controls.modes[k]);
     expect(names).toContain('procurementConfig');
     for (const name of names) {
-      const all = controls as unknown as Record<string, unknown>;
-      const set = all[`set${name[0].toUpperCase()}${name.slice(1)}`] as (v: object) => void;
-      const before = (all[name] as { enabled: boolean }).enabled;
-      await act(async () => { set({ ...(all[name] as object), enabled: !before }); });
-      const taken = controls.captureCurrentScenario() as unknown as Record<string, { enabled: boolean }>;
-      expect([name, taken[name === 'sclopfConfig' ? 'securityConstrainedConfig' : name].enabled]).toEqual([name, !before]);
+      const before = controls.modes[name] as { enabled: boolean };
+      await act(async () => { controls.setMode(name, { ...before, enabled: !before.enabled }); });
+      expect([name, controls.captureCurrentScenario()[name]]).toEqual([name, expect.objectContaining({ enabled: !before.enabled })]);
     }
   });
 
