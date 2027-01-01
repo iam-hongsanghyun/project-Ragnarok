@@ -26,6 +26,18 @@ def _csv(raw: str | None) -> list[str]:
     return [p.strip() for p in (raw or "").split(",") if p.strip()]
 
 
+def _absent(what: str, asked: list[str] | set[str] | None, held: set[str]) -> list[str]:
+    """The names asked for that the run does not hold.
+
+    Raises:
+        HTTPException: 400 when it holds none of them: the answer would be empty without a reason.
+    """
+    absent = sorted(n for n in asked or () if n not in held)
+    if absent and len(absent) == len(set(asked or ())):
+        raise HTTPException(status_code=400, detail=f"This run has no {what} {', '.join(repr(n) for n in absent)}.")
+    return absent
+
+
 @router.get("/api/runs/{name}/assets")
 def get_run_assets(
     name: str,
@@ -37,11 +49,15 @@ def get_run_assets(
     offset: int = Query(0, ge=0),
     limit: int = Query(200, ge=1),
 ) -> dict[str, Any]:
-    """Per-asset details of a stored run: summaries by default, series for named assets."""
+    """Per-asset details of a stored run: summaries by default, series for named assets.
+
+    ``notInRun`` lists the ``names`` the run does not hold; 400 when it holds none of them. The totals are those of the whole
+    run (of ``period``), whatever ``end`` is."""
     if kind is not None and kind not in rd.ASSET_KINDS:
         raise HTTPException(status_code=400, detail=f"Unknown kind {kind!r}. Options: {list(rd.ASSET_KINDS)}.")
     wanted = set(_csv(names)) or None
     bundle = stored_run._bundle(name)
+    stats = stored_run.run_stats(name, period)
     result = bundle.get("result") or {}
     meta = result.get("runMeta") or {}
     outputs = result.get("outputs")
@@ -51,11 +67,11 @@ def get_run_assets(
             k: v[:end] for k, v in rd.filter_series_by_period(outputs["series"], period).items()
         }}
         period = None
-    stats = stored_run.run_stats(name, period)
     details = rd.derive_asset_details(
         bundle.get("model") or {}, outputs, run_currency.of_run(bundle.get("options")), stats, meta.get("sampling"),
         kinds=[kind] if kind else None, names=wanted, period=period,
     )
+    absent = _absent(kind or "asset", wanted, {n for group in details.values() for n in group}) if outputs and outputs.get("series") else []
     with_series = series or wanted is not None
     items: list[dict[str, Any]] = []
     for k, group in details.items():
@@ -65,7 +81,7 @@ def get_run_assets(
                 row = {key: v for key, v in row.items() if not key.endswith("Series")}
             items.append(row)
     total = len(items)
-    return {"run": name, "items": items[offset : offset + limit], "total": total, "offset": offset, "limit": limit}
+    return {"run": name, "items": items[offset : offset + limit], "total": total, "offset": offset, "limit": limit, "notInRun": absent}
 
 
 @router.get("/api/runs/{name}/metrics")
@@ -87,7 +103,8 @@ def get_run_metrics(
     ``items`` instead of hydrating output series and deriving them. Only the sheets
     the focus reads are touched, and only the first ``end`` snapshots are derived.
     ``start`` and ``timeframe`` then cut and reduce the rows as the chart card does: a sum counts each snapshot
-    with its own hours, a mean and a last value do not.
+    with its own hours, a mean and a last value do not. ``notInRun`` lists the ``keys`` and filter values the run does not
+    hold (a chart card may be used on another run than the one it was made on); 400 when it holds none of those given.
     """
     if timeframe is not None and timeframe not in time_window.TIMEFRAMES:
         raise HTTPException(status_code=400, detail=f"Unknown timeframe {timeframe!r}. Options: {list(time_window.TIMEFRAMES)}.")
@@ -96,6 +113,7 @@ def get_run_metrics(
     if group_by not in metric_options.GROUP_BYS:
         raise HTTPException(status_code=400, detail=f"Unknown groupBy {group_by!r}. Options: {list(metric_options.GROUP_BYS)}.")
     asset_keys = _csv(keys)
+    stored_run.check_period(name, period)
     bundle = stored_run._bundle(name)
     currency = run_currency.of_run(bundle.get("options"))
     model = bundle.get("model") or {}
@@ -115,13 +133,18 @@ def get_run_metrics(
         return rd.derive_asset_details(model, sliced, currency, stats, meta.get("sampling"), kinds=[kind], names=names)
 
     details = derive(metric_options.FOCUS_KINDS[focus], wanted)
+    buses, carriers = _csv(bus_filter), _csv(carrier_filter)
+    absent = _absent(focus, wanted, set(details[metric_options.FOCUS_KINDS[focus]])) if series else []
+    absent += _absent("bus", buses, {rd.string_value(r.get("name")) for r in model.get("buses") or []})
+    absent += _absent("carrier", carriers, {rd.string_value(r.get("name")) for r in model.get("carriers") or []} | {
+        d.get("carrier") or "" for d in derive("generators", None)["generators"].values()} if carriers else set())
     if focus == "bus" and len(asset_keys) != 1:
         # Several buses also chart the generators attached to them.
         attached = {rd.string_value(g.get("name")) for g in model.get("generators") or []
                     if wanted is None or rd.string_value(g.get("bus")) in wanted}
         details["generators"] = derive("generators", attached)["generators"]
     items = metric_options.build_metric_options(
-        details, model, focus, asset_keys, group_by, currency, _csv(bus_filter), _csv(carrier_filter),
+        details, model, focus, asset_keys, group_by, currency, buses, carriers,
     )
     if start is not None or timeframe is not None:
         sheet = max(((outputs.get("series") or {}).get(k) or [] for k in metric_options.FOCUS_SHEETS[focus]), key=len, default=[])
@@ -131,4 +154,4 @@ def get_run_metrics(
             raise HTTPException(status_code=400, detail=f"start {start} is past the last snapshot ({len(hours) - 1}).")
         items = [{**item, "rows": time_window.window_metric_rows(
             item["rows"], item["series"], item["reducer"], hours, start or 0, timeframe or "hourly")} for item in items]
-    return {"run": name, "focus": focus, "items": items, "total": len(items)}
+    return {"run": name, "focus": focus, "items": items, "total": len(items), "notInRun": absent}

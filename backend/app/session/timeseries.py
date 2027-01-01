@@ -167,6 +167,20 @@ def checked_agg(agg: str) -> str:
     return agg
 
 
+def checked_window(start: int, end: int | None, total: int) -> tuple[int, int]:
+    """``(start, end)`` of the rows asked for; a longer ``end`` stops at the last row.
+
+    Raises:
+        ValueError: a position that no row has (negative, past the last row, or an end before the start).
+    """
+    start, stop = int(start), total if end is None else min(total, int(end))
+    if start < 0 or (total and start >= total):
+        raise ValueError(f"start {start} is no row of this sheet: its rows are 0 to {total - 1}.")
+    if end is not None and int(end) < start:
+        raise ValueError(f"end {end} is before start {start}.")
+    return start, stop
+
+
 def slice_and_reduce(
     df: pd.DataFrame,
     *,
@@ -185,10 +199,7 @@ def slice_and_reduce(
     agg = checked_agg(agg)
     max_points = max(1, int(max_points))
     total = len(df)
-    start = max(0, int(start))
-    end = total if end is None else min(total, int(end))
-    if end < start:
-        end = start
+    start, end = checked_window(start, end, total)
     window = df.iloc[start:end]
     reduced = downsample(window, max_points, agg, index_col)  # type: ignore[arg-type]
     return {

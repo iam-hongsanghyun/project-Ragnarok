@@ -20,6 +20,7 @@ from typing import Any
 
 import pandas as pd
 import pypsa
+from pypsa.statistics.grouping import groupers
 
 from backend.app.hook_registry.table import use
 
@@ -77,8 +78,8 @@ def _rebuild(bundle: dict[str, Any]) -> pypsa.Network:
     return network
 
 
-def _series_rows(series: pd.Series | pd.DataFrame, run_of_level: str) -> dict[str, list[dict[str, Any]]]:
-    """Split a collection statistic into ``{run: [{component, carrier, value}]}``."""
+def _series_rows(series: pd.Series | pd.DataFrame, run_of_level: str, groupby: str) -> dict[str, list[dict[str, Any]]]:
+    """Split a collection statistic into ``{run: [{component, carrier, value}]}``; ``carrier`` is the label of the group."""
     if isinstance(series, pd.DataFrame):  # multi-period: one column per period -> total
         series = series.sum(axis=1)
     out: dict[str, list[dict[str, Any]]] = {}
@@ -88,7 +89,7 @@ def _series_rows(series: pd.Series | pd.DataFrame, run_of_level: str) -> dict[st
         levels = dict(zip(series.index.names, key, strict=False))
         run = str(levels.pop(run_of_level))
         out.setdefault(run, []).append(
-            {"component": str(levels.get("component", "")), "carrier": str(levels.get("carrier", "")),
+            {"component": str(levels.get("component", "")), "carrier": str(levels.get(groupby, "")),
              "value": round(float(value), _ROUND)}
         )
     return out
@@ -126,6 +127,8 @@ def collection_statistics(
     unknown = [m for m in chosen if m not in COMPARISON_METRICS]
     if unknown:
         raise ValueError(f"Unknown statistics metric(s) {unknown}. Options: {list(COMPARISON_METRICS)}.")
+    if groupby not in (known := groupers.list_groupers()):
+        raise ValueError(f"Unknown groupby {groupby!r}. Options: {', '.join(sorted(known))}.")
     networks = {name: _rebuild(b) for name, b in bundles.items()}
     per_run: dict[str, dict[str, list[dict[str, Any]]]] = {name: {} for name in networks}
     notes: list[str] = []
@@ -143,7 +146,7 @@ def collection_statistics(
                 except Exception:  # noqa: BLE001 - upstream raises on an all-empty metric; evaluate per network
                     result = None
                 if result is not None:
-                    for run, rows in _series_rows(result, collection.index.name or "network").items():
+                    for run, rows in _series_rows(result, collection.index.name or "network", groupby).items():
                         per_run[run][metric] = rows
                     for run in per_run:
                         per_run[run].setdefault(metric, [])

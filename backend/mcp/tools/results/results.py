@@ -70,7 +70,7 @@ async def get_kpis(run_name: str, period: int | None = None) -> Any:
         "processes, shuntImpedances (default all). Without 'names' it returns each asset's summary (energy, "
         "operating cost, emissions, ratings, peaks); with 'names' (or series=true) it also returns the "
         "per-snapshot series. 'period' selects one investment period of a pathway run. Paginated "
-        "{items, total, offset, limit}."
+        "{items, total, offset, limit}; 'notInRun' lists the names the run does not hold (an error when it holds none of them)."
     ),
 )
 async def get_asset_details(
@@ -119,7 +119,7 @@ async def get_statistics(
         "PyPSA's max(p_max_pu*p_nom_opt - p, 0), so a dispatchable unit running below nameplate shows headroom), "
         "capex (currency/yr), opex, revenue, capacity_factor; default optimal_capacity, supply, capex, opex. "
         "'groupby' is a PyPSA grouper (carrier, bus_carrier, bus, ...; default carrier). Returns one block per run "
-        "of {component, carrier, value} rows plus the units and whether the collection ('collection') or a "
+        "of {component, carrier, value} rows (carrier holds the label of the group, e.g. the bus name) plus the units and whether the collection ('collection') or a "
         "per-network fallback was used. For the KPI / mix / cost matrix use compare_runs."
     ),
 )
@@ -149,7 +149,8 @@ async def compare_run_statistics(
         "branch, process or shuntImpedance; an unknown value returns the list of valid ones; system-wide series are in get_derived and get_analytics). 'keys' narrows to named assets "
         "(one = that asset's own metrics, none = every asset of the type); 'group_by' (carrier or asset) groups a multi-generator "
         "view (carrier by default); 'bus_filter' / 'carrier_filter' narrow it; 'period' picks a pathway "
-        "investment period; 'start' and 'end' cut the snapshots (positions, 'end' not included) and 'timeframe' (hourly, daily, weekly, monthly, yearly, aggregated) sets the time step, as on the chart card. Returns {run, focus, items, total}."
+        "investment period; 'start' and 'end' cut the snapshots (positions, 'end' not included) and 'timeframe' (hourly, daily, weekly, monthly, yearly, aggregated) sets the time step, as on the chart card. Returns {run, focus, items, total, notInRun}: "
+        "'notInRun' lists the keys and filter values the run does not hold (an error when it holds none of those given)."
     ),
 )
 async def get_metric_options(

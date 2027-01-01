@@ -196,3 +196,23 @@ def test_10_a_convergence_study_with_nothing_to_draw_is_not_converged(agent: Age
     found = agent.result("convergence", convergenceConfig=asked)["result"]["convergenceSampling"]
     assert (found["converged"], found["achievedMembers"], found["noShortfall"], found["notSampled"]) == (False, 4, True, None)
     assert "notSampled" in about(agent, "convergence")
+
+
+def test_what_a_stored_run_does_not_hold_is_named_not_answered_with_nothing(agent: Agent) -> None:
+    """A period, asset, carrier, group, order or row that the run has not got."""
+    agent.open(small())
+    run = agent.found[agent.call("submit_solve", options={}, wait=False, confirm=True)["jobId"]].run_name
+    for tool, asked in (("get_run_analysis", {"topic": "setpoint-duals"}), ("get_run_analysis", {"topic": "duration-curve"}), ("get_asset_details", {}),
+                        ("get_metric_options", {"focus": "generator"}), ("get_run_totals", {})):
+        assert "not a multi-period" in agent.fails(tool, run_name=run, period=2099, **asked), tool
+    assert "no asset 'zz'" in agent.fails("get_asset_details", run_name=run, names=["zz"])
+    assert agent.call("get_asset_details", run_name=run, names=["g", "zz"])["notInRun"] == ["zz"]
+    assert "no carrier 'zz'" in agent.fails("get_metric_options", run_name=run, focus="generator", carrier_filter=["zz"])
+    assert "cannot be sorted by 'zz'" in agent.fails("compare_companies", run_name=run, sort_by="zz")
+    assert "start -4 is no row" in agent.fails("get_run_series", run_name=run, sheet="generators-p", start=-4)
+    assert "start -4 is no row" in agent.fails("get_derived", run_name=run, metric="load", start=-4)
+    assert "no carrier zz" in agent.fails("get_statistics", run_name=run, metric="supply", carrier=["zz"])
+    assert "Unknown aggregate_time" in agent.fails("get_statistics", run_name=run, metric="supply", aggregate_time="zz")
+    assert "Unknown groupby 'zz'" in agent.fails("compare_run_statistics", run_names=[run, run], groupby="zz")
+    rows = agent.call("compare_run_statistics", run_names=[run, run], metrics=["withdrawal"], groupby="bus")["items"][0]["statistics"]["withdrawal"]
+    assert [r["carrier"] for r in rows if r["value"]] == ["b"]

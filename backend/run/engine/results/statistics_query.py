@@ -149,6 +149,14 @@ def run_statistic(
     """
     if metric not in STATISTIC_METRICS:
         raise ValueError(f"Unknown statistic {metric!r}. Choose from: {', '.join(STATISTIC_METRICS)}.")
+    if aggregate_time not in (None, "sum", "mean", False, True):
+        raise ValueError(f"Unknown aggregate_time {aggregate_time!r}. Choose sum, mean or false (a time series).")
+    parts = {c.name: c.static for c in network.components}
+    if unknown := [c for c in components or [] if c not in parts]:
+        raise ValueError(f"Unknown component(s) {', '.join(unknown)}. Choose from: {', '.join(sorted(parts))}.")
+    held = {str(x) for static in parts.values() if "carrier" in static for x in static["carrier"]} | set(network.carriers.index)
+    if unknown := [c for c in ([carrier] if isinstance(carrier, str) else carrier or []) if c not in held]:
+        raise ValueError(f"This run has no carrier {', '.join(unknown)}. It has: {', '.join(sorted(held - {''}))}.")
     fn = getattr(network.statistics, metric)
     kwargs: dict[str, Any] = {"nice_names": nice_names, "drop_zero": drop_zero}
     if groupby:

@@ -1166,10 +1166,7 @@ def run_series_window(
         if tbl is None:
             return None
         total = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
-        start = max(0, int(start))
-        end = total if end is None else min(total, int(end))
-        if end < start:
-            end = start
+        start, end = timeseries.checked_window(start, end, total)
         cur = conn.execute(f"SELECT d FROM {tbl} ORDER BY __row LIMIT ? OFFSET ?", (end - start, start))
         win_rows = [json.loads(r[0]) for r in cur.fetchall()]
 

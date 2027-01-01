@@ -62,6 +62,23 @@ def _bundle(name: str) -> dict[str, Any]:
         return bundle
 
 
+def check_period(name: str, period: int | None) -> list[int]:
+    """The investment periods of stored run ``name``; empty for the whole horizon (``period`` None).
+
+    Raises:
+        HTTPException: 404 missing run; 400 not a pathway run / unknown period.
+    """
+    if period is None:
+        return []
+    pathway = (_analytics(name).get("result") or {}).get("pathway") or {}
+    periods = [int(p) for p in (pathway.get("periods") or [])]
+    if not pathway.get("enabled") or not periods:
+        raise HTTPException(status_code=400, detail="Run is not a multi-period (pathway) run.")
+    if int(period) not in periods:
+        raise HTTPException(status_code=400, detail=f"Period {period} is not one of {periods}.")
+    return periods
+
+
 def _period_result(name: str, period: int) -> dict[str, Any]:
     """The result payload of one investment period of stored pathway run ``name``.
 
@@ -81,6 +98,7 @@ def _period_result(name: str, period: int) -> dict[str, Any]:
     """
     derive_results_from_outputs = use("results_engine.derive_results_from_outputs")
 
+    periods = check_period(name, period)
     bundle = _bundle(name)
     path = run_store._db_path(name)
     stamp = path.stat().st_mtime if path.exists() else 0.0
@@ -90,11 +108,6 @@ def _period_result(name: str, period: int) -> dict[str, Any]:
         return hit
     stored = bundle.get("result") or {}
     pathway = stored.get("pathway") or {}
-    periods = [int(p) for p in (pathway.get("periods") or [])]
-    if not pathway.get("enabled") or not periods:
-        raise HTTPException(status_code=400, detail="Run is not a multi-period (pathway) run.")
-    if int(period) not in periods:
-        raise HTTPException(status_code=400, detail=f"Period {period} is not one of {periods}.")
     options = dict(bundle.get("options") or {})
     try:
         derived = derive_results_from_outputs(
@@ -128,6 +141,7 @@ def run_stats(name: str, period: int | None = None) -> dict[str, Any] | None:
     run_statistics = use("results_engine.run_statistics")
     network_from_outputs = use("results_engine.network_from_outputs")
 
+    check_period(name, period)
     bundle = _bundle(name)
     path = run_store._db_path(name)
     stamp = path.stat().st_mtime if path.exists() else 0.0
@@ -140,10 +154,7 @@ def run_stats(name: str, period: int | None = None) -> dict[str, Any] | None:
         return None
     network = network_from_outputs(bundle.get("model") or {}, bundle.get("scenario") or {}, bundle.get("options") or {}, outputs)
     if period is not None:
-        try:
-            network = period_view_network(network, int(period))
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        network = period_view_network(network, int(period))
     stats = run_statistics(network)
     while len(_STATS_CACHE) >= _STATS_CACHE_SIZE:
         _STATS_CACHE.pop(next(iter(_STATS_CACHE)))

@@ -69,6 +69,7 @@ def get_run_analysis(
     """
     if topic not in card_analysis.ANALYSIS_TOPICS:
         raise HTTPException(status_code=400, detail=f"Unknown topic {topic!r}. Options: {list(card_analysis.ANALYSIS_TOPICS)}.")
+    stored_run.check_period(name, period)
     if topic == "duration-curve":
         if source not in ("price", "load"):
             raise HTTPException(status_code=400, detail="source must be 'price' or 'load'.")

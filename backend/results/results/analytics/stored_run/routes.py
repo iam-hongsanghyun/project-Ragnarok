@@ -64,7 +64,10 @@ def get_backend_run_derived(
     sheet = METRIC_SHEET.get(metric)
     if sheet is None:
         raise HTTPException(status_code=400, detail=f"Unknown metric {metric!r}. Options: {sorted(METRIC_SHEET)}.")
-    window = run_store.run_series_window(name, sheet, start=start, end=end, max_points=max_points, agg="mean")
+    try:
+        window = run_store.run_series_window(name, sheet, start=start, end=end, max_points=max_points, agg="mean")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if window is None:
         raise HTTPException(status_code=404, detail=f"Run has no {sheet!r} series.")
     carriers = carrier_map(run_store.get_run_model(name)) if metric == "dispatch_by_carrier" else {}

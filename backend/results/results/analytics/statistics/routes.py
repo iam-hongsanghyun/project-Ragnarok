@@ -60,4 +60,4 @@ def statistics_query(req: StatisticsRequest) -> dict[str, Any]:
     except HTTPException:
         raise
     except (ValueError, KeyError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail=str(exc.args[0] if isinstance(exc, KeyError) and exc.args else exc)) from exc

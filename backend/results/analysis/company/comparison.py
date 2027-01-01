@@ -11,7 +11,12 @@ _COMPANY_METRICS = [
 
 
 def compare_companies(result: dict[str, Any], sort_by: str | None = None) -> dict[str, Any]:
-    """Join the per-company breakdown (F1), finance (F2) and statement blocks by name."""
+    """Join the per-company breakdown (F1), finance (F2) and statement blocks by name.
+
+    Raises:
+        ValueError: ``sort_by`` is none of the metrics. A metric this run has no figures for leaves the order to the first one it has
+            (a card keeps its order from one run to the next); ``sortedBy`` says which was used.
+    """
     breakdown = result.get("companies") or None
     finance = result.get("companyFinance") or None
     if finance and not finance.get("companies"):  # only notes on why there are no figures
@@ -45,7 +50,9 @@ def compare_companies(result: dict[str, Any], sort_by: str | None = None) -> dic
         for k, lbl, hb, needs in _COMPANY_METRICS
         if needs is None or (needs == "finance" and finance) or (needs == "statement" and statement)
     ]
-    key = sort_by if any(m["key"] == sort_by for m in metrics) else (metrics[0]["key"] if metrics else "revenue")
+    if sort_by and sort_by not in (known := [k for k, *_ in _COMPANY_METRICS]):
+        raise ValueError(f"The companies cannot be sorted by {sort_by!r}. Options: {', '.join(known)}.")
+    key = sort_by if any(m["key"] == sort_by for m in metrics) else metrics[0]["key"]
     higher = next((m["higherBetter"] for m in metrics if m["key"] == key), True)
     data = list(rows.values())
     have = sorted((r for r in data if r.get(key) is not None), key=lambda r: r[key], reverse=higher)
