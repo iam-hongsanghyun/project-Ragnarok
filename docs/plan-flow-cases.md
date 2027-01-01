@@ -1,6 +1,6 @@
 # Plan: modules and cases in Flow
 
-Status: **agreed with the owner 2027-01-02; steps 1 and 2 are built (*As built* below); steps 3 to 5 are open.** It builds on [plan-flow.md](./plan-flow.md) (Flow as built) and [plan-run-choice.md](./plan-run-choice.md) (a Run solves one thing; several things are a Flow).
+Status: **agreed with the owner 2027-01-02; steps 1 and 2 are built (*As built* below); steps 3 and 4 are open.** It builds on [plan-flow.md](./plan-flow.md) (Flow as built) and [plan-run-choice.md](./plan-run-choice.md) (a Run solves one thing; several things are a Flow).
 
 ## The problem
 
