@@ -1,7 +1,7 @@
 /** The results of the two stages that decide ahead: LT (years) and MT (months). */
 import React from 'react';
-import type { RunCardProps } from './cards';
-import { RunTable } from './RunTable';
+import type { RunCardProps } from 'app/market_cards/cards';
+import { RunTable } from 'app/market_cards/RunTable';
 
 const WHY = ['actor', 'subject', 'quantity', 'unit', 'reason'];
 

@@ -3,7 +3,7 @@
  * needs and expects. The server works everything out from the stored runs; which ones are compared is saved in the project.
  */
 import React from 'react';
-import type { MarketRun } from '../market_clock/api';
+import type { MarketRun } from 'app/market_cards/api';
 import { compareRuns, type Measure, type SideBySide } from './api';
 import { NAME, number } from './WayComparisonCard';
 

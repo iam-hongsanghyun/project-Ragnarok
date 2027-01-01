@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import type { WorkingModel } from 'app/session/useWorkingModel';
-import type { RunControls } from 'run/scenarios/useRunControls';
+import type { RunControls } from 'app/run_settings/useRunControls';
 import { getBounds, getBusIndex, numberValue, setCarrierColorOverrides, stringValue } from 'app/utils/helpers';
 
 /** What the screens read off the working model: map geometry and the values their pickers offer. */

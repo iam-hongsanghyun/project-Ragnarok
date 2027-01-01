@@ -2,10 +2,10 @@ import React from 'react';
 import { describe, expect, it, jest } from '@jest/globals';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DayAheadConfig, DayAheadResult } from 'app/types';
-import { defaultPathwayConfig } from 'structure/horizon/logic/pathway';
-import { defaultRollingConfig } from 'structure/horizon/logic/rolling';
+import { defaultPathwayConfig } from 'app/run_settings/logic/pathway';
+import { defaultRollingConfig } from 'app/run_settings/logic/rolling';
 import { DayAheadSection } from 'market/market/day_ahead/sections/DayAhead';
-import { buildScenarioPreset, defaultDayAheadConfig } from 'run/scenarios/logic/scenarios';
+import { buildScenarioPreset, defaultDayAheadConfig } from 'app/run_settings/logic/scenarios';
 import { DayAheadCard } from './DayAheadCard';
 
 jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));

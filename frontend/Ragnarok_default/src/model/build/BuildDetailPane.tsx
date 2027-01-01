@@ -10,7 +10,7 @@ import React from 'react';
 import { GridRow, WorkbookModel } from 'app/types';
 import { getComponentSchema, PypsaAttribute, TABLE_GROUPS } from 'app/constants/pypsa_schema';
 import { stringValue } from 'app/utils/helpers';
-import { BuildStep, getStepIssues } from 'model/editor/logic/steps';
+import { BuildStep, getStepIssues } from 'model/build/logic/steps';
 import { ModelIssue } from 'app/validation/issue';
 
 /** Down-sample to at most `maxPts` points so wide profiles stay legible. */

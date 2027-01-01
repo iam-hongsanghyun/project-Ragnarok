@@ -6,7 +6,7 @@
  * runs, so they take the same route.
  */
 import React from 'react';
-import { fetchRunKpis, RunKpis } from 'results/results/analytics/api/resultsDerived';
+import { fetchRunKpis, RunKpis } from 'app/runs/api/resultsDerived';
 import { useAsync } from 'app/hooks/useAsync';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';

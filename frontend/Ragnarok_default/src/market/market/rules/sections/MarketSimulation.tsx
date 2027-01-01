@@ -21,7 +21,7 @@ import {
   StrategicBiddingConfig,
   WorkbookModel,
 } from 'app/types';
-import { defaultAuctionConfig } from 'run/scenarios/logic/scenarios';
+import { defaultAuctionConfig } from 'app/run_settings/logic/scenarios';
 import { AuctionSettings, storageHoldsReserve } from 'market/market/rules/sections/Auction';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { SectionTab, SectionTabs } from 'app/components/primitives';

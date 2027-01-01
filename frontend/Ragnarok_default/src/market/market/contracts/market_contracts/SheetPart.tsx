@@ -1,8 +1,8 @@
 /** One of the sheets: its rows with what is wrong in them, a row opened with all its columns, and a new one. */
 import React from 'react';
-import { Cell } from 'market/market/rules/market_rules/Cell';
-import { Fold } from 'market/market/rules/market_rules/MarketRulesCard';
-import { text } from 'market/market/rules/market_rules/ruleEdits';
+import { Cell } from 'app/market_cards/Cell';
+import { Fold } from 'app/market_cards/Fold';
+import { text } from 'app/market_cards/sheetRows';
 import type { Contracts, Field, Kind, Sheet, SheetRow } from './api';
 
 /** Plan a choice and make its edits; the answer is why it was refused, or nothing. */

@@ -5,7 +5,7 @@ import type { QueueJob } from 'app/types';
 import { DialogProvider } from 'app/components/Dialog';
 import { ToastProvider } from 'app/components/Toast';
 import { button, click, mount, stubFetch, type Mounted } from 'app/testing/dom';
-import type { MarketRun } from 'structure/stages/market_clock/api';
+import type { MarketRun } from 'app/market_cards/api';
 import { RunningMenu } from './RunningMenu';
 
 const realFetch = globalThis.fetch;

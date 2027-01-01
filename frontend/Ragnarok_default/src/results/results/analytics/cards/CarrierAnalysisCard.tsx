@@ -13,7 +13,7 @@
  * investment period with `period`); the card only formats it.
  */
 import React from 'react';
-import { fetchRunAnalysis } from 'results/results/analytics/api/resultsDerived';
+import { fetchRunAnalysis } from 'app/runs/api/resultsDerived';
 import { useAsync } from 'app/hooks/useAsync';
 
 interface Props {

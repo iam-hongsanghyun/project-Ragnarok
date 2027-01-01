@@ -1,7 +1,7 @@
 /** The offers of a day as a game: `/api/market/games` (backend/structure/stages/market_game/routes.py). */
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID, SESSION_HEADER } from 'app/session/api/session';
-import type { MarketSettings, RunStatus } from '../market_clock/api';
+import type { MarketSettings, RunStatus } from 'app/market_cards/api';
 
 /** The project setting of the search. Same key as `market_game/settings.py`; a blank one is left to Mago. */
 export const GAME_SETTINGS_KEY = 'ragnarok:market:game';

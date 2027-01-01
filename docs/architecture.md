@@ -599,7 +599,7 @@ demand, reserve position, peak price, system emissions, transmission stress.
 
 ### 7.8 Rendering results in the frontend
 
-**`displayResults` memo** in `results/results/analytics/useShownRun.ts` is the single transformation point from raw
+**`displayResults` memo** in `app/runs/useShownRun.ts` is the single transformation point from raw
 `results` to display-ready data.
 
 - The stored run's analytics payload is the base. The browser computes no metric.

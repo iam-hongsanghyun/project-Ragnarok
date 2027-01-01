@@ -16,7 +16,7 @@
 
 import { API_BASE } from 'app/constants';
 import type { WorkbookFragment } from 'app/workbook/mergeFragment';
-import { collectSecretsFor } from 'settings/api/secrets';
+import { collectSecretsFor } from 'app/project_settings/api/secrets';
 
 export type FilterKind = 'number' | 'select' | 'multiselect' | 'range' | 'toggle' | 'date';
 

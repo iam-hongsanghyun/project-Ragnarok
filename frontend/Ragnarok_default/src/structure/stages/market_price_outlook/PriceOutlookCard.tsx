@@ -4,8 +4,8 @@
  */
 import React from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
-import { Cell } from 'market/market/rules/market_rules/Cell';
-import { newRow, numberOf, placed, removeRows, rowsOf, setCell, text, type OnEdit, type Sheets } from 'market/market/rules/market_rules/ruleEdits';
+import { Cell } from 'app/market_cards/Cell';
+import { newRow, numberOf, placed, removeRows, rowsOf, setCell, text, type OnEdit, type Sheets } from 'app/market_cards/sheetRows';
 import { getPriceOutlook, type OutlookYear, type PriceOutlook, type ProjectPrice } from './api';
 
 export const DAYS = 'RAGNAROK_SimOutlookDays';

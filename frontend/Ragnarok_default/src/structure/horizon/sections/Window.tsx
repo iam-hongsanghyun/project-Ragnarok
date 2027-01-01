@@ -6,7 +6,7 @@ import React from 'react';
 import type { PathwayConfig } from 'app/types';
 import { DualRangeSlider } from 'app/components/DualRangeSlider';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'model/time/logic/resolution';
+import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'app/workbook/resolution';
 import {
   endIndexForTime,
   isDatedAxis,

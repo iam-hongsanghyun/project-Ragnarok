@@ -4,9 +4,9 @@
  */
 import React from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
-import type { MarketSettings } from 'structure/stages/market_clock/api';
-import { Cell, isNumber } from 'market/market/rules/market_rules/Cell';
-import { numberOf, removeRows, rowsOf, setCell, text, type OnEdit, type Sheets } from 'market/market/rules/market_rules/ruleEdits';
+import type { MarketSettings } from 'app/market_cards/api';
+import { numberOf, removeRows, rowsOf, setCell, text, type OnEdit, type Sheets } from 'app/market_cards/sheetRows';
+import { Cell, isNumber } from 'app/market_cards/Cell';
 import { getLimits, planLimit, type CapacityLimits, type LimitKind, type LimitRow } from './api';
 
 export const LIMITS = 'RAGNAROK_SimBuildLimits';

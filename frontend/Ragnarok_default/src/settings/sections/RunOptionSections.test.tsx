@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { getRunOptionFields } from 'run/queue/options/api/runOptions';
+import { getRunOptionFields } from 'app/run_settings/api/runOptions';
 import { fetchPlants } from 'app/composites/api';
 import type { SecurityConstrainedConfig, StochasticConfig, WorkbookModel } from 'app/types';
 import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
@@ -14,10 +14,10 @@ import { IterativeExpansionSection } from 'component/network/expansion/sections/
 import { CofiringSection } from 'component/generation/plants/sections/Cofiring';
 import { SclopfSection } from 'component/network/security/sections/Sclopf';
 import { MarketSimulationSection } from 'market/market/rules/sections/MarketSimulation';
-import { advancedSolveToOptions } from 'run/queue/options/logic/advancedSolve';
+import { advancedSolveToOptions } from 'app/run_settings/logic/advancedSolve';
 import { button, click, mount, setValue, type Mounted } from 'app/testing/dom';
 
-jest.mock('run/queue/options/api/runOptions');
+jest.mock('app/run_settings/api/runOptions');
 jest.mock('app/composites/api');
 const mockFields = jest.mocked(getRunOptionFields);
 const mockPlants = jest.mocked(fetchPlants);

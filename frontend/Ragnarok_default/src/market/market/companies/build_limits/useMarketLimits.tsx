@@ -3,9 +3,9 @@ import React from 'react';
 import type { PartExpansionProps, PartMarket } from 'app/expansion/sections/PartExpansion';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { saving } from 'app/utils/saving';
-import { MARKET_SETTINGS_KEY, type MarketSettings } from 'structure/stages/market_clock/api';
-import type { OnEdit } from 'market/market/rules/market_rules/ruleEdits';
-import 'structure/stages/market_clock/market-sim.css';
+import { MARKET_SETTINGS_KEY, type MarketSettings } from 'app/market_cards/api';
+import type { OnEdit } from 'app/market_cards/sheetRows';
+import 'app/market_cards/market-sim.css';
 import { CapacityLimitsCard } from './CapacityLimitsCard';
 
 const saved = () => saving.current;

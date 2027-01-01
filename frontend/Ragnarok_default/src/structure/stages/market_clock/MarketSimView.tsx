@@ -1,44 +1,34 @@
 /**
  * MarketSimView: the Actor market tab. The first screen sets up a run, checks its inputs, starts it and lists the runs; each stage that is
- * not off has a tab of their own (`cards.ts`). Settings are a project setting (`MARKET_SETTINGS_KEY`); a run works in its own process on the server.
+ * not off has a tab of their own (`app/market_cards/cards.ts`). Settings are a project setting (`MARKET_SETTINGS_KEY`); a run works in its own process on the server.
  */
 import React from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { useServerChange } from 'app/hooks/useServerChange';
 import { SectionTab, SectionTabs, ViewPaneHeader, ViewPanel } from 'app/components/primitives';
-import {
-  checkInputs, continueRun, deleteRun, getRun, getStored, isActive, listRuns, MARKET_SETTINGS_KEY, setsOf, STAGES, startRun, stopRun, wayOf,
-  type ChainSettingsUsed, type Connected, type InputCheck, type MarketRun, type MarketRunDetail, type MarketSettings, type Stage,
-} from './api';
-import { cardsOf, HOME_LABEL, isUsed, MARKET_CARDS, TAB_LABEL, TABLES_ELSEWHERE, tabsOf, type InputCard, type InputCardProps, type MarketCard, type MarketHome, type MarketTab, type ResultCard } from './cards';
-import { EXPANSION_PLACES, type ExpansionFunction } from 'app/expansion/places';
+import { isActive, MARKET_SETTINGS_KEY, setsOf, STAGES, wayOf, type MarketRun, type MarketRunDetail, type MarketSettings, type Stage } from 'app/market_cards/api';
+import type { OnEdit } from 'app/market_cards/sheetRows';
+import { checkInputs, continueRun, deleteRun, getRun, getStored, listRuns, startRun, stopRun, type ChainSettingsUsed, type Connected, type InputCheck } from './api';
+import { cardsOf, isUsed, marketCards, TAB_LABEL, tabsOf, type InputCard, type InputCardProps, type MarketCard, type MarketHost, type MarketTab, type ResultCard } from 'app/market_cards/cards';
+import { expansionPlaces } from 'app/expansion/places';
+import { FUNCTIONS, functionLabel } from 'app/shell/tabs/registry';
+import type { FunctionId } from 'app/shell/tabs/types';
 import type { ChainSetting } from 'structure/stages/chain/api';
-import type { OnEdit } from 'market/market/rules/market_rules/ruleEdits';
 import { ChainValues } from './ChainValues';
 import { CheckResult, Remarks } from './RunNotes';
 import { RunList } from './RunList';
 import { saving } from 'app/utils/saving';
 import { RunDays, RunSettings } from './Settings';
 import { StageTiming } from './StageTiming';
-import './market-sim.css';
+import 'app/market_cards/market-sim.css';
+
+/** As the menus name a function. */
+const labelOf = (id: FunctionId) => { const fn = FUNCTIONS.find((f) => f.id === id); return fn ? functionLabel(fn) : id; };
 
 const PART: Record<string, string> = { dispatch: 'Dispatch and prices', ledger: 'Ledger', finance: 'Project finance', pasa: 'PASA' };
 
-export interface MarketSimViewProps {
-  /** The browser's workbook: names of policies, and a check that no longer fits is dropped when it changes. */
-  model: Record<string, unknown>;
-  /** Edit a sheet of the workbook: undoable, and sent to the session. */
-  onEdit: OnEdit;
-  /** How often a run at work is asked how far it is (s). */
-  pollSeconds: number;
-  /** Opens the Chain tab, where the settings of the chain are. */
-  onOpenChain: () => void;
-  /** Opens a function of the menu: where the cards about rules, companies, contracts and policies are. */
-  onOpenFunction: (id: MarketHome | ExpansionFunction | 'structure/stages') => void;
-}
-
 /** With `home`, only the cards of that function of Market or Policy, on the same project settings and runs. */
-export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain, onOpenFunction, home }: MarketSimViewProps & { home?: MarketHome }) {
+export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain, onOpenFunction, home }: MarketHost & { home?: FunctionId }) {
   const [settings, setSettings] = usePersistedState<MarketSettings>(MARKET_SETTINGS_KEY, {});
   const [open, setOpen] = usePersistedState<string | null>('ui:market:run', null);
   const [chosen, setChosen] = usePersistedState<MarketTab>('ui:market:tab', 'run');
@@ -148,7 +138,7 @@ export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain, onOpenF
   );
 
   if (home) {
-    const cards = MARKET_CARDS.filter((c) => c.home === home);
+    const cards = marketCards().filter((c) => c.home === home);
     return (
       <ViewPanel name="market-sim">
         <div className="msim-scroll">
@@ -156,7 +146,7 @@ export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain, onOpenF
             For the actor market, where companies decide by year, month and day.{' '}
             <button type="button" className="ghost-button sm" onClick={() => onOpenFunction('structure/stages')}>Set up and run it</button>
           </p>
-          <SectionTabs id={`actor-${home}`} label={HOME_LABEL[home]}>
+          <SectionTabs id={`actor-${home}`} label={labelOf(home)}>
             {cards.filter((c): c is InputCard => c.place === 'inputs').map((c) => (
               <SectionTab key={c.id} id={c.id} label={c.title}>
                 <section className="msim-section" aria-label={c.title}>
@@ -228,26 +218,27 @@ function StageHead({ stage, settings, onChange, chain, onOpenChain }: {
 }
 
 /** What a tab is about that other menus show, with a button for each place. */
-function Elsewhere({ tab, cards, onOpen }: { tab: MarketTab; cards: readonly MarketCard[]; onOpen: (home: MarketHome | ExpansionFunction) => void }) {
-  const homes = (Object.keys(HOME_LABEL) as MarketHome[]).filter((h) => cards.some((c) => c.home === h));
-  const tables = TABLES_ELSEWHERE.filter((x) => x.tabs.includes(tab));
-  if (homes.length + tables.length === 0) return null;
+function Elsewhere({ tab, cards, onOpen }: { tab: MarketTab; cards: readonly MarketCard[]; onOpen: (home: FunctionId) => void }) {
+  const homes = FUNCTIONS.filter((f) => cards.some((c) => c.home === f.id));
+  // The limits on new capacity are no card but a table on the screens of the parts that have them.
+  const limits = tab === 'LT' ? expansionPlaces().filter((p) => p.marketLimits) : [];
+  if (homes.length + limits.length === 0) return null;
   return (
     <section className="msim-section" aria-label="In other menus">
       {homes.map((h) => (
-        <p key={h} className="msim-note">
-          <button type="button" className="ghost-button sm" onClick={() => onOpen(h)}>{HOME_LABEL[h]}</button>{' '}
-          {cards.filter((c) => c.home === h).map((c) => c.title).join('; ')}
+        <p key={h.id} className="msim-note">
+          <button type="button" className="ghost-button sm" onClick={() => onOpen(h.id)}>{functionLabel(h)}</button>{' '}
+          {cards.filter((c) => c.home === h.id).map((c) => c.title).join('; ')}
         </p>
       ))}
-      {tables.map((x) => (
-        <p key={x.title} className="msim-note">
-          {EXPANSION_PLACES.filter((p) => x.functions.includes(p.fn)).map((p) => (
+      {limits.length > 0 && (
+        <p className="msim-note">
+          {limits.map((p) => (
             <React.Fragment key={p.fn}><button type="button" className="ghost-button sm" onClick={() => onOpen(p.fn)}>{p.label}</button>{' '}</React.Fragment>
           ))}
-          {x.title}
+          Limits on new capacity
         </p>
-      ))}
+      )}
     </section>
   );
 }

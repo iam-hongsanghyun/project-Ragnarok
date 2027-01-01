@@ -13,7 +13,7 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import { GridRow, RunResults, TimeSeriesRow, WorkbookModel } from 'app/types';
 import { existsIn } from 'app/retirement/age';
 import { carrierColor, hashColor, numberValue, resolvedColor, stringValue } from 'app/utils/helpers';
-import { InteractiveTimeSeriesCard } from './InteractiveTimeSeriesCard';
+import { InteractiveTimeSeriesCard } from 'app/charts/InteractiveTimeSeriesCard';
 
 interface Props {
   model: WorkbookModel;

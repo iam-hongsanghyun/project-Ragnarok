@@ -10,7 +10,7 @@
  * no browser-side history rail anymore.
  */
 import React from 'react';
-import type { AssetKind } from 'results/results/analytics/api/resultsDerived';
+import type { AssetKind } from 'app/runs/api/resultsDerived';
 import { LatLngBoundsExpression } from 'leaflet';
 import {
   AnalyticsFocus,

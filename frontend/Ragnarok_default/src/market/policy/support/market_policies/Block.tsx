@@ -1,6 +1,6 @@
 /** The instruments that work together, once for each target and first year they are stated for, with what is still missing. */
 import React from 'react';
-import { text } from 'market/market/rules/market_rules/ruleEdits';
+import { text } from 'app/market_cards/sheetRows';
 import type { Block, Instrument, Kind, Policies, PolicyRow, Reached, Target } from './api';
 
 /** Make a choice about the set that is shown; the answer is why it was refused, or `null`. */

@@ -1,6 +1,6 @@
 /** Who would sign a PPA with whom: the price range of each pair, the contracts that are signed, and a way to keep them in the project. */
 import React from 'react';
-import { text } from 'market/market/rules/market_rules/ruleEdits';
+import { text } from 'app/market_cards/sheetRows';
 import { findPartners, type Partners } from './api';
 import type { Choose } from './SheetPart';
 

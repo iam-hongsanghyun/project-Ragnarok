@@ -1,7 +1,7 @@
 /** The auction part of the Market simulation section (settings, rows, refusal) and the results card. */
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { defaultAuctionConfig, defaultMarketSimConfig, defaultReserveConfig } from 'run/scenarios/logic/scenarios';
+import { defaultAuctionConfig, defaultMarketSimConfig, defaultReserveConfig } from 'app/run_settings/logic/scenarios';
 import { saveAuctionInputs } from 'market/market/rules/api';
 import { AuctionCard } from 'market/market/rules/cards/AuctionCard';
 import { AuctionSettings, auctionRowsOf } from 'market/market/rules/sections/Auction';

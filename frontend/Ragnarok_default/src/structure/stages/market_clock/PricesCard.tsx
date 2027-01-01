@@ -4,9 +4,9 @@ import type { EChartsCoreOption } from 'echarts/core';
 import { buildTimeSeriesOption } from 'app/charts/options';
 import { readChartTheme } from 'app/charts/theme';
 import { useEChart } from 'app/charts/echarts/useEChart';
-import type { RunStep } from './api';
-import type { RunCardProps } from './cards';
-import { RunTable } from './RunTable';
+import type { RunStep } from 'app/market_cards/api';
+import type { RunCardProps } from 'app/market_cards/cards';
+import { RunTable } from 'app/market_cards/RunTable';
 
 const COLORS = ['#2563eb', '#d97706', '#059669', '#7c3aed', '#dc2626', '#0891b2', '#a16207', '#be185d'];
 

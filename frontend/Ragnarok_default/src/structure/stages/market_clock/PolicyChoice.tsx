@@ -1,6 +1,6 @@
 /** The policy sets a run uses: none, one, or several to compare, each in a run of its own. */
 import React from 'react';
-import { setsOf, withSets, type MarketSettings } from './api';
+import { setsOf, withSets, type MarketSettings } from 'app/market_cards/api';
 
 interface Props { settings: MarketSettings; onChange: (s: MarketSettings) => void; policies: readonly string[] }
 

@@ -3,7 +3,7 @@
  * no number is filled in. The years between two LT decisions are here too, because they belong to LT.
  */
 import React from 'react';
-import { wayOf, type MarketSettings, type RunYear, type Stage, type Timing } from './api';
+import { wayOf, type MarketSettings, type RunYear, type Stage, type Timing } from 'app/market_cards/api';
 import { NumberField } from './Settings';
 
 const UNIT: Record<Stage, string> = { LT: 'years', PASA: 'months', MT: 'months', ST: 'days' };

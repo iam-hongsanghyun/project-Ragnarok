@@ -9,11 +9,11 @@
 import React from 'react';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import { fetchPlants, type PlantSummary } from 'app/composites/api';
-import { DEFAULT_COFIRING } from 'run/queue/options/logic/advancedSolve';
+import { DEFAULT_COFIRING } from 'app/run_settings/logic/advancedSolve';
 import type { AdvancedSolveOptions, CofiringLimits, CofiringOptions, CofiringScope, CofiringUnit } from 'app/project_settings/logic/advancedSolve';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { useAsync } from 'app/hooks/useAsync';
-import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from 'settings/sections/OptionRow';
+import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from 'app/run_settings/OptionRow';
 
 /** Registry type of the plants this block constrains (`backend/component/generation/plants/cofiring.py: network_plants`). */
 const COFIRING_PLANT_TYPE = 'cofiring_network';

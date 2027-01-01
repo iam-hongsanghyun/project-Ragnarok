@@ -5,7 +5,7 @@
 import React from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { getMagoCapability, MAGO_DISABLED_TOOLTIP, magoStatusSummary } from 'app/project_settings/logic/magoCapability';
-import { isActive, MARKET_SETTINGS_KEY, type MarketRun, type MarketSettings } from '../market_clock/api';
+import { isActive, MARKET_SETTINGS_KEY, type MarketRun, type MarketSettings } from 'app/market_cards/api';
 import {
   continueGame, countGame, deleteGame, GAME_SETTINGS_KEY, listGames, startGame, stopGame,
   type Game, type GameCount, type GameResult, type GameSettings, type GameSource, type Profile,

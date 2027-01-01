@@ -1,8 +1,18 @@
-/** Where the expansion of each part is: its function in the menu, the item there and the name. For buttons on other screens that lead there. */
-export const EXPANSION_PLACES = [
-  { fn: 'generation/expansion', item: 'generationExpansion', label: 'Component → Generation → Expansion' },
-  { fn: 'renewables/expansion', item: 'renewablesExpansion', label: 'Component → Renewables → Expansion' },
-  { fn: 'storage/expansion', item: 'storageExpansion', label: 'Component → Storage → Expansion' },
-  { fn: 'network/expansion', item: 'networkExpansion', label: 'Component → Network → Expansion' },
-] as const;
-export type ExpansionFunction = typeof EXPANSION_PLACES[number]['fn'];
+/** Where the expansion of each part is, for buttons on other screens that lead there. Each part states its own as `expansionPlaces` in its `offers.ts`. */
+import { allOf } from 'app/register/register';
+import { FUNCTIONS, functionLabel } from 'app/shell/tabs/registry';
+import type { FunctionId } from 'app/shell/tabs/types';
+
+export interface ExpansionPlace {
+  fn: FunctionId;
+  /** The item of the function. */
+  item: string;
+  order: number;
+  /** It shows the limits on new capacity of the actor market. */
+  marketLimits?: boolean;
+}
+
+/** The places in order, with the name the menus give them. */
+export const expansionPlaces = (): (ExpansionPlace & { label: string })[] => allOf('expansionPlaces')
+  .sort((a, b) => a.order - b.order)
+  .flatMap((p) => FUNCTIONS.filter((f) => f.id === p.fn).map((f) => ({ ...p, label: functionLabel(f) })));

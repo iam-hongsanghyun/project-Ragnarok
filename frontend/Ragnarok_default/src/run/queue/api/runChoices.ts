@@ -2,7 +2,7 @@
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import { refusalText } from 'app/utils/postJson';
-import type { RunChoiceList } from '../logic/runChoice';
+import type { RunChoiceList } from 'app/run_settings/logic/runChoice';
 
 /** Without `solve` and `chosen`: what the project has on. */
 export async function getRunChoices(solve?: string, chosen?: readonly string[]): Promise<RunChoiceList> {

@@ -14,7 +14,7 @@ import {
   StochasticConfig,
 } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultEssConfig } from 'run/scenarios/logic/scenarios';
+import { defaultEssConfig } from 'app/run_settings/logic/scenarios';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 /** What a field that is left empty stands for. */

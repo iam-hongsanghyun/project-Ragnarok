@@ -7,7 +7,7 @@ import { API_BASE } from 'app/constants';
 import type { GridRow, WorkbookModel } from 'app/types';
 import { postJson, readJson } from 'app/utils/postJson';
 import type { WorkbookFragment } from 'app/workbook/mergeFragment';
-import type { SnapResult } from 'model/build/logic/snap';
+import type { SnapResult } from 'app/map/snap';
 
 export type SnapResponse = SnapResult;
 

@@ -1,6 +1,6 @@
 /** The stored runs and those at work: open, stop, continue, delete. */
 import React from 'react';
-import { isActive, type MarketRun, type RunStatus } from './api';
+import { isActive, type MarketRun, type RunStatus } from 'app/market_cards/api';
 
 const STATUS: Record<RunStatus, string> = {
   new: 'Starting', queued: 'Waiting for the run before it', starting: 'Starting', running: 'Running', stopping: 'Stopping after this step', stopped: 'Stopped',

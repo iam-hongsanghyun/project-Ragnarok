@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { withoutAppStateSheet } from 'app/project_settings/logic/appState';
 import { getSessionFullModel, getSessionMeta } from './api/session';
 import { mount, settle, type Mounted } from 'app/testing/dom';
-import { useModelRestore } from 'run/scenarios/useModelRestore';
+import { useModelRestore } from 'app/run_settings/useModelRestore';
 import { useModelLoad, type ModelLoad } from './useModelLoad';
 
 jest.mock('./api/session');

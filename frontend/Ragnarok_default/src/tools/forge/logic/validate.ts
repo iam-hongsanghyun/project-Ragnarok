@@ -8,7 +8,7 @@
 import type { GridRow, WorkbookModel } from 'app/types';
 import { stringValue } from 'app/utils/helpers';
 import { cellsToRound, numericColumns } from './transforms';
-import { SNAP_ANCHORS, anchorCoord } from 'model/build/logic/snap';
+import { SNAP_ANCHORS, anchorCoord } from 'app/map/snap';
 
 export interface ForgeFinding {
   sheet: string;

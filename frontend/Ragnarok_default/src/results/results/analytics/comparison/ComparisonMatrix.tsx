@@ -22,7 +22,7 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import type { EChartsCoreOption } from 'echarts/core';
 import { MixItem, SummaryItem } from 'app/types';
-import type { ComparisonEntry, ComparisonTopicId, LabelledValue } from 'results/results/analytics/api/resultsDerived';
+import type { ComparisonEntry, ComparisonTopicId, LabelledValue } from 'app/runs/api/resultsDerived';
 import { carrierColor } from 'app/utils/helpers';
 import { readChartTheme } from 'app/charts/theme';
 import { buildDonutOption, buildExpansionOption, buildTimeSeriesOption, fmtNum } from 'app/charts/options';

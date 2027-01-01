@@ -3,7 +3,7 @@ import { lineIcon } from 'app/components/lineIcon';
 import type { FunctionMenu } from 'app/shell/tabs/types';
 import { WindowSection } from './sections/Window';
 import { snapshotTimestamps } from './logic/snapshotWindow';
-import { workbookResolution } from 'model/time/logic/resolution';
+import { workbookResolution } from 'app/workbook/resolution';
 import { PlanningSection } from './sections/Planning';
 import { RollingSection } from './sections/Rolling';
 import { StochasticSection } from './stochastic/sections/Stochastic';

@@ -8,7 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LatLngBoundsExpression } from 'leaflet';
 import { undoJournalEntry } from 'app/journal/api';
-import { fetchRunAnalysis } from 'results/results/analytics/api/resultsDerived';
+import { fetchRunAnalysis } from 'app/runs/api/resultsDerived';
 import type { ExpansionAsset, WorkbookModel } from 'app/types';
 import { numberValue, stringValue } from 'app/utils/helpers';
 import { TopTab, ViewPaneHeader } from 'app/components/primitives';

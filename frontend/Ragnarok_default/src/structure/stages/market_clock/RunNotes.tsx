@@ -1,6 +1,7 @@
 /** What the check of the inputs found, and what a run remarked. */
 import React from 'react';
-import { STAGES, type InputCheck, type MarketRunDetail } from './api';
+import { STAGES, type MarketRunDetail } from 'app/market_cards/api';
+import { type InputCheck } from './api';
 
 /** The steps that are no stage. */
 const STEP: Record<string, string> = { OPEN: 'Begin of', END: 'End of' };

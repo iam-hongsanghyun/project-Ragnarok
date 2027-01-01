@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import type { AuctionBlockStatus, MarketSimulationResult } from 'app/types';
-import { InteractiveTimeSeriesCard } from 'results/results/analytics/cards/InteractiveTimeSeriesCard';
+import { InteractiveTimeSeriesCard } from 'app/charts/InteractiveTimeSeriesCard';
 import { DEFAULT_CARRIER_PALETTE } from 'app/utils/helpers';
 
 const STATUS: Record<AuctionBlockStatus, string> = {

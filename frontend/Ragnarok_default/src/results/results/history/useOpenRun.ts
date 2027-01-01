@@ -6,18 +6,18 @@ import type { WorkingModel } from 'app/session/useWorkingModel';
 import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'app/project_settings/logic/appState';
 import type { AppSettings } from 'app/project_settings/logic/types';
 import { readCustomDslFromModel } from 'market/policy/constraints/logic/custom';
-import type { ShownRun } from 'results/results/analytics/useShownRun';
-import { normalizeRollingConfig } from 'structure/horizon/logic/rolling';
+import type { ShownRun } from 'app/runs/useShownRun';
+import { normalizeRollingConfig } from 'app/run_settings/logic/rolling';
 import { readCarbonLibraryFromModel } from 'market/policy/carbon/carbon_pricing/logic/carbonLibrary';
-import { readScenarioCatalogFromModel } from 'run/scenarios/logic/scenarios';
-import type { RunControls } from 'run/scenarios/useRunControls';
-import type { Scenarios } from 'run/scenarios/useScenarios';
+import { readScenarioCatalogFromModel } from 'app/run_settings/logic/scenarios';
+import type { RunControls } from 'app/run_settings/useRunControls';
+import type { Scenarios } from 'app/run_settings/useScenarios';
 import { API_BASE } from 'app/constants';
 import { CarbonPriceScheduleEntry, CustomConstraint, RunResults, WorkbookModel, WorkspaceTab } from 'app/types';
 import { snapshotMaxFromWorkbook } from 'app/utils/helpers';
 import { canonicalizeOutputSeries } from 'app/workbook/workbook';
 import { useToast } from 'app/components/Toast';
-import type { StoredRuns } from './useStoredRuns';
+import type { StoredRuns } from 'app/runs/useStoredRuns';
 
 /** Opens a stored run, to look at its results or as the working project, and imports result files as runs. */
 export function useOpenRun({

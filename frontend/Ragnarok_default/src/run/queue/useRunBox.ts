@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { getRunChoices } from './api/runChoices';
-import { GRID, hasOwnSettings, rowOfPage, type OpenPage, type RunChoiceList, type RunStart } from './logic/runChoice';
+import { GRID, hasOwnSettings, rowOfPage, type OpenPage, type RunChoiceList, type RunStart } from 'app/run_settings/logic/runChoice';
 
 export type RunBoxPage = 'choice' | 'conditions';
 

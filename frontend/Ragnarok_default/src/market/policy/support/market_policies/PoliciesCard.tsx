@@ -5,15 +5,19 @@
 import React from 'react';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { usePersistedState } from 'app/hooks/usePersistedState';
-import { setsOf, withSets, type MarketSettings } from 'structure/stages/market_clock/api';
-import { Fold, OtherRows } from 'market/market/rules/market_rules/MarketRulesCard';
-import { removeRows, rowsOf, text, type OnEdit, type Row, type Sheets as Model } from 'market/market/rules/market_rules/ruleEdits';
-import { getFormulas, type FormulaRegistry } from 'market/market/companies/project_finance/api';
-import { About, ComparePolicies } from 'market/market/companies/project_finance/ProjectFinanceCard';
+import { setsOf, withSets, type MarketSettings } from 'app/market_cards/api';
+import { Fold } from 'app/market_cards/Fold';
+import { OtherRows } from 'app/market_cards/OtherRows';
+import { removeRows, rowsOf, text, type OnEdit, type Row, type Sheets as Model } from 'app/market_cards/sheetRows';
+import { getFormulas, type FormulaRegistry } from 'app/market_cards/formulas';
+import { About } from 'app/market_cards/About';
 import { getPolicies, planPolicy, type Kind, type Plan, type Policies, type Sheets } from './api';
 import { BlockPart, type Choose, type Look } from './Block';
 import { Holding } from './Holding';
 import { Options, RulesPart } from './RulesPart';
+import { use } from 'app/register/register';
+
+const ComparePolicies = use('companies.ComparePolicies');
 
 const POLICIES = 'RAGNAROK_SimPolicies';
 /** The sheets that a choice edits. */

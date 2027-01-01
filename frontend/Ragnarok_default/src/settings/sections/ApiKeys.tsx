@@ -18,7 +18,7 @@
  */
 import React, { useEffect, useState } from 'react';
 
-import { getSecret, setUserSecret, clearSecret, putServerSecret, deleteServerSecret, listServerSecrets } from 'settings/api/secrets';
+import { getSecret, setUserSecret, clearSecret, putServerSecret, deleteServerSecret, listServerSecrets } from 'app/project_settings/api/secrets';
 
 interface ApiKeyProvider {
   /** Matches the importer's `requires_secrets` entry + the storage slug. */

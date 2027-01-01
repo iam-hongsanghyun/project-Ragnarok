@@ -14,7 +14,7 @@ import React, { useMemo } from 'react';
 import type { GridRow, WorkbookModel } from 'app/types';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { SearchableSelect } from 'app/components/SearchableSelect';
-import { AdjustFilter, columnsOf, rowMatches, uniqueValues } from 'tools/forge/logic/adjust';
+import { AdjustFilter, columnsOf, rowMatches, uniqueValues } from 'app/workbook/adjust';
 import {
   Breakpoint,
   checkCurve,

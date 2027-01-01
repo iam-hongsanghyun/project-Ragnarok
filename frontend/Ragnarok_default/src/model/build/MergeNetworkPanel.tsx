@@ -8,7 +8,7 @@
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React, { useState } from 'react';
 import { postMerge, type MergeRequest } from 'model/build/api/merge';
-import { describeChange, type TransformResult } from 'model/build/logic/modelChange';
+import { describeChange, type TransformResult } from 'app/workbook/modelChange';
 import type { BackendRunMeta, WorkbookModel } from 'app/types';
 
 interface Props {

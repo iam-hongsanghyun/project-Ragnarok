@@ -10,7 +10,7 @@ import {
   WorkbookModel,
 } from 'app/types';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
-import { useOptionFields } from 'settings/sections/OptionRow';
+import { useOptionFields } from 'app/run_settings/OptionRow';
 
 export interface SclopfSectionProps {
   sclopfConfig: SecurityConstrainedConfig;

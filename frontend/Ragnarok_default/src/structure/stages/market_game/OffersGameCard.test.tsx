@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, beforeEach, expect, it } from '@jest/globals';
 import { applyMagoCapability, MAGO_DISABLED_TOOLTIP, resetMagoCapability } from 'app/project_settings/logic/magoCapability';
 import { button, click, mount, setValue, settle, stubFetch, type Mounted } from 'app/testing/dom';
-import type { MarketRun } from '../market_clock/api';
+import type { MarketRun } from 'app/market_cards/api';
 import type { Game, GameCount, Profile } from './api';
 import { OffersGameCard } from './OffersGameCard';
 

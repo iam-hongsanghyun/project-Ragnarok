@@ -28,6 +28,7 @@ module.exports = {
   },
   moduleNameMapper: {
     '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
+    '^(react-leaflet|echarts/.+)$': '<rootDir>/src/app/testing/noDrawing.js',
   },
   transformIgnorePatterns: ['/node_modules/'],
 };

@@ -3,8 +3,8 @@ import { DEFAULT_SESSION_ID, putStaticModel } from 'app/session/api/session';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { ImportedFragments } from 'tools/data/useImportedFragments';
-import type { ShownRun } from 'results/results/analytics/useShownRun';
-import type { RunControls } from 'run/scenarios/useRunControls';
+import type { ShownRun } from 'app/runs/useShownRun';
+import type { RunControls } from 'app/run_settings/useRunControls';
 import { API_BASE } from 'app/constants';
 import { WorkbookModel } from 'app/types';
 import { useToast } from 'app/components/Toast';
@@ -13,7 +13,7 @@ import { postSeasonalRating } from 'component/network/line_rating/api/seasonalRa
 import { postTemporalCluster, TemporalOptions, TemporalResult } from 'model/time/api/temporal';
 import type { LogMode, QueryEditRequest } from './logic/queryEdit';
 import type { TurbineSetting } from './ForgeView';
-import type { ClusterResult } from './logic/transforms';
+import type { ClusterResult } from 'component/network/reduction/api/cluster';
 
 /** The Forge actions that change the working model on the server and bring the result back. */
 export function useForgeActions({

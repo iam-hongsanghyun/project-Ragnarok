@@ -10,7 +10,7 @@
  * its job is purely layout.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Card, DashboardLayout, DragPayload, Row } from 'results/results/analytics/logic/dashboard/types';
+import { isKind, type Card, type DashboardLayout, type DragPayload, type Row } from 'results/results/analytics/logic/dashboard/types';
 
 const MIN_ROW_HEIGHT = 120;
 const MAX_ROW_HEIGHT = 1000;
@@ -354,7 +354,7 @@ export function Dashboard({ layout, onLayoutChange, editing, renderCard, cardTit
                   // rings the nodal price chart rather than whichever chart happens
                   // to come first.
                   data-card-metric={
-                    card && card.kind === 'chart' && card.config ? String(card.config.metricKey) : undefined
+                    card && isKind(card, 'chart') && card.config ? String(card.config.metricKey) : undefined
                   }
                   style={{ flexGrow: cell.flex, flexBasis: 0, minWidth: 0 }}
                 >

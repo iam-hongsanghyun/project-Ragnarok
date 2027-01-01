@@ -7,7 +7,8 @@ import type { QueueJob } from 'app/types';
 import { useDialog } from 'app/components/Dialog';
 import { useToast } from 'app/components/Toast';
 import { useServerChange } from 'app/hooks/useServerChange';
-import { isActive, listRuns, stopRun, type MarketRun } from 'structure/stages/market_clock/api';
+import { isActive, type MarketRun } from 'app/market_cards/api';
+import { listRuns, stopRun } from 'structure/stages/market_clock/api';
 import { solvedText } from 'app/utils/solved';
 
 /** The simulations of companies that run now. */

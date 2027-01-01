@@ -25,7 +25,7 @@ import { DateFormat } from 'app/project_settings/logic/types';
 import { stringValue } from 'app/utils/helpers';
 import { parseCsvToGridRows } from 'app/workbook/workbook';
 import { TABLE_GROUPS } from 'app/constants';
-import { BUILD_STEPS, BuildStep, getStepIssues } from 'model/editor/logic/steps';
+import { BUILD_STEPS, BuildStep, getStepIssues } from 'model/build/logic/steps';
 import { BuildDetailPane } from './BuildDetailPane';
 import { BuildNetworkMap, BRANCH_SHEETS, isGeoSheet, LinkMode } from './BuildNetworkMap';
 import { BuildAttributeForm } from './BuildAttributeForm';

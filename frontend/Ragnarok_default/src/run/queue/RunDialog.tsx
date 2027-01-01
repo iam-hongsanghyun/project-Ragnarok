@@ -5,12 +5,12 @@
  */
 import React from 'react';
 import type { PathwayConfig, RollingHorizonConfig, SamplingConfig } from 'app/types';
-import { computeSamplingPreview } from 'structure/horizon/logic/sampling';
-import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'model/time/logic/resolution';
+import { computeSamplingPreview } from 'app/run_settings/logic/sampling';
+import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'app/workbook/resolution';
 import { ChoicePage } from './ChoicePage';
 import { ConditionRows } from './ConditionRows';
 import { FlowConditions } from './FlowConditions';
-import { hasOwnSettings, type RunAction, type RunStart } from './logic/runChoice';
+import { hasOwnSettings, type RunAction, type RunStart } from 'app/run_settings/logic/runChoice';
 import type { RunBox } from './useRunBox';
 
 /** The settings of the project that the second page sums up, with the choice over them. */

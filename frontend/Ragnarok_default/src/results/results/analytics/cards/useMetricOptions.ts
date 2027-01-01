@@ -8,10 +8,10 @@ import {
   WorkbookModel,
 } from 'app/types';
 import { carrierColor, hashColor, numberValue, orderByCarrierRows } from 'app/utils/helpers';
-import { fetchRunMetrics } from 'results/results/analytics/api/resultsDerived';
+import { fetchRunMetrics } from 'app/runs/api/resultsDerived';
 import { fetchDerivedSeries } from 'results/results/analytics/api/derivedSeries';
 import { useAsync } from 'app/hooks/useAsync';
-import { filterRowsByPeriod, normalizeSeriesPoint, selectGeneratorEnergy, unitEnergy } from 'results/results/analytics/logic/analytics';
+import { filterRowsByPeriod, normalizeSeriesPoint, selectGeneratorEnergy, unitEnergy } from 'app/runs/logic/analytics';
 
 // ── Public hook ───────────────────────────────────────────────────────────────
 

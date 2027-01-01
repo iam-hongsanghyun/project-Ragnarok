@@ -1,7 +1,7 @@
 /** What was asked of each policy in a year, what it selected and spent, which limit stopped it, and the requests behind it. */
 import React from 'react';
-import type { RunCardProps } from 'structure/stages/market_clock/cards';
-import { RunTable } from 'structure/stages/market_clock/RunTable';
+import type { RunCardProps } from 'app/market_cards/cards';
+import { RunTable } from 'app/market_cards/RunTable';
 
 export function PolicyResultsCard({ run, done }: RunCardProps) {
   return (

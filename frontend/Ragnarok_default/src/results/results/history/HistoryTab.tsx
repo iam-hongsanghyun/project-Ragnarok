@@ -2,7 +2,7 @@ import { JournalView } from 'app/journal/JournalView';
 import { ViewPaneHeader } from 'app/components/primitives';
 import { HistoryView } from './HistoryView';
 import type { OpenRun } from './useOpenRun';
-import type { StoredRuns } from './useStoredRuns';
+import type { StoredRuns } from 'app/runs/useStoredRuns';
 
 export type HistorySubTab = 'History' | 'Edits';
 

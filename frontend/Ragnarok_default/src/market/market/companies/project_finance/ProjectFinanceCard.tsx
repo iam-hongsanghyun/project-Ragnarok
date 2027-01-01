@@ -3,13 +3,11 @@
  * to them. The server works everything out; the year and the actor are saved in the project.
  */
 import React from 'react';
-import { InfoPopup } from 'app/components/InfoPopup';
+import { About } from 'app/market_cards/About';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { usePersistedState } from 'app/hooks/usePersistedState';
-import {
-  comparePolicies, getFormulas, type CarbonYear, type EquityRisk, type FinanceNumbers, type Formula, type FormulaRegistry, type FromRisk, type PolicyComparison, type PolicyResult, type PolicyStep,
-  type ProjectResult, type WhoPays,
-} from './api';
+import { getFormulas, type Formula, type FormulaRegistry } from 'app/market_cards/formulas';
+import { comparePolicies, type CarbonYear, type EquityRisk, type FinanceNumbers, type FromRisk, type PolicyComparison, type PolicyResult, type PolicyStep, type ProjectResult, type WhoPays } from './api';
 
 const ITEM: Record<string, string> = {
   net_investment: 'Net investment', variable_cost: 'Variable cost', base_rate: 'Base rate of the loan', spread: 'Spread', interest_support: 'Interest support',
@@ -248,28 +246,6 @@ function CarbonYears({ name, years, formulas, registry }: { name: string; years:
         </table>
       </div>
       <p className="econ-note">{years[0]?.sells_surplus ? 'Free allowances that are left are sold; a cost below 0 is income.' : 'Free allowances that are left lapse.'}</p>
-    </>
-  );
-}
-
-/** What a formula is, in one line, and what each source says about it. */
-export function About({ ids, formulas, registry }: { ids: string[]; formulas: Formula[]; registry: FormulaRegistry | null }) {
-  return (
-    <>
-      {registry && formulas.filter((f) => ids.includes(f.id)).map((f) => (
-        <InfoPopup key={f.id} title={f.name}>
-          <strong>{f.name}</strong>
-          <code>{f.formula}</code>
-          <span>{words(f.kind)}: {registry.kinds[f.kind]}.</span>
-          <span>{f.says}</span>
-          {f.references.map((r) => (
-            <span key={r.url + r.supports}>
-              {r.authors}{r.year ? ` (${r.year})` : ''}. <a href={r.url} target="_blank" rel="noreferrer">{r.title}</a>. {r.in}. {r.supports} [{r.seen}: {registry.seen[r.seen]}]
-            </span>
-          ))}
-          {f.no_reference && <span>No reference found. {f.no_reference}</span>}
-        </InfoPopup>
-      ))}
     </>
   );
 }

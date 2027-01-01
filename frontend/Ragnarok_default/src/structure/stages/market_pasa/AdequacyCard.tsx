@@ -1,7 +1,7 @@
 /** Whether load can be served, by region and month: what PASA found after the yearly and the monthly decisions. */
 import React from 'react';
-import type { RunCardProps } from '../market_clock/cards';
-import { RunTable } from '../market_clock/RunTable';
+import type { RunCardProps } from 'app/market_cards/cards';
+import { RunTable } from 'app/market_cards/RunTable';
 
 export function AdequacyCard({ run, done }: RunCardProps) {
   return (

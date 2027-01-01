@@ -4,13 +4,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { ReserveConfig, ReserveRegionResult, ReserveResult, StochasticConfig, WorkbookModel } from 'app/types';
 import { ReserveSection } from '../sections/Reserve';
 import { regionColumns, regionNames, setRegion } from '../sections/Regions';
-import { defaultPathwayConfig } from 'structure/horizon/logic/pathway';
-import { defaultRollingConfig } from 'structure/horizon/logic/rolling';
-import { buildScenarioPreset } from 'run/scenarios/logic/scenarios';
+import { defaultPathwayConfig } from 'app/run_settings/logic/pathway';
+import { defaultRollingConfig } from 'app/run_settings/logic/rolling';
+import { buildScenarioPreset } from 'app/run_settings/logic/scenarios';
 import { ReserveCard } from './ReserveCard';
 
 jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
-jest.mock('results/results/analytics/cards/DonutChart', () => ({ DonutChart: () => null }));
+jest.mock('app/charts/DonutChart', () => ({ DonutChart: () => null }));
 
 const point = (value: number) => [{ label: '2030-01-01T00:00:00', value }];
 const result = (patch: Partial<ReserveResult>): ReserveResult => ({

@@ -1,7 +1,7 @@
 import { describe, it, expect } from '@jest/globals';
-import { buildScenarioPreset } from 'run/scenarios/logic/scenarios';
-import { defaultPathwayConfig } from 'structure/horizon/logic/pathway';
-import { defaultRollingConfig } from 'structure/horizon/logic/rolling';
+import { buildScenarioPreset } from 'app/run_settings/logic/scenarios';
+import { defaultPathwayConfig } from 'app/run_settings/logic/pathway';
+import { defaultRollingConfig } from 'app/run_settings/logic/rolling';
 import {
   cellValue,
   flattenScenario,

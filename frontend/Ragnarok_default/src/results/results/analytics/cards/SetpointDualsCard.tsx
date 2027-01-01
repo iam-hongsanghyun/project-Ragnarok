@@ -16,10 +16,10 @@
  */
 import React from 'react';
 import { RunResults } from 'app/types';
-import { fetchRunAnalysis } from 'results/results/analytics/api/resultsDerived';
+import { fetchRunAnalysis } from 'app/runs/api/resultsDerived';
 import { DUAL_LABEL, dualSheetsOf, parseDualSheet } from 'results/results/analytics/logic/dualViews';
 import { useAsync } from 'app/hooks/useAsync';
-import { Strip } from 'component/generation/outages/cards/MaintenanceCard';
+import { Strip } from 'app/charts/Strip';
 
 const num = (v: number, d = 2) => v.toLocaleString(undefined, { maximumFractionDigits: d });
 

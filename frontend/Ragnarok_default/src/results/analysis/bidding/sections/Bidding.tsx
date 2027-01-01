@@ -16,7 +16,7 @@ import {
   StochasticConfig,
 } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultBidStrategyConfig } from 'run/scenarios/logic/scenarios';
+import { defaultBidStrategyConfig } from 'app/run_settings/logic/scenarios';
 
 /** What a field that is left empty stands for. */
 const unset = defaultBidStrategyConfig();

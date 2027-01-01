@@ -1,9 +1,9 @@
 /** Capacity market: a requirement that all credited capacity meets and its price, or a stated payment per credited MW. */
 import React from 'react';
 import { CapacityMarketConfig, WorkbookModel } from 'app/types';
-import { OptionalNumber } from 'market/market/reserves/sections/Products';
+import { OptionalNumber } from 'app/components/OptionalNumber';
 import { Choice } from 'app/retirement/sections/Retirement';
-import { defaultCapacityMarketConfig } from 'run/scenarios/logic/scenarios';
+import { defaultCapacityMarketConfig } from 'app/run_settings/logic/scenarios';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 export interface CapacityMarketSectionProps {

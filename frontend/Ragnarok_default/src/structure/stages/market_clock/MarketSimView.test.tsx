@@ -3,8 +3,9 @@ import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { applyMagoCapability, MAGO_DISABLED_TOOLTIP, resetMagoCapability } from 'app/project_settings/logic/magoCapability';
 import { button, click, mount, setValue, settle, type Mounted } from 'app/testing/dom';
-import { MARKET_SETTINGS_KEY, type MarketRunDetail } from './api';
-import { cardsOf, HOME_LABEL, MARKET_CARDS, tabsOf, type MarketHome } from './cards';
+import { MARKET_SETTINGS_KEY, type MarketRunDetail } from 'app/market_cards/api';
+import { cardsOf, marketCards, tabsOf } from 'app/market_cards/cards';
+import type { FunctionId } from 'app/shell/tabs/types';
 import { MarketSimView } from './MarketSimView';
 import { dailyPrices, priceOption } from './PricesCard';
 
@@ -85,12 +86,12 @@ const tabs = () => Array.from(view.container.querySelectorAll('[data-subtab]')).
 const go = async (tab: string) => { await click(view.container.querySelector(`[data-subtab="${tab}"]`)); await wait(); };
 /** The cards of the tab that is shown. */
 const cards = () => Array.from(view.container.querySelectorAll<HTMLElement>('[data-tab]')).filter((t) => t.style.display !== 'none')
-  .flatMap((t) => MARKET_CARDS.filter((c) => t.querySelector(`[aria-label="${c.title}"]`)).map((c) => c.id));
+  .flatMap((t) => marketCards().filter((c) => t.querySelector(`[aria-label="${c.title}"]`)).map((c) => c.id));
 /** What the shown tab says about cards in other menus. */
 const elsewhere = () => Array.from(view.container.querySelectorAll<HTMLElement>('[data-tab]')).filter((t) => t.style.display !== 'none')
   .map((t) => t.querySelector('[aria-label="In other menus"]')?.textContent ?? '').join(' ');
 const stored = () => JSON.parse(window.localStorage.getItem(MARKET_SETTINGS_KEY) ?? 'null');
-const show = async (home?: MarketHome) => {
+const show = async (home?: FunctionId) => {
   view = await mount(<MarketSimView home={home} model={{ RAGNAROK_SimPolicies: [{ policy: 'cfd' }, { policy: 'cfd' }, { policy: 'loans' }] }} onEdit={async () => undefined} pollSeconds={2} onOpenChain={() => undefined} onOpenFunction={(id) => { openedFunctions.push(id); }} />);
   for (let i = 0; i < 5; i += 1) await settle();
 };
@@ -126,7 +127,7 @@ describe('settings', () => {
     let arrive = () => {};
     const edits: unknown[] = [];
     const onEdit = (sheet: string, ops: unknown[]) => { edits.push([sheet, ops]); return new Promise<void>((done) => { arrive = done; }); };
-    const drawn = (home?: MarketHome) => <MarketSimView key={home ?? 'stages'} home={home} model={{}} onEdit={onEdit} pollSeconds={2} onOpenChain={() => undefined} onOpenFunction={() => undefined} />;
+    const drawn = (home?: FunctionId) => <MarketSimView key={home ?? 'stages'} home={home} model={{}} onEdit={onEdit} pollSeconds={2} onOpenChain={() => undefined} onOpenFunction={() => undefined} />;
     view = await mount(drawn('market/rules'));
     await wait();
     for (const s of Array.from(view.container.querySelectorAll('summary'))) await click(s);
@@ -257,11 +258,11 @@ describe('tabs', () => {
 
   it('is about every input card on one tab, whatever is on', () => {
     const shown = tabsOf({}).flatMap((t) => cardsOf(t, tabsOf({})).map((c) => c.id));
-    expect([...shown].sort()).toEqual(MARKET_CARDS.map((c) => c.id).sort());
+    expect([...shown].sort()).toEqual(marketCards().map((c) => c.id).sort());
     // Results of a stored run whose stages are off now are on the first screen; inputs of a stage that is off are not drawn.
     const off = tabsOf({ stages: { LT: 'off', PASA: 'off', MT: 'off', ST: 'off' } });
     expect(off).toEqual(['run']);
-    expect(cardsOf('run', off).map((c) => c.id)).toEqual(MARKET_CARDS.filter((c) => c.place === 'run' || ['side-by-side', 'three-ways', 'policies', 'contracts', 'tariffs'].includes(c.id)).map((c) => c.id));
+    expect(cardsOf('run', off).map((c) => c.id)).toEqual(marketCards().filter((c) => c.place === 'run' || ['side-by-side', 'three-ways', 'policies', 'contracts', 'tariffs'].includes(c.id)).map((c) => c.id));
   });
 
   it('shows the years between two decisions on the tab of LT, and what is different when it is optimised', async () => {
@@ -295,10 +296,10 @@ describe('tabs', () => {
     await click(button(view.container, 'Market → Market → Contracts'));
     expect(openedFunctions).toEqual(['market/contracts']);
     await view.unmount();
-    for (const home of Object.keys(HOME_LABEL) as MarketHome[]) {
+    for (const home of new Set(marketCards().flatMap((c) => c.home ?? []))) {
       await show(home);
       const titles = Array.from(view.container.querySelectorAll('section[aria-label]')).map((x) => x.getAttribute('aria-label'));
-      expect(titles).toEqual(expect.arrayContaining(MARKET_CARDS.filter((c) => c.home === home && c.place === 'inputs').map((c) => c.title)));
+      expect(titles).toEqual(expect.arrayContaining(marketCards().filter((c) => c.home === home && c.place === 'inputs').map((c) => c.title)));
       await view.unmount();
     }
     // What companies do in LT is not used while LT is optimised: the page says so instead of hiding the card.
@@ -402,7 +403,7 @@ describe('an open run', () => {
   it('has the results of each stage on its tab, and those of all on the first screen', async () => {
     const seen: string[] = [];
     for (const t of tabs()) { await go(t ?? ''); seen.push(...cards()); }
-    expect(seen.sort()).toEqual(MARKET_CARDS.filter((c) => !c.home).map((c) => c.id).sort());
+    expect(seen.sort()).toEqual(marketCards().filter((c) => !c.home).map((c) => c.id).sort());
     expect(field('Run whose ST results are shown')?.value).toBe('r1');
   });
 

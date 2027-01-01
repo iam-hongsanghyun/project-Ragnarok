@@ -4,7 +4,7 @@ import {
   AnalyticsFocus, AnalyticsSubTab, ChartSectionConfig, GridRow, PathwayConfig, RunResults, TimeSeriesRow, TimeSeriesSeries, WorkbookModel,
 } from 'app/types';
 import { AnalyticsDashboard } from './AnalyticsDashboard';
-import type { AssetKind } from 'results/results/analytics/api/resultsDerived';
+import type { AssetKind } from 'app/runs/api/resultsDerived';
 import { buildResultPreset } from 'results/results/analytics/logic/dashboard/resultPreset';
 import { cardKinds } from './useDashboardLayout';
 import { PRESETS } from 'results/results/analytics/logic/dashboard/presets';

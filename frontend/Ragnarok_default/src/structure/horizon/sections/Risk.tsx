@@ -10,7 +10,7 @@
 import React from 'react';
 import type { StochasticConfig } from 'app/types';
 import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
-import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from 'settings/sections/OptionRow';
+import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from 'app/run_settings/OptionRow';
 
 export interface RiskSectionProps {
   advancedSolve?: AdvancedSolveOptions;

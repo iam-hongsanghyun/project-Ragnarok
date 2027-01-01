@@ -3,13 +3,13 @@ import { DEFAULT_SESSION_ID, putStaticModel } from 'app/session/api/session';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import { postTemporalCluster } from 'model/time/api/temporal';
-import type { ShownRun } from 'results/results/analytics/useShownRun';
-import type { RunControls } from 'run/scenarios/useRunControls';
-import type { Scenarios } from 'run/scenarios/useScenarios';
+import type { ShownRun } from 'app/runs/useShownRun';
+import type { RunControls } from 'app/run_settings/useRunControls';
+import type { Scenarios } from 'app/run_settings/useScenarios';
 import { API_BASE } from 'app/constants';
 import { GridRow } from 'app/types';
 import { useToast } from 'app/components/Toast';
-import { resampleOffset, workbookResolution } from './logic/resolution';
+import { resampleOffset, workbookResolution } from 'app/workbook/resolution';
 
 /** Visible changes to the workbook's time axis and storage flags that a run asks for. */
 export function useTimeAxisActions({

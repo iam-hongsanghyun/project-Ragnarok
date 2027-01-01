@@ -6,10 +6,11 @@ import { afterEach, beforeEach, expect, it } from '@jest/globals';
 import { applyOps } from 'model/editor/sheetOps';
 import type { GridRow } from 'app/types';
 import { button, click, mount, setValue, settle, stubFetch, type Mounted } from 'app/testing/dom';
-import type { CompanyRules } from './api';
+import type { CompanyRules } from 'market/market/companies/rulesApi';
+import { ACTORS, MARKET, RULES, VALUES, type OnEdit } from 'app/market_cards/sheetRows';
 import { CompanyRulesCard } from 'market/market/companies/CompanyRulesCard';
 import { MarketRulesCard } from './MarketRulesCard';
-import { ACTORS, entryOf, MARKET, misfit, RULES, VALUES, type OnEdit } from './ruleEdits';
+import { entryOf, misfit } from './ruleEdits';
 
 const REPO = resolve(process.cwd(), '../..');
 const read = (path: string) => JSON.parse(readFileSync(resolve(REPO, path), 'utf-8'));

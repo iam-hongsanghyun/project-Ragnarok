@@ -1,7 +1,7 @@
 /** First page of the run box: what the run solves. Exactly one; its conditions are on the second page. */
 import React from 'react';
 import { ChoiceRow } from './ChoiceRow';
-import { hasOwnSettings } from './logic/runChoice';
+import { hasOwnSettings } from 'app/run_settings/logic/runChoice';
 import type { RunBox } from './useRunBox';
 
 export function ChoicePage({ box, onOpenItem }: { box: RunBox; onOpenItem: (item: string) => void }) {

@@ -20,7 +20,7 @@ import { stringValue } from 'app/utils/helpers';
 import { SearchableSelect } from 'app/components/SearchableSelect';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultAssetSwapConfig } from 'run/scenarios/logic/scenarios';
+import { defaultAssetSwapConfig } from 'app/run_settings/logic/scenarios';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 /** What a field that is left empty stands for. */

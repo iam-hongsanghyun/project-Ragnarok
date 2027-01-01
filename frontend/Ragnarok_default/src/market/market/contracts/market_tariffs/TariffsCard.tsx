@@ -4,13 +4,13 @@
  * Public money for lines is stated on the card of the policies.
  */
 import React from 'react';
-import type { InputCardProps } from 'structure/stages/market_clock/cards';
+import type { InputCardProps } from 'app/market_cards/cards';
 import type { Sheets } from '../market_contracts/api';
 import { SheetPart } from '../market_contracts/SheetPart';
 import { useSheetEdits, useSheets } from '../market_contracts/sheetEdits';
-import { text } from 'market/market/rules/market_rules/ruleEdits';
-import { getFormulas, type FormulaRegistry } from 'market/market/companies/project_finance/api';
-import { About } from 'market/market/companies/project_finance/ProjectFinanceCard';
+import { text } from 'app/market_cards/sheetRows';
+import { getFormulas, type FormulaRegistry } from 'app/market_cards/formulas';
+import { About } from 'app/market_cards/About';
 import { getTariffs, planTariff } from './api';
 
 const EDITED = ['RAGNAROK_SimLines', 'RAGNAROK_SimLinePlan', 'RAGNAROK_SimGridFinance', 'RAGNAROK_SimGridAssets', 'RAGNAROK_SimDebtLimits', 'RAGNAROK_SimTariffRules', 'RAGNAROK_SimTariffGroups', 'RAGNAROK_SimRefunds'];

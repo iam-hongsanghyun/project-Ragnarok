@@ -3,8 +3,8 @@ import { describe, expect, it, jest } from '@jest/globals';
 import fs from 'fs';
 import path from 'path';
 import { COMPOSITES_TABS } from 'app/composites/menuItem';
-import { EXPANSION_PLACES } from 'app/expansion/places';
-import { HOME_LABEL } from 'structure/stages/market_clock/cards';
+import { expansionPlaces } from 'app/expansion/places';
+import { marketCards } from 'app/market_cards/cards';
 import { OPERATIONS } from 'tools/forge/operations';
 import { MOVED_TOOLS } from './movedTools';
 import { TUTORIALS } from 'training/logic/catalog';
@@ -109,8 +109,7 @@ describe('the folders and the menu', () => {
     };
     const drawn = files.flatMap((f) => named(/(?:<|\bCard: )([A-Z]\w+)\b/g, f).map((name) => ({ at: f, what: `${source(name, f)}#${name}` })));
     const sections = files.filter((f) => f.endsWith('/menu.tsx')).flatMap((f) => named(/<([A-Z]\w+) \{\.\.\.p\}/g, f).map((name) => `${source(name, f)}#${name}`));
-    const market = 'structure/stages/market_clock/cards.ts';
-    const cards = named(/\bCard: ([A-Z]\w+)(?= \})/g, market).map((name) => `${source(name, market)}#${name}`);
+    const cards = files.filter((f) => f.endsWith('/offers.ts')).flatMap((f) => named(/\bCard: ([A-Z]\w+)(?= \})/g, f).map((name) => `${source(name, f)}#${name}`));
     expect(sections.length).toBeGreaterThan(0);
     expect(cards.length).toBeGreaterThan(0);
     const tables = ['app/expansion/CarrierGrowthEditor#CarrierGrowthEditor', 'market/market/companies/build_limits/CapacityLimitsCard#CapacityLimitsCard'];
@@ -121,8 +120,10 @@ describe('the folders and the menu', () => {
   it('keeps the tools of the Forge and the cards of the actor market at the function their list names', () => {
     for (const [tool, fn] of Object.entries(MOVED_TOOLS)) expect([tool, placeOf(`forge:${tool}`)?.fn.id]).toEqual([tool, fn]);
     expect(OPERATIONS.map((o) => o.id).filter((id) => !(id in MOVED_TOOLS))).toEqual(['round', 'adjust', 'capacityTarget']);
-    for (const { fn, item, label } of EXPANSION_PLACES) expect([functionLabel(FUNCTIONS.find((f) => f.id === fn)!), placeOf(item)?.fn.id]).toEqual([label, fn]);
-    for (const [id, label] of Object.entries(HOME_LABEL)) expect(functionLabel(FUNCTIONS.find((f) => f.id === id)!)).toBe(label);
+    for (const { fn, item, label } of expansionPlaces()) expect([functionLabel(FUNCTIONS.find((f) => f.id === fn)!), placeOf(item)?.fn.id]).toEqual([label, fn]);
+    expect(marketCards().length).toBeGreaterThan(0);
+    expect(new Set(marketCards().map((c) => c.order)).size).toBe(marketCards().length);
+    for (const { home } of marketCards()) if (home) expect(FUNCTIONS.map((f) => f.id)).toContain(home);
   });
 });
 

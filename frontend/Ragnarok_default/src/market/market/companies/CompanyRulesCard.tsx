@@ -5,13 +5,11 @@
 import React from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { getMagoCapability, MAGO_DISABLED_TOOLTIP, magoStatusSummary } from 'app/project_settings/logic/magoCapability';
-import { getCompanyRules, type Asked, type CompanyRules, type Rule } from '../rules/market_rules/api';
-import { Cell, isNumber } from '../rules/market_rules/Cell';
-import { OtherRows } from '../rules/market_rules/MarketRulesCard';
-import {
-  ACTORS, addValue, chooseRule, DOCUMENTS, isOn, placed, removeRows, ruleRow, RULES, rowsOf, setCell, switchRule, text, valueRows, VALUES,
-  type OnEdit, type Placed, type Sheets,
-} from '../rules/market_rules/ruleEdits';
+import { getCompanyRules, type Asked, type CompanyRules, type Rule } from './rulesApi';
+import { OtherRows } from 'app/market_cards/OtherRows';
+import { ACTORS, DOCUMENTS, placed, removeRows, RULES, rowsOf, setCell, text, VALUES, type OnEdit, type Placed, type Sheets } from 'app/market_cards/sheetRows';
+import { addValue, chooseRule, isOn, ruleRow, switchRule, valueRows } from './ruleEdits';
+import { Cell, isNumber } from 'app/market_cards/Cell';
 
 const cap = (word: string) => (word[0].toUpperCase() + word.slice(1)).replace(/_/g, ' ');
 const STAGE: Record<string, string> = { LT: 'every year', MT: 'every month', ST: 'every day' };

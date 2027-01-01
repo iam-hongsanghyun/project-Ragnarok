@@ -12,7 +12,7 @@ import React from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { CarrierEmission, EmissionsBreakdown, GeneratorEmission } from 'app/types';
 import { carrierColor } from 'app/utils/helpers';
-import type { ResultTotals } from 'results/results/analytics/api/resultsDerived';
+import type { ResultTotals } from 'app/runs/api/resultsDerived';
 
 interface Props {
   data: EmissionsBreakdown;

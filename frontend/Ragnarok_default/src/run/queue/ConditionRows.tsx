@@ -1,7 +1,7 @@
 /** The conditions of the one solve of the run box: those it takes, and any the project has on that it does not take, to be taken back here. */
 import React from 'react';
 import { ChoiceRow } from './ChoiceRow';
-import type { RunChoiceRow } from './logic/runChoice';
+import type { RunChoiceRow } from 'app/run_settings/logic/runChoice';
 import type { RunBox } from './useRunBox';
 
 export function ConditionRows({ box, onOpenItem }: { box: RunBox; onOpenItem: (item: string) => void }) {

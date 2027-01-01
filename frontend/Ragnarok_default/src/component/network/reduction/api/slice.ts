@@ -1,7 +1,7 @@
 /** Slice of the network: a snapshot window, some buses, or both (`backend/component/network/reduction/routes.py`). Acts on the session model, so the caller pushes the working model first (`onSessionSync`). */
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import { postOr } from 'app/utils/postJson';
-import type { TransformResult } from 'model/build/logic/modelChange';
+import type { TransformResult } from 'app/workbook/modelChange';
 
 export interface SliceRequest { start?: string; end?: string; buses?: string[] }
 

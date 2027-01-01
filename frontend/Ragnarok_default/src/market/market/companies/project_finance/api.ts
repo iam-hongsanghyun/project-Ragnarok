@@ -34,21 +34,6 @@ export interface WhoPays {
   missing: string | null;
 }
 
-export interface Reference { authors: string; year: number | string | null; title: string; in: string; doi: string | null; url: string; seen: string; supports: string }
-
-export interface Formula {
-  id: string;
-  name: string;
-  formula: string;
-  says: string;
-  kind: string;
-  symbols: string;
-  references: Reference[];
-  no_reference: string | null;
-}
-
-export interface FormulaRegistry { kinds: Record<string, string>; seen: Record<string, string>; formulas: Formula[] }
-
 export interface Move { from: number | null; to: number | null; change: number | null }
 
 /** What one instrument, or a whole policy, changes against the case compared with. */
@@ -114,11 +99,6 @@ export function comparePolicies(year: number, actor: string, against: string, po
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, year, actor: actor || null, against, policies }),
   });
-}
-
-/** Every formula with its kind, meaning and references. */
-export function getFormulas(): Promise<FormulaRegistry> {
-  return answer('/formulas');
 }
 
 async function answer<T>(path: string, init?: RequestInit): Promise<T> {

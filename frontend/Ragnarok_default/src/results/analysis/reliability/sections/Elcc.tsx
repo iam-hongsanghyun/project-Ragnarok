@@ -4,7 +4,7 @@
 import React, { useState } from 'react';
 import { ElccConfig } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultElccConfig } from 'run/scenarios/logic/scenarios';
+import { defaultElccConfig } from 'app/run_settings/logic/scenarios';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 /** What a field that is left empty stands for. */

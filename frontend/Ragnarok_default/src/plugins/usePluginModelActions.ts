@@ -1,7 +1,7 @@
 import { getSessionFullModel, putSessionModel, putStaticModel } from 'app/session/api/session';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
-import type { Scenarios } from 'run/scenarios/useScenarios';
+import type { Scenarios } from 'app/run_settings/useScenarios';
 import { WorkbookModel, WorkspaceTab } from 'app/types';
 import { useToast } from 'app/components/Toast';
 

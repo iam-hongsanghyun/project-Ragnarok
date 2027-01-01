@@ -132,20 +132,20 @@ hooks it needs, and passes the values to the views as props.
 | `app/shell/useViews` | The open view, the views on offer and the ways to switch between them. |
 | `training/useTraining` | The open tutorial, the progress and the running walkthrough. Called by the app, not by the Training view, because a walkthrough goes on in other views. |
 | `app/session/useWorkingModel` | The model on the screen, its undo history, and how its edits reach the backend session. |
-| `run/scenarios/useRunControls` | The live settings of the next run: read as a scenario, and set from one. |
-| `run/scenarios/useScenarios` | The saved scenarios, which one is active, and the file name that follows it. |
-| `results/results/analytics/useShownRun` | The run whose results are on the screen: its payload, the parts fetched on demand, and what the charts look at. |
-| `run/scenarios/useModelRestore` | What a loaded model and the saved run controls set: run window, run modes, scenarios, name, shown results. The session calls it (`app/session/modelRestore.ts`). |
+| `app/run_settings/useRunControls` | The live settings of the next run: read as a scenario, and set from one. |
+| `app/run_settings/useScenarios` | The saved scenarios, which one is active, and the file name that follows it. |
+| `app/runs/useShownRun` | The run whose results are on the screen: its payload, the parts fetched on demand, and what the charts look at. |
+| `app/run_settings/useModelRestore` | What a loaded model and the saved run controls set: run window, run modes, scenarios, name, shown results. The session calls it (`app/session/modelRestore.ts`). |
 | `app/session/useModelLoad` | Replacing the working model: a new one, the one the session holds, or its static sheets after a change on the server. |
 | `app/session/useOutsideChanges` | Changes made by someone else (an agent over MCP, another client): model, settings, other sessions. |
-| `run/scenarios/useConfigSheets` | Writes the run's configuration into the RAGNAROK_* sheets of the model, so it travels with the workbook. |
+| `app/run_settings/useConfigSheets` | Writes the run's configuration into the RAGNAROK_* sheets of the model, so it travels with the workbook. |
 | `app/session/useSessionRestore` | Restores the last session when the app starts and saves the run controls as they change. |
 | `model/editor/useModelFacts` | What the screens read off the working model: map geometry and the values their pickers offer. |
 | `model/check/useWorkingModelIssues` | The issues of the working model: its static sheets here, its series from the sheet list of the session. |
 | `tools/data/useImportedFragments` | Merges imported data into the working model and the session. |
 | `app/composites/useComposites` | Adds, edits and removes composites and conversions, and holds which one is open. |
 | `model/editor/useSheetEdits` | Edits of rows, columns and series sheets from the grids, each sent to the session. |
-| `results/results/history/useStoredRuns` | The runs stored on the backend: list, rename, export, delete. |
+| `app/runs/useStoredRuns` | The runs stored on the backend: list, rename, export, delete. |
 | `results/results/history/useOpenRun` | Opens a stored run, to look at its results or as the working project, and imports result files as runs. |
 | `run/queue/useRunQueue` | The queue on the backend: polling, notices when a run ends, and the actions on its rows. |
 | `run/queue/useRunSubmit` | Starts work from the live settings: a run, a batch of scenarios, a validation, an LP file. |
@@ -231,7 +231,7 @@ The `ScenarioPreset` matching `scenarioCatalog.activeScenarioId`, or `null`.
 
 ### 2.3 Model Lifecycle: resetForNewModel
 
-Code: `app/session/useModelLoad.ts`; what it sets of the run is in `run/scenarios/useModelRestore.ts`.
+Code: `app/session/useModelLoad.ts`; what it sets of the run is in `app/run_settings/useModelRestore.ts`.
 
 ```
 resetForNewModel(nextModel: WorkbookModel, name?: string) -> void
@@ -384,7 +384,7 @@ A scenario batch posts one `POST /api/queue` per scenario, each with its own `ru
 
 ### 2.11 Stored-Run (History) Handlers
 
-Code: `results/results/history/useStoredRuns.ts` and `results/results/history/useOpenRun.ts`.
+Code: `app/runs/useStoredRuns.ts` and `results/results/history/useOpenRun.ts`.
 
 The server is the single source of truth for run history: every successful solve is stored
 (`backend/results/results/history/run_store.py`) and listed by `GET /api/runs` as a `BackendRunMeta`. The
@@ -401,7 +401,7 @@ browser keeps no history array of its own.
 
 ### 2.12 Scenario Handlers
 
-Code: `run/scenarios/useScenarios.ts`; the live controls are in `useRunControls.ts` beside it.
+Code: `app/run_settings/useScenarios.ts`; the live controls are in `useRunControls.ts` beside it.
 
 | Handler | Signature | Effect |
 |---|---|---|
@@ -699,7 +699,7 @@ Sub-tab routing:
 
 **Server-side results.** For a stored run, these read the backend instead of
 recomputing from raw series, and show loading and error states (`app/hooks/useAsync.ts`,
-client in `results/results/analytics/api/resultsDerived.ts`, routes `backend/results/results/analytics/<name>/routes.py`):
+client in `app/runs/api/resultsDerived.ts`, routes `backend/results/results/analytics/<name>/routes.py`):
 
 | Surface | Endpoint |
 |---|---|
@@ -1401,7 +1401,7 @@ used by `appendTemporalSheet` to fix column order before ExcelJS export.
 ### 7.2 Result export
 
 The backend writes the result workbook of a stored run (`backend/results/results/history/export_jobs.py`); the screen only starts
-the job and saves the file (`results/results/history/useStoredRuns.ts`).
+the job and saves the file (`app/runs/useStoredRuns.ts`).
 
 ### 7.3 csvFolder.ts
 
@@ -1459,7 +1459,7 @@ Utility functions for chart data preparation and aggregation.
 
 ### 7.6 resultsDerived.ts
 
-Clients of the server's result routes (`results/results/analytics/api/resultsDerived.ts`); the browser renders
+Clients of the server's result routes (`app/runs/api/resultsDerived.ts`); the browser renders
 what they return and derives none of it.
 
 | Function | Route | Notes |
@@ -1479,7 +1479,7 @@ what they return and derives none of it.
 `RunResults.assetDetails` holds the server's per-asset records for the cards that still read
 them (the map's nodal prices and the load analysis). The dashboard reports the kinds its layout
 needs (`onNeedAssets`); `useShownRun` loads them with `fetchRunAssetKind` for the selected period
-and `emptyAssetDetails()` (`results/results/analytics/logic/analytics.ts`) is the value until they arrive. Per-asset
+and `emptyAssetDetails()` (`app/runs/logic/analytics.ts`) is the value until they arrive. Per-asset
 charts do not use them: `useMetricOptions` reads `GET /api/runs/{name}/metrics`.
 
 ### 7.8 Constraint DSL (dsl.ts)

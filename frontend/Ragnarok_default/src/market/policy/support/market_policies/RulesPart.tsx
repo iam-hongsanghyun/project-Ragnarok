@@ -1,8 +1,8 @@
 /** How the policies of a set apply, which go together, their yearly limits, and the combinations a project may have. The server checks and plans every change. */
 import React from 'react';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { Fold } from 'market/market/rules/market_rules/MarketRulesCard';
-import { text } from 'market/market/rules/market_rules/ruleEdits';
+import { Fold } from 'app/market_cards/Fold';
+import { text } from 'app/market_cards/sheetRows';
 import { getOptions, type BlockRule, type Policies, type PolicyOption, type Sheets } from './api';
 import { words, type Choose } from './Block';
 

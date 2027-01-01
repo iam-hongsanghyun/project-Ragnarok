@@ -10,7 +10,7 @@ import { button, click, mount, settle, stubFetch, type Mounted } from 'app/testi
 import { placeOf } from 'app/shell/tabs/registry';
 import { RunDialog, type RunDialogProps } from './RunDialog';
 import { useRunBox } from './useRunBox';
-import { advancedWithBlocks, withBlocks, type OpenPage, type RunChoiceList, type RunChoiceRow } from './logic/runChoice';
+import { advancedWithBlocks, withBlocks, type OpenPage, type RunChoiceList, type RunChoiceRow } from 'app/run_settings/logic/runChoice';
 
 jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
 

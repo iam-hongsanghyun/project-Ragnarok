@@ -1,6 +1,6 @@
 /** One choice per stage: off, optimise or simulate, in any combination. It knows nothing of the card it stands in. */
 import React from 'react';
-import { STAGES, WAYS, wayOf, type Stage, type StageWays, type Way } from './api';
+import { STAGES, WAYS, wayOf, type Stage, type StageWays, type Way } from 'app/market_cards/api';
 
 const LABEL: Record<Way, string> = { off: 'Off', optimise: 'Optimise', simulate: 'Simulate' };
 /** What a stage does in the way that is chosen. */

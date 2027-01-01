@@ -8,7 +8,7 @@ import fs from 'fs';
 import path from 'path';
 import { describe, expect, test } from '@jest/globals';
 import type { MetricOption, TimeframeOption, TimeSeriesRow, TimeSeriesSeries } from 'app/types';
-import { aggregateMetricRows } from './analytics';
+import { aggregateMetricRows } from 'app/runs/logic/analytics';
 
 interface Fixture {
   rows: TimeSeriesRow[];

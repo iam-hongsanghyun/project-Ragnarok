@@ -4,11 +4,11 @@
  */
 import React from 'react';
 import { getMarketNames, type MarketName, type MarketNames } from './api';
-import { Cell } from './Cell';
-import {
-  ACTORS, cellOf, entryOf, limits, MARKET, misfit, placed, removeRows, RESERVE, reserveName, rowsOf, setCell, spelled, stateMarket, text,
-  type OnEdit, type Placed, type Sheets,
-} from './ruleEdits';
+import { Cell } from 'app/market_cards/Cell';
+import { Fold } from 'app/market_cards/Fold';
+import { OtherRows } from 'app/market_cards/OtherRows';
+import { ACTORS, MARKET, placed, removeRows, rowsOf, setCell, text, type OnEdit, type Placed, type Sheets } from 'app/market_cards/sheetRows';
+import { cellOf, entryOf, limits, misfit, RESERVE, reserveName, spelled, stateMarket } from './ruleEdits';
 
 const words = (list: string) => list.split(',').map((w) => w.trim()).filter(Boolean);
 const named = (model: Sheets, sheet: string, column: string) => Array.from(new Set(rowsOf(model, sheet).map((r) => text(r[column])).filter(Boolean)));
@@ -78,37 +78,6 @@ export function MarketRulesCard({ model, onEdit, shows = () => true, rest = true
       })}
       {other.length > 0 && <OtherRows note="No part of the market reads these rows." rows={other} columns={['name', 'value', 'from_date']} onRemove={(at) => onEdit(MARKET, removeRows([at]))} />}
     </>
-  );
-}
-
-export function Fold({ title, note, open, children }: { title: string; note: string; open: boolean; children: React.ReactNode }) {
-  // Open as it is first drawn; after that it is the user's, so a rule that is removed does not close it.
-  const [shown, setShown] = React.useState(open);
-  return (
-    <details open={shown} onToggle={(e) => setShown(e.currentTarget.open)}>
-      <summary className="msim-summary"><strong>{title}</strong> <span className="msim-note">{note}</span></summary>
-      {children}
-    </details>
-  );
-}
-
-/** Rows that no rule here shows: they stay unless the user removes them. */
-export function OtherRows({ note, rows, columns, onRemove }: { note: string; rows: Placed[]; columns: string[]; onRemove: (at: number) => void }) {
-  return (
-    <div aria-label="Other rows" className="msim-table-block">
-      <p className="msim-note">{note}</p>
-      <table className="msim-table msim-table--narrow">
-        <tbody>
-          {rows.map(({ at, row }) => (
-            <tr key={at}>
-              <td>Row {at + 1}</td>
-              {columns.map((c) => <td key={c}>{text(row[c])}</td>)}
-              <td className="msim-actions"><button type="button" className="ghost-button sm" aria-label={`Remove row ${at + 1}`} onClick={() => onRemove(at)}>Remove</button></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 

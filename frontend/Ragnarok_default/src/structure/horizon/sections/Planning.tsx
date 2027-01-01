@@ -5,7 +5,7 @@ import React from 'react';
 import { PathwayConfig } from 'app/types';
 import { SearchableSelect } from 'app/components/SearchableSelect';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { discountedWeight } from 'structure/horizon/logic/pathway';
+import { discountedWeight } from 'app/run_settings/logic/pathway';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 export interface PlanningSectionProps {

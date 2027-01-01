@@ -2,7 +2,8 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, it } from '@jest/globals';
 import { button, click, mount, setValue, settle, stubFetch, type Mounted } from 'app/testing/dom';
-import type { FinanceNumbers, FormulaRegistry, FromRisk, PolicyComparison, PolicyStep } from './api';
+import type { FormulaRegistry } from 'app/market_cards/formulas';
+import type { FinanceNumbers, FromRisk, PolicyComparison, PolicyStep } from './api';
 import { ProjectFinanceCard } from './ProjectFinanceCard';
 
 const numbers = (needed: number, wacc: number): FinanceNumbers => ({

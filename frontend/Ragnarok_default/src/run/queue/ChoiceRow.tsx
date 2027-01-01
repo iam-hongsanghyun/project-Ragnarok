@@ -1,6 +1,6 @@
 /** One row of the run box: chosen, possible, or grey with the reason the run itself would give and the way to the page where it is put right. */
 import React from 'react';
-import type { RunChoiceRow } from './logic/runChoice';
+import type { RunChoiceRow } from 'app/run_settings/logic/runChoice';
 
 export function ChoiceRow({ row, chosen, single, busy, onPress, onOpenItem }: {
   row: RunChoiceRow; chosen: boolean;

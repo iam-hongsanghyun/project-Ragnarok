@@ -4,7 +4,7 @@
 import React from 'react';
 import type { PathwayConfig, SamplingConfig } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { computeSamplingPreview, missingSampling } from 'structure/horizon/logic/sampling';
+import { computeSamplingPreview, missingSampling } from 'app/run_settings/logic/sampling';
 
 export interface SamplingSectionProps {
   pathwayConfig: PathwayConfig;

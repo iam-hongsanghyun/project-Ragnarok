@@ -6,7 +6,7 @@
  */
 import React, { useMemo } from 'react';
 import { RampResult } from 'app/types';
-import { DonutChart } from './DonutChart';
+import { DonutChart } from 'app/charts/DonutChart';
 
 interface Props {
   data: RampResult;

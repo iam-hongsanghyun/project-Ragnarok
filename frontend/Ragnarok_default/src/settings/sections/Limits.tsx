@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { LIMIT_FIELDS, withLimit, type Limits } from 'app/project_settings/logic/limits';
-import { NullableNumberInput } from './OptionRow';
+import { NullableNumberInput } from 'app/run_settings/OptionRow';
 
 export interface LimitsSectionProps {
   limits?: Limits;

@@ -1,6 +1,6 @@
 /** What every card with sheets of the server's making needs: the rows it is read with, what the server says of them, and edits that are planned there, one after the other. */
 import React from 'react';
-import { rowsOf, text, type OnEdit, type Row, type Sheets as Model } from 'market/market/rules/market_rules/ruleEdits';
+import { rowsOf, text, type OnEdit, type Row, type Sheets as Model } from 'app/market_cards/sheetRows';
 import type { Kind, Plan, Sheet, Sheets } from './api';
 import type { Choose } from './SheetPart';
 

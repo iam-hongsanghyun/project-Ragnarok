@@ -23,7 +23,7 @@ import {
   WorkbookModel,
 } from 'app/types';
 import { carrierColor, hashColor, numberValue, orderByCarrierRows, stringValue } from 'app/utils/helpers';
-import { getTimeBucket } from 'results/results/analytics/logic/analytics';
+import { getTimeBucket } from 'app/runs/logic/analytics';
 import { getAttributeSchema, getComponentSchema, PYPSA_COMPONENTS } from 'app/constants/pypsa_schema';
 import { PivotChartConfig, PivotFilter } from 'results/results/analytics/logic/dashboard/types';
 

@@ -3,7 +3,8 @@
  */
 import React from 'react';
 import { ReserveConfig, StochasticConfig, WorkbookModel } from 'app/types';
-import { FlexDemandHolds, MoreRequirement, OptionalNumber, ReserveProducts, type MoreReserve } from './Products';
+import { OptionalNumber } from 'app/components/OptionalNumber';
+import { FlexDemandHolds, MoreRequirement, ReserveProducts, type MoreReserve } from './Products';
 import { ReserveRegions } from './Regions';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { SectionTab, SectionTabs } from 'app/components/primitives';

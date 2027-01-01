@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
-import { OnOff, OptionRow, useOptionFields } from 'settings/sections/OptionRow';
+import { OnOff, OptionRow, useOptionFields } from 'app/run_settings/OptionRow';
 
 export interface TwoStageSectionProps {
   advancedSolve?: AdvancedSolveOptions;

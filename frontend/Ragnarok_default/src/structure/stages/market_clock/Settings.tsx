@@ -1,7 +1,8 @@
 /** The settings of a market run as a whole. A blank field is missing; nothing is filled in for the user. What belongs to one stage is on its tab. */
 import React from 'react';
 import { getMagoCapability, MAGO_DISABLED_TOOLTIP, magoStatusSummary } from 'app/project_settings/logic/magoCapability';
-import { STAGES, wayOf, type Connected, type MarketSettings, type Period } from './api';
+import { STAGES, wayOf, type MarketSettings, type Period } from 'app/market_cards/api';
+import { type Connected } from './api';
 import { PolicyChoice } from './PolicyChoice';
 import { StageChoices } from './StageChoices';
 

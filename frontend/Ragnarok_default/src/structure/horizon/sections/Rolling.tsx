@@ -3,8 +3,8 @@
  */
 import React, { useState, useEffect } from 'react';
 import { PathwayConfig, RollingHorizonConfig, WorkbookModel } from 'app/types';
-import { computeWindows, firstWindowRows, hoursToSnapshots, normalizeRollingConfig, rollingHours } from 'structure/horizon/logic/rolling';
-import { medianWeightingHours } from 'model/time/logic/resolution';
+import { computeWindows, firstWindowRows, hoursToSnapshots, normalizeRollingConfig, rollingHours } from 'app/run_settings/logic/rolling';
+import { medianWeightingHours } from 'app/workbook/resolution';
 import { formatTimestamp } from 'app/utils/helpers';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { SectionTab, SectionTabs } from 'app/components/primitives';

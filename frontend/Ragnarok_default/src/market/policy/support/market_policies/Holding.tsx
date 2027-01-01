@@ -1,6 +1,6 @@
 /** Which row of the set holds for each candidate project and each standing plant, and why, as the server resolves it. */
 import React from 'react';
-import { text } from 'market/market/rules/market_rules/ruleEdits';
+import { text } from 'app/market_cards/sheetRows';
 import type { Held, Policies } from './api';
 import { words } from './Block';
 

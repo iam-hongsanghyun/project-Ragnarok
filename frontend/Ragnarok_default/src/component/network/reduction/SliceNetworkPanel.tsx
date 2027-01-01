@@ -8,7 +8,7 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import React, { useMemo, useState } from 'react';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { postSlice } from 'component/network/reduction/api/slice';
-import { describeChange, type TransformResult } from 'model/build/logic/modelChange';
+import { describeChange, type TransformResult } from 'app/workbook/modelChange';
 import type { GridRow, WorkbookModel } from 'app/types';
 
 interface Props {

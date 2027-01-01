@@ -8,7 +8,7 @@
  */
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React, { useState } from 'react';
-import { defaultSamplingConfig, missingSampling } from 'structure/horizon/logic/sampling';
+import { defaultSamplingConfig, missingSampling } from 'app/run_settings/logic/sampling';
 import { postSample, type SampleResult } from 'model/time/api/sample';
 import type { SamplingConfig, WorkbookModel } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';

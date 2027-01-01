@@ -1,6 +1,6 @@
 import { describe, test, expect } from '@jest/globals';
 import { cellsToRound, numericColumns } from './transforms';
-import { buildTargets, sheetSnappable } from 'model/build/logic/snap';
+import { buildTargets, sheetSnappable } from 'app/map/snap';
 import { nonEmptySheets, roundFindings, snapFindings } from './validate';
 import type { GridRow, WorkbookModel } from 'app/types';
 

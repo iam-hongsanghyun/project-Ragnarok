@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { THRESHOLD_FIELDS, withThreshold, type Thresholds } from 'app/project_settings/logic/thresholds';
-import { NullableNumberInput } from './OptionRow';
+import { NullableNumberInput } from 'app/run_settings/OptionRow';
 
 export interface ThresholdsSectionProps {
   thresholds?: Thresholds;

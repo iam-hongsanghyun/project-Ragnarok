@@ -22,10 +22,10 @@ import {
   matchCount,
   rowMatches,
   uniqueValues,
-} from 'tools/forge/logic/adjust';
+} from 'app/workbook/adjust';
 import { CurvePoint, fitQuadraticCost, marginalCostAt } from 'model/editor/piecewise/logic/costcurve';
 import { PiecewiseCurveEditor } from 'model/editor/piecewise/PiecewiseCurveEditor';
-import { adjustSheets } from 'tools/forge/api/adjust';
+import { adjustSheets } from 'app/session/api/adjust';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { useNumberSetting } from 'app/hooks/useNumberSetting';
 

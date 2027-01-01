@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, expect, it, jest } from '@jest/globals';
 import type { PowerFlowConfig, StochasticConfig } from 'app/types';
 import { button, click, mount, type Mounted } from 'app/testing/dom';
-import { defaultContingencyConfig, defaultMerchantConfig } from 'run/scenarios/logic/scenarios';
+import { defaultContingencyConfig, defaultMerchantConfig } from 'app/run_settings/logic/scenarios';
 import { MerchantSection } from './Merchant';
 
 let mounted: Mounted | null = null;

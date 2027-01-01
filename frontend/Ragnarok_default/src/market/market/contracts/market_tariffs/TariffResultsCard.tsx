@@ -1,9 +1,9 @@
 /** What a run found by year: cost and debt of the grid, the tariffs that followed cost with the deficit they left, and the refunds. */
 import React from 'react';
-import type { RunCardProps } from 'structure/stages/market_clock/cards';
-import type { Cell } from 'structure/stages/market_clock/api';
-import { show } from 'structure/stages/market_clock/RunTable';
-import { text, type Row } from 'market/market/rules/market_rules/ruleEdits';
+import type { RunCardProps } from 'app/market_cards/cards';
+import type { Cell } from 'app/market_cards/api';
+import { text, type Row } from 'app/market_cards/sheetRows';
+import { show } from 'app/market_cards/RunTable';
 import { getState } from './api';
 
 /** A column, its heading, and whether it is a year or a name and not a quantity. */

@@ -6,7 +6,7 @@
  * served by `GET /api/runs/{name}/annual-budgets`; the browser computes nothing.
  */
 import React from 'react';
-import { fetchRunAnnualBudgets } from 'results/results/analytics/api/resultsDerived';
+import { fetchRunAnnualBudgets } from 'app/runs/api/resultsDerived';
 import { useAsync } from 'app/hooks/useAsync';
 
 interface Props {

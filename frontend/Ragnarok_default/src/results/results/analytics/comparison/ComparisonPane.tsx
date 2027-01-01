@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BackendRunMeta } from 'app/types';
-import { ComparisonResponse, fetchRunComparison } from 'results/results/analytics/api/resultsDerived';
+import { ComparisonResponse, fetchRunComparison } from 'app/runs/api/resultsDerived';
 import { readLimit } from 'app/project_settings/logic/limits';
 import { useAsync } from 'app/hooks/useAsync';
 import { usePersistedState } from 'app/hooks/usePersistedState';

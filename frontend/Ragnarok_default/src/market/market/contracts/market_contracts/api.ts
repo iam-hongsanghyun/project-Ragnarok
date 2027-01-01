@@ -1,7 +1,7 @@
 /** Contracts, PPAs that may be signed and the RPS: `/api/market/contracts` (backend/market/market/contracts/market_contracts/routes.py). Columns, choices and every edit come from there; nothing is written there. */
 import { DEFAULT_SESSION_ID, type SheetEditOp } from 'app/session/api/session';
 import { API_BASE } from 'app/constants';
-import type { Row } from 'market/market/rules/market_rules/ruleEdits';
+import type { Row } from 'app/market_cards/sheetRows';
 
 /** A column (backend/market/market/contracts/market_contracts/sheets.json). */
 export interface Field {

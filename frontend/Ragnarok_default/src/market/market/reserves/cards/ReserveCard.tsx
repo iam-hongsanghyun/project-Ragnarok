@@ -11,7 +11,7 @@ import { DEFAULT_CARRIER_PALETTE } from 'app/utils/helpers';
 import { buildTimeSeriesOption } from 'app/charts/options';
 import { readChartTheme } from 'app/charts/theme';
 import { useEChart } from 'app/charts/echarts/useEChart';
-import { DonutChart } from 'results/results/analytics/cards/DonutChart';
+import { DonutChart } from 'app/charts/DonutChart';
 
 interface Props {
   data: ReserveResult;

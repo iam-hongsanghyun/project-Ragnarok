@@ -3,8 +3,8 @@
  */
 import React from 'react';
 import { DayAheadConfig, RollingHorizonConfig } from 'app/types';
-import { OptionalNumber } from 'market/market/reserves/sections/Products';
-import { defaultDayAheadConfig } from 'run/scenarios/logic/scenarios';
+import { OptionalNumber } from 'app/components/OptionalNumber';
+import { defaultDayAheadConfig } from 'app/run_settings/logic/scenarios';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 
 export interface DayAheadSectionProps {
