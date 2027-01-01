@@ -351,3 +351,18 @@ def test_4_the_unit_size_rounds_the_named_link_and_leaves_a_fixed_line_alone(des
     assert {r["name"]: r["p_nom_opt_mw"] for r in found["expansionResults"]} == {"dc": 30}
     assert 50 - 1e-6 <= max(series(found, "lines-p0", "ab")) <= 55 + 1e-6
     assert_allclose(cost(found), COST * ENERGY + 30, rtol=1e-6)  # the 30 MW of the link at 1; a line cut to 40 would need the dear plant at b
+
+
+def test_2_the_model_tools_name_what_the_model_does_not_have(desk: Desk) -> None:
+    """An unknown bus gave pandas' text, a position outside the model was cut, and an unknown part or component class was passed over."""
+    desk.store(one_day())
+    for path, body, name in (
+        ("/api/transform/slice", {"buses": ["nowhere"]}, "no bus 'nowhere'"),
+        ("/api/transform/slice", {"start": "soon"}, "start 'soon'"),
+        ("/api/transform/slice", {"start": 0, "end": 99}, "end 99"),
+        ("/api/transform/merge", {"otherSessionId": "checks", "componentsToSkip": ["Foo"]}, "'Foo'"),
+        ("/api/transform/merge", {"otherSessionId": "checks"}, "Both models have: Bus "),
+        ("/api/analysis/network", {"include": ["foo"]}, "'foo'"),
+    ):
+        said = desk.post(path, **body)
+        assert said.status_code == 400 and name in said.json()["detail"], said.text

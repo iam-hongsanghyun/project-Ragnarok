@@ -48,7 +48,9 @@ def network_analysis(
         return (f"{max(sizes)} branches/buses, more than {max_branches}; raise maxBranches or "
                 f"{limits.name_of('limitMatrixBranches')}, or analyse a cluster")
 
-    parts = [p for p in (include or ANALYSIS_PARTS) if p in ANALYSIS_PARTS] or list(ANALYSIS_PARTS)
+    if unknown := [p for p in include or [] if p not in ANALYSIS_PARTS]:
+        raise ValueError(f"include has no part {', '.join(map(repr, unknown))}; it takes {', '.join(ANALYSIS_PARTS)}.")
+    parts = list(include or ANALYSIS_PARTS)
     network = build_plain(model, scenario, options)
     network.determine_network_topology(cycle_basis_method=cycle_basis_method)
     out: dict[str, Any] = {"parts": parts, "cycleBasisMethod": cycle_basis_method}
