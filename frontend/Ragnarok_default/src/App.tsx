@@ -11,9 +11,8 @@ import { useOutsideChanges } from 'app/session/useOutsideChanges';
 import { useSessionRestore } from 'app/session/useSessionRestore';
 import { useWorkingModel } from 'app/session/useWorkingModel';
 import { reloadPage } from 'app/project_settings/logic/reload';
-import { experimentalEntriesUsedByProject } from 'app/project_settings/logic/experimental';
 import { ExperimentalSwitch, useTellServer } from 'app/project_settings/ExperimentalSwitch';
-import { ExperimentalProjectBanner, HiddenPlaceBanner } from 'app/project_settings/ExperimentalBanner';
+import { HiddenPlaceBanner } from 'app/project_settings/ExperimentalBanner';
 import { SettingProblemsBanner } from 'app/project_settings/SettingProblems';
 import { useSettings } from 'settings/useSettings';
 import { ForgeView } from 'tools/forge/ForgeView';
@@ -429,49 +428,12 @@ function AppInner() {
     queue,
   };
 
-  const usedExperimental = settings.showExperimental
-    ? []
-    : experimentalEntriesUsedByProject(
-        model as unknown as Record<string, unknown>,
-        {
-          ...settings.advancedSolve,
-          pathwayConfig,
-          rollingConfig,
-          samplingConfig,
-          stochasticConfig,
-          mgaConfig,
-          securityConstrainedConfig: sclopfConfig,
-          powerFlowConfig,
-          contingencyConfig,
-          rampConfig,
-          retirementConfig,
-          demandResponseConfig,
-          dayAheadConfig,
-          capacityMarketConfig,
-          procurementConfig,
-          marketSimConfig,
-          bidStrategyConfig,
-          outageMcConfig,
-          correlatedSamplingConfig,
-          elccConfig,
-          convergenceConfig,
-          assetSwapConfig,
-          essConfig,
-        },
-      );
-
   return (
     <ExperimentalSwitch.Provider value={settings.showExperimental}>
     <div className="studio-shell">
       <div className="app-banners">
         {!settingsPendingReload && !pageOfTab(tab) && (
           <SettingProblemsBanner onOpen={openItem} />
-        )}
-        {!settingsPendingReload && !settings.showExperimental && usedExperimental.length > 0 && (
-          <ExperimentalProjectBanner
-            entries={usedExperimental}
-            onEnable={() => updateSettings({ showExperimental: true })}
-          />
         )}
         {views.hiddenPlace && (
           <HiddenPlaceBanner
