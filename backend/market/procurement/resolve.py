@@ -13,14 +13,14 @@ import pandas as pd
 
 from backend.app.hook_registry.table import use
 
-from . import terms
+from . import months, terms
 from .tables import (
+    DEMAND_PART,
     ENERGY_PART,
     INDEX,
     SERIES,
     SITES,
     TARIFFS,
-    Line,
     Offer,
     Site,
     Tables,
@@ -30,10 +30,12 @@ from .tables import (
     rows_of,
     text,
 )
+from .tariff import TariffRun
 
 parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 series_index_col = use("session.series_index_col")
 snapshot_labels = use("session.snapshot_labels")
+imported_weightings = use("network_engine.imported_weightings")
 
 FLAT = ""
 
@@ -62,17 +64,8 @@ class SiteRun:
     market: np.ndarray | None = None
     export: np.ndarray | None = None
     offers: list[OfferRun] = field(default_factory=list)
-    lines: list[Line] = field(default_factory=list)
-    #: Snapshots in which each energy line of the tariff holds.
-    holds: dict[str, np.ndarray] = field(default_factory=dict)
-
-    @property
-    def energy_lines(self) -> list[Line]:
-        return [x for x in self.lines if x.part == ENERGY_PART]
-
-    def tariff_price(self, count: int) -> np.ndarray:
-        """The sum of the energy lines by snapshot [currency/MWh]."""
-        return sum((x.price * self.holds[x.name] for x in self.energy_lines), np.zeros(count))
+    #: The tariffs it can be under; with more than one, exactly one is taken.
+    tariffs: list[TariffRun] = field(default_factory=list)
 
 
 def axis(labels: list[str]) -> pd.Index:
@@ -160,7 +153,7 @@ class Series:
         return np.array(factors, dtype=float)[self.index.hour]
 
 
-def _run_of(site: Site, tables: Tables, series: Series, problems: list[str]) -> SiteRun:
+def _run_of(site: Site, tables: Tables, series: Series, hours: np.ndarray, thinned: str, problems: list[str]) -> SiteRun:
     out, count = SiteRun(site), len(series.index)
 
     def tried(read: Callable[[], Any]) -> Any:
@@ -189,15 +182,33 @@ def _run_of(site: Site, tables: Tables, series: Series, problems: list[str]) -> 
             problems.append(f"{label}: take_share is {offer.take_share:g} and its profile is 0 in every snapshot of the run.")
         price = terms.energy_price(offer, out.market, count) if offer.delivered else terms.payment(offer, out.market)
         out.offers.append(OfferRun(offer, profile, price, offer.excess_share * out.market if offer.excess_share else None))
-    out.lines = [x for x in tables.lines if x.site == site.name]
-    for line in out.energy_lines:
-        found = tried(lambda line=line: terms.holds(line, series.index))
-        if found is not None:
-            out.holds[line.name] = found
-    if out.energy_lines and len(out.holds) == len(out.energy_lines):
-        open_hours = ~np.any([out.holds[x.name] for x in out.energy_lines], axis=0)
-        if open_hours.any():
-            problems.append(f"{TARIFFS}, tariff {out.energy_lines[0].tariff!r}: no energy line holds at {_few(series.index, open_hours)}. Enter a line for these hours; a price of 0 is a price.")
+    lines = [x for x in tables.lines if x.site == site.name]
+    for name in dict.fromkeys(x.tariff for x in lines):
+        tariff = TariffRun(name, [x for x in lines if x.tariff == name])
+        out.tariffs.append(tariff)
+        problems += _tariff(tariff, site, series.index, hours, thinned)
+    return out
+
+
+def _tariff(tariff: TariffRun, site: Site, index: pd.Index, hours: np.ndarray, thinned: str) -> list[str]:
+    """Put the lines of a tariff on the snapshots. Returns what keeps them from a run."""
+    where, energy, demand = f"{TARIFFS}, tariff {tariff.name!r}", tariff.part(ENERGY_PART), tariff.part(DEMAND_PART)
+    try:
+        tariff.holds = {x.name: terms.holds(x, index) for x in (*energy, *demand)}
+        if demand or any(x.tier for x in energy):
+            tariff.months = months.months_of(index, hours)
+    except ValueError as exc:
+        return [f"{where}: {exc}"]
+    out = []
+    if energy and (open_hours := ~np.any([tariff.holds[x.name] for x in energy], axis=0)).any():
+        out.append(f"{where}: no energy line holds at {_few(index, open_hours)}. Enter a line for these hours; a price of 0 is a price.")
+    if demand and not energy:
+        out.append(f"{where}: it has a demand charge and no energy line, so nothing is bought under it. Enter an energy line; a price of 0 is a price.")
+    why = "" if not demand else thinned or ("the hours of the model were averaged or thinned out (resampled of the site)" if site.resampled else months.broken(index, hours))
+    if why:
+        out.append(f"{where}, line {demand[0].name!r}: a demand charge needs every hour of the run, for averaged, sampled or left-out hours hide the highest power: {why}. "
+                   "Run the hours as they were measured, or remove the demand line.")
+    out += [f"{where}, line {x.name!r}: its levies take more than the whole line." for x in tariff.lines if tariff.factor(x) < 0]
     return out
 
 
@@ -214,13 +225,17 @@ def _refuse_empty(model: dict[str, Any], sites: list[Site], runs: list[SiteRun],
             problems.append(f"{where}: no load stands on its buses ({', '.join(site.buses)}), so there is nothing to supply.")
         own = any(text(r.get("bus")) in buses for sheet in ("generators", "storage_units", "stores") for r in rows_of(model, sheet)) or any(
             text(v) in buses for r in rows_of(model, "links") for k, v in r.items() if k.startswith("bus"))
-        bought = bool(run.energy_lines) or any(o.delivered for o in tables.offers if o.site == site.name) or any(p.text.startswith(("RAGNAROK_BuyOffers", "RAGNAROK_BuyTariffs")) for p in tables.problems)
+        bought = any(t.sells for t in run.tariffs) or any(o.delivered for o in tables.offers if o.site == site.name) or any(p.text.startswith(("RAGNAROK_BuyOffers", "RAGNAROK_BuyTariffs")) for p in tables.problems)
         if not own and not bought:
             problems.append(f"{where}: nothing supplies it. Enter an offer that delivers energy, a tariff with an energy price, or own equipment on its buses.")
 
 
-def on(model: dict[str, Any], index: pd.Index) -> list[SiteRun]:
+def on(model: dict[str, Any], index: pd.Index, hours: np.ndarray, thinned: str = "") -> list[SiteRun]:
     """The sites of a model on the snapshots ``index``.
+
+    Args:
+        hours: of each snapshot, in the cost.
+        thinned: why the snapshots are not the hours of the model (a sampled run); blank = they are.
 
     Raises:
         ValueError: everything that keeps the tables from a run, said together.
@@ -230,7 +245,7 @@ def on(model: dict[str, Any], index: pd.Index) -> list[SiteRun]:
     if not rows_of(model, SITES):
         problems.append(f"{SITES} has no row: make a site first (Market > Procurement > Site, or the tool make_procurement_site).")
     series = Series(model, index)
-    runs = [_run_of(site, tables, series, problems) for site in tables.sites]
+    runs = [_run_of(site, tables, series, hours, thinned, problems) for site in tables.sites]
     _refuse_empty(model, tables.sites, runs, tables, problems)
     if problems:
         raise ValueError(" ".join(dict.fromkeys(problems)))
@@ -244,3 +259,12 @@ def window(model: dict[str, Any], options: dict[str, Any] | None = None) -> pd.I
     end, count = as_number(options.get("snapshotEnd")), as_number(options.get("snapshotCount"))
     stop = start + max(1, int(count)) if count is not None else int(end) if end is not None else len(labels)
     return axis(labels[start:stop] or labels[:1])
+
+
+def for_run(model: dict[str, Any], options: dict[str, Any] | None = None) -> list[SiteRun]:
+    """:func:`on` the snapshots that a run of these options models, before its network is built. Raises ``ValueError``."""
+    index = window(model, options)
+    weights = imported_weightings(model, index)
+    hours = weights["objective"].to_numpy(dtype=float) if weights is not None and "objective" in weights else np.ones(len(index))
+    sampled = ((options or {}).get("samplingConfig") or {}).get("enabled")
+    return on(model, index, hours, "the run solves sampled blocks (samplingConfig)" if sampled else "")

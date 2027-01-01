@@ -51,7 +51,7 @@ def procurement_tables(session_id: str = "default", check: bool = False) -> dict
         out["check"] = {"ready": True, "problems": [], "notes": []}
         try:
             cut, notes = site.take_out(model)
-            resolve.on(cut, resolve.window(cut, options))
+            resolve.for_run(cut, options)
             out["check"]["notes"] = notes
         except ValueError as exc:
             out["check"] |= {"ready": False, "problems": [str(exc)]}

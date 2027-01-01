@@ -17,7 +17,7 @@ async def _post(path: str, body: dict[str, Any]) -> Any:
 
 
 @mcp.tool(annotations=_RO, description=(
-    "Read the procurement of a buyer (a factory, a data centre): its sites, the offers made to it, its retail tariff, the price series, and the energy price of the tariff by month, day and hour (tariffByHour). "
+    "Read the procurement of a buyer (a factory, a data centre): its sites, the offers made to it, its retail tariffs, the price series, and the energy price of each tariff by month, day and hour (tariffByHour; without levies, and of tiers the lowest). "
     "problems = what is missing or wrong in the rows; columns = every column with its meaning and unit; enabled = whether a run solves the site (options.procurementConfig.enabled). "
     "check=true also reads the tables as a run would: the site taken out of the model, every price and profile on the snapshots of the run window; check.ready says whether submit_solve will accept it."))
 async def get_procurement(check: bool = False) -> Any:
@@ -58,10 +58,15 @@ async def make_procurement_site(
     "remove: true deletes it; replace=true makes the list the whole table.\n"
     "offers: {offer, kind: delivered (energy arrives) | settled (money only, against the market price), structure, max_mw [MW]} and what the structure needs, fixed: price; index: the market price plus margin; floor: price; cap: cap_price; collar: price and cap_price; premium on top of the last three [currency/MWh]. Optional: "
     "signed yes (in force with max_mw), min_mw, lot_mw, profile (a generator, a series or 24 factors; blank = every hour the same), "
-    "take_share (share paid for even if not taken, 0 to 1), excess_share (share of the market price for output the site does not use), delivery_charge [currency/MWh], fixed_cost [currency/MW/year], seller, renewable, site.\n"
-    "tariffs: one row for each price line: {tariff, part: energy [currency/MWh] | fixed [currency/month], price}, optional line (its name), months (1-3, 11), days (mon-fri), hours (9-17 = 9:00 to 18:00, 22-6), site. "
-    "Energy lines that hold in the same hour add up; an hour that no line covers is refused. One tariff for each site.\n"
-    "Not available yet and refused by name: demand charge, tiers, several years, choice between offers. The answer lists in problems what a stored row still lacks. Prices and quantities come from the user; never invent one."))
+    "take_share (share paid for even if not taken, 0 to 1), excess_share (share of the market price for output the site does not use), delivery_charge [currency/MWh], fixed_cost [currency/MW/year], seller, renewable, site, choose_one (name of a group: at most one of its offers is signed, such as two terms of one seller).\n"
+    "tariffs: one row for each price line: {tariff, part, price}, optional line (its name) and site. part = energy [currency/MWh], demand [currency/MW/month], fixed [currency/month] or levy (a share, 0.1 = 10 %). "
+    "energy and demand: months (1-3, 11), days (mon-fri), hours (9-17 = 9:00 to 18:00, 22-6); fixed: months. Energy lines that hold in the same hour add up; an hour that no line covers is refused. "
+    "Tiers: energy lines with from_mwh and to_mwh of the quantity of a month; lines of the same months, days and hours are one set, without gap or overlap, the last without to_mwh. "
+    "demand needs demand_basis: month (highest power bought under the tariff in each month), last_months (the same, and at least floor_share of the highest power of the look_back_months before; earlier_peaks [MW] = these months before the run, the oldest first, or one number for all), "
+    "or contracted (one power for the whole run, which the run chooses). levy_on = parts or line names, blank = every line that is no levy. "
+    "Several tariffs for one site need the same choose_one: the site is solved once with each, and the cheapest is kept. A demand charge needs every hour of the run: sampled or averaged hours are refused.\n"
+    "Read the result with get_study_result(study='procurement'): offers, bill, demand (by month), tariffs (the bill and the total under each), equipment, notes. "
+    "Not available yet and refused by name: several years, certificates, gas. The answer lists in problems what a stored row still lacks. Prices and quantities come from the user; never invent one."))
 async def set_procurement_rows(table: str, rows: list[dict[str, Any]], replace: bool = False, confirm: bool = False) -> Any:
     body = {"table": table, "rows": rows, "replace": replace}
     if _needs_confirm(cheap=True) and not confirm:

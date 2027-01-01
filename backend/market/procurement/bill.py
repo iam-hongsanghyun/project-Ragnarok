@@ -7,10 +7,9 @@ import numpy as np
 
 from backend.app.hook_registry.table import use
 
-from . import terms
 from .resolve import OfferRun, SiteRun
 from .solve import EXPORT, OFFER, TARIFF, ProcurementRun
-from .tables import CAP, COLLAR, FIXED, FIXED_PART, FLOOR, FOLLOWS
+from .tables import CAP, COLLAR, CONTRACTED, DEMAND_PART, FIXED, FLOOR, FOLLOWS, LAST_MONTHS
 
 fixed_cost_table = use("results_engine.fixed_cost_table")
 fixed_cost_of = use("results_engine.fixed_cost_of")
@@ -20,19 +19,25 @@ shedding_names = use("utils.shedding_names")
 #: The column whose change :meth:`ProcurementRun.break_even` states.
 PRICE_COLUMN = {FIXED: "price", FOLLOWS: "margin", FLOOR: "premium", CAP: "premium", COLLAR: "premium"}
 DEFINITION = (
-    "All amounts are for the hours the run stands for; yearly amounts are taken for that part of a year. An offer that is not taken shows the price at which it would be, "
+    "All amounts are for the hours the run stands for; yearly amounts are taken for that part of a year, "
+    "except a capital_cost of own equipment, which is stated for the hours of the run and counts in full. An offer that is not taken shows the price at which it would be, "
     "from the prices by hour of this run."
 )
-LIMITS = (
-    "The demand charge is not part of this step. What a battery saves by lowering the highest power drawn is not counted, so its value is understated.",
-    "Prices are taken as given: the purchases of the site do not change them.",
+PRICES_GIVEN = "Prices are taken as given: the purchases of the site do not change them."
+NO_DEMAND_CHARGE = "No demand charge is entered, so lowering the highest power drawn saves nothing in this run."
+DEMAND = (
+    "A demand charge is taken on the power bought under the tariff; power from an offer does not count. A month that is only partly in the run is charged for that part: "
+    "the hours of the run in the month over the hours of the month.",
+    "The run knows every hour before it comes, so a battery lowers the highest power by more than it can in operation.",
 )
+AFTER_THE_RUN = "A peak near the end of the run also raises what is paid in the months after it. That is not in this run."
+COMPARED = ("Each tariff was solved again with the best purchases and equipment under it, not only billed on the same use. So the difference between two totals is what the choice of the tariff is worth.")
 _LISTS = {"Generator": "generators", "StorageUnit": "storage_units", "Store": "stores", "Link": "links"}
 
 
 def _offer(run: ProcurementRun, site: SiteRun, x: OfferRun) -> dict[str, Any]:
     o, mw = x.offer, run.size(x)
-    row = {"offer": o.name, "seller": o.seller, "kind": o.kind, "structure": o.structure, "signed": o.signed, "renewable": o.renewable, "mw": mw, "maxMw": o.max_mw,
+    row = {"offer": o.name, "seller": o.seller, "kind": o.kind, "structure": o.structure, "signed": o.signed, "renewable": o.renewable, "mw": mw, "maxMw": o.max_mw, "group": o.choose_one,
            "fixedCost": run.years * o.fixed_cost * mw}
     if o.delivered:
         power = run.power(OFFER + o.name)
@@ -58,8 +63,10 @@ def _would_be_taken(run: ProcurementRun, site: SiteRun, x: OfferRun, mw: float) 
         out["takenAtReason"] = "It is in force."
     elif mw > 0:
         out["takenAtReason"] = "It is taken."
+    elif other := next((y.offer.name for s in run.sites for y in s.offers if o.choose_one and y.offer.choose_one == o.choose_one and run.size(y) > 0), None):
+        out["takenAtReason"] = f"{other} of the same group ({o.choose_one}) is signed, and the plan with it costs least."
     elif run.whole_numbers:
-        out["takenAtReason"] = "A least power or whole lots make this a problem with whole numbers, and that has no prices by hour."
+        out["takenAtReason"] = ("A least power, whole lots, a group of offers or tiers with a falling price make this a problem with whole numbers, and that has no prices by hour.")
     else:
         shift = run.break_even(site, x)
         if shift is None:
@@ -74,7 +81,7 @@ def _lines(run: ProcurementRun, site: SiteRun, offers: list[dict[str, Any]]) -> 
     out: list[dict[str, Any]] = []
 
     def add(source: str, name: str, line: str, quantity: float | None, unit: str, cost: float) -> None:
-        out.append({"source": source, "name": name, "line": line, "quantity": quantity, "unit": unit, "cost": cost})
+        out.append({"source": source, "name": name, "line": line, "quantity": quantity, "unit": unit, "cost": cost, "note": ""})
 
     for row in offers:
         name = row["offer"]
@@ -88,15 +95,38 @@ def _lines(run: ProcurementRun, site: SiteRun, offers: list[dict[str, Any]]) -> 
         ):
             if cost:
                 add("offer", name, line, quantity, unit, cost)
-    drawn = run.power(TARIFF + site.energy_lines[0].tariff) if site.energy_lines else np.zeros(len(run.hours))
-    for x in site.lines:
-        if x.part == FIXED_PART:
-            add("tariff", x.tariff, x.name, run.years * len(x.months), "month", run.years * terms.fixed_per_year(x))
-        else:
-            add("tariff", x.tariff, x.name, float((run.hours * site.holds[x.name]) @ drawn), "MWh", x.price * float((run.cost_hours * site.holds[x.name]) @ drawn))
+    if (tariff := run.chosen.get(site.site.name)) is not None:
+        out += run.tariff_bill(tariff)
     if site.export is not None:
         sold = run.power(EXPORT + site.site.name)
         add("export", site.site.name, "sold", float(run.hours @ sold), "MWh", 0.0 - float(run.cost_hours @ (sold * site.export)))
+    return out
+
+
+def _demand(run: ProcurementRun, site: SiteRun) -> list[dict[str, Any]]:
+    """The power that is paid by month, for each demand line of the tariff in force."""
+    tariff = run.chosen.get(site.site.name)
+    if tariff is None:
+        return []
+    drawn, times = run.power(TARIFF + tariff.name), run.n.snapshots
+    return [{**row, "peakAt": None if row["peakAt"] is None else str(times[row["peakAt"]])} for x in tariff.part(DEMAND_PART) for row in tariff.billed(x, drawn)]
+
+
+def _tariffs(run: ProcurementRun, site: SiteRun, total: float) -> list[dict[str, Any]]:
+    """The tariffs the site could be under: the bill of each and the total of the site with it. ``total``: with the one in force."""
+    tried, chosen = run.compared.get(site.site.name), run.chosen.get(site.site.name)
+    out = []
+    for t in site.tariffs:
+        row = {"tariff": t.name, "chosen": t is chosen, "bill": None, "billTotal": None, "total": None, "more": None, "reason": ""}
+        if t is chosen:
+            bill = run.tariff_bill(t)
+            row |= {"bill": bill, "billTotal": sum(x["cost"] for x in bill), "total": total, "more": 0.0}
+        elif tried and tried[t.name]["cost"] is not None:
+            bill, more = run.tariff_bill(t, tried[t.name]["drawn"]), tried[t.name]["cost"] - tried[chosen.name]["cost"]
+            row |= {"bill": bill, "billTotal": sum(x["cost"] for x in bill), "total": total + more, "more": more}
+        elif tried:
+            row["reason"] = f"No plan was found with it: the solver said {tried[t.name]['condition']}."
+        out.append(row)
     return out
 
 
@@ -148,7 +178,7 @@ def _site(run: ProcurementRun, site: SiteRun) -> dict[str, Any]:
     shed = [g for g in shedding_names(n.generators) if n.generators.at[g, "bus"] in buses and g in n.generators_t.p.columns]
     unserved = float(run.hours @ n.generators_t.p[shed].sum(axis=1).to_numpy(dtype=float)) if shed else 0.0
     bill, own = sum(x["cost"] for x in lines), sum(x["cost"] for x in equipment)
-    bought = sum(x["energyMwh"] for x in offers) + sum(float(run.hours @ run.power(TARIFF + t)) for t in dict.fromkeys(x.tariff for x in site.energy_lines))
+    bought = sum(x["energyMwh"] for x in offers) + sum(float(run.hours @ run.power(TARIFF + t.name)) for t in site.tariffs)
     notes = []
     if unserved > 1e-6 * max(demand, 1.0):
         notes.append(f"{unserved:,.1f} MWh of the load are not served. Their cost is not part of this bill.")
@@ -157,6 +187,7 @@ def _site(run: ProcurementRun, site: SiteRun) -> dict[str, Any]:
     return {
         "site": site.site.name, "meter": site.site.meter, "demandMwh": demand, "boughtMwh": bought, "renewableMwh": sum(x["renewableMwh"] for x in offers), "unservedMwh": unserved,
         "offers": offers, "bill": lines, "billTotal": bill, "equipment": equipment, "equipmentTotal": own, "total": bill + own,
+        "tariff": run.chosen[site.site.name].name if site.site.name in run.chosen else "", "tariffs": _tariffs(run, site, bill + own), "demand": _demand(run, site),
         "averageCost": (bill + own) / demand if demand > 0 else None, "notes": notes,
     }
 
@@ -167,7 +198,16 @@ def results(run: ProcurementRun) -> dict[str, Any]:
     times = run.n.snapshots
     step = float((times[1] - times[0]).total_seconds() / 3600) if len(times) > 1 and hasattr(times[0], "timestamp") else None
     sites = [_site(run, s) for s in run.sites]
-    notes = [*LIMITS]
+    lines = [x for t in run.chosen.values() for x in t.part(DEMAND_PART)]
+    notes = [*(DEMAND if lines else (NO_DEMAND_CHARGE,)), PRICES_GIVEN]
+    if any(x.demand_basis == LAST_MONTHS for x in lines):
+        notes.append(AFTER_THE_RUN)
+    if any(x.demand_basis == CONTRACTED for x in lines):
+        notes.append("The contracted power is chosen by the run: the lowest that no hour exceeds.")
+    if run.compared:
+        notes.append(COMPARED)
+    if len(run.compared) > 1:
+        notes.append("The tariffs of each site were compared with the other sites on their first tariff.")
     if step is not None:
         notes.append(f"The time step is {step:g} h. Shorter peaks of load and output are not seen.")
     return {

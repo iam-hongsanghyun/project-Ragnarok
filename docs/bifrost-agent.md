@@ -609,7 +609,7 @@ Recipes:
 
 | Tool | Mode | What it does |
 |---|---|---|
-| `get_procurement` | R | Read the procurement of a buyer (a factory, a data centre): its sites, the offers made to it, its retail tariff, the price series, and the… |
+| `get_procurement` | R | Read the procurement of a buyer (a factory, a data centre): its sites, the offers made to it, its retail tariffs, the price series, and the… |
 | `make_procurement_site` | W+confirm | Make the site of a buyer: its row in RAGNAROK_BuySites and, unless buses names buses of the model, a bus with its load |
 | `set_procurement_rows` | W+confirm | Set or delete rows of the procurement tables |
 | `set_procurement_series` | W+confirm | Set or delete a series of procurement (sheet RAGNAROK_BuySeries): hourly market or export prices [currency/MWh], or the output of an offer… |

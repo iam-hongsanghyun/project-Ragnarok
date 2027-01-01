@@ -524,6 +524,7 @@ TABLE: dict[str, str] = {
     "network_engine.energy_buses": "backend.run.engine.network.load_shedding:energy_buses",
     "network_engine.extract_ramp_results": "backend.run.engine.network.ramp:extract_ramp_results",
     "network_engine.find_placeholders": "backend.run.engine.network.placeholders:find_placeholders",
+    "network_engine.imported_weightings": "backend.run.engine.network.snapshots:imported_weightings",
     "network_engine.is_placeholder": "backend.run.engine.network.placeholders:is_placeholder",
     "network_engine.loosen": "backend.run.engine.network.time_units:loosen",
     "network_engine.maintenance_under_force_lp": "backend.run.engine.network.force_lp:maintenance_under_force_lp",

@@ -3,13 +3,15 @@ r"""Offers, tariff and export of the sites in the problem of a run.
 An offer that is delivered is a generator on the meter bus: its size is the power signed, its output the energy taken. The tariff is a generator without a
 limit, the export one that takes power. They are added to the built network, never to the sheets of the user.
 
+Demand charge, tiers and levies: :mod:`.tariff`. The choice between tariffs: :mod:`.choice`.
+
 Algorithm:
     $$ \min \sum_t w_t \Big( \tau_t i_t + \sum_k \big[(P_{k,t} + c_k)\, q_{k,t} + (P_{k,t} - \epsilon_k \pi_t)\, s_{k,t}\big] - \pi^x_t e_t \Big)
        + \sum_k \big( n f_k x_k + \bar P_k u_k \big) + \sum_j x_j \sum_t w_t g_{j,t} h_{j,t} + n F $$
     $$ q_{k,t} + s_{k,t} \le g_{k,t} x_k, \qquad u_k \ge \theta_k \sum_t w_t g_{k,t} x_k - \sum_t w_t (q_{k,t} + s_{k,t}), \qquad
-       \underline{x}_k z_k \le x_k \le \overline{x}_k z_k, \qquad e_t \le \sum_{own} p_t $$
+       \underline{x}_k z_k \le x_k \le \overline{x}_k z_k, \qquad \sum_{k \in G} z_k \le 1, \qquad e_t \le \sum_{own} p_t $$
     ASCII: min sum_t w*( tau*i + sum_k [(P + c)*q + (P - eps*pi)*s] - px*e ) + sum_k ( n*f*x + Pm*u ) + sum_j x*sum_t(w*g*h) + n*F
-           q + s <= g*x;  u >= theta*sum(w*g*x) - sum(w*(q + s));  xmin*z <= x <= xmax*z;  e <= own output;  q, s, u, i, e >= 0
+           q + s <= g*x;  u >= theta*sum(w*g*x) - sum(w*(q + s));  xmin*z <= x <= xmax*z;  sum over a group of z <= 1;  e <= own output;  q, s, u, i, e >= 0
 
     q: energy of offer k that the site takes, s: its output that the site does not use and that is sold on, i: power bought under the tariff, e: power sold
     [MW]; x: power signed [MW]; z: signed or not; u: energy paid for and not taken [MWh]; P: price of the offer, c: its charges, tau: tariff, pi: market
@@ -17,8 +19,8 @@ Algorithm:
     [currency/MW/year]; F: fixed part of the tariff [currency/year]; h: payment of a settled offer j; g: profile; w: hours of a snapshot; n: hours of the
     run / 8760.
 
-    Variables exist only where a value asks for them: s with ``excess_share``, u with ``take_share``, the binary z with ``min_mw``, whole lots with
-    ``lot_mw``. Without the last two the problem stays linear.
+    Variables exist only where a value asks for them: s with ``excess_share``, u with ``take_share``, the binary z with ``min_mw`` or
+    ``choose_one``, whole lots with ``lot_mw``. Without these, and without tiers whose price falls, the problem stays linear.
 """
 from __future__ import annotations
 
@@ -31,9 +33,9 @@ import xarray as xr
 
 from backend.app.hook_registry.table import use
 
-from . import terms
 from .resolve import OfferRun, SiteRun
-from .tables import FIXED_PART
+from .tables import TARIFFS
+from .tariff import TariffRun
 
 shedding_names = use("utils.shedding_names")
 
@@ -54,6 +56,11 @@ class ProcurementRun:
         self.resold: dict[str, np.ndarray] = {}  # offer -> MW by snapshot
         self.unused: dict[str, float] = {}  # offer -> MWh
         self.whole_numbers = False
+        #: Site -> the tariff its problem is built with; :mod:`.choice` changes it from one solve to the next.
+        self.chosen: dict[str, TariffRun] = {s.site.name: s.tariffs[0] for s in sites if s.tariffs}
+        #: Site -> tariff -> what a solve with it gave: ``cost`` [currency], up to a constant that is the same for all, and ``drawn`` [MW by snapshot].
+        self.compared: dict[str, dict[str, dict[str, Any]]] = {}
+        self._most: dict[str, np.ndarray] = {}
         for site in sites:
             self._add(site)
 
@@ -62,8 +69,9 @@ class ProcurementRun:
     def _add(self, run: SiteRun) -> None:
         for offer in run.offers:
             self._add_offer(run, offer)
-        if run.energy_lines:
-            self._generator(TARIFF, run.energy_lines[0].tariff, run, marginal_cost=run.tariff_price(len(self.hours)))
+        for tariff in run.tariffs:
+            if tariff.sells:
+                self._generator(TARIFF, tariff.name, run, marginal_cost=tariff.energy_price(len(self.hours)))
         if run.export is not None:
             # p is at most 0: the price is paid for each MWh that leaves
             self._generator(EXPORT, run.site.name, run, marginal_cost=run.export, p_min_pu=-1.0, p_max_pu=0.0)
@@ -126,10 +134,24 @@ class ProcurementRun:
                 paid = paid + (sold[x.offer.name] * over_time(self.hours)).sum()
             m.add_constraints(u + paid - x.offer.take_share * float(self.hours @ x.profile) * of(size, name) >= 0, name=f"{_UNUSED}_duty_{i}")
             extra.append(self.mean_price(x) * u)
-        for i, x in enumerate(x for s in self.sites for x in s.offers if x.offer.min_mw > 0 and not x.offer.signed):
+        groups: dict[str, list[Any]] = {}
+        for i, x in enumerate(x for s in self.sites for x in s.offers if (x.offer.min_mw > 0 or x.offer.choose_one) and not x.offer.signed):
             z = m.add_variables(binary=True, name=f"{_SIGNED}_{i}")
+            if x.offer.choose_one:
+                groups.setdefault(x.offer.choose_one, []).append(z)
             m.add_constraints(of(size, OFFER + x.offer.name) - x.offer.min_mw * z >= 0, name=f"{_SIGNED}_least_{i}")
             m.add_constraints(of(size, OFFER + x.offer.name) - x.offer.max_mw * z <= 0, name=f"{_SIGNED}_most_{i}")
+        for i, (group, members) in enumerate(groups.items()):
+            in_force = sum(x.offer.signed for s in self.sites for x in s.offers if x.offer.choose_one == group)
+            m.add_constraints(sum(members[1:], 1.0 * members[0]) <= 1 - in_force, name=f"{_SIGNED}_one_of_{i}")
+        for i, run in enumerate(self.sites):
+            for tariff in run.tariffs:
+                name = TARIFF + tariff.name
+                if tariff is not self.chosen[run.site.name]:
+                    if tariff.sells:
+                        m.add_constraints(1.0 * of(size, name) <= 0, name=f"procurement_not_chosen_{tariff.name}")
+                elif tariff.sells:
+                    extra += tariff.contribute(m, of(p, name), over_time, self.cost_hours, self._most.get(run.site.name), f"procurement_tariff_{i}")
         for run in self.sites:
             if run.export is not None:
                 own = self._own_output(run, over_time, of)
@@ -137,11 +159,48 @@ class ProcurementRun:
         for term in extra:
             m.objective.expression = m.objective.expression + term
 
+    def prepare(self) -> None:
+        """What the problem needs to know of the whole network. Raises ``ValueError`` naming what has no greatest size where one is needed."""
+        for run in self.sites:
+            if any(t.falling() for t in run.tariffs):
+                self._most[run.site.name] = self._most_drawn(run)
+
+    def _power_buses(self, run: SiteRun) -> set[str]:
+        """The buses of the site with the carrier of its meter."""
+        carriers = self.n.buses["carrier"].replace("", "AC")
+        return {b for b in run.site.buses if carriers[b] == carriers[run.site.meter]}
+
+    def _most_drawn(self, run: SiteRun) -> np.ndarray:
+        """The most the site can take at each snapshot [MW]: its loads, and everything on its power buses that can use power at its greatest size."""
+        n, buses = self.n, self._power_buses(run)
+        loads = n.loads.index[n.loads["bus"].isin(buses)]
+        out = np.maximum(n.get_switchable_as_dense("Load", "p_set")[loads].to_numpy(dtype=float), 0.0).sum(axis=1)
+        endless = []
+        ends = [c for c in n.links.columns if c.startswith("bus") and c[3:].isdigit()]
+        for component, table, column in (("StorageUnit", n.storage_units, "bus"), ("Generator", n.generators, "bus"), *(("Link", n.links, c) for c in ends)):
+            names = [x for x in table.index[table[column].isin(buses)] if not x.startswith(tuple(CARRIERS))]
+            if not names:
+                continue
+            # what 1 MW of p takes from the bus: a link takes p at bus0 and gives p times its efficiency at the others
+            takes: Any = 1.0 if column == "bus0" else -1.0
+            if component == "Link" and column != "bus0":
+                takes = -n.get_switchable_as_dense("Link", "efficiency" if column == "bus1" else f"efficiency{column[3:]}")[names].to_numpy(dtype=float)
+            at = [takes * n.get_switchable_as_dense(component, a)[names].to_numpy(dtype=float) for a in ("p_min_pu", "p_max_pu")]
+            most = np.maximum(np.maximum(*at), 0.0)
+            size = table["p_nom_max"].where(table["p_nom_extendable"], table["p_nom"])[names].to_numpy(dtype=float)
+            uses = most.max(axis=0) > 0
+            endless += [x for x, s, u in zip(names, size, uses, strict=True) if u and not math.isfinite(s)]
+            out = out + (most[:, uses] * size[uses]).sum(axis=1)
+        endless += list(n.stores.index[n.stores["bus"].isin(buses)])
+        if endless:
+            raise ValueError(f"{TARIFFS}: a price that falls from one tier to the next needs the most the site can draw, and {', '.join(dict.fromkeys(endless))} has no greatest power. "
+                             "Enter its p_nom_max (a store: put it behind a link).")
+        return out
+
     def _own_output(self, run: SiteRun, over_time: Any, of: Any) -> Any | None:
         """Power that the site's own equipment puts on its power buses: generators, discharge of storage units, and links from another carrier (a battery, a CHP)."""
         n, m = self.n, self.n.model
-        carriers = n.buses["carrier"].replace("", "AC")
-        power = {b for b in run.site.buses if carriers[b] == carriers[run.site.meter]}
+        carriers, power = n.buses["carrier"].replace("", "AC"), self._power_buses(run)
         parts = [of(m["Generator-p"], g) for g in self.own_generators(run) if n.generators.at[g, "bus"] in power]
         if len(n.storage_units):
             parts += [of(m["StorageUnit-p_dispatch"], u) for u in n.storage_units.index[n.storage_units["bus"].isin(power)]]
@@ -207,9 +266,17 @@ class ProcurementRun:
         """What the cost breakdown of the engine does not see, with its value at the solution."""
         resale = sum(cost - income for cost, income in map(self.resale_cost, self.offers(resale=True)))
         unused = sum(self.mean_price(x) * self.unused.get(x.offer.name, 0.0) for x in self.offers(take=True))
-        fixed = self.years * sum(terms.fixed_per_year(x) for s in self.sites for x in s.lines if x.part == FIXED_PART)
+        tariff: dict[str, float] = {}
+        for run in self.sites:
+            if (t := self.chosen.get(run.site.name)) is not None:
+                for label, value in t.beyond_energy(self.tariff_bill(t)).items():
+                    tariff[label] = tariff.get(label, 0.0) + value
         return [{"label": "Procurement: output sold on", "value": resale}, {"label": "Procurement: paid and not taken", "value": unused},
-                {"label": "Procurement: fixed part of the tariff", "value": fixed}]
+                *({"label": f"Procurement: {label}", "value": value} for label, value in tariff.items())]
+
+    def tariff_bill(self, tariff: TariffRun, drawn: np.ndarray | None = None) -> list[dict[str, Any]]:
+        """The bill of a tariff for the power bought in this solution, or for ``drawn`` [MW by snapshot]."""
+        return tariff.bill(self.power(TARIFF + tariff.name) if drawn is None else drawn, self.cost_hours, self.hours, self.years)
 
     # ── the price at which an offer would be taken ───────────────────────────
 

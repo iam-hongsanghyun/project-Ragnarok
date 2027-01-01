@@ -21,6 +21,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
+from itertools import pairwise
 from typing import Any
 
 SITES, OFFERS, TARIFFS, SERIES = "RAGNAROK_BuySites", "RAGNAROK_BuyOffers", "RAGNAROK_BuyTariffs", "RAGNAROK_BuySeries"
@@ -32,8 +33,10 @@ DELIVERED, SETTLED = "delivered", "settled"
 KINDS = (DELIVERED, SETTLED)
 FIXED, FOLLOWS, FLOOR, CAP, COLLAR = "fixed", "index", "floor", "cap", "collar"
 STRUCTURES = (FIXED, FOLLOWS, FLOOR, CAP, COLLAR)
-ENERGY_PART, FIXED_PART = "energy", "fixed"
-PARTS = (ENERGY_PART, FIXED_PART)
+ENERGY_PART, DEMAND_PART, FIXED_PART, LEVY_PART = "energy", "demand", "fixed", "levy"
+PARTS = (ENERGY_PART, DEMAND_PART, FIXED_PART, LEVY_PART)
+MONTH, LAST_MONTHS, CONTRACTED = "month", "last_months", "contracted"
+BASES = (MONTH, LAST_MONTHS, CONTRACTED)
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 #: Column -> what it means (unit in brackets). The screen, the MCP tools and the manual say the same.
@@ -44,6 +47,7 @@ SITE_COLUMNS = {
     "price_run": "instead of market_price: a stored run whose price is taken",
     "price_bus": "the bus of that run",
     "export_price": "price of sold surplus of own output [currency/MWh]: a number or a series; blank = nothing is sold",
+    "resampled": "yes = the hours of the model were averaged or thinned out in Model > Time, which writes it; a demand charge is refused then",
 }
 OFFER_COLUMNS = {
     "offer": "name",
@@ -51,6 +55,7 @@ OFFER_COLUMNS = {
     "energy": "power; blank = power",
     "kind": "delivered (energy arrives) or settled (money only)",
     "seller": "text",
+    "choose_one": "group of offers of which at most one is signed; blank = no group",
     "signed": "yes = in force today with max_mw: a fact, not a choice",
     "structure": "fixed, index (market price plus margin), floor, cap or collar",
     "price": "fixed price, or the floor of a floor or collar [currency/MWh]",
@@ -71,29 +76,42 @@ TARIFF_COLUMNS = {
     "tariff": "name; the lines of one tariff have the same",
     "line": "name of the line; blank = its part and number",
     "site": "site; blank = the only one",
+    "choose_one": "group of tariffs of which exactly one is taken; blank = no group",
     "energy": "power; blank = power",
-    "part": "energy (price per MWh) or fixed (price per month)",
+    "part": "energy (price per MWh), demand (price per MW of the highest power and month), fixed (price per month) or levy (share of other lines)",
     "months": "months it holds in, such as 1-3, 11; blank = all",
     "days": "days it holds on, such as mon-fri; blank = all",
     "hours": "hours it holds in, counted by their start, such as 9-17 (9:00 to 18:00) or 22-6; blank = all",
-    "price": "currency/MWh for energy, currency/month for fixed",
+    "from_mwh": "for energy: the line is a tier and begins at this quantity of a month [MWh]; blank = 0",
+    "to_mwh": "for energy: the tier ends at this quantity of a month [MWh]; blank = no end",
+    "price": "currency/MWh for energy, currency/MW/month for demand, currency/month for fixed, a share for levy (0.1 = 10 %)",
+    "demand_basis": "for demand, the power that is paid: month (highest power of the month), last_months (the same, and at least a share of the months before) or contracted (one power for the whole run, not below any hour)",
+    "look_back_months": "for last_months: how many months before count",
+    "floor_share": "for last_months: share of the highest power of these months that is paid at least [0 to 1]",
+    "earlier_peaks": "for last_months: highest power of the months before the run [MW], the oldest first, one for each month of look_back_months; one number stands for all",
+    "levy_on": "for levy: parts (energy, demand, fixed) or names of lines it is taken on, separated by a comma; blank = every line of the tariff that is no levy",
 }
+#: The columns of a tariff line that only some parts use.
+PART_USES = {
+    ENERGY_PART: ("months", "days", "hours", "from_mwh", "to_mwh"), DEMAND_PART: ("months", "days", "hours", "demand_basis", "look_back_months", "floor_share", "earlier_peaks"),
+    FIXED_PART: ("months",), LEVY_PART: ("levy_on",),
+}
+_LOOK_BACK = ("look_back_months", "floor_share", "earlier_peaks")
 #: Column -> what it is for. Known to the plan, not built yet: a value is refused, for the run could not keep it.
 LATER: dict[str, dict[str, str]] = {
     OFFERS: {
-        "choose_one": "the choice between offers", "indexation": "several years", "start_from": "several years", "start_to": "several years",
+        "indexation": "several years", "start_from": "several years", "start_to": "several years",
         "term_years": "several years", "place": "the link with Siting",
     },
     TARIFFS: {
-        "choose_one": "the choice between tariffs", "from_mwh": "tiers", "to_mwh": "tiers", "demand_basis": "the demand charge",
-        "look_back_months": "the demand charge", "floor_share": "the demand charge", "from_year": "several years", "to_year": "several years", "change": "several years",
+        "from_year": "several years", "to_year": "several years", "change": "several years",
     },
     SITES: {},
 }
 #: Later columns whose 0 says the same as a blank.
 _ZERO_IS_NONE = ("indexation", "change")
 _LATER_WORDS = {
-    "kind": {"certificate": "the renewable target"}, "part": {"demand": "the demand charge", "levy": "the demand charge and levies"},
+    "kind": {"certificate": "the renewable target"},
     "energy": {"gas": "heat and gas"},
 }
 COLUMNS = {SITES: SITE_COLUMNS, OFFERS: OFFER_COLUMNS, TARIFFS: TARIFF_COLUMNS}
@@ -110,7 +128,7 @@ _SHARES = ("take_share", "excess_share")
 
 @dataclass(frozen=True)
 class Problem:
-    """What keeps a row from a run. ``missing``: a value is not entered yet, so the row may be stored; otherwise a value is wrong."""
+    """What keeps a row from a run. ``missing``: a value or a row beside it is not entered yet, so the row may be stored; otherwise a value is wrong."""
 
     text: str
     missing: bool = False
@@ -124,6 +142,7 @@ class Site:
     export_price: float | str | None = None
     price_run: str = ""
     price_bus: str = ""
+    resampled: bool = False
 
     @property
     def meter(self) -> str:
@@ -157,6 +176,7 @@ class Offer:
     delivery_charge: float = 0.0
     fixed_cost: float = 0.0
     renewable: bool = False
+    choose_one: str = ""
 
     @property
     def delivered(self) -> bool:
@@ -169,7 +189,7 @@ class Offer:
 
 @dataclass(frozen=True)
 class Line:
-    """One line of a tariff. ``price`` in currency/MWh (energy) or currency/month (fixed)."""
+    """One line of a tariff. ``price`` in currency/MWh (energy), currency/MW/month (demand), currency/month (fixed) or a share (levy)."""
 
     tariff: str
     name: str
@@ -179,6 +199,18 @@ class Line:
     months: frozenset[int] = frozenset(range(1, 13))
     days: frozenset[int] = frozenset(range(7))
     hours: frozenset[int] = frozenset(range(24))
+    choose_one: str = ""
+    from_mwh: float = 0.0
+    to_mwh: float | None = None
+    demand_basis: str = ""
+    look_back_months: int = 0
+    floor_share: float = 0.0
+    earlier_peaks: tuple[float, ...] = ()
+    levy_on: tuple[str, ...] = ()
+
+    @property
+    def tier(self) -> bool:
+        return self.from_mwh > 0 or self.to_mwh is not None
 
     @property
     def always(self) -> bool:
@@ -364,26 +396,58 @@ def _offer(row: dict[str, Any], number: int) -> tuple[Offer | None, list[Problem
     if r.problems:
         return None, r.problems
     return Offer(name=text(row["offer"]), site=text(row.get("site")), kind=kind, structure=structure, seller=text(row.get("seller")), signed=signed,
-                 renewable=renewable, profile=text(row.get("profile")), **values), []
+                 renewable=renewable, profile=text(row.get("profile")), choose_one=text(row.get("choose_one")), **values), []
 
 
 def _line(row: dict[str, Any], number: int, name: str) -> tuple[Line | None, list[Problem]]:
     r = _Row(TARIFFS, row, number)
     r.word("energy", ("power",), "power")
-    part, price = r.word("part", PARTS), r.number("price", needed=True)
+    part = r.word("part", PARTS)
+    price = r.number("price", needed=True, least=0.0 if part == DEMAND_PART else None, above=-1.0 if part == LEVY_PART else None)
+    for column in dict.fromkeys(c for columns in PART_USES.values() for c in columns):
+        if part and column not in PART_USES[part] and not blank(row.get(column)):
+            r.wrong(f"{column} is entered, and the part {part} does not use it. Clear it.")
     when: dict[str, frozenset[int]] = {}
     for column, low, high, words, like in (("months", 1, 12, (), "1-3, 11"), ("days", 0, 6, DAYS, "mon-fri, sun"), ("hours", 0, 23, (), "9-17 or 22-6")):
         try:
             when[column] = _numbers_in(row.get(column), low, high, words)
         except ValueError:
             r.wrong(f"{column} is {row.get(column)!r}, which cannot be read. Write it like {like}.")
-    if part == FIXED_PART:
-        for column in ("days", "hours"):
-            if not blank(row.get(column)):
-                r.wrong(f"{column} is entered, and a fixed part is paid by the month. Clear it.")
+    more: dict[str, Any] = {}
+    if part == ENERGY_PART:
+        start, end = r.number("from_mwh", least=0.0), None if blank(row.get("to_mwh")) else r.number("to_mwh")
+        if end is not None and end <= start:
+            r.wrong(f"to_mwh is {end:g}; it must be above from_mwh ({start:g}).")
+        more = {"from_mwh": start, "to_mwh": end}
+    elif part == DEMAND_PART:
+        more = _demand(r)
+    elif part == LEVY_PART:
+        more = {"levy_on": names_in(row.get("levy_on"))}
     if r.problems:
         return None, r.problems
-    return Line(tariff=text(row["tariff"]), name=name, site=text(row.get("site")), part=part, price=price, **when), []
+    return Line(tariff=text(row["tariff"]), name=name, site=text(row.get("site")), part=part, price=price, choose_one=text(row.get("choose_one")), **when, **more), []
+
+
+def _demand(r: _Row) -> dict[str, Any]:
+    """The columns of a demand line that say which power is paid."""
+    basis = r.word("demand_basis", BASES)
+    if basis != LAST_MONTHS:
+        for column in _LOOK_BACK:
+            if basis and not blank(r.row.get(column)):
+                r.wrong(f"{column} is entered, and demand_basis {basis} does not use it. Clear it or choose {LAST_MONTHS}.")
+        return {"demand_basis": basis}
+    months, share = r.number("look_back_months", needed=True, least=1.0), r.number("floor_share", needed=True, least=0.0, most=1.0)
+    if months != int(months):
+        r.wrong(f"look_back_months is {months:g}; it must be a whole number.")
+    stated = r.row.get("earlier_peaks")
+    peaks = [as_number(p) for p in ([stated] if as_number(stated) is not None else text(stated).strip("[]").split(","))]
+    if blank(stated):
+        r.missing("earlier_peaks", COLUMNS[TARIFFS]["earlier_peaks"])
+    elif any(p is None or p < 0 for p in peaks):
+        r.wrong(f"earlier_peaks is {stated!r}; it must be numbers of 0 or more [MW], separated by a comma.")
+    elif months >= 1 and len(peaks) not in (1, int(months)):
+        r.wrong(f"earlier_peaks has {len(peaks)} values; it needs {int(months)}, one for each month of look_back_months, or one number for all.")
+    return {"demand_basis": basis, "look_back_months": int(months), "floor_share": share, "earlier_peaks": tuple(p for p in peaks if p is not None)}
 
 
 def _site(row: dict[str, Any], number: int, buses: Iterable[str]) -> tuple[Site | None, list[Problem]]:
@@ -398,9 +462,10 @@ def _site(row: dict[str, Any], number: int, buses: Iterable[str]) -> tuple[Site 
         r.missing("price_bus", "the bus of the stored run whose price is taken")
     if bus and not run:
         r.missing("price_run", "the stored run that has the price")
+    resampled = r.yes("resampled")
     if r.problems:
         return None, r.problems
-    return Site(text(row["site"]), found, number_or_series(row.get("market_price")), number_or_series(row.get("export_price")), run, bus), []
+    return Site(text(row["site"]), found, number_or_series(row.get("market_price")), number_or_series(row.get("export_price")), run, bus, resampled), []
 
 
 def line_names(rows: list[dict[str, Any]]) -> list[str]:
@@ -468,8 +533,58 @@ def read(model: dict[str, Any] | None) -> Tables:
         for bus in site.buses:
             if owner.setdefault(bus, site.name) != site.name:
                 out.problems.append(Problem(f"{SITES}: the bus {bus!r} is in two sites, {owner[bus]!r} and {site.name!r}."))
+    for group in dict.fromkeys(o.choose_one for o in out.offers if o.choose_one):
+        if len(signed := [o.name for o in out.offers if o.choose_one == group and o.signed]) > 1:
+            out.problems.append(Problem(f"{OFFERS}: {', '.join(signed)} are signed, and at most one offer of the group {group!r} (choose_one) can be."))
     for name in names:
-        tariffs = list(dict.fromkeys(x.tariff for x in out.lines if x.site == name))
-        if len(tariffs) > 1:
-            out.problems.append(Problem(f"{TARIFFS}: the site {name!r} has {len(tariffs)} tariffs ({', '.join(tariffs)}), and the choice between tariffs is not available yet. Keep one."))
+        out.problems += _tariffs_of([x for x in out.lines if x.site == name], name)
     return out
+
+
+def _tariffs_of(lines: list[Line], site: str) -> list[Problem]:
+    """What is wrong between the lines of the tariffs of one site."""
+    out: list[Problem] = []
+    tariffs: dict[str, list[Line]] = {}
+    for x in lines:
+        tariffs.setdefault(x.tariff, []).append(x)
+    groups = {t: list(dict.fromkeys(x.choose_one for x in of if x.choose_one)) for t, of in tariffs.items()}
+    out += [Problem(f"{TARIFFS}, tariff {t!r}: its lines are in several groups ({', '.join(g)}). Enter one choose_one.") for t, g in groups.items() if len(g) > 1]
+    if len(tariffs) > 1 and ([] in groups.values() or len({g[0] for g in groups.values()}) > 1):
+        out.append(Problem(f"{TARIFFS}: the site {site!r} has {len(tariffs)} tariffs ({', '.join(tariffs)}), and only one can be in force. "
+                           "Enter the same choose_one for all of them, and the run takes the cheapest; or keep one.", missing=True))
+    for tariff, of in tariffs.items():
+        out += _levies(tariff, of) + _tiers(tariff, of)
+    return out
+
+
+def _levies(tariff: str, lines: list[Line]) -> list[Problem]:
+    known = {*(PARTS[:-1]), *(x.name for x in lines if x.part != LEVY_PART)}
+    return [Problem(f"{TARIFFS}, tariff {tariff!r}, line {x.name!r}: levy_on names {', '.join(map(repr, gone))}, which is no part and no line of this tariff that a levy can be taken on. "
+                    f"There are: {', '.join(sorted(known))}.", missing=True)
+            for x in lines if x.part == LEVY_PART and (gone := [n for n in x.levy_on if n not in known])]
+
+
+def tier_stacks(lines: list[Line], month: int) -> list[list[Line]]:
+    """The tiers of a month that belong together, lowest first: lines that hold on the same days and in the same hours."""
+    found: dict[Any, list[Line]] = {}
+    for x in lines:
+        if x.part == ENERGY_PART and x.tier and month in x.months:
+            found.setdefault((x.days, x.hours), []).append(x)
+    return [sorted(s, key=lambda x: x.from_mwh) for s in found.values()]
+
+
+def _tiers(tariff: str, lines: list[Line]) -> list[Problem]:
+    """Gaps and overlaps of the tiers. Lines are one set of tiers when they hold on the same days and in the same hours."""
+    said: list[str] = []
+    for stack in (s for month in range(1, 13) for s in tier_stacks(lines, month)):
+        first, last = stack[0], stack[-1]
+        if first.from_mwh > 0:
+            said.append(f"no tier has a price below {first.from_mwh:g} MWh, where line {first.name!r} begins. Enter a tier from 0")
+        for a, b in pairwise(stack):
+            if a.to_mwh is None or a.to_mwh > b.from_mwh:
+                said.append(f"the tiers {a.name!r} and {b.name!r} overlap: {a.name!r} ends at {'no quantity' if a.to_mwh is None else f'{a.to_mwh:g} MWh'} and {b.name!r} begins at {b.from_mwh:g} MWh")
+            elif a.to_mwh < b.from_mwh:
+                said.append(f"no tier has a price between {a.to_mwh:g} MWh, where {a.name!r} ends, and {b.from_mwh:g} MWh, where {b.name!r} begins")
+        if last.to_mwh is not None:
+            said.append(f"no tier has a price above {last.to_mwh:g} MWh, where line {last.name!r} ends. Leave to_mwh of the last tier blank")
+    return [Problem(f"{TARIFFS}, tariff {tariff!r}: {s}. Tiers belong together when they hold in the same months, days and hours.", missing=True) for s in dict.fromkeys(said)]

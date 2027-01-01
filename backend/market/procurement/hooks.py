@@ -8,9 +8,9 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
-from . import bill, resolve, site, solve
+from . import bill, choice, resolve, site, solve
 from .series import realign
-from .tables import OPTION, SERIES, SITES, has_rows
+from .tables import OPTION, SERIES, SITES, has_rows, rows_of
 
 mh = use("hook_registry.module_hooks")
 
@@ -53,7 +53,7 @@ def _guard(ctx: mh.RunContext) -> None:
         faults.append("Procurement: it needs the PyPSA backend.")
     try:
         model, _ = site.take_out(ctx.model or {})  # unchanged when the submit hook has done it
-        resolve.on(model, resolve.window(model, ctx.options))
+        resolve.for_run(model, ctx.options)
     except ValueError as exc:
         faults.append(str(exc))
     if faults:
@@ -66,7 +66,8 @@ def _build(ctx: mh.RunContext) -> None:
             ctx.notes.append("Procurement: the offers and tariffs of the buyer are not part of this run, which solves the whole model. Market > Procurement > Site switches to the site.")
         return
     try:
-        run = solve.ProcurementRun(ctx.network, resolve.on(ctx.model or {}, ctx.network.snapshots))
+        n = ctx.network
+        run = solve.ProcurementRun(n, resolve.on(ctx.model or {}, n.snapshots, n.snapshot_weightings["objective"].to_numpy(dtype=float)))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     setattr(ctx.network, ATTR, run)
@@ -79,7 +80,25 @@ def _run(ctx: mh.RunContext) -> solve.ProcurementRun | None:
 
 def _constraints(ctx: mh.RunContext) -> Any:
     run = _run(ctx)
-    return None if run is None else run.contribute
+    if run is None:
+        return None
+    try:
+        run.prepare()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if _chooses(run) and (ctx.oo.iterative_expansion or ctx.oo.two_stage):
+        raise HTTPException(status_code=400, detail="Procurement: the choice between tariffs solves the site once with each, and cannot be combined with line expansion in rounds or a run in two stages. Switch that off.")
+    return run.contribute
+
+
+def _chooses(run: solve.ProcurementRun) -> bool:
+    return any(len(s.tariffs) > 1 for s in run.sites)
+
+
+def _tariffs(ctx: mh.RunContext, solve_kwargs: dict[str, Any]) -> tuple[str, str, str] | None:
+    """A solve for each tariff of a group."""
+    run = _run(ctx)
+    return choice.solve(run, solve_kwargs) if run is not None and _chooses(run) else None
 
 
 def _costs(ctx: mh.RunContext) -> dict[str, Any]:
@@ -105,6 +124,8 @@ def _study(ctx: mh.RunContext) -> dict[str, Any]:
 def _realign(sheets: dict[str, Any], labels: list[str], index: Any, mode: str) -> None:
     if sheets.get(SERIES):
         sheets[SERIES] = realign(sheets[SERIES], labels, index, mode=mode)
+    if mode == "blocks" and rows_of(sheets, SITES):
+        sheets[SITES] = [{**r, "resampled": "yes"} for r in rows_of(sheets, SITES)]  # averaged hours hide the highest power: a demand charge asks for this
 
 
 def _stored(ctx: mh.RunContext) -> dict[str, Any]:
@@ -118,6 +139,7 @@ mh.register("submit", "procurement-site", _submit, module=MODULE, order=900)
 mh.register("guard", "procurement", _guard, module=MODULE, order=45)
 mh.register("build_step", "procurement", _build, module=MODULE, order=25)
 mh.register("constraints", "procurement", _constraints, module=MODULE, order=33)
+mh.register("solve_loop", "procurement-tariffs", _tariffs, module=MODULE, order=20)
 mh.register("post_solve", "procurement", _costs, module=MODULE, order=43)
 mh.register("study", "procurement", _study, module=MODULE, order=62, payload_keys=("procurement",))
 mh.register("time_axis", "procurement-series", _realign, module=MODULE, order=25)

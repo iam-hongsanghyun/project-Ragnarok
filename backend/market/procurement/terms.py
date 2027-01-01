@@ -19,7 +19,7 @@ import pandas as pd
 
 from backend.app.hook_registry.table import use
 
-from .tables import ENERGY_PART, FIXED, FIXED_PART, FOLLOWS, Line, Offer
+from .tables import ENERGY_PART, FIXED, FOLLOWS, Line, Offer
 
 PpaTerms = use("contracts.PpaTerms")
 seller_payment = use("contracts.seller_payment")
@@ -40,7 +40,7 @@ def energy_price(offer: Offer, market: np.ndarray | None, count: int) -> np.ndar
 
 
 def holds(line: Line, index: pd.Index) -> np.ndarray:
-    """The snapshots in which an energy line holds."""
+    """The snapshots in which an energy or demand line holds."""
     if line.always:
         return np.ones(len(index), dtype=bool)
     if not isinstance(index, pd.DatetimeIndex):
@@ -54,13 +54,13 @@ def fixed_per_year(line: Line) -> float:
 
 
 def by_hour(lines: list[Line]) -> list[dict[str, Any]]:
-    """The energy price of a tariff by hour of the day; ``None`` = no line holds.
+    """The energy price of a tariff by hour of the day, without levies; ``None`` = no line holds. Of tiers the lowest counts: the price of the first MWh of a month.
 
     Returns:
         One entry for each different day: ``months`` (1 to 12), ``days`` (0 = Monday), ``hours`` (24 prices, currency/MWh) and ``lines``
         (how many lines hold in each hour; their prices add up).
     """
-    energy = [x for x in lines if x.part == ENERGY_PART]
+    energy = [x for x in lines if x.part == ENERGY_PART and x.from_mwh == 0]
     if not energy:
         return []
     found: dict[tuple[tuple[float | None, int], ...], dict[int, list[int]]] = {}
@@ -76,6 +76,3 @@ def by_hour(lines: list[Line]) -> list[dict[str, Any]]:
             groups.setdefault(tuple(days), []).append(month)
         out += [{"months": m, "days": list(d), "hours": [p for p, _ in hours], "lines": [k for _, k in hours]} for d, m in groups.items()]
     return out
-
-
-__all__ = ["FIXED_PART", "by_hour", "energy_price", "fixed_per_year", "holds", "payment"]

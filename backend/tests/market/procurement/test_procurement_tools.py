@@ -11,7 +11,8 @@ from typing import Any
 import pytest
 
 from backend.paths import REPO_ROOT
-from backend.tests.market.procurement.test_procurement_run import H, a_day, close, one_hour
+from backend.tests.market.procurement.test_procurement_run import H, a_day, close, one_hour, site_of, solve
+from backend.tests.market.procurement.test_procurement_tariff import combined
 from backend.tests.mcp.test_mcp_results_function_checks import Agent
 
 ON = {"procurementConfig": {"enabled": True}, "enableLoadShedding": False}
@@ -48,7 +49,7 @@ def test_what_a_tool_refuses_writes_nothing(agent: Agent) -> None:
     agent.open(a_day())
     before = agent.call("get_procurement")
     for table, row, said in (
-        ("offers", {"offer": "dear", "structure": "dutch"}, "dutch"), ("offers", {"offer": "dear", "choose_one": "x"}, "choose_one"), ("offers", {"offer": "dear", "prise": 1}, "prise"),
+        ("offers", {"offer": "dear", "structure": "dutch"}, "dutch"), ("offers", {"offer": "dear", "term_years": 5}, "term_years"), ("offers", {"offer": "dear", "prise": 1}, "prise"),
         ("tariffs", {"tariff": "T", "line": "day", "hours": "25"}, "hours"), ("sites", {"buses": "b"}, "needs a name"),
     ):
         assert said in agent.fails("set_procurement_rows", table=table, rows=[row], confirm=True)
@@ -64,6 +65,21 @@ def test_the_same_day_through_the_tools(agent: Agent) -> None:
     close([x["mw"] for x in site["offers"]], [3, 0])
     w = H / 4
     close(site["total"], (3 * 45 * 4 + 9 * 30 + 14 * 70 + 50) * w + 6000)
+
+
+def test_tariffs_to_choose_from_through_the_tools(agent: Agent) -> None:
+    """The case of test_all_of_it, its tariffs and offers entered by an agent: the check names what is missing, and the plan is the same."""
+    want, whole = site_of(solve(combined())), combined()
+    agent.open({k: v for k, v in whole.items() if k not in ("RAGNAROK_BuyOffers", "RAGNAROK_BuyTariffs")})
+    first = [{k: v for k, v in r.items() if k != "choose_one"} for r in whole["RAGNAROK_BuyTariffs"]]
+    assert "Enter the same choose_one" in " ".join(rows(agent, "tariffs", *first)["problems"])
+    rows(agent, "tariffs", {"tariff": "Steps", "line": "low", "choose_one": "supply"}, {"tariff": "Hours", "line": "day", "choose_one": "supply"})
+    rows(agent, "offers", *whole["RAGNAROK_BuyOffers"])
+    read = agent.call("get_procurement", check=True)
+    assert read["check"]["ready"] and read["tariffByHour"]["Steps"][0]["hours"][0] == 60
+    site = agent.result("procurement", **ON)["result"]["procurement"]["sites"][0]
+    close([site["total"], *(t["total"] for t in site["tariffs"])], [want["total"], *(t["total"] for t in want["tariffs"])])
+    assert [x["mw"] for x in site["offers"]] == pytest.approx([4, 0]) and site["demand"][0]["month"] == "2030-01"
 
 
 def test_the_app_runs_without_the_folder(tmp_path: Path) -> None:
