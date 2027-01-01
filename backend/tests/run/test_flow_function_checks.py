@@ -495,3 +495,24 @@ def test_the_discount_rate_of_the_project_is_that_of_a_solve_unless_a_box_states
         assert stored is not None
         assert_allclose(stored["result"]["companyFinance"]["companies"][0]["npv"], (margin - 5000 * SIZE) / crf(rate), rtol=1e-6)
     assert [p.options["loadSheddingCost"] for p in flow.sent] == [SHORT["loadSheddingCost"]] * 2
+
+
+def test_one_solve_of_a_loop_hands_on_to_another_and_one_of_them_decides(flow: Flow) -> None:
+    """a -> cost of lost load of b in the next pass: 200 instead of 100. The metric, a path in the result, is a number that has to be small itself: looked at in b alone and from the second pass on."""
+    flow.open(small())
+    carry = box("carry", "feedback", "a", group="loop", toNodeId="b", rules=[{"from": "runMeta.totalCost", "to": "options.loadSheddingCost", "damping": 0, "offset": 200}])
+    stop = {"mode": "convergence", "measure": "value", "nodeIds": ["b"], "metric": "runMeta.totalCost", "tolerance": 1e9, "maxIterations": 4}
+    flow.save(box("base", "base"), box("a", "solve", "base", group="loop"), box("b", "solve", "base", group="loop"), carry, loop=stop)
+    cache = flow.run()
+    cost = TOTAL + (L - Q).sum() * (200 - LOST)
+    assert_allclose([p["summary"]["total_cost"] for p in cache["b"].values()], [TOTAL, cost], rtol=1e-6)
+    assert [len(cache["a"]), loop_of(flow)["converged"], loop_of(flow)["change"]] == [2, True, pytest.approx(cost)]
+
+
+def test_a_hand_over_that_has_no_place_is_refused(flow: Flow) -> None:
+    flow.open(small())
+    stop = {"mode": "convergence", "nodeIds": ["base"], "metric": "total_cost", "tolerance": 0, "maxIterations": 2}
+    flow.save(box("base", "base"), box("run", "solve", "base", group="loop"), box("carry", "feedback", "run", group="loop", toNodeId="base", rules=[{"from": "run", "to": "p_nom"}]), loop=stop)
+    said = flow.refused()
+    for part in ("carry: it hands on to 'base', which is no solve box of its loop", "carries the name of the run into 'p_nom'", "Loop: its stop rule looks at base"):
+        assert part in said, said

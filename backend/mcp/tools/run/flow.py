@@ -47,15 +47,15 @@ async def get_flow() -> Any:
         "nodes: [{id, groupId, parentId, order, name, kind: base|edit|policy|solve|extract|feedback|evaluate, "
         "params, sideFeeds}]}. loop of a loop group is {mode: years, years: [2030, 2035]} or {mode: convergence, metric, tolerance, maxIterations}: "
         "the loop stops when metric (total_cost, co2_emissions, any KPI) of every solve box in it moved by no more than tolerance (relative) from one pass "
-        "to the next, or after maxIterations passes; all three are required. "
+        "to the next, or after maxIterations passes; all three are required. Optional: measure = change (blank) or value (the metric is a change itself, and the loop stops when it is no more than tolerance, from the second pass on), nodeIds = the solve boxes that decide (blank = all); metric may be a path in the result such as procurement.market.change. "
         "In a yearly loop each solve takes the model of its year: units outside build_year and lifetime are off, the snapshots of that year are used where the "
         "model has them, else its snapshots stand for the year at the carbon price of the schedule for it; an override of an edit box with year: 2035 "
         "holds in that pass alone. An edit box holds adjustments: [{sheet, column, op: set|multiply|add, value, carrier, name, year}] (carrier, name of a row and year are optional); one that can change "
         "nothing (no such sheet, row or carrier, an empty cell to multiply or add to, no such column or PyPSA input, a word where a number belongs, a year that is not solved) is refused by run_flow with the box, sheet, row and column. So is every part of a box that could not be used: "
         "an unknown field, a feedback box outside a loop, an extract or feedback box without a solve box above it, a source of an evaluate box that is gone, boxes that wait for one another. "
         "params of base: snapshotStart, snapshotEnd, snapshotWeight; policy: co2Cap, disableCo2Cap, carbonPrice, carbonPriceSchedule, discountRate, customDsl, options; solve: options, dryRun, or any run option by its name; "
-        "extract: source, metric, budgetName, targetVar, multiplier, offset; feedback: rules [{from, to, damping, offset}]; evaluate: sourceNodeIds, socialWacc, carbonValuationPrice, checks [{kind: optimal|zero_unserved|max_emissions, limit}]. "
-        "sideFeeds: [{fromNodeId, varName, targetParam, multiplier, offset}]. Nodes (edit, policy, solve, evaluate) may bind RAGNAROK_Assumptions via "
+        "extract: source (run = the name of the stored run), metric, budgetName, targetVar, multiplier, offset; feedback: rules [{from, to, damping, offset}] (to = options.<name> sets a run option of the next pass, and from: run gives it the name of the run), toNodeId (another solve box of the same loop that takes them; blank = the one above); evaluate: sourceNodeIds, socialWacc, carbonValuationPrice, checks [{kind: optimal|zero_unserved|max_emissions, limit}]. "
+        "sideFeeds: [{fromNodeId, varName, targetParam, multiplier, offset}] (targetParam may be a path such as options.loadSheddingCost). Nodes (edit, policy, solve, evaluate) may bind RAGNAROK_Assumptions via "
         "assumptionKey, assumptionBindings, ${assumption:<key>}, or @assumption:<key>. Open Flow screens refresh live."
     ),
 )

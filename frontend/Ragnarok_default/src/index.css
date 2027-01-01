@@ -11577,12 +11577,22 @@ section.data-import-filters__group {
 .setting-problems p + p { margin-top: 6px; }
 .setting-problems .tb-btn { margin-left: 6px; }
 
-.settings-reload-banner {
+/* The messages over the page, one under the other. */
+.app-banners {
   position: fixed;
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(960px, calc(100vw - 24px));
+}
+
+.settings-reload-banner {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -11630,18 +11640,6 @@ section.data-import-filters__group {
 .settings-nav-item.is-experimental {
   width: 100%;
   border-left: 2px solid rgba(220, 38, 38, 0.5);
-}
-
-/* The switch of the experimental functions is off: in its place, greyed, and it still opens. */
-.popup-menu-item.is-off .popup-menu-icon,
-.popup-menu-item.is-off .popup-menu-hint,
-.settings-nav-item.is-off > span:first-child,
-.subnav-btn.is-off > span:first-child {
-  opacity: 0.5;
-}
-
-.popup-menu-item.is-off .popup-menu-name {
-  color: var(--muted);
 }
 
 .experimental-notice {
@@ -11930,9 +11928,16 @@ section.data-import-filters__group {
 
 .flow-loop-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding-top: 2px;
+}
+
+.flow-loop-controls > * {
+  flex: 1 1 90px;
+  width: auto;
+  min-width: 0;
 }
 
 .flow-group-actions,

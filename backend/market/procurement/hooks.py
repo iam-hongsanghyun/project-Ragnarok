@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
-from . import bill, choice, least, resolve, risk, site, solve
+from . import bill, choice, grid, least, resolve, risk, site, solve
 from .series import realign
 from .tables import ENERGIES, OPTION, SERIES, SITES, has_rows, read, rows_of
 from .years import Axis
@@ -30,38 +30,93 @@ def is_on(options: dict[str, Any] | None) -> bool:
     return bool(((options or {}).get(OPTION) or {}).get("enabled"))
 
 
+#: The same for a run of the grid in which the sites stand as what they draw: what gives no price, or not one for each snapshot.
+WITHOUT_IN_GRID = {
+    "powerFlowConfig": "power flow", "contingencyConfig": "contingency analysis", "marketSimConfig": "market simulation", "stochasticConfig": "stochastic scenarios",
+    "samplingConfig": "sampled blocks",
+}
+#: What the submit hook writes into the options of a run: what it did. A run that states it is not changed twice.
+APPLIED = "applied"
+
+
+def grid_on(options: dict[str, Any] | None) -> bool:
+    return bool(((options or {}).get(grid.OPTION) or {}).get("enabled"))
+
+
+def _site_model(model: dict[str, Any], options: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The sites alone, at the price of a grid run where one is stated, and what was done."""
+    run, record, notes = str((options.get(OPTION) or {}).get("gridRun") or "").strip(), {}, []
+    if run:
+        model, record, notes = grid.priced(model, options, run)
+    model, more = site.take_out(model)
+    return model, {**record, "notes": [*notes, *more]}
+
+
 def _submit(data: dict[str, Any]) -> dict[str, Any]:
-    """Take the sites out of the model. What is wrong is left for the guard, which names it in the dry run and in the run."""
-    if not is_on(data.get("options")) or not data.get("model"):
+    """Take the sites out of the model, or put what they draw in their place. What is wrong is left for the guard, which names it in the dry run and in the run."""
+    options = data.get("options") or {}
+    site_run, grid_run = is_on(options), grid_on(options)
+    if site_run == grid_run or not data.get("model"):
         return data
+    key, make = (OPTION, _site_model) if site_run else (grid.OPTION, grid.stand_in)
+    stated = {k: v for k, v in options[key].items() if k not in (APPLIED, "notes")}  # what an earlier run did counts for nothing
+    options = {**options, key: stated}
     try:
-        model, notes = site.take_out(data["model"])
+        model, record = make(data["model"], options)
     except ValueError:
-        return data
-    return {**data, "model": model, "options": {**data["options"], OPTION: {**data["options"][OPTION], "notes": notes}}}
+        return {**data, "options": options}
+    return {**data, "model": model, "options": {**options, key: {**stated, APPLIED: record}}}
+
+
+def _on(options: dict[str, Any], table: dict[str, str]) -> list[str]:
+    on = [label for key, label in table.items() if isinstance(options.get(key), dict) and options[key].get("enabled")]
+    return [*on, "a chain of stages"] if options.get("chainRun") or options.get("chainStage") else on
+
+
+def _guard_grid(ctx: mh.RunContext) -> None:
+    faults = []
+    if is_on(ctx.options):
+        faults.append(f"Procurement: a run solves the site ({OPTION}.enabled) or the grid with the site in it ({grid.OPTION}.enabled), not both. Switch one of them off.")
+    elif on := _on(ctx.options, WITHOUT_IN_GRID):
+        faults.append(f"Procurement: the run of the grid has to give a price for each snapshot, which {', '.join(on)} does not. Switch it off.")
+    if not faults and APPLIED not in ctx.options[grid.OPTION]:
+        try:
+            grid.stand_in(ctx.model or {}, ctx.options)
+        except ValueError as exc:
+            faults.append(f"Procurement: {exc}")
+    if faults:
+        raise HTTPException(status_code=400, detail=" ".join(faults))
 
 
 def _guard(ctx: mh.RunContext) -> None:
+    if grid_on(ctx.options):
+        return _guard_grid(ctx)
     if not is_on(ctx.options):
-        return
+        return None
     faults = []
-    on = [label for key, label in WITHOUT.items() if isinstance(ctx.options.get(key), dict) and ctx.options[key].get("enabled")]
-    if ctx.options.get("chainRun") or ctx.options.get("chainStage"):
-        on.append("a chain of stages")
-    if on:
+    if on := _on(ctx.options, WITHOUT):
         faults.append(f"Procurement: a run of the site cannot be combined with {', '.join(on)}. Switch it off, or switch off the site run in Market > Procurement > Site ({OPTION}.enabled).")
     if ctx.options.get("backend") not in (None, "", "pypsa"):
         faults.append("Procurement: it needs the PyPSA backend.")
     try:
-        model, _ = site.take_out(ctx.model or {})  # unchanged when the submit hook has done it
+        model = ctx.model or {}
+        if APPLIED not in ctx.options[OPTION]:  # else the submit hook has done it
+            model, _ = _site_model(model, ctx.options)
         resolve.for_run(model, ctx.options)
     except ValueError as exc:
         faults.append(str(exc))
     if faults:
         raise HTTPException(status_code=400, detail=" ".join(faults))
+    return None
 
 
 def _build(ctx: mh.RunContext) -> None:
+    for key, names in ((OPTION, ("gridRun",)), (grid.OPTION, ("siteRun", "beforeRun"))):
+        if grid.RUN_TO_COME in [(ctx.options.get(key) or {}).get(name) for name in names]:
+            raise HTTPException(status_code=400, detail="Procurement: the run that this one reads is not there yet. Let the Flow run it in its turn.")
+    if grid_on(ctx.options):
+        ctx.notes += (ctx.options[grid.OPTION].get(APPLIED) or {}).get("notes") or []
+        return
     if not is_on(ctx.options):
         if has_rows(ctx.model):
             ctx.notes.append("Procurement: the offers and tariffs of the buyer are not part of this run, which solves the whole model. Market > Procurement > Site switches to the site.")
@@ -77,7 +132,10 @@ def _build(ctx: mh.RunContext) -> None:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     setattr(ctx.network, ATTR, run)
-    ctx.notes += (ctx.options.get(OPTION) or {}).get("notes") or []
+    record = ctx.options[OPTION].get(APPLIED) or {}
+    if record.get("sites"):
+        run.grid = (ctx.options[OPTION]["gridRun"], record)
+    ctx.notes += record.get("notes") or []
 
 
 def _run(ctx: mh.RunContext) -> solve.ProcurementRun | None:
@@ -167,6 +225,15 @@ def _study(ctx: mh.RunContext) -> dict[str, Any]:
         return {"procurement": None}
 
 
+def _grid_study(ctx: mh.RunContext) -> dict[str, Any]:
+    try:
+        return {grid.RESULT: grid.results(ctx) if grid_on(ctx.options) else None}
+    except Exception as exc:  # noqa: BLE001 - as above
+        _log.exception("the sites in the run of the grid could not be read")
+        ctx.notes.append(f"Procurement: what the sites meet in this run of the grid could not be read: {exc}")
+        return {grid.RESULT: None}
+
+
 def _realign(sheets: dict[str, Any], labels: list[str], index: Any, mode: str) -> None:
     if sheets.get(SERIES):
         sheets[SERIES] = realign(sheets[SERIES], labels, index, mode=mode)
@@ -190,6 +257,7 @@ mh.register("hint", "procurement", _hint, module=MODULE, order=44)
 mh.register("after_solve", "procurement-least-sizes", _least, module=MODULE, order=5)
 mh.register("post_solve", "procurement", _costs, module=MODULE, order=43)
 mh.register("study", "procurement", _study, module=MODULE, order=62, payload_keys=("procurement",))
+mh.register("study", "procurement-grid", _grid_study, module=MODULE, order=63, payload_keys=(grid.RESULT,))
 mh.register("time_axis", "procurement-series", _realign, module=MODULE, order=25)
 mh.register("stored_results", "procurement", _stored, module=MODULE, order=15)
 mh.register("run_choice", "procurement", lambda: [

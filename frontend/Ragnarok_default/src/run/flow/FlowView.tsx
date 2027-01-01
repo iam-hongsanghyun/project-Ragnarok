@@ -760,11 +760,20 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                 className="flow-input flow-input--sm"
                                 aria-label="Metric that has to settle"
                                 aria-required
-                                title="Metric that has to settle: total_cost, co2_emissions or the name of any KPI of the run"
+                                title="Metric that has to settle: total_cost, co2_emissions, the name of any KPI of the run, or a path in its result"
                                 placeholder="metric, e.g. total_cost"
                                 value={group.loop.metric ?? ''}
                                 onChange={(e) => commitFlow(updateGroupLoop(flow, group.id, { metric: e.target.value || null }))}
                               />
+                              <select
+                                className="flow-input flow-input--sm"
+                                aria-label="What the tolerance is compared with"
+                                value={group.loop.measure ?? 'change'}
+                                onChange={(e) => commitFlow(updateGroupLoop(flow, group.id, { measure: e.target.value as 'change' | 'value' }))}
+                              >
+                                <option value="change">its change</option>
+                                <option value="value">its value</option>
+                              </select>
                               <NumberDraftInput
                                 min={0}
                                 step="any"

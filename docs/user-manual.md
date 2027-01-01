@@ -146,7 +146,15 @@ Expansion also holds the growth limits of the carriers (new MW per investment pe
 **File > Log** shows what is applied to each part, and every edit. The buttons at the top choose one part, or the edits alone; a project saved on the Log of a part opens there with that part chosen.
 A project or a link from an older menu opens the same page at its new place.
 **Settings** holds the settings of the app itself: API keys, appearance, project defaults, limits and sessions.
-Every function is always in its menu. A tab module you install under **Plugins > External modules** appears in the part it names, otherwise under **Tools**.
+The table shows every function. Those that are not confirmed yet are **experimental**, and a new project does not show them: turn on **Settings → Project defaults → Experimental functions** to see and use them. While they
+are off, a menu has only its other functions. In **Component** only **Network** (Reduction, Security, Expansion) is left; in **Market** the parts Market (Reserves) and Policy (Carbon, Limits, Constraints); in **Structure** only Horizon. A project
+or a link that leads to a hidden page opens a page near it and says so, with a button that turns the functions on and opens the page.
+
+표에는 모든 기능이 나와 있습니다. 아직 확인되지 않은 기능은 **실험 기능**이며, 새 프로젝트에서는 보이지 않습니다. 보고 쓰려면 **Settings → Project defaults → Experimental functions**를 켜십시오. 꺼져 있는 동안 메뉴에는 나머지 기능만 나옵니다.
+**Component**에는 **Network**(Reduction, Security, Expansion)만, **Market**에는 Market(Reserves)과 Policy(Carbon, Limits, Constraints)만, **Structure**에는 Horizon만 남습니다. 숨은 화면을 가리키는 프로젝트나 링크를 열면 가까운 다른 화면이 열리고 그 이유가
+표시됩니다. 그 안내에 있는 단추를 누르면 실험 기능이 켜지고 원래 화면이 열립니다.
+
+A tab module you install under **Plugins > External modules** appears in the part it names, otherwise under **Tools**.
 
 Analytics, and the Results menu with it, shows a badge with the number of validation errors and warnings after a
 validation. Plugins shows the number of installed plugins.
@@ -793,6 +801,17 @@ do not react to a scenario.
 **Comparison.** Name each case in Run → Scenarios and change what makes it different, for example the column *active* of one offer to `no`. Run the cases, then choose them in *Result → Comparison*: what is signed, each line of the bill, share, peak and
 CO2 side by side, with the change against the first. *Results → Reporting*, perspective *Procurement*, writes plan, bill, cases, risk, inputs and limits as a report; *Compare with* adds the cases. The exported workbook holds the same figures.
 
+**A buyer so large that it changes the price.** A run takes the market price as given. Where your draw moves it, open *Price loop*. The grid model and the site are then solved in turns: the grid gives the price at the meter, the site answers with what it
+draws, and the grid is solved again with that draw.
+
+1. The model needs the grid beside the site. If no line joins the site to it, enter the bus at which it draws on the page *Site* (*and its bus*).
+2. *Offers → Volume*: say for each delivered offer whether the grid model makes its energy already. Answer *No: it comes from outside* for a plant that is not in the model. If you say nothing, it counts as made in the grid, and the result names the offer.
+3. Enter the *Tolerance* (the change of price and draw that you accept, 0.01 = 1 %) and the *Most passes*. Press *Start* and keep the page open; if you leave it, press *Continue* when you are back.
+4. The table shows each pass: load in the grid, mean price, answer of the site, cost, and the change of price and draw. *Settled* means that both are within the tolerance. *Not settled* means that the passes ran out.
+
+Often the draw jumps: at a high price the site runs its own unit, the price falls, and it buys again. Then enter a *Damping*, for example 0.5: the grid takes over half of the change in each pass. The end shows the plan, its cost against the plan at the
+first price, and the change of the price. It is a plan that is best at the price it leads to. It does not show what a buyer could gain by holding back its draw on purpose, nor that there is no other such plan. The loop is an ordinary Flow: *Show in Flow* opens it.
+
 **From an older project.** What the former page *Hedging mix* held is offered once at the top of *Offers* and *Risk*: add it as rows or leave it.
 
 *시장 → 조달 (Market → Procurement, 실험 기능)*. 전력을 사는 쪽의 도구입니다. 요금제와 자체 설비가 있을 때 어떤 제안을 얼마나 계약해야 비용이 가장 적은지 구합니다. 각 부분은 행이 있을 때만 들어갑니다. 태양광만, 요금제와
@@ -831,6 +850,17 @@ CO2 side by side, with the change against the first. *Results → Reporting*, pe
 
 **비교.** Run → Scenarios에서 사례마다 이름을 붙이고 다른 점만 바꿉니다. 예를 들어 한 제안의 *active*를 `no`로 둡니다. 실행한 뒤 *Result → Comparison*에서 고르면 계약 내용, 요금 항목, 비율, 최대전력, CO2가 나란히 나오고 첫 사례와의 차이도 보입니다.
 *Results → Reporting*의 *Procurement* 관점은 계획, 요금, 사례, 위험, 입력, 한계를 보고서로 씁니다. *Compare with*로 사례를 더합니다. 내보낸 통합문서에도 같은 값이 있습니다.
+
+**가격을 움직이는 큰 수요자.** 실행은 시장가격을 주어진 값으로 봅니다. 사업장의 수요가 가격을 바꿀 만큼 크면 *Price loop* 화면을 씁니다. 전력망 모델과 사업장을 번갈아 풉니다. 전력망이 계량기 지점의 가격을 내고, 사업장이 그 가격에서 얼마나 받을지 답하고,
+그 수요로 전력망을 다시 풉니다.
+
+1. 모델에 사업장과 전력망이 함께 있어야 합니다. 사업장과 모델을 잇는 선로가 없으면 *Site* 화면의 *and its bus*에 전력을 받는 모선을 넣습니다.
+2. *Offers → Volume*에서 인도형 제안마다 그 전력을 전력망 모델이 이미 만드는지 적습니다. 모델에 없는 발전소라면 *No: it comes from outside*를 고릅니다. 적지 않으면 전력망이 만드는 것으로 보고, 결과에 그 제안의 이름이 나옵니다.
+3. *Tolerance*(허용할 가격과 수요의 변화, 0.01 = 1 %)와 *Most passes*(최대 반복 횟수)를 넣습니다. *Start*를 누르고 화면을 열어 둡니다. 화면을 떠났다면 돌아와서 *Continue*를 누릅니다.
+4. 표에 반복마다 전력망에 넣은 부하, 평균 가격, 사업장의 답, 비용, 가격과 수요의 변화가 나옵니다. *Settled*는 둘 다 허용 범위 안이라는 뜻이고, *Not settled*는 정한 횟수를 다 썼다는 뜻입니다.
+
+수요가 두 계획 사이를 오가는 일이 흔합니다. 가격이 높으면 자체 발전기를 돌리고, 그러면 가격이 내려가 다시 삽니다. 이럴 때 *Damping*에 0.5 같은 값을 넣으면 반복마다 변화의 절반만 반영합니다. 끝나면 계획, 첫 가격에서 세운 계획과의 비용 차이, 가격 변화가 나옵니다.
+이 계획은 스스로 만든 가격에서 가장 싼 계획입니다. 수요를 일부러 줄여 얻을 수 있는 이익을 보여 주지 않으며, 다른 해가 없다는 증명도 아닙니다. 반복은 일반 Flow이며 *Show in Flow*로 열 수 있습니다.
 
 **이전 프로젝트.** 예전 *Hedging mix* 화면의 내용은 *Offers*와 *Risk* 위쪽에 한 번 제시됩니다. 행으로 더하거나 그대로 둘 수 있습니다.
 
@@ -1096,7 +1126,7 @@ Settings that affect parsing and display across all sessions.
 | Discount rate | Fraction (0–1) | 0.05 | The project discount rate (0.05 = 5% WACC). It changes no cost at run time: the buttons beneath it (a Forge action) write it into the `discount_rate` column of every row that has an `overnight_cost`; PyPSA annuitises with the row's own rate, and a run is refused if such a row has none. |
 | Load shedding | Off / On | Off | When On, PyPSA's `add_load_shedding` puts a VOLL (value of lost load) generator (`<bus> load shedding`, carrier `LoadShedding`) at each bus, sized by the system peak of static and time-series loads, rather than causing solver infeasibility. |
 | Value of lost load | Currency/MWh | 2000 | Visible only when load shedding is On. Sets the penalty cost for unserved energy. |
-| Show experimental functions | Off / On | Off | Unconfirmed experimental features (such as Actor market, Stage chain, Physical risk, Bid strategy, Reliability studies, Procurement, and Flow) carry a red **Experimental** badge in the menus. When Off they stay in place, greyed, and can be looked at, but are blocked everywhere: in the app, over the API and over MCP. When On they work, and experimental MCP tools return a warning. Saved projects that already use an experimental feature still open, save and export, with an on-screen notice. A run of one is refused while the switch is Off, also when only a sheet of the feature has rows (for example fuel prices or pollutants): turn the switch On, or remove the rows. |
+| Show experimental functions | Off / On | Off | Unconfirmed experimental features (such as Actor market, Stage chain, Physical risk, Bid strategy, Reliability studies, Procurement, and Flow) are hidden when Off: they are in no menu, list or page, and are refused in the app, over the API and over MCP. The setting says how many are hidden; click the line to see which. When On they are shown at once with a red **Experimental** badge and work, and experimental MCP tools return a warning. Saved projects that already use an experimental feature still open, save and export, with an on-screen notice, and keep their data. A run of one is refused while the switch is Off, also when only a sheet of the feature has rows (for example fuel prices or pollutants): turn the switch On, or remove the rows. 꺼져 있으면 실험 기능은 메뉴, 목록, 화면 어디에도 보이지 않고 실행도 거절됩니다. 설정 화면에 숨은 기능의 수와 이름이 나옵니다. 켜면 바로 **Experimental** 표시와 함께 나타납니다. 이미 실험 기능을 쓰는 프로젝트는 그대로 열리고 데이터도 남습니다. |
 
 #### Limits
 
@@ -1208,7 +1238,7 @@ Each queued, running, paused, or finished job renders on a single horizontal-scr
 
 ### Graphical project flows (`Run > Flow`, Experimental)
 
-**Run > Flow** opens a two-pane graphical scenario-tree editor. To change or run a Flow, turn on **Settings → Project defaults → Experimental functions**:
+**Run > Flow** opens a two-pane graphical scenario-tree editor. It is in the menu once you turn on **Settings → Project defaults → Experimental functions**:
 
 - **Left pane (Process groups):** user-defined directory groups and `↻ Loop` containers (yearly or convergence feedback loops) that can be added, inserted in the middle, renamed (double-click or `✎`), reordered, collapsed, or deleted.
 - **Right pane (Scenario tree):** switches between **Selected group** (default, with clickable upstream/downstream portal pills and arrows) and **All groups**. Sequential steps stack vertically downward and sibling branches sit side-by-side horizontally. Boxes can be dragged within their group with 20 px grid & column/row magnetic snapping (**Auto-layout** resets manual positions), copied and pasted onto one or multiple branches, and connected via dashed side-feed arrows (e.g. extracting a CO₂ cap dual price into another branch) that route around intermediate cards.

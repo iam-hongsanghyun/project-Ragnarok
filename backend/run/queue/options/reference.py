@@ -537,6 +537,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
     },
     "procurementConfig": {
         "enabled": (_B, None, "Solve the sites of RAGNAROK_BuySites instead of the whole model: offers, tariff, market price and own equipment of a buyer (Market > Procurement)."),
+        "gridRun": ("string", None, "A stored run with procurementGridConfig.enabled: its price at the bus of each site is the market price, in the place of that of the table. Blank = the table."),
     },
     "demandResponseConfig": {
         "enabled": (_B, None, "Make loads shiftable."),
@@ -561,7 +562,7 @@ _API_ONLY: list[RunOption] = [
     RunOption("options.assetSwapConfig.removeCarrier", "string", "Legacy single-carrier spelling of removeFilters (kept as an alias).", None, source="alias", reader="backend/results/analysis/company/asset_swap.py"),
     RunOption("options.merchantConfig.ownerColumn", "string", "Legacy home of ownerColumn for scenarios saved before options.ownerColumn existed.", None, source="alias", reader=_RESULTS),
     RunOption("options.financeConfig.enabled", "boolean", "Not needed: company finance is in the results of every run. false leaves this block out of the checks before a run.", None, source="api", reader="backend/app/required_inputs"),
-    RunOption("options.procurementConfig.notes", "string[]", "Filled in by the backend at submit time (how the site was taken out of the model); do not send.", None, source="api", reader="backend/market/procurement/hooks.py"),
+    RunOption("options.procurementConfig.applied", "object", "Filled in by the backend at submit time (how the site was taken out of the model); do not send.", None, source="api", reader="backend/market/procurement/hooks.py"),
     RunOption("options.outageMcConfig.forRateUpliftNote", "string", "Filled in by the backend beside forRateUplift; do not send.", None, source="api", reader="backend/results/analysis/climate_risk/uplift.py"),
     RunOption("options.outageMcConfig.forRateUplift", "object", "Filled in by the backend from physicalRiskUplift at submit time; do not send.", None, source="api", reader="backend/results/analysis/climate_risk/uplift.py"),
 ]

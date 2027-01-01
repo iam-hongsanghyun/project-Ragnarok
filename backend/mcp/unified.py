@@ -6,8 +6,8 @@ Supports three exposure modes controlled by ``RAGNAROK_MCP_MODE`` (or CLI flags
 * ``unified`` (default) — exposes a single ``call`` tool capable of discovering,
   describing, invoking (read AND write unrestricted), batching every tool, and
   dynamically switching which individual tools are exposed at runtime.
-* ``both`` — exposes all 378 individual tools alongside ``call``.
-* ``full`` — exposes all 378 individual tools without ``call``.
+* ``both`` — exposes all 380 individual tools alongside ``call``.
+* ``full`` — exposes all 380 individual tools without ``call``.
 
 Runtime exposure switching (``action="mode"`` / ``action="expose"`` /
 ``action="hide"``) mutates the active server's tool registry, advertises
@@ -30,7 +30,7 @@ from mcp.types import ToolAnnotations
 
 from . import server
 from .catalogue import AREAS, TOOL_AREA
-from .experimental import entry_for_tool
+from .experimental import entry_for_tool, is_experimental_enabled
 
 DEFAULT_MODE: str = "unified"
 VALID_MODES: tuple[str, ...] = ("unified", "both", "full")
@@ -390,6 +390,14 @@ def _suggest_tools(name: str, limit: int = 8) -> list[str]:
     return out
 
 
+async def _mark_off(listed: list[dict[str, Any]]) -> None:
+    """Say on the experimental tools of a list that they are refused now, while the switch of the project is off."""
+    marked = [t for t in listed if t.get("experimental")]
+    if marked and not await is_experimental_enabled(server.get_client()):
+        for t in marked:
+            t["off"] = "refused while Experimental functions are off in Settings > Project defaults"
+
+
 def _describe_tool(tool_name: str) -> dict[str, Any]:
     """Return full schema, annotations, and experimental metadata for one tool."""
     clean = (tool_name or "").strip()
@@ -626,13 +634,16 @@ async def dispatch_call(
             if act == "describe" and tool_clean and tool_lower != "describe"
             else str((arguments or {}).get("tool") or "")
         )
-        return _describe_tool(target)
+        described = _describe_tool(target)
+        await _mark_off([described])
+        return described
 
     # Search mode.
     if act == "search" or tool_lower == "search" or (query is not None and not tool_clean):
         q = query if query is not None else str((arguments or {}).get("query") or "")
         a = area if area is not None else (arguments or {}).get("area")
         matches = _search_tools(q, area=a)
+        await _mark_off(matches)
         return {"status": "ok", "query": q, "area": a, "count": len(matches), "matches": matches}
 
     # Catalogue / overview mode.

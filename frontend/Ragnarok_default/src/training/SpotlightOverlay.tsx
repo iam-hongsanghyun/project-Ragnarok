@@ -18,6 +18,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { Spotlight } from 'training/logic/types';
 import { findTarget, usePointAtView } from 'app/shell/pointedView';
+import { useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
 import { inClosedTab, revealSectionTab } from 'app/components/primitives';
 
 interface Props {
@@ -42,6 +43,7 @@ const sameRect = (a: Rect | null, b: Rect | null): boolean => {
 };
 
 export function SpotlightOverlay({ stops, index, onIndexChange, onClose, onComplete }: Props) {
+  const experimentalOn = useExperimentalSwitch();
   const stop = stops[index];
   const [rect, setRect] = useState<Rect | null>(null);
   const [missing, setMissing] = useState(false);
@@ -155,6 +157,7 @@ export function SpotlightOverlay({ stops, index, onIndexChange, onClose, onCompl
                   Not on screen right now (<code>{stop.selector}</code>). The walkthrough opens the view,
                   Build step and Run dialog a stop declares, so this is most likely a tutorial pointing at
                   something this build no longer renders — worth reporting.
+                  {!experimentalOn && ' It can also belong to an experimental function: those are hidden until you turn on Settings → Project defaults → Experimental functions.'}
                 </>
               )}
           </p>

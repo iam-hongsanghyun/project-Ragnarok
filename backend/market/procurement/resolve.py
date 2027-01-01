@@ -217,6 +217,8 @@ class Series:
         """A series by its name. Raises ``ValueError`` when it is not there or has a gap in the run."""
         if name not in self.names:
             raise ValueError(f"{where}: there is no series {name!r} in {SERIES}. Series: {', '.join(self.names) or 'none'}.")
+        if not self.axis.several and self.index.is_unique and not axis([str(r[INDEX]) for r in self._rows if not blank(r.get(name))]).is_unique:
+            raise ValueError(f"{where}, series {name!r}: it has a value for each investment period, and this run has no periods. Switch on multi-year planning, or take values of one year.")
         return self._column(self._rows, self._at, name, f"{where}, series {name!r}")
 
     def price(self, cell: float | str | None, where: str) -> np.ndarray | None:
@@ -454,8 +456,8 @@ def window(model: dict[str, Any], options: dict[str, Any] | None = None) -> pd.I
     return axis(labels[start:stop] or labels[:1])
 
 
-def for_run(model: dict[str, Any], options: dict[str, Any] | None = None) -> list[SiteRun]:
-    """:func:`on` the snapshots that a run of these options models, before its network is built. Raises ``ValueError``."""
+def run_axis(model: dict[str, Any], options: dict[str, Any] | None = None) -> tuple[Axis, str]:
+    """The snapshots that a run of these options models, before its network is built, and why they are not the hours of the model (blank = they are)."""
     pathway = parse_pathway_config((options or {}).get("pathwayConfig"))
     if several := pathway.enabled and bool(pathway.periods):
         index = snapshots_index(model, pathway)
@@ -467,4 +469,9 @@ def for_run(model: dict[str, Any], options: dict[str, Any] | None = None) -> lis
     hours = weights["objective"].to_numpy(dtype=float) if weights is not None and "objective" in weights else np.ones(len(index))
     sampled = not several and ((options or {}).get("samplingConfig") or {}).get("enabled")
     time = Axis(index, hours, {p.period: (p.objective_weight, p.years_weight) for p in pathway.periods})
-    return on(model, time, "the run solves sampled blocks (samplingConfig)" if sampled else "")
+    return time, "the run solves sampled blocks (samplingConfig)" if sampled else ""
+
+
+def for_run(model: dict[str, Any], options: dict[str, Any] | None = None) -> list[SiteRun]:
+    """:func:`on` the snapshots of :func:`run_axis`. Raises ``ValueError``."""
+    return on(model, *run_axis(model, options))

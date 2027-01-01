@@ -13,7 +13,7 @@ import { useWorkingModel } from 'app/session/useWorkingModel';
 import { reloadPage } from 'app/project_settings/logic/reload';
 import { experimentalEntriesUsedByProject } from 'app/project_settings/logic/experimental';
 import { ExperimentalSwitch, useTellServer } from 'app/project_settings/ExperimentalSwitch';
-import { ExperimentalProjectBanner } from 'app/project_settings/ExperimentalBanner';
+import { ExperimentalProjectBanner, HiddenPlaceBanner } from 'app/project_settings/ExperimentalBanner';
 import { SettingProblemsBanner } from 'app/project_settings/SettingProblems';
 import { useSettings } from 'settings/useSettings';
 import { ForgeView } from 'tools/forge/ForgeView';
@@ -462,22 +462,31 @@ function AppInner() {
   return (
     <ExperimentalSwitch.Provider value={settings.showExperimental}>
     <div className="studio-shell">
-      {!settingsPendingReload && !pageOfTab(tab) && (
-        <SettingProblemsBanner onOpen={openItem} />
-      )}
-      {!settingsPendingReload && !settings.showExperimental && usedExperimental.length > 0 && (
-        <ExperimentalProjectBanner
-          entries={usedExperimental}
-          onEnable={() => updateSettings({ showExperimental: true })}
-        />
-      )}
-      {settingsPendingReload && (
-        <div className="settings-reload-banner" role="status">
-          <span>An agent changed this project’s settings.</span>
-          <button type="button" className="tb-btn" onClick={reloadPage}>Reload to apply</button>
-          <button type="button" className="tb-btn tb-btn--muted" onClick={() => setSettingsPendingReload(false)}>Later</button>
-        </div>
-      )}
+      <div className="app-banners">
+        {!settingsPendingReload && !pageOfTab(tab) && (
+          <SettingProblemsBanner onOpen={openItem} />
+        )}
+        {!settingsPendingReload && !settings.showExperimental && usedExperimental.length > 0 && (
+          <ExperimentalProjectBanner
+            entries={usedExperimental}
+            onEnable={() => updateSettings({ showExperimental: true })}
+          />
+        )}
+        {views.hiddenPlace && (
+          <HiddenPlaceBanner
+            place={views.hiddenPlace}
+            onEnable={() => { updateSettings({ showExperimental: true }); views.openHidden(); }}
+            onClose={views.closeHidden}
+          />
+        )}
+        {settingsPendingReload && (
+          <div className="settings-reload-banner" role="status">
+            <span>An agent changed this project’s settings.</span>
+            <button type="button" className="tb-btn" onClick={reloadPage}>Reload to apply</button>
+            <button type="button" className="tb-btn tb-btn--muted" onClick={() => setSettingsPendingReload(false)}>Later</button>
+          </div>
+        )}
+      </div>
       <input ref={fileInputRef} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden onChange={handleImport} />
       <input ref={projectImportInputRef} type="file" accept=".db,.sqlite,.sqlite3,.zip,application/zip,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden onChange={handleImportProject} />
       <input ref={resultImportInputRef} type="file" accept=".zip,application/zip,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden multiple onChange={handleImportResultXlsx} />
@@ -535,7 +544,7 @@ function AppInner() {
               onSessionSync={handleSessionSync}
               onSessionReload={refreshStaticFromSession}
               onApplyConversion={handleApplyConversion}
-              onOpenComposites={(plantId) => { setCompositeFocus(plantId ?? null); setTab('Composites'); }}
+              onOpenComposites={settings.showExperimental ? (plantId) => { setCompositeFocus(plantId ?? null); setTab('Composites'); } : undefined}
               discountRate={settings.discountRate ?? SETTINGS_DEFAULTS.discountRate}
               requestedStep={guide?.stops[guide.index]?.buildStep ?? null}
               snapshotWeight={snapshotWeight}
@@ -551,8 +560,8 @@ function AppInner() {
               bounds={bounds}
               busIndex={busIndex}
               onApplyPlantChange={handleApplyPlantChange}
-              onEditComposite={setCompositePopup}
-              onOpenComposite={(plantId) => { setCompositeFocus(plantId ?? null); setTab('Composites'); }}
+              onEditComposite={settings.showExperimental ? setCompositePopup : undefined}
+              onOpenComposite={settings.showExperimental ? (plantId) => { setCompositeFocus(plantId ?? null); setTab('Composites'); } : undefined}
               onUpdateRow={updateRowValue}
               onAddRow={addRow}
               onDeleteRow={deleteRow}

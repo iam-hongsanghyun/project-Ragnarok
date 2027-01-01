@@ -370,6 +370,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `plugins` | `results/history` | a plugin can read a stored run |
 | `procurement` | `analysis/contracts` | the one formula of a settlement |
 | `procurement` | `results/history`, `run/scenarios` | the market price of a stored run; whether the run settings solve the site |
+| `procurement` | `run/flow` | the price loop is a loop of Flow, which it writes and reads |
 | `procurement` | `run/queue` | the number of solves for the progress of a run that compares tariffs |
 | `network/expansion` | `run/scenarios` | the project setting of the iterative expansion |
 | `policy/limits` | `results/analytics` | its report reads a stored run |

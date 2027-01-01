@@ -3,6 +3,7 @@ import { lineIcon } from 'app/components/lineIcon';
 import type { FunctionMenu } from 'app/shell/tabs/types';
 import { EquipmentSection } from './sections/Equipment';
 import { OffersSection } from './sections/Offers';
+import { PriceLoopSection } from './sections/PriceLoop';
 import { ProgramsSection } from './sections/Programs';
 import { ResultSection } from './sections/Result';
 import { RiskSection } from './sections/Risk';
@@ -24,6 +25,7 @@ export const menu: FunctionMenu = {
     { id: 'procurementTarget', label: 'Target', render: (p) => <TargetSection {...p} /> },
     { id: 'procurementPrograms', label: 'Programs', render: (p) => <ProgramsSection {...p} /> },
     { id: 'procurementRisk', label: 'Risk', render: (p) => <RiskSection {...p} /> },
+    { id: 'procurementLoop', label: 'Price loop', render: (p) => <PriceLoopSection {...p} /> },
     { id: 'procurementResult', label: 'Result', render: (p) => <ResultSection {...p} /> },
   ],
 };

@@ -81,6 +81,7 @@ class ProcurementRun:
         self.compared: dict[str, dict[str, dict[str, Any]]] = {}
         self.asked: Any = None  # (row of the table of risk, stated scenarios), when there is one
         self.risk_found: dict[str, Any] | None = None  # the block of :mod:`.risk`
+        self.grid: Any = None  # (the grid run whose price it has, what was done with it), in the loop of :mod:`.grid`
         self.off: list[str] = []  # names of the rows with active = no
         self.solver: dict[str, Any] = {}  # what the run was solved with
         self.unused_variables: list[tuple[str, str]] = []  # (variable, offer and year) of energy that is paid for and not taken

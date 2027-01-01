@@ -165,7 +165,8 @@ def test_the_app_runs_without_the_folder(tmp_path: Path) -> None:
     shutil.rmtree(tmp_path / "backend/market/procurement")
     code = (
         "from backend.app.main import app\nfrom backend.run.engine.results import run_pypsa\n"
-        "assert not [r for r in app.openapi()['paths'] if r.startswith('/api/procurement/tables')]\n"
+        "assert not [r for r in app.openapi()['paths'] if r.startswith(('/api/procurement/tables', '/api/procurement/loop'))]\n"
+        "from backend.run.flow import engine, schema\nassert engine.plan_flow(schema.normalize_flow(schema.default_flow()))['totalSteps']==3\n"
         "m={'snapshots':[{'snapshot':'2030-01-01T00:00:00','objective':1,'generators':1,'stores':1}],'buses':[{'name':'b'}],'loads':[{'name':'L','bus':'b','p_set':10}],"
         "'generators':[{'name':'g','bus':'b','p_nom':20,'marginal_cost':7}],'RAGNAROK_Schema':[{'ragnarok_schema_version':4}]}\n"
         "r=run_pypsa(m,{},{'enableLoadShedding':False})\nassert abs(r['runMeta']['totalCost']-70)<1e-6 and 'procurement' not in r\nprint('runs')\n"

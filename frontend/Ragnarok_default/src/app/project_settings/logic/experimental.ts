@@ -348,12 +348,12 @@ const DEFAULT_EXPERIMENTAL_CONFIG: ExperimentalConfig = {
     {
       id: 'procurement',
       function: 'market/procurement',
-      items: ['procurementSite', 'procurementEquipment', 'procurementOffers', 'procurementTariffs', 'procurementTarget', 'procurementPrograms', 'procurementRisk', 'procurementResult'],
+      items: ['procurementSite', 'procurementEquipment', 'procurementOffers', 'procurementTariffs', 'procurementTarget', 'procurementPrograms', 'procurementRisk', 'procurementLoop', 'procurementResult'],
       label: 'Procurement',
       reason: 'The purchase plan of a buyer is not yet user-confirmed.',
       sheets: ['RAGNAROK_BuySites', 'RAGNAROK_BuyOffers', 'RAGNAROK_BuyTariffs', 'RAGNAROK_BuyTargets', 'RAGNAROK_BuyPrograms', 'RAGNAROK_BuyRisk', 'RAGNAROK_BuyScenarios', 'RAGNAROK_BuySeries'],
-      options: ['procurementConfig'],
-      studies: ['procurement'],
+      options: ['procurementConfig', 'procurementGridConfig'],
+      studies: ['procurement', 'procurement-grid'],
     },
     {
       id: 'market-capacity',
@@ -454,8 +454,13 @@ function isIdleRow(row: unknown): boolean {
   return !enabled || ['false', '0', 'no'].includes(String(enabled).trim().toLowerCase());
 }
 
+/** True when a run option belongs to an experimental function. */
+export function isExperimentalOption(key: string): boolean {
+  return activeConfig.entries.some((e) => e.options?.includes(key));
+}
+
 /** Whether a run option is on; the same rule as `option_is_on` in `backend/experimental.py`. */
-function optionIsOn(key: string, value: unknown): boolean {
+export function optionIsOn(key: string, value: unknown): boolean {
   if (!value || typeof value !== 'object') return Boolean(value);
   const block = value as { enabled?: unknown; parts?: Record<string, { enabled?: unknown } | null> };
   if (block.enabled === true) return true;

@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from backend.mcp.catalogue import declare_areas
-from backend.mcp.experimental import experimental_study_ids
+from backend.mcp.experimental import experimental_study_ids, is_experimental_enabled
 from backend.mcp.server import _RO, get_client, mcp
 
 from ..results.results import ROW_CAP, cap_lists
@@ -111,7 +111,9 @@ STUDIES: tuple[dict[str, Any], ...] = (
      "resultKeys": ("capacityMarket",), "hook": "capacity-market",
      "enable": "options.capacityMarketConfig={enabled: true, mode: clearing | fixed, requirement: peak | mw | target, marginPct, requirementMw, shortfallPrice, payment, credits: [{carrier, credit}]} in a run that chooses capacity (new units or retirementConfig). price is in currency per credited MW and year; null = none, priceReason says why. The payment is a transfer and not in the system cost. capacityIncome of each company is in the company results."},
     {"id": "procurement", "title": "Procurement of a buyer: purchase plan, bill by line, own equipment, total cost", "optionKey": "procurementConfig", "resultKeys": ("procurement",), "hook": "procurement",
-     "enable": "options.procurementConfig={enabled: true}: the run solves the site of make_procurement_site with its offers and tariff (set_procurement_rows) instead of the whole model."},
+     "enable": "options.procurementConfig={enabled: true}: the run solves the site of make_procurement_site with its offers and tariff (set_procurement_rows) instead of the whole model. gridRun = a stored run of procurementGridConfig gives the market price (set by set_procurement_loop)."},
+    {"id": "procurement-grid", "title": "Price loop of a large buyer, the grid side: load and price of each site, change of the price", "optionKey": "procurementGridConfig", "resultKeys": ("procurementGrid",), "hook": "procurement-grid",
+     "enable": "Set by the Flow of set_procurement_loop; read all passes with get_procurement_loop."},
     {"id": "piecewise", "title": "Piecewise-linear cost / efficiency curves as solved", "optionKey": "piecewiseOptions", "resultKeys": ("piecewise",), "hook": None,
      "enable": "Curves on the model (set_piecewise_curve)."},
     {"id": "phase-shifters", "title": "Phase-shifting transformers", "optionKey": None, "resultKeys": ("phaseShifters",), "hook": None,
@@ -141,11 +143,14 @@ async def describe_studies(study: str | None = None) -> Any:
     else:
         rows = list(STUDIES)
     exp_ids = experimental_study_ids()
+    marks: dict[str, Any] = {"experimental": True}
+    if not await is_experimental_enabled(get_client()):
+        marks["off"] = "refused while Experimental functions are off in Settings > Project defaults"
     return {
         "studies": [
             {
                 **{k: v for k, v in s.items() if k != "hook"},
-                **({"experimental": True} if s["id"] in exp_ids else {}),
+                **(marks if s["id"] in exp_ids else {}),
             }
             for s in rows
         ],

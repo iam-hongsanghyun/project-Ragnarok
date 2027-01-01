@@ -449,10 +449,10 @@ AREAS: dict[str, Area] = {
             "procurement",
             "Procurement (site of a buyer: offers, tariff, own equipment)",
             "What a buyer of electricity should sign: a site with its load, offers made to it, its retail tariff, own solar or battery on the site bus, its heat and gas, renewable targets with certificates, and programs that pay its equipment. "
-            "A run of the site gives the cheapest purchase plan and the bill by line, the cost of the contracts in many scenarios (risk, CVaR, hedging mix), and a table of stored cases side by side. Each part is there when it has rows.",
-            ("get_procurement", "make_procurement_site", "add_procurement_heat", "set_procurement_rows", "compare_procurement_cases"),
+            "A run of the site gives the cheapest purchase plan and the bill by line, the cost of the contracts in many scenarios (risk, CVaR, hedging mix), and a table of stored cases side by side. A buyer large enough to change the price is solved in turns with the grid model. Each part is there when it has rows.",
+            ("get_procurement", "make_procurement_site", "add_procurement_heat", "set_procurement_rows", "compare_procurement_cases", "set_procurement_loop"),
             "buyer factory data centre site supply contract offer ppa index floor cap collar cfd retail tariff time of use bill purchase plan behind the meter "
-            "self consumption export price take-or-pay procurement renewable target 24/7 certificate heat pump boiler gas demand response program virtual power plant hedge hedging portfolio cvar risk scenario swap forward compare cases",
+            "self consumption export price take-or-pay procurement renewable target 24/7 certificate heat pump boiler gas demand response program virtual power plant hedge hedging portfolio cvar risk scenario swap forward compare cases large buyer price loop market power grid",
             (
                 (
                     "hedge power procurement: how far the cost can move and which mix lowers that",
@@ -462,6 +462,15 @@ AREAS: dict[str, Area] = {
                         "get_study_result",
                         "compare_procurement_cases",
                         "get_report(perspective=procurement)",
+                    ),
+                ),
+                (
+                    "a buyer so large that its draw changes the market price",
+                    (
+                        "set_procurement_rows(confirm=true)",
+                        "set_procurement_loop(confirm=true)",
+                        "run_flow(confirm=true)",
+                        "get_procurement_loop",
                     ),
                 ),
                 (
@@ -1098,19 +1107,25 @@ def _recipe_text(recipe: Recipe) -> str:
     return f"{recipe[0]}: " + " -> ".join(recipe[1])
 
 
-def render_catalogue(tools: Iterable[Any], area: str | None = None) -> str:
-    """Text of the ``tool_catalogue`` tool: the area overview, or one area's tools and recipes."""
+def render_catalogue(tools: Iterable[Any], area: str | None = None, experimental_on: bool | None = None) -> str:
+    """Text of the ``tool_catalogue`` tool: the area overview, or one area's tools and recipes.
+
+    ``experimental_on`` is the switch of the open project. While it is off the experimental tools stay listed, each marked
+    ``OFF``; ``None`` (no project asked) leaves that out.
+    """
+    off = experimental_on is False
     groups = tools_by_area(tools)
     exp_tools = experimental_tool_names()
     if area is None:
         lines = [
             ("Ragnarok tool areas (call tool_catalogue(area=<id>) for one area's tools and recipes). "
             "R = read-only, W+confirm = writes, preview first then confirm=true, W = writes without a confirm argument, "
-            "experimental = disabled until Experimental functions are enabled in Settings."),
+            "experimental = disabled until Experimental functions are enabled in Settings."
+            + (" They are OFF in this project now." if off else "")),
         ]
         for a in AREAS.values():
             exp_count = sum(1 for t in groups[a.id] if t.name in exp_tools)
-            exp_note = f", {exp_count} experimental" if exp_count else ""
+            exp_note = f", {exp_count} experimental{' and OFF' if off else ''}" if exp_count else ""
             lines.append(
                 f"- {a.id} ({len(groups[a.id])} tools{exp_note}): {a.purpose} Start with: {', '.join(a.entry_points)}."
             )
@@ -1130,9 +1145,10 @@ def render_catalogue(tools: Iterable[Any], area: str | None = None) -> str:
         star = "*" if t.name in a.entry_points else " "
         mode = f"{_mode(t)}, experimental" if t.name in exp_tools else _mode(t)
         lines.append(
-            f"{star} [{mode}] {t.name}: {_first_sentence(t.description or '')}"
+            f"{star} [{mode}] {t.name}: {'OFF. ' if off and t.name in exp_tools else ''}{_first_sentence(t.description or '')}"
         )
-    lines.append("(* = entry point; experimental tools require Experimental functions to be on in Settings)")
+    lines.append("(* = entry point; experimental tools require Experimental functions to be on in Settings"
+                 + ("; OFF = refused now, because they are off in this project)" if off else ")"))
     lines.append("Recipes:")
     lines.extend(f"- {_recipe_text(r)}" for r in a.recipes)
     return "\n".join(lines)

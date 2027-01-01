@@ -8,7 +8,8 @@ Everything is derived from :mod:`backend.mcp.catalogue` and the live tool list, 
 from __future__ import annotations
 
 from ..catalogue import AREAS, declare_areas, render_catalogue, render_sheets
-from ..server import _RO, mcp
+from ..experimental import is_experimental_enabled
+from ..server import _RO, get_client, mcp
 
 
 @mcp.tool(
@@ -27,7 +28,7 @@ async def tool_catalogue(area: str | None = None) -> str:
     if area == "sheets":
         return render_sheets()
     try:
-        return render_catalogue(tools, area)
+        return render_catalogue(tools, area, await is_experimental_enabled(get_client()))
     except ValueError as exc:  # unknown area: a sentence the model can act on
         return f"error: {exc}"
 

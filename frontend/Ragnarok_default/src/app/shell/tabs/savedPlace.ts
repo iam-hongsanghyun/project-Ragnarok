@@ -8,7 +8,7 @@ import type { WorkspaceTab } from 'app/types';
 import { LOG_PART_KEY, LOG_PARTS } from 'app/log/parts';
 import { MOVED_TOOLS } from './movedTools';
 import { FUNCTIONS, functionOfTab, placeOf, storageKeyOf, tabOf, tabsOf } from './registry';
-import { isView } from './types';
+import { isView, type FunctionMenu, type MenuItem } from './types';
 
 export interface Place {
   tab: WorkspaceTab;
@@ -82,12 +82,14 @@ export function savedPlace(tab: WorkspaceTab): Place {
   return { tab: known ?? tab, set: [] };
 }
 
-/** Where the menu entry of a function opens: the item that was open last, else its first one. */
-export function placeOfFunction(id: string): Place | null {
+/** Where the menu entry of a function opens: the item that was open last, else its first one. `offered` leaves out the items the menus hide. */
+export function placeOfFunction(id: string, offered: (fn: FunctionMenu) => readonly MenuItem[] = (f) => f.items): Place | null {
   const fn = FUNCTIONS.find((f) => f.id === id);
   if (!fn || fn.items.length === 0) return null;
   const last = stored(storageKeyOf(fn));
-  return { tab: tabOf(fn, fn.items.find((i) => i.id === last) ?? fn.items[0]), set: [] };
+  const items = offered(fn).length > 0 ? offered(fn) : fn.items;
+  const item = items.find((i) => i.id === last) ?? items[0];
+  return { tab: tabOf(fn, item), set: last === undefined || last === null || item.id === last ? [] : [[storageKeyOf(fn), item.id]] };
 }
 
 /** The function and the item that a tab shows now. */

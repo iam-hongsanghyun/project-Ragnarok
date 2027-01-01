@@ -20,7 +20,7 @@ New here? Start with [user-manual.md](./user-manual.md) (§1 launches the app in
 | Document | For |
 |---|---|
 | [project-file.md](./project-file.md) | SQLite project (`project.db` v2) and solved run (`<run>.db`) file format and scripting guide |
-| [bifrost-agent.md](./bifrost-agent.md) | Bifrost MCP server: 379 tools, default unified `call` mode, runtime exposure switching, client setup |
+| [bifrost-agent.md](./bifrost-agent.md) | Bifrost MCP server: 381 tools, default unified `call` mode, runtime exposure switching, client setup |
 | [mcp-coverage.md](./mcp-coverage.md) | MCP reach audit: features mapped to screens, `/api` routes, MCP tools, and documented exclusions |
 | [ALGORITHM.md](./ALGORITHM.md) | Mathematical equations behind Ragnarok features and their assumptions |
 | [SUPPORT_MATRIX.md](./SUPPORT_MATRIX.md) | Generated PyPSA feature/attribute support matrix (`npm run generate:support-matrix`) |
@@ -55,4 +55,5 @@ New here? Start with [user-manual.md](./user-manual.md) (§1 launches the app in
 | [plan-confirm.md](./plan-confirm.md) | Design plan for pre-run project confirmation |
 | [plan-procurement.md](./plan-procurement.md) | Design plan for **Procurement**: offers, tariffs, renewable target, own equipment and electrification of an energy buyer |
 | [plan-run-choice.md](./plan-run-choice.md) | Design plan for the **choice before a run**: what a run solves, what goes together, and what belongs in a Flow |
+| [plan-flow-cases.md](./plan-flow-cases.md) | Design plan for **modules and cases in Flow**: drag and drop, cases that follow the project, popup and compare table |
 | [function-log-todo.md](./function-log-todo.md) | Tracking list for functions pending change-log integration |

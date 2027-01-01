@@ -13,6 +13,7 @@ import { SETTINGS_CONFIG } from 'app/constants';
 import { CarbonScheduleChart } from 'market/policy/carbon/carbon_pricing/CarbonScheduleChart';
 import { CarbonScenarioPicker } from 'market/policy/carbon/carbon_pricing/CarbonScenarioPicker';
 import { cloneSchedule, createCarbonProfileId } from 'market/policy/carbon/carbon_pricing/logic/carbonLibrary';
+import { useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { CarbonPreviewPanel } from 'market/policy/carbon/carbon_pricing/CarbonPreviewPanel';
 import { FuelCostsPreviewPanel } from 'market/market/fuel/FuelCostsPreviewPanel';
@@ -39,6 +40,7 @@ const PALETTE = ['#2563eb', '#db2777', '#7c3aed', '#0891b2', '#65a30d', '#ea580c
 const colorOf = (i: number) => PALETTE[i % PALETTE.length];
 
 export function CarbonSection(props: CarbonSectionProps) {
+  const experimentalOn = useExperimentalSwitch();
   const settingsRanges = SETTINGS_CONFIG.ranges;
   const schedule = props.carbonPriceSchedule;
   const scheduleActive = schedule.length > 0;
@@ -256,7 +258,7 @@ export function CarbonSection(props: CarbonSectionProps) {
             />
           </SectionTab>
         )}
-        {props.onSessionSync && (
+        {experimentalOn && props.onSessionSync && (
           <SectionTab id="fuelCosts" label="Fuel costs">
             <FuelCostsPreviewPanel
               carbonPrice={props.carbonPrice ?? 0}

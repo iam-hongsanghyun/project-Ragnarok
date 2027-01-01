@@ -913,9 +913,10 @@ Backed by `/api/flow*` and persisted in `project.db` `_app_state`.
 
 `app/project_settings/logic/experimental.ts` consumes `ConfigBundle.experimental` (served from
 `backend/data/config/experimental.json`) and `settings.showExperimental` (default `false`): hides
-experimental menu items and mixed-view tabs when off, marks them with red **Experimental** badges
+experimental items at every level when off (`app/shell/tabs/hidden.ts`: a function, part or group goes only when nothing in it is left), marks them with red **Experimental** badges
 when on, and displays non-blocking notices when opening saved projects that reference experimental
-features. The server refuses the `routes` of the register while the switch is off, so a component that asks one
+features. `useViews` takes every way to a hidden page (saved place, link, button, agent) to the nearest shown one, and `HiddenPlaceBanner` says so.
+A page that has a button or a card leading to an experimental item leaves it out with `useExperimentalSwitch()` and `isExperimentalItem()`. The server refuses the `routes` of the register while the switch is off, so a component that asks one
 by itself reads `useExperimentalSwitch()` (`app/project_settings/ExperimentalSwitch.ts`) and skips the call; `App.tsx`
 sends a change of the switch to the project at once.
 

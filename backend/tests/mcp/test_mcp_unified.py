@@ -70,15 +70,20 @@ def test_resolve_server_modes_preserve_full_registry() -> None:
     both_tools = asyncio.run(both_mcp.list_tools())
 
     assert full_mcp is server.mcp
-    assert len(full_tools) == 378
+    assert len(full_tools) == 380
     assert [t.name for t in unified_tools] == ["call"]
-    assert len(both_tools) == 378
+    assert len(both_tools) == 381  # and call
     assert "call" in {t.name for t in both_tools}
     # Original global server must remain untouched.
     assert "call" not in {t.name for t in asyncio.run(server.mcp.list_tools())}
 
 
-def test_discovery_search_and_describe() -> None:
+def test_discovery_search_and_describe(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Project:
+        async def get_app_state(self) -> dict[str, Any]:
+            return {"state": {}}
+
+    monkeypatch.setattr(server, "_client", Project())
     overview = asyncio.run(unified.dispatch_call(action="catalogue"))
     assert overview["status"] == "ok"
     assert "run" in overview["catalogue"]
@@ -275,11 +280,11 @@ def test_runtime_exposure_switching_both_unified_and_full(monkeypatch: pytest.Mo
     assert initial["callExposed"] is True
     assert initial["exposedCount"] == 1
     assert initial["individualExposedCount"] == 0
-    assert initial["totalAvailable"] == 378
+    assert initial["totalAvailable"] == 380
     assert initial["listChangedSupported"] is True
     assert ctx.session.count == 0
 
-    # Expand to 'both' (all 378 individual tools + call)
+    # Expand to 'both' (all 380 individual tools + call)
     expanded = asyncio.run(
         unified.dispatch_call(
             action="expose",
@@ -294,9 +299,9 @@ def test_runtime_exposure_switching_both_unified_and_full(monkeypatch: pytest.Mo
     assert expanded["previousMode"] == "unified"
     assert expanded["changed"] is True
     assert expanded["notified"] is True
-    assert expanded["exposedCount"] == 378
+    assert expanded["exposedCount"] == 381
     assert ctx.session.count == 1
-    assert len(asyncio.run(unified_mcp.list_tools())) == 378
+    assert len(asyncio.run(unified_mcp.list_tools())) == 381
 
     # Invoke a newly exposed individual tool directly on the server.
     world = asyncio.run(unified_mcp._tool_manager.call_tool("get_world_state", {}))
@@ -331,7 +336,7 @@ def test_runtime_exposure_switching_both_unified_and_full(monkeypatch: pytest.Mo
     assert ctx.session.count == 2
     assert [t.name for t in asyncio.run(unified_mcp.list_tools())] == ["call"]
 
-    # Switch to 'full' (378 individual tools, 'call' removed)
+    # Switch to 'full' (380 individual tools, 'call' removed)
     full_res = asyncio.run(
         unified.dispatch_call(
             action="expose",
@@ -343,14 +348,14 @@ def test_runtime_exposure_switching_both_unified_and_full(monkeypatch: pytest.Mo
     )
     assert full_res["mode"] == "full"
     assert full_res["callExposed"] is False
-    assert full_res["exposedCount"] == 378
+    assert full_res["exposedCount"] == 380
     assert full_res["notified"] is True
     assert "call" not in {t.name for t in asyncio.run(unified_mcp.list_tools())}
     assert "reconnect or restart" in full_res["note"]
 
     # Global server.mcp remains untouched.
     assert "call" not in {t.name for t in asyncio.run(server.mcp.list_tools())}
-    assert len(asyncio.run(server.mcp.list_tools())) == 378
+    assert len(asyncio.run(server.mcp.list_tools())) == 380
 
 
 def test_runtime_selective_exposure_hide_and_errors() -> None:
