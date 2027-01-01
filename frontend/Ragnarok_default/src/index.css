@@ -11862,9 +11862,16 @@ section.data-import-filters__group {
 
 .flow-loop-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding-top: 2px;
+}
+
+.flow-loop-controls > * {
+  flex: 1 1 90px;
+  width: auto;
+  min-width: 0;
 }
 
 .flow-group-actions,

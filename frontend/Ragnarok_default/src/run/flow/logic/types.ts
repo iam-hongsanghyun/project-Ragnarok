@@ -9,6 +9,10 @@ export interface FlowLoopConfig {
   years: number[];
   /** What has to settle in a convergence loop. Empty until the user states it, like the two below: a run asks for all three. */
   metric?: string | null;
+  /** `value`: the metric is a change itself and has to be within the tolerance. Absent = its change from pass to pass has to. */
+  measure?: 'change' | 'value';
+  /** The solve boxes that decide; none = all of the loop. */
+  nodeIds?: string[];
   tolerance: number | null;
   maxIterations: number | null;
 }
