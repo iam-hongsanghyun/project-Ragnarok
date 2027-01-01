@@ -22,6 +22,7 @@ from ..market_dispatch.supply import unheld
 from ..market_pasa import read as pasa_rules
 from ..market_price_outlook import lacking as lacking_days
 from . import optimised_check, pack
+from .answer import KINDS
 from .calendar import END, OPEN, plan, step_row, year_sheets
 from .parts import TABLE, connected, decides_lines, not_connected
 from .parts import needed as needed_parts
@@ -52,10 +53,14 @@ COMPONENTS = from_table("retirement_app.COMPONENTS")
 unused_note = from_table("retirement_app.unused_note")
 OUTSIDE = from_table("exchange.OUTSIDE")
 check = from_table("exchange.check")
+unfit_cells = from_table("exchange.unfit_cells")
+find_name = from_table("exchange.find_name")
+market_cell = from_table("exchange.market_cell")
 definitions = from_table("exchange.definitions")
 is_blank = from_table("exchange.is_blank")
 Shapes = from_table("exchange.Shapes")
 base_demand = from_table("exchange.base_demand")
+ASSET_SHEETS = from_table("exchange.ASSET_SHEETS")
 PLANT_SHEETS = from_table("exchange.PLANT_SHEETS")
 days_in = from_table("exchange.days_in")
 market_value = from_table("exchange.market_value")
@@ -76,8 +81,12 @@ words = from_table("contracts_market.words")
 tariffs_lack = from_table("contracts_market.tariff_rules_lacking")
 Tariffs = from_table("contracts_market.Tariffs")
 in_force = from_table("market_ledger.in_force")
+unit_of = from_table("market_ledger.unit_of")
+instruments = from_table("support.entries")
+policy_cell = from_table("support.cell")
 groups = from_table("market_ledger.groups")
 without_price = from_table("project_finance.without_price")
+without_outlook = from_table("project_finance.without_outlook")
 STANDING = from_table("project_finance.STANDING")
 grid_lacks = from_table("project_finance.grid_lacking")
 OUTLOOK_DAYS = from_table("project_finance.OUTLOOK_DAYS")
@@ -136,6 +145,10 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
         if table["part"] == "input" and sheets.get(name):
             counts[name] = len(sheets[name])
             found.attempt(lambda name=name: check(name, sheets[name]))  # type: ignore[misc]
+            needs = [c["name"] for c in table["columns"] if c["need"] == "yes" and not c["name"].startswith("<")]
+            blank = [f"{name}, row {i}: {c} is blank" for i, r in enumerate(sheets[name], start=1) for c in needs if is_blank(r.get(c))]
+            found.problems += [t for t in (*blank, *unfit_cells(name, sheets[name])) if t not in found.problems]
+    _market_rules(sheets, found)
     found.attempt(lambda: switched_on(sheets.get("RAGNAROK_SimPolicies", [])))
     if sheets.get("RAGNAROK_SimActors") or companies:
         _links(sheets, found)
@@ -162,6 +175,17 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     if stages and stages != STAGES:
         _in_place(sheets, settings, there, found)
     return {"ok": not found.problems, "stages": list(stages), "optimised": list(optimised(settings)), "problems": found.problems, "notes": found.notes, "tables": counts, "steps": steps, "connected": there}
+
+
+def _market_rules(sheets: Tables, found: _Found) -> None:
+    """The values of ``RAGNAROK_SimMarket``, those that only some runs read among them. A name that is not known is said elsewhere."""
+    for i, r in enumerate(sheets.get("RAGNAROK_SimMarket", []), start=1):
+        name = "" if is_blank(r.get("name")) else str(r["name"])
+        if find_name(name) is not None and not is_blank(r.get("value")):
+            try:
+                market_cell(name, r["value"])
+            except ValueError as why:
+                found.problems.append(f"RAGNAROK_SimMarket, row {i}: {why}")
 
 
 def _must(sheets: Tables, name: str, step: dict[str, Any], settings: dict[str, Any]) -> bool:
@@ -223,6 +247,9 @@ def _links(sheets: Tables, found: _Found) -> None:
         ("RAGNAROK_SimTariffGroups", "seller", actors, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimRefunds", "payer", actors, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimRefunds", "rest_payer", actors | {OUTSIDE}, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimDemandPath", "demand", demands, "RAGNAROK_SimDemands"),
+        ("RAGNAROK_SimLines", "actor", actors, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimMustRun", "owner", actors, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimContracts", "subject", plants | projects | demands, "the plants, projects and demands"),
     ):
         for i, r in enumerate(sheets.get(table, []), start=1):
@@ -281,6 +308,8 @@ def _opening(sheets: Tables, stages: tuple[str, ...], companies: tuple[str, ...]
     for (actor, account), (i, r) in accounts.items():
         if actor not in actors:
             found.problems.append(f"{sheet}, row {i}: {actor} is not in RAGNAROK_SimActors")
+        if account not in ("cash", "debt"):
+            found.notes.append(f"{sheet}, row {i}: no part reads the account {account} of {actor}; cash and debt are read")
         if account == "cash" and (actor, "debt") not in accounts:
             found.problems.append(f"{sheet}, row {i}: {actor} has cash and no debt row; what does not fit in cash goes to debt")
         if account == "debt" and is_blank(r.get("rate")):
@@ -399,7 +428,8 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
                 found.attempt(lambda name=name, step=step: market_value(sheets, name, step, choices(name), needed=_must(sheets, name, step, settings)))  # type: ignore[misc]
                 if "ST" in simulated(settings):
                     found.attempt(lambda e=e: day_rules.read(sheets.get("RAGNAROK_SimMarket", []), pd.Timestamp(f"{e.start[:10]}"), priced=False))  # type: ignore[misc]
-                found.attempt(lambda e=e: in_force(sheets, e.year, settings.get("policy")))  # type: ignore[misc]
+                if not any(p.startswith("RAGNAROK_SimContracts") for p in found.problems):  # a cell that is blank or does not fit is said already
+                    found.attempt(lambda e=e: in_force(sheets, e.year, settings.get("policy")))  # type: ignore[misc]
                 found.attempt(lambda e=e: check_year(sheets, e.year))  # type: ignore[misc]
                 found.attempt(lambda e=e: _tariffs(sheets, e.year))  # type: ignore[misc]
     if "ST" in simulated(settings) and (day := next((e for e in entries if e.stage == "ST"), None)):
@@ -415,12 +445,18 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
     if pool and (_with_companies(sheets, settings) or sheets.get("RAGNAROK_SimActors")) and pool not in {r.get("actor") for r in sheets.get("RAGNAROK_SimActors", [])}:
         found.problems.append(f"RAGNAROK_SimMarket: buyer {pool} is not in RAGNAROK_SimActors")
     policy = settings.get("policy")
+    sets = {str(r.get("policy")) for r in sheets.get("RAGNAROK_SimPolicies", [])}
+    for table in ("RAGNAROK_SimPolicyRules", "RAGNAROK_SimPolicyPairs", "RAGNAROK_SimPolicyLimits"):
+        found.notes += [f"{table}, row {i}: policy {r['policy']} has no row in RAGNAROK_SimPolicies, so the row does nothing"
+                        for i, r in enumerate(sheets.get(table, []), start=1) if not is_blank(r.get("policy")) and str(r["policy"]) not in sets]
+    _shapes(sheets, settings, entries, found)
     if policy and not rows_of_set(sheets, policy):
         found.problems.append(f"policy: {policy} is not in RAGNAROK_SimPolicies")
     elif policy and (rows := found.attempt(lambda: acting(sheets, policy))) is not None:
         wrong, said = found.attempt(lambda: policy_choice.problems(sheets, policy, [e.year for e in entries if e.stage == "LT"])) or ([], [])
         found.problems += [p for p in wrong if p not in found.problems]
         found.notes += said
+        found.problems += _policy_values(rows)
         if not rows:
             found.notes.append(f"policy: every row of {policy} in RAGNAROK_SimPolicies is off (active), so it changes nothing")
         if wrong := faults(sheets, rows):
@@ -459,6 +495,37 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
     optimised_check.check(sheets, settings, entries, found)
     return {"total": len(entries), **counts, "years": years, "period": {"every": length, "unit": unit},
             "plan": [{"step": e.number, "stage": e.stage, "start": e.start, "end": e.end, "weight": e.weight} for e in entries if e.stage not in (END, OPEN)]}
+
+
+def _shapes(sheets: Tables, settings: dict[str, Any], entries: list[Any], found: _Found) -> None:
+    """Each shape a demand uses has a number for each snapshot of a simulated day."""
+    used = {str(d["shape"]) for d in sheets.get("RAGNAROK_SimDemands", []) if not is_blank(d.get("shape"))}
+    rows = sheets.get("RAGNAROK_SimShapes", [])
+    for i, r in enumerate(rows, start=1):
+        for name in sorted(used & r.keys()):
+            value = found.attempt(lambda i=i, r=r, name=name: number("RAGNAROK_SimShapes", i, r, name))  # type: ignore[misc]
+            if value is not None and value < 0:
+                found.problems.append(f"RAGNAROK_SimShapes, row {i}: {name} is {value:g}; it must be at least 0")
+    if not used or not rows:
+        return
+    for year in dict.fromkeys(e.year for e in entries if e.stage == "ST"):
+        of_year = year_sheets({k: sheets.get(k, []) for k in ("snapshots", "RAGNAROK_SimShapes")}, year, settings.get("seriesYear"))
+        there, days = {str(r["snapshot"]) for r in of_year["RAGNAROK_SimShapes"]}, [(e.start, e.end) for e in entries if e.stage == "ST" and e.year == year]
+        lost = [t for r in of_year["snapshots"] if (t := str(r["snapshot"])) not in there and any(a <= t <= b for a, b in days)]
+        if lost:
+            found.problems.append(f"RAGNAROK_SimShapes: no row for {lost[0]}" + (f" and {len(lost) - 1} more snapshots" if len(lost) > 1 else ""))
+
+
+def _policy_values(rows: list[tuple[int, Any]]) -> list[str]:
+    """The values of the policies that act which their instrument cannot have."""
+    out = []
+    for i, r in rows:
+        if str(r.get("instrument")) in instruments():
+            try:
+                policy_cell(str(r["instrument"]), r.get("value"), str(r.get("unit")))
+            except ValueError as why:
+                out.append(f"RAGNAROK_SimPolicies, row {i}: {why}")
+    return out
 
 
 def _grid_and_tariffs(sheets: Tables, settings: dict[str, Any], entries: list[Any], found: _Found) -> None:
@@ -666,6 +733,46 @@ def _connections(sheets: Tables, there: dict[str, bool], settings: dict[str, Any
         _adequacy(sheets, settings, found)
     if actors == TABLE:
         found.notes.append(f"decisions come from the sheet {OPENING}decisions; a step without rows decides nothing")
+        _stated_decisions(sheets, settings, found)
+
+
+def _stated_decisions(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
+    """What can be known of the stated decisions before the run: the step they are for, who decides what, and the thing it is about."""
+    if missing(settings) or not sheets.get("snapshots"):
+        return
+    rows, entries = found.attempt(lambda: opening_rows(sheets, "decisions")) or [], found.attempt(lambda: plan(sheets, settings)) or []
+    asked = {e.number: e.stage for e in entries if e.stage in KINDS and e.stage in simulated(settings)}
+
+    def names(*of: tuple[str, str]) -> set[str]:
+        return {str(r[c]) for table, c in of for r in sheets.get(table, []) if not is_blank(r.get(c))}
+
+    actors, projects, demands = names(("RAGNAROK_SimActors", "actor")), names(("RAGNAROK_SimProjects", "project")), names(("RAGNAROK_SimDemands", "demand"))
+    sites = names(("RAGNAROK_SimSites", "site"))
+    plants = projects | names(*((s, "name") for s in ASSET_SHEETS), (f"{OPENING}state_assets", "asset"))
+    subjects = {"build": (projects, "RAGNAROK_SimProjects"), "apply": (projects, "RAGNAROK_SimProjects"), "sign": (names(("RAGNAROK_SimContracts", "contract")), "RAGNAROK_SimContracts"),
+                "open_site": (sites, "RAGNAROK_SimSites"), "close_site": (sites, "RAGNAROK_SimSites"), "expand_line": (names(("RAGNAROK_SimLines", "line")), "RAGNAROK_SimLines"),
+                **dict.fromkeys(("annual_demand", "monthly_demand", "demand", "sell_reduction"), (demands, "RAGNAROK_SimDemands")),
+                **dict.fromkeys(("offer", "retire", "outage"), (plants, "the plants and projects"))}
+    for i, r in enumerate(rows, start=1):
+        where, stage = f"{OPENING}decisions, row {i}", asked.get(float(r["step"]))
+        if stage is None:
+            found.notes.append(f"{where}: step {r['step']} is no step of this run in which somebody decides, so the row does nothing")
+            continue
+        if r["actor"] not in actors:
+            found.problems.append(f"{where}: {r['actor']} is not in RAGNAROK_SimActors")
+        if r["kind"] not in KINDS[stage]:
+            found.problems.append(f"{where}: kind is {r['kind']!r}; {stage} decides {', '.join(KINDS[stage])}")
+            continue
+        units = KINDS[stage][r["kind"]]
+        if units is not None and unit_of(r["unit"]) not in units:
+            found.problems.append(f"{where}: unit is {r['unit']!r}, not {' or '.join(units)}")
+        if stage == "LT" and not is_blank(r.get("time")) and not str(r["time"])[:4].isdigit():
+            found.problems.append(f"{where}: time is {r['time']!r}; it must be a year")
+        known, sheet = subjects.get(r["kind"], (None, ""))
+        if known is not None and str(r["subject"]) not in known:
+            found.problems.append(f"{where}: {r['subject']} is not in {sheet}")
+        if r["kind"] == "demand" and not is_blank(r.get("place")) and r["place"] not in sites:
+            found.problems.append(f"{where}: {r['place']} is not in RAGNAROK_SimSites")
 
 
 def looked_at(stages: Collection[str]) -> str:
@@ -732,6 +839,8 @@ def _prices(sheets: Tables, settings: dict[str, Any], stages: tuple[str, ...], o
                 found.problems += [f"{text}. {OPENING}state_assets has it waiting, and its loan is sized at that price when it begins to be built" for text in asked]
             found.problems += days(first)
         return
+    if without_row := without_outlook(sheets, first, there):
+        found.notes.append(f"RAGNAROK_SimOutlooks has no row for {', '.join(without_row)}, so there is no expected price: a rule that reads it, or a loan, stops the run")
     if "ST" in stages and not is_once(settings):
         found.problems += lacking(sheets, first, there, outlook=works_out) + days(first)
         # ST gives the later years every price but a stated one. Whether a project is still to be built then is not known yet, so it is said and not refused.

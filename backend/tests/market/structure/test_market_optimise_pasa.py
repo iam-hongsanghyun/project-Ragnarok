@@ -31,7 +31,7 @@ def _case(use: list[float] | None = None, need: dict[str, Any] | None = None, **
             {"name": "b", "bus": "A", "carrier": "gas", "owner": "GenB", "p_nom": 100, "marginal_cost": 50},
         ],
         "loads": [{"name": "use", "bus": "A"}], "loads-p_set": [{"snapshot": t, "use": x} for t, x in zip(times, mw, strict=True)],
-        "RAGNAROK_SimMarket": [{"name": k, "value": v} for k, v in {"price_rule": "uniform", "offer_rule": "cost", "shortage_value": 3000}.items()], "decisions": [],
+        "RAGNAROK_SimMarket": [{"name": k, "value": v} for k, v in {"price_rule": "uniform", "offer_rule": "cost", "price_setting": "units", "shortage_value": 3000}.items()], "decisions": [],
     } | more
     tables["state_assets"] = assets(tables)
     return tables

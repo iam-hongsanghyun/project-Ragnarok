@@ -12,10 +12,12 @@ from typing import Any
 import numpy as np
 import pytest
 
-from backend.app.exchange import ExchangeError, Tables
+from backend.app.exchange import ExchangeError, Tables, definitions
 from backend.app.exchange.lookups import rows_of
 from backend.market.market.contracts.market_contracts import match
 from backend.market.market.contracts.market_contracts.routes import PartnersRequest, partners
+from backend.market.market.contracts.market_contracts.view import sheets as contract_sheets
+from backend.market.market.contracts.market_tariffs.view import sheets as tariff_sheets
 from backend.market.structure.stages.market_baseline.costs import project_cost
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.tests._market_checks import COST, HOURS, LOAD, SIZE, model, run, series
@@ -34,6 +36,7 @@ from backend.tests._market_run_checks import (
     needing,
     play,
     project,
+    refused,
     server,
     words,
 )
@@ -285,3 +288,20 @@ def test_the_finance_rates_arrive_in_the_capital_cost_an_optimised_lt_builds_wit
     found = project_cost(tables, rows_of(tables, f"{P}Projects")[0], YEAR, "")
     assert found is not None
     np.testing.assert_allclose([found.capital, found.fixed], [0.5e6 * annuity(0.05 + 0.02) + 0.5e6 * annuity(0.12), 20_000], rtol=1e-8)
+
+
+def test_the_check_names_every_cell_that_cannot_be_read(server: dict[str, Any]) -> None:
+    """A word, a number out of its range, an unknown option and an unknown name are refused before the run, all at once, and not by the step that reads them."""
+    sheets = project(**invests(plant={"availability": 1.5, "capex": "x"}, finance={"terms": "zz"}, RAGNAROK_SimMustRun=[
+        {"rule": "v", "reason": "voltage", "owner": "nobody", "units": "g", "kind": "min_mw", "value": -1}]))
+    said = check(server, sheets, LT)
+    for row, why in (("SimProjects, row 1", "availability is 1.5; it must be at least 0 and at most 1"), ("SimProjects, row 1", "capex is 'x', not a number"),
+                     ("SimFinance, row 1", "terms is 'zz'; it can be real, nominal"), ("SimMustRun, row 1", "value is -1; it must be at least 0"),
+                     ("SimMustRun, row 1", "owner nobody is not in RAGNAROK_SimActors")):
+        assert [s for s in said if row in s and why in s], (why, said)
+    assert refused(server, sheets, LT) == said
+    columns = {(t, c["name"]): c for t, table in definitions().items() for c in table["columns"]}
+    for sheet in (*contract_sheets().values(), *tariff_sheets().values()):  # the forms offer the words the check accepts
+        for field in sheet["fields"]:
+            if field["kind"] == "choice" and not field["name"].endswith("_unit"):
+                assert [c["value"] for c in field["choices"]] == columns[sheet["sheet"], field["name"]]["choices"], (sheet["sheet"], field["name"])

@@ -16,6 +16,8 @@ from .demand import in_mw
 from .settings import date_of
 
 model_store = use("session.model_store")
+refuse_unknown_tables = use("exchange.refuse_unknown_tables")
+refuse_unknown_set = use("support.refuse_unknown_set")
 ExchangeError = use("exchange.ExchangeError")
 is_blank = use("exchange.is_blank")
 parse_snapshot_labels = use("utils.parse_snapshot_labels")
@@ -93,8 +95,10 @@ def try_day(req: DispatchRequest) -> dict[str, Any]:
     for state in ("state_assets", "state_operation"):
         if tables.get(_OPENING + state):
             tables[state] = tables[_OPENING + state]
-    tables |= req.tables
     try:
+        refuse_unknown_tables(req.tables, tables)
+        tables |= req.tables
+        refuse_unknown_set(tables, req.policy)
         step = {**step_of_day(tables, req.day), **({"policy": req.policy} if req.policy else {})}
         if not tables.get("state_assets"):
             tables["state_assets"] = first_assets(tables)

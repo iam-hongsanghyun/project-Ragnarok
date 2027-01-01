@@ -17,6 +17,7 @@ from .ranges import names
 OUTSIDE = use("exchange.OUTSIDE")
 ExchangeError = use("exchange.ExchangeError")
 check = use("exchange.check")
+unfit_cells = use("exchange.unfit_cells")
 definitions = use("exchange.definitions")
 is_blank = use("exchange.is_blank")
 PLANT_SHEETS = use("exchange.PLANT_SHEETS")
@@ -152,7 +153,7 @@ def _problems(tables: Tables, year: int | None) -> list[str]:
             try:
                 check(s["sheet"], rows)
             except ExchangeError as why:
-                out.append(str(why))
+                out += [str(why)] if str(why) not in unfit_cells(s["sheet"], rows) else []  # a cell that does not fit is said by its row
     if year is not None:
         try:
             check_year(tables, year)

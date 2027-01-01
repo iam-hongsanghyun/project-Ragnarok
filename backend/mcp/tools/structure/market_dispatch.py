@@ -4,7 +4,7 @@ A thin wrapper over the REST API via :class:`RagnarokClient`; nothing here impor
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from backend.mcp.catalogue import declare_areas
 from backend.mcp.server import _RO, get_client, mcp
@@ -28,7 +28,7 @@ async def try_market_day(
     policy: str = "",
     compare_rules: bool = False,
     tables: dict[str, list[dict[str, Any]]] | None = None,
-    rows: list[str] | None = None,
+    rows: list[Literal["prices", "shortage", "dispatch", "state_operation", "flows"]] | None = None,
 ) -> Any:
     out = await get_client().try_market_day({"day": day, "policy": policy, "compareRules": compare_rules, "tables": tables or {}})
     if isinstance(out, dict) and "tables" in out:

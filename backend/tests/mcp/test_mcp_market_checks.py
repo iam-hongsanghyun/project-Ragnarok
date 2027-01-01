@@ -20,10 +20,10 @@ from backend.app.session import model_store, session_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
 from backend.mcp.tools.analysis import studies
-from backend.mcp.tools.market import fuel_costs
+from backend.mcp.tools.market import fuel_costs, market_rules
 from backend.mcp.tools.policy import annual_budgets, carbon_pricing, control_panel, emissions
 from backend.mcp.tools.run import queue
-from backend.mcp.tools.structure import chain, market_clock
+from backend.mcp.tools.structure import chain, market_clock, market_dispatch, market_price_outlook
 from backend.results.results.history import run_store
 from backend.tests._market_checks import ETA, RATE, Function, model, refused, run
 from backend.tests._market_run_checks import PROJECT, YEAR, invests, project
@@ -238,3 +238,17 @@ def test_get_study_result_says_why_a_company_has_no_finance(client: RagnarokClie
 def test_an_argument_a_tool_does_not_have_is_refused() -> None:
     with pytest.raises(Exception, match="(?s)withPlan.*not permitted"):
         asyncio.run(server.mcp.call_tool("check_market_inputs", {"withPlan": True}))
+
+
+def test_a_trial_refuses_a_policy_set_or_a_sheet_there_is_not() -> None:
+    """A trial of a day or of the prices ahead does not run without the policy or the table that was asked for, and a rule stated twice says it is there already."""
+    load(project(**invests()))
+    day = {"day": f"{YEAR}-01-01"}
+    with pytest.raises(RagnarokAPIError, match="no row with policy 'K'"):
+        asyncio.run(market_dispatch.try_market_day(**day, policy="K"))
+    with pytest.raises(RagnarokAPIError, match="there is no sheet 'RAGNAROK_SimMarkets'"):
+        asyncio.run(market_dispatch.try_market_day(**day, tables={"RAGNAROK_SimMarkets": []}))
+    with pytest.raises(RagnarokAPIError, match="no row with policy 'K'"):
+        asyncio.run(market_price_outlook.get_price_outlook(YEAR, policy="K", tables={"RAGNAROK_SimOutlookDays": [{"weight": 1}]}))
+    again = asyncio.run(market_rules.set_market_rule("offer_rule", "cost", confirm=True))
+    assert again["status"] == "unchanged" and "says this already" in again["notes"][0]
