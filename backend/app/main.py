@@ -131,6 +131,8 @@ app.include_router(_server_routes.router)
 # in one boot call.
 _config_router = use("settings.routes")
 app.include_router(_config_router.router)
+_module_register_routes = use("hook_registry.routes")
+app.include_router(_module_register_routes.router)
 _project_file_router = use("project_file.routes")
 app.include_router(_project_file_router.router)
 

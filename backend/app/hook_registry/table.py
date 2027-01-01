@@ -442,6 +442,7 @@ TABLE: dict[str, str] = {
     "hook_registry.labels": "backend.app.hook_registry.statements:labels",
     "hook_registry.module_hooks": "backend.app.hook_registry.module_hooks",
     "hook_registry.refuse_with_core_modes": "backend.app.hook_registry.core_modes:refuse_with_core_modes",
+    "hook_registry.routes": "backend.app.hook_registry.routes",
     "hook_registry.statements": "backend.app.hook_registry.statements",
     "hook_registry.with_field": "backend.app.hook_registry.statements:with_field",
     "hook_registry.with_lists": "backend.app.hook_registry.statements:with_lists",

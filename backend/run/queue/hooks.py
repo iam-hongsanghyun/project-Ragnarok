@@ -35,6 +35,6 @@ mh.register("inputs", "queue", lambda: [
     Inputs("queue", settings=("forceLp", "dryRun")),
     Inputs("solver", settings=(
         "backend", "solverName", "solverType", "solverThreads", "solveAcceptance", "crossover", "objectiveAutoScale", "fixedLimitsAsBounds", "transmissionLosses",
-        "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod", "computeInfeasibilities", "piecewiseOptions", "queuePollSeconds", "adequacyReadout",
+        "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod", "computeInfeasibilities", "piecewiseOptions", "queuePollSeconds",
     )),
 ], module="queue")

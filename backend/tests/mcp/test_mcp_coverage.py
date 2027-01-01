@@ -97,7 +97,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "procurement": {"inputs": ("make_procurement_site", "set_procurement_rows", "set_procurement_series", "submit_solve"), "reads": ("get_procurement", "get_study_result")},
     "fuel": {"inputs": ("set_fuel_price", "set_vom", "set_fuel_price_scenario", "set_fuel_contracts"), "reads": ("get_fuel_inputs", "get_fuel_costs", "get_fuel_contracts", "get_study_result")},
     "expansion": {"inputs": ("set_run_settings", "submit_solve"), "reads": ("list_expansion_room", "get_run_settings", "describe_optimise_options", "get_analytics")},
-    **{key: {"inputs": ("submit_solve", "set_auction_inputs"), "reads": ("get_auction_inputs", "get_study_result", "describe_studies")} for key in ("bidding", "contracts", "prices", "rules")},
+    **{key: {"inputs": ("submit_solve", "set_auction_inputs"), "reads": ("get_auction_inputs", "get_study_result", "describe_studies")} for key in ("bidding", "analysis/contracts", "prices", "rules")},
     "check": {"inputs": ("fill_discount_rate", "clean_placeholder_bounds"), "reads": ("check_model", "validate_model")},
     "security": {"inputs": ("set_run_settings", "submit_solve"), "reads": ("get_run_settings", "describe_optimise_options", "get_study_result")},
     "p2x": {"inputs": ("build_p2x_chain", "set_rfnbo_config"), "reads": ("preview_p2x_chain", "check_rfnbo", "get_p2x_results")},
@@ -111,6 +111,18 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "reserves": {"inputs": ("submit_solve",), "reads": ("get_study_result",)},
     "scenarios": {"inputs": ("save_scenario", "submit_scenario"), "reads": ("describe_scenario",)},
     "siting": {"inputs": ("upload_siting_potential", "set_siting_plan", "apply_siting_potential", "remove_siting_plants"), "reads": ("list_siting_potentials", "preview_siting_potential")},
+    "editor": {"inputs": ("edit_sheet", "set_component", "set_piecewise_curve"), "reads": ("get_sheet_page", "describe_component", "get_piecewise_curve")},
+    "time": {"inputs": ("retarget_snapshots", "set_time_units"), "reads": ("get_time_units", "preview_time_units")},
+    "files": {"inputs": ("import_project", "export_project_file"), "reads": ("describe_project_file",)},
+    "data": {"inputs": ("import_dataset", "import_demand_db"), "reads": ("list_importers", "get_import_provenance")},
+    "settings": {"inputs": ("set_run_settings",), "reads": ("get_run_settings",)},
+    "composites": {"inputs": ("place_composite", "save_composite_template"), "reads": ("list_plants", "list_composite_templates")},
+    "reduction": {"inputs": ("cluster_network", "slice_model"), "reads": ("get_function_log",)},
+    "line_rating": {"inputs": ("apply_seasonal_rating",), "reads": ("get_function_log",)},
+    "forecast": {"inputs": ("forecast_demand", "driver_forecast"), "reads": ("get_function_log",)},
+    "companies": {"inputs": ("set_company_rule", "set_company_rule_values"), "reads": ("list_company_rules", "get_project_finance")},
+    "market/contracts": {"inputs": ("set_market_contract", "set_market_tariff"), "reads": ("list_market_contracts", "list_market_tariffs")},
+    "support": {"inputs": ("change_policy_set", "set_policy_rules"), "reads": ("list_policy_sets", "get_policy_results")},
     "stochastic": {"inputs": ("submit_solve", "set_fuel_price_scenario"), "reads": ("get_study_result",)},
 }
 
@@ -262,7 +274,10 @@ def test_every_module_with_hooks_has_tools_for_its_inputs_and_results() -> None:
     # generation/plants and storage/plants both register plant types with app/composites and share their tools: "plants" once.
     keys = [key for key, _ in mh.hook_modules() if key != "storage/plants"]
     keys += sorted({name for key in keys if (name := key.rsplit("/", 1)[-1]) not in keys and (BACKEND_DIR / "app" / name / "parts.py").is_file()})
-    features = [key.rsplit("/", 1)[-1] for key in keys if "/" not in key or key.rsplit("/", 1)[-1] not in keys]  # below app/ the key has no part
+    last = [key.rsplit("/", 1)[-1] for key in keys]
+    # Two functions may end in the same word (market/contracts, analysis/contracts): then each is keyed with its part.
+    features = [name if last.count(name) == 1 or name in keys or (BACKEND_DIR / "app" / name / "parts.py").is_file() else key
+                for key, name in zip(keys, last, strict=True) if "/" not in key or name not in keys]  # below app/ the key has no part
     assert len(features) == len(set(features)), f"two modules share a feature folder name: {sorted(features)}"
     packages = set(features)
     assert packages == set(MODULES), f"MODULES out of step with the hooks.py files: missing {sorted(packages - set(MODULES))}, stale {sorted(set(MODULES) - packages)}"
