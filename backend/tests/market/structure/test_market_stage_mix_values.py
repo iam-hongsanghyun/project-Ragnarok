@@ -134,7 +134,9 @@ def balanced(store: RunStore, sim: Simulation) -> None:
 def test_the_example_of_the_user_lt_simulated_pasa_optimised_st_simulated() -> None:
     """The company builds 20 MW. PASA takes coal out for a day of each year, where gas and the new plant carry the use of 100 MW; the other day coal runs."""
     tables = two_plants()
-    assert check_inputs(tables, chosen(tables, "so-s") | {"actors": "yearly"})["problems"] == []
+    # the baseline that decides for the companies takes its series year from its own settings, not from the run
+    planned = tables | {"RAGNAROK_SimBaseline": [*tables["RAGNAROK_SimBaseline"], {"name": "series_year", "value": 2030}]}
+    assert check_inputs(planned, chosen(tables, "so-s") | {"actors": "yearly"})["problems"] == []
     store, _, sim = ran(tables, "so-s", toYear=2032)
     outages = [r for r in rows(store, "decisions") if r["kind"] == "outage"]
     assert len({r["step"] for r in outages}) == 3 and {(r["subject"], r["quantity"]) for r in outages} == {("coal", 80)}

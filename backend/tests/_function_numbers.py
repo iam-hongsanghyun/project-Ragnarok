@@ -186,7 +186,7 @@ NUMBERS: tuple[Number, ...] = (
     Number("policy/constraints", "limit written as a line of text", "set_custom_dsl", {"text": "gen(gas) <= 1371.5"}, 1371.5, {"list_scenarios": {}, "GET /api/scenarios/dsl": {}}, built=(1371.5,)),
     Number("structure/stages", "band of a plan", "set_chain_settings", {"values": {"band": 0.213}}, 0.213, {"get_chain_paths": {}, "GET /api/chain/paths": {}}),
     Number("structure/stages", "point of a plan", "set_chain_path", {"kind": "yearly_limits", "name": inputs.a_limit, "rows": [{"time": "2030-06-01 00:00", "value": 0, "price": 0}, {"time": "2030-06-01 06:00", "value": 51377, "price": 7}]}, 51377,
-           {"get_chain_paths": {"include_rows": True}, "GET /api/chain/paths": {"rows": True}}),
+           {"get_chain_paths": {"kind": "yearly_limits", "name": "co2"}, "GET /api/chain/paths": {"rows": True}}),
     Number("structure/stages", "seed of a market run", "set_market_settings", {"settings": {**inputs.MARKET_SETTINGS, "seed": 913}}, 913, {"get_market_settings": {}, "GET /api/market/settings": {}}, session=inputs.market),
     Number("run/scenarios", "carbon price of a saved scenario", "save_scenario", {"scenario_id": "low", "fields": {"label": "Low", "carbonPrice": 17.3}}, 17.3, {"describe_scenario": {"scenario_id": "low"}, "GET /api/scenarios/low": {}}),
     Number("analysis/climate_risk", "value of the plants", "physical_risk_seed", {"default_value_per_mw": 1370000}, 1370000 * GAS[2], {"physical_risk_get_portfolio": {"session_id": lambda part, _session: part.last["sessionId"]}}, stored=None),
@@ -464,8 +464,10 @@ SETTING_VALUES: dict[str, Any] = {
     "outageMcConfig": {"enabled": True, "nMembers": 201} | inputs.OUTAGES, "elccConfig": {"enabled": True, "nMembers": 201} | inputs.OUTAGES,
     "correlatedSamplingConfig": {"enabled": True, "nMembers": 201} | inputs.FACTORS, "convergenceConfig": {"enabled": True, "tolerance": 0.045} | inputs.OUTAGES,
     "reserveConfig": {"enabled": True, "fraction": 0.073}, "rampConfig": {"enabled": True, "rampLimitUp": 0.45, "rampLimitDown": 0.55}, "mgaConfig": {"enabled": True, "slack": 0.045},
-    "bidStrategyConfig": {"enabled": True, "markup": 0.18, "steps": 9}, "essConfig": {"enabled": True, "steps": 7, "maxHours": 4, "capitalCostPerMW": 30000, "minSizeMW": 10, "maxSizeMW": 90, "lifetimeYears": 14},
-    "ppaConfig": {"enabled": True, "strikePrice": 61.7}, "samplingConfig": {"enabled": True, "blockSize": 1, "blockCount": 2, "gapSnapshots": 1},
+    "bidStrategyConfig": {"enabled": True, "owner": "South", "markup": 0.18, "steps": 9}, "essConfig": {"enabled": True, "steps": 7, "maxHours": 4, "capitalCostPerMW": 30000, "minSizeMW": 10, "maxSizeMW": 90, "lifetimeYears": 14},
+    "ppaConfig": {"enabled": True, "owner": "South", "strikePrice": 61.7}, "samplingConfig": {"enabled": True, "mode": "count", "blockSize": 1, "blockCount": 2, "gapSnapshots": 1},
+    "merchantConfig": {"enabled": True, "owner": "South", "priceSource": "series", "flatPrice": 53.7}, "demandResponseConfig": {"enabled": True, "shiftFraction": 0.137, "maxShiftHours": 3},
+    "assetSwapConfig": {"enabled": True, "removeCarrier": "gas", "addCarrier": "coal", "replaceRatio": 2, "addCapitalCost": 1234, "addMarginalCost": 23.7}, "rollingOverlapHours": 5,  # shorter than the window
     "constraints": [{"enabled": True, "metric": "carrier_max_gen", "carrier": "gas", "value": 1375.5, "label": "check"}], "carbonPriceSchedule": [{"year": 2030, "price": 37.7}],
 }
 
@@ -511,7 +513,7 @@ def covers(found: Any, want: Any) -> bool:
 
 #: What a setting needs beside it to be accepted.
 SETTING_NEEDS: dict[str, dict[str, Any]] = {
-    "dayAheadConfig": {"rolling": True}, "riskPreference": {"stochasticConfig": SETTING_VALUES["stochasticConfig"]}, "loadSheddingCost": {"loadShedding": True},
+    "rolling": {"rollingWindowHours": 2, "rollingOverlapHours": 0}, "dayAheadConfig": {"rolling": True, "rollingWindowHours": 2, "rollingOverlapHours": 0}, "riskPreference": {"stochasticConfig": SETTING_VALUES["stochasticConfig"]}, "loadSheddingCost": {"loadShedding": True},
 }
 
 

@@ -134,12 +134,12 @@ def test_demand_01(part: Part, grown: tuple[str, str]) -> None:
     again = tool(part, by_tool, "forecast_demand", **TWO_YEARS)
     assert (again["fromYear"], again["toYear"], again["growthFactor"]) == (2030, 2032, near(FACTOR, atol=1e-4))
     assert loads(part, by_tool) == near([mw * FACTOR for mw in base.LOAD])
-    assert tool(part, by_tool, "forecast_demand", **TWO_YEARS, mode="add")["toYear"] == 2034
+    assert tool(part, by_tool, "forecast_demand", **TWO_YEARS | {"from_year": 2032, "to_year": 2034}, mode="add")["toYear"] == 2034
     assert rows(part, by_tool, "snapshots")[0]["snapshot"][:4] == "2034"
     assert loads(part, by_tool) == near([mw * FACTOR**2 for mw in base.LOAD])
-    # edges: blank growth, and all of it gone
+    # edges: no growth, and all of it gone
     zero = base.copy(part, "base", "zero")
-    assert tool(part, zero, "forecast_demand", **ONE_YEAR)["grown"] == []
+    assert tool(part, zero, "forecast_demand", **ONE_YEAR, growth_pct=0)["growthFactor"] == 1
     assert loads(part, zero) == list(base.LOAD)
     tool(part, zero, "forecast_demand", from_year=2031, to_year=2032, growth_pct=-100)
     assert loads(part, zero) == [0.0] * 4

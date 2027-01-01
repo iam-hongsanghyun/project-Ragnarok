@@ -134,7 +134,7 @@ def test_a_change_of_series_or_time_says_what_it_cannot_do_and_what_it_took_out(
     refused(call("session/snapshots/forecast", fromYear=2029, toYear=2032, growthPct=1), "of 2030, not of 2029")
     refused(call("session/snapshots/forecast", fromYear=2030, toYear=2032, growthPct=1, growSheets=["load"]), "'load'")
     refused(call("session/snapshots/retarget", start="2030-01-01", end="2030-01-02", stepHours=0), "stepHours", "above 0")
-    refused(call("transform/sample", options={"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 2}}), "blockCount not given")
+    refused(call("transform/sample", options={"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 2}}), "samplingConfig.blockCount")
     refused(call("transform/sample", options={"samplingConfig": {"enabled": True, "mode": "zz"}}), "'zz'")
     assert model_store.load_full_model(SID) == before
     done = call("session/snapshots/retarget", start="2030-01-01T00:00", end="2030-01-01T04:00", stepHours=2).json()

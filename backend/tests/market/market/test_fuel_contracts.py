@@ -304,10 +304,14 @@ def test_a_wrong_row_stops_the_run_with_its_reason() -> None:
 
 
 def test_a_mode_that_cannot_keep_a_contract_stops_the_run() -> None:
-    for key in ["mgaConfig", "bidStrategyConfig", "assetSwapConfig", "merchantConfig", "marketSimConfig", "stochasticConfig", "powerFlowConfig"]:
-        needed = {"slack": 0.05, "markup": 0.2, "priceSource": "series", "flatPrice": 50}  # so that the contract is the only reason
+    modes: dict[str, dict[str, object]] = {  # each with the values it needs, so that the contract is a reason of its own
+        "mgaConfig": {"slack": 0.05}, "bidStrategyConfig": {"owner": "A", "markup": 0.2}, "merchantConfig": {"owner": "A", "priceSource": "series", "flatPrice": 50},
+        "assetSwapConfig": {"removeCarrier": "gas", "addCarrier": "gas", "useEnteredCosts": True, "addCapitalCost": 1, "addMarginalCost": 1},
+        "stochasticConfig": {"scenarios": [{"name": "a", "weight": 0.5}, {"name": "b", "weight": 0.5}]}, "marketSimConfig": {}, "powerFlowConfig": {},
+    }
+    for key, needed in modes.items():
         with pytest.raises(HTTPException) as stop:
-            run(two({"price": 1}), **{key: {"enabled": True, "scenarios": [{"name": "a", "weight": 1.0}], **needed}})
+            run(two({"price": 1}), **{key: {"enabled": True, **needed}})
         assert stop.value.status_code == 400 and "LNG" in str(stop.value.detail)
 
 

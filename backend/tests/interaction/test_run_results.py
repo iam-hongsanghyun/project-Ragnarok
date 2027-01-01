@@ -552,7 +552,7 @@ def test_a_project_in_eur_is_in_eur_everywhere(lab: Lab, monkeypatch: pytest.Mon
     risk = portfolio["sessionId"]
     lab.tool("physical_risk_set_scenario", session, session_id=risk, climate="rcp45", horizon_year=2050, hazard={"wfSteepness": 0.02, "wfMidpointK": 400.0},
              vulnerability_overrides={c: {"wfMaxMdd": 0.5} for c in ("coal", "gas", "oil")}, confirm=True)
-    run = lab.tool("physical_risk_run", session, session_id=risk, perils=["wildfire"], confirm=True)
+    run = lab.tool("physical_risk_run", session, session_id=risk, perils=["wildfire"])
     lab.tool("physical_risk_set_scenario", session, session_id=risk, confirm=True, financial_profile={
         "capex": 1e6, "annualEbitda": 1e5, "horizonYears": 20, "debtFraction": 0.0, "baselineEquityRate": 0.1,
         "ratingGrids": {"own": {"thresholds": [{"dscrMin": 0.0, "rating": "any"}]}}, "ratingSpreads": {"any": 100.0}})

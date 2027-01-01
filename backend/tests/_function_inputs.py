@@ -145,6 +145,7 @@ def chain_grid(part: Part) -> str:
     """The grid without the storage rules that a rolling run refuses."""
     session = grid(part, "chain")
     part.api("POST", "/api/model/make-noncyclic", {"sessionId": session})
+    part.api("PUT", "/api/session/run-settings", {"sessionId": session, "values": {"rollingWindowHours": 24, "rollingOverlapHours": 0}})  # a chain needs its window
     return session
 
 
@@ -312,7 +313,7 @@ def a_queued_item(part: Part) -> str:
 
 
 def an_edit(part: Part, session: str) -> int:
-    part.api("PATCH", "/api/session/sheet/loads", {"sessionId": session, "ops": [{"op": "set", "row": 0, "col": "p_set", "value": 5}]})
+    part.api("PATCH", "/api/session/sheet/loads", {"sessionId": session, "ops": [{"op": "set", "row": 0, "column": "p_set", "value": 5}]})
     return part.api("GET", "/api/session/journal", params={"session_id": session})["entries"][0]["id"]
 
 
@@ -435,7 +436,7 @@ def a_master(part: Part, session: str) -> dict[str, Any]:
 def a_limit(part: Part, session: str) -> str:
     """A yearly CO2 limit, which a chain path may follow."""
     part.api("PATCH", "/api/session/sheet/global_constraints", {"sessionId": session, "ops": [
-        {"op": "add", "values": {"name": "co2", "type": "primary_energy", "carrier_attribute": "co2_emissions", "sense": "<=", "constant": 100000}}]})
+        {"op": "addRow", "values": {"name": "co2", "type": "primary_energy", "carrier_attribute": "co2_emissions", "sense": "<=", "constant": 100000}}]})
     return "co2"
 
 
@@ -488,7 +489,7 @@ def a_typed_value(part: Part, session: str) -> str:
     """``gas`` with a value typed over its original."""
     a_log_entry(part, session)
     row = next(i for i, r in enumerate(part.api("GET", "/api/session/sheet/generators", params={"session_id": session})["rows"]) if r["name"] == "gas")
-    part.api("PATCH", "/api/session/sheet/generators", {"sessionId": session, "ops": [{"op": "set", "row": row, "col": "p_nom", "value": 77}]})
+    part.api("PATCH", "/api/session/sheet/generators", {"sessionId": session, "ops": [{"op": "set", "row": row, "column": "p_nom", "value": 77}]})
     return "gas"
 
 
@@ -552,7 +553,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "GET /api/market/runs/{run}/table": {"params": {"table": "prices"}},
     "GET /api/exports/{job_id}": {"path": {"job_id": an_export}}, "GET /api/exports/{job_id}/download": {"path": {"job_id": an_export}},
     "GET /api/optimise/export-lp/file": {"params": {"fileName": an_lp}}, "DELETE /api/session/frontend-plugins/{plugin_id}": {"path": {"plugin_id": a_screen_plugin}},
-    "PATCH /api/session/sheet/{name}": {"path": {"name": "generators"}, "json": {"ops": [{"op": "set", "row": 0, "col": "p_nom", "value": 510}]}},
+    "PATCH /api/session/sheet/{name}": {"path": {"name": "generators"}, "json": {"ops": [{"op": "set", "row": 0, "column": "p_nom", "value": 510}]}},
     "POST /api/session/series/{name}/transform": {"path": {"name": "loads-p_set"}, "json": {"op": "scale", "factor": 1.1}},
     "POST /api/session/snapshots/ev-demand": {"json": {"fleetSize": 1000, "kwhPerVehicleDay": 7, "homeChargingShare": 1, "homeProfile": [1] * 24}},
     "POST /api/session/model": {"json": {"model": base.SHEETS}},
@@ -673,7 +674,7 @@ TOOLS: dict[str, dict[str, Any]] = {
     "get_sheet_page": {"name": "generators"}, "get_sheet_stats": {"name": "generators"}, "get_series_window": {"name": "loads-p_set"},
     "get_distinct_values": {"sheet": "generators", "column": "carrier"}, "get_report": {"perspective": "policy-maker"},
     "get_plugin_options": {"name": "carriers"}, "run_plugin_action": {"hook": "fill"}, "run_plugin_analysis": {"config": {"value": 7}},
-    "edit_sheet": {"name": "generators", "ops": [{"op": "set", "row": 0, "col": "p_nom", "value": 510}]}, "edit_columns": {"sheet": "generators", "add": {"note": "x"}},
+    "edit_sheet": {"name": "generators", "ops": [{"op": "set", "row": 0, "column": "p_nom", "value": 510}]}, "edit_columns": {"sheet": "generators", "add": {"note": "x"}},
     "get_assumptions": {}, "set_assumptions": {"rows": [{"key": "discount_rate", "value": 0.06, "unit": "fraction", "status": "verified"}]},
     "clear_sheet": {"sheet": "loads"}, "round_values": {"sheet": "generators", "decimals": 1}, "import_series_file": {"sheet": "loads-p_set", "path": path_of("series.csv")},
     "seed_series_sheet": {"sheet": "generators-p_max_pu", "value": 0.5, "replace": True}, "transform_series": {"sheet": "loads-p_set", "op": "scale", "factor": 1.1},

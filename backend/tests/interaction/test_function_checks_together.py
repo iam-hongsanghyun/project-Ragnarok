@@ -438,7 +438,7 @@ BY_NAME = Lack(("Flexible demand", "demandResponseConfig", "Settings > Project d
 
 @pytest.mark.switch_not_stated
 def test_a_combined_run_with_an_experimental_function_is_refused_by_name_while_the_switch_is_off(desk: Desk) -> None:
-    """``all on`` uses one, the shiftable demand: stated by the run, saved in a project that does not state the switch, or beside settings of the request's own.
+    """``all on`` uses the variable O&M of a sheet, and the shiftable demand: stated by the run, saved in a project that does not state the switch, or beside settings of the request's own.
     Without it the rest may run. With the switch on it runs: the row ``all on`` above."""
     model, options, scenario = PAIRS["all on"].run()
     desk.store(model, None, SWITCH_OFF)
@@ -450,6 +450,7 @@ def test_a_combined_run_with_an_experimental_function_is_refused_by_name_while_t
     saved = {"scenario": {"demandResponseConfig": options.pop("demandResponseConfig")}}
     desk.store(model, None, {app_state.SETTINGS_KEY: "{}", app_state.CONTROLS_KEY: json.dumps(saved)})
     assert refusal(desk, options, scenario) == said
+    desk.store({k: v for k, v in model.items() if k != "RAGNAROK_VariableOM"}, None, SWITCH_OFF)
     assert desk.dry_run({**options, "demandResponseConfig": {"enabled": False}}, scenario).status_code == 200
 
 
