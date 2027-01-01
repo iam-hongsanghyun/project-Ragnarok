@@ -155,13 +155,23 @@ async def _add(kind: str, sheet: str, row: dict[str, Any], effect: str, confirm:
     """Preview or append one component row. A name the sheet already has is refused either way: PyPSA keeps one row per name."""
     client = get_client()
     name = str(row.get("name") or "")
+    if not name.strip():
+        return {"error": f"name is blank; nothing was added. Every row of {sheet} needs a name of its own."}
     if await client.has_component(sheet, name):
         return {
             "error": f"{sheet} already has a row named {name!r}; nothing was added. Change that row with set_component('{kind}', {name!r}, ...), or choose another name.",
         }
     if _needs_confirm(cheap=True) and not confirm:
         return _preview(effect, {"sheet": sheet, "row": row})
-    return await client.add_row(sheet, row)
+    return {**await client.add_row(sheet, row), **await _own_columns(client, sheet, row)}
+
+
+async def _own_columns(client: Any, sheet: str, values: dict[str, Any]) -> dict[str, str]:
+    """A ``note`` on each column that is no attribute of PyPSA: it is kept, and a misspelt one would otherwise change nothing without a word."""
+    spec = (await client.get_config()).get("schema", {}).get("components", {}).get(sheet, {})
+    known = {a["attribute"] for a in spec.get("attributes", [])} | {"name", *_COLUMN_NOTES.get(sheet, {})}
+    own = [c for c in values if c not in known and not (sheet == "links" and c.rstrip("0123456789") in known)]
+    return {"note": f"Not an attribute of PyPSA in {sheet}: {', '.join(own)}. Kept as a column of its own; PyPSA does not use it (describe_component lists the attributes)."} if known and own else {}
 
 
 @mcp.tool(
@@ -328,7 +338,7 @@ async def set_component(
             f"Set {list(attributes)} on {component} {name!r}.",
             {"sheet": sheet, "name": name, "attributes": attributes},
         )
-    return await client.set_component(sheet, name, attributes)
+    return {**await client.set_component(sheet, name, attributes), **await _own_columns(client, sheet, attributes)}
 
 
 @mcp.tool(

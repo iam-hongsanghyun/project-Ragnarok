@@ -691,11 +691,13 @@ class RagnarokClient:
         return await self.patch_sheet(sheet, ops)
 
     async def delete_components(self, sheet: str, names: list[str]) -> Any:
-        idxs = await self._row_indices(sheet, names)
-        if not idxs:
-            return {"deleted": 0}
-        await self.patch_sheet(sheet, [{"op": "deleteRows", "rows": idxs}])
-        return {"deleted": len(idxs)}
+        rows = ((await self.get_sheet_page(sheet, offset=0, limit=10_000_000)) or {}).get("rows", [])
+        there = [str(r.get("name")) for r in rows]
+        idxs = [i for i, n in enumerate(there) if n in {str(x) for x in names}]
+        absent = [n for n in names if str(n) not in there]
+        if idxs:
+            await self.patch_sheet(sheet, [{"op": "deleteRows", "rows": idxs}])
+        return {"deleted": len(idxs), **({"notFound": absent} if absent else {})}
 
     async def transform_series(self, sheet: str, op: str, **params: Any) -> Any:
         body = self._sid_body({"op": op})

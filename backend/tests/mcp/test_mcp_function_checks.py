@@ -222,3 +222,10 @@ def test_4_the_written_problem_has_the_rating_of_the_run(desk: Desk) -> None:
     text = Path(said["path"]).read_text(encoding="utf-8")
     bounds = {float(limit) for limit in re.findall(r"^c\d+:\n\+1\.0 x\d+\n<= ([\d.]+)$", text, re.MULTILINE)}
     assert 1.0 in bounds and 0.25 not in bounds, bounds
+
+
+def test_4_the_build_tools_say_what_they_did_not_do(desk: Desk) -> None:
+    desk.store(one_day())
+    assert "name is blank" in call("add_bus", name="", confirm=True)["error"]
+    assert "marginal_cots" in call("set_component", component="Generator", name="g", attributes={"marginal_cots": 5}, confirm=True)["note"]
+    assert call("remove_component", component="Generator", names=["g", "gone"], confirm=True) == {"deleted": 1, "notFound": ["gone"]}
