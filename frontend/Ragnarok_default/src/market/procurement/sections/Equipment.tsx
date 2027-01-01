@@ -52,7 +52,7 @@ export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus }
           </div>
           <p className="sg-setting-hint">
             A generator opens as a new row in Model → Editor; fill in its name, size and cost there. A battery and a plant open in the composite builder with this bus chosen. Solar needs its output by hour,
-            from Component → Renewables → Siting or as the series p_max_pu. For a size the run chooses, set p_nom_extendable and its yearly capital_cost.
+            from Component → Renewables → Siting or as the series p_max_pu. For a size the run chooses, set p_nom_extendable and its cost: overnight_cost with lifetime and discount_rate, or capital_cost for the hours of the run.
           </p>
         </>
       )}

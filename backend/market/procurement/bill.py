@@ -32,7 +32,7 @@ DEMAND = (
 )
 AFTER_THE_RUN = "A peak near the end of the run also raises what is paid in the months after it. That is not in this run."
 COMPARED = ("Each tariff was solved again with the best purchases and equipment under it, not only billed on the same use. So the difference between two totals is what the choice of the tariff is worth.")
-RISING = "The price of the tiers rises with the quantity, so they fill in order by themselves and the problem stays linear."
+RISING = "The price of the tiers rises with the quantity, so they fill in order by themselves and need no whole numbers."
 FALLING = "The price of a tier falls with the quantity. To fill the tiers in order the problem has whole numbers, so there are no prices by hour."
 _LISTS = {"Generator": "generators", "StorageUnit": "storage_units", "Store": "stores", "Link": "links"}
 

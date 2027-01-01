@@ -77,7 +77,7 @@ def test_rising_tiers_stay_linear_and_follow_the_part_of_the_month() -> None:
     result = solve(over([(FIRST[0][0], JAN / 2)], [10], {"offer": "A", "price": 50, "max_mw": 10}, tariff=tiers))
     close([lines(site_of(result)).get(k, 0) for k in ("T low", "T high", "A energy")], [2500 * 30, 0, 1220 * 50])
     close(site_of(result)["total"], result["runMeta"]["totalCost"])
-    assert result["procurement"]["wholeNumbers"] is False and any("stays linear" in n for n in result["procurement"]["notes"])
+    assert result["procurement"]["wholeNumbers"] is False and any("need no whole numbers" in n for n in result["procurement"]["notes"])
 
 
 def test_falling_tiers_are_filled_in_order() -> None:
