@@ -50,6 +50,8 @@ def _is_text(value: Any, boolean: bool = False) -> bool:
         return False
     if boolean:
         return value.strip().lower() not in _BOOLEAN_WORDS
+    if "_" in value or not value.isascii():  # Python reads 1_000, other digits and a non-breaking space; pandas, which builds the network, does not
+        return True
     try:
         float(value)
     except ValueError:
@@ -357,11 +359,13 @@ def _check_ts_sheets(
                 raw = row.get(col)
                 if raw in (None, ""):
                     continue
-                value = number(raw, None)
-                if value is None:
-                    if col not in reported_text and _is_text(raw):
+                if _is_text(raw):
+                    if col not in reported_text:
                         errors.append(f"{sheet}: column '{col}' is {raw!r} at {_snapshot_label(row)}, which is not a number. Correct it in the {sheet} sheet.")
                         reported_text.add(col)
+                    continue
+                value = number(raw, None)
+                if value is None:
                     continue
                 if attr.endswith("_pu") and col not in reported_pu and (value > 1 or (value < 0 and not _runs_both_ways(list_name, attr))):
                     warnings.append(f"{sheet}: column '{col}' has values outside [0, 1].")

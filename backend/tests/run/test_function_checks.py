@@ -445,6 +445,10 @@ def test_2_a_text_in_a_number_cell_of_the_model_is_refused(desk: Desk) -> None:
     """The run took PyPSA's default, 0 MW, for it."""
     desk.store(one_day(generator={"p_nom": "12,5"}))
     _refused(desk, {}, "generators.p_nom", "'12,5'", "not a number")
+    day = one_day(generator={"p_nom": "1_000"})  # float() reads it, pandas does not
+    day["loads-p_set"][3]["l"] = "\u00a05"
+    desk.store(day)
+    _refused(desk, {}, "generators.p_nom", "'1_000'", "loads-p_set")
 
 
 def test_2_a_blank_hour_of_demand_is_refused_before_the_queue(desk: Desk) -> None:
