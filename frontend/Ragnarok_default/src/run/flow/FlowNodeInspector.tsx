@@ -11,6 +11,7 @@ import type {
   FlowCheckRule,
   FlowDefinition,
   FlowFeedbackRule,
+  FlowModule,
   FlowNode,
   FlowNodeKind,
   FlowSideFeed,
@@ -37,6 +38,7 @@ export function FlowNodeInspector({
   flow,
   node,
   assumptions = [],
+  modules = [],
   onClose,
   onRename,
   onChangeKind,
@@ -47,6 +49,8 @@ export function FlowNodeInspector({
   flow: FlowDefinition;
   node: FlowNode;
   assumptions?: AssumptionRow[];
+  /** The modules that a solve box can name as what it solves. */
+  modules?: FlowModule[];
   onClose: () => void;
   onRename: (name: string) => void;
   onChangeKind: (kind: FlowNodeKind) => void;
@@ -367,6 +371,14 @@ export function FlowNodeInspector({
 
       {node.kind === 'solve' && (
         <div className="flow-section">
+          <div className="flow-field">
+            <label>Solves</label>
+            <select className="flow-input" aria-label="Solves" value={String(p.solves ?? '')} onChange={(e) => setParam('solves', e.target.value)}>
+              <option value="">What the project has switched on</option>
+              {p.solves && !modules.some((m) => m.solves === p.solves) ? <option value={String(p.solves)}>{String(p.solves)}</option> : null}
+              {modules.filter((m) => m.solves).map((m) => <option key={m.id} value={m.solves!}>{m.solvesLabel ?? m.label}</option>)}
+            </select>
+          </div>
           <label className="flow-check-row">
             <input
               type="checkbox"

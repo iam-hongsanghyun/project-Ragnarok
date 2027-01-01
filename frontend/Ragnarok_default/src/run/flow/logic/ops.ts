@@ -943,7 +943,7 @@ export function summarizeNodeDelta(node: FlowNode, assumptions: readonly Assumpt
     if (p.discountRate !== undefined || bindings.discountRate) chips.push(`Discount: ${fmtVal('discountRate', p.discountRate)}`);
     if (typeof p.customDsl === 'string' && p.customDsl.trim()) chips.push('Custom DSL');
   } else if (node.kind === 'solve') {
-    chips.push('PyPSA optimise');
+    chips.push(p.solves ? `Solves: ${String(p.solves)}` : 'PyPSA optimise');
     if (p.dryRun) chips.push('Dry run');
     for (const [tk, ak] of Object.entries(bindings).slice(0, 2)) {
       if (ak) chips.push(`${tk}: ${fmtVal(tk, undefined)}`);

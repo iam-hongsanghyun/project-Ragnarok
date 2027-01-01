@@ -4,6 +4,7 @@ import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { Choice } from 'app/retirement/sections/Retirement';
 import type { ProcurementConfig } from 'app/types';
+import { usePlace } from 'app/place/place';
 import { fetchReportRuns } from 'app/session/api/runs';
 import { getTables, makeSite, removeSeries, saveSeries, type NewSite, type SeriesSummary } from '../api';
 import { freeName, numbersIn, RESAMPLED, SHEETS, SITE_FIELDS, type Draft, type Field } from '../logic/tables';
@@ -48,10 +49,11 @@ function MakeSite({ names, onMade, ...props }: TableProps & { names: string[]; o
   const [load, setLoad] = useState<Load>('flat');
   const [row, setRow] = useState<Draft>({ site: freeName('Site', names) });
   const job = useJob();
+  const { sessionId } = usePlace();
   const make = () => job.run(async () => {
     const site = newSiteOf(load, row);
     await props.onSessionSync?.();
-    await makeSite(site);
+    await makeSite(site, sessionId);
     await props.onSessionReload?.();
     onMade();
   });
@@ -78,6 +80,7 @@ function SeriesEditor({ series, onChanged, ...props }: TableProps & { series: Se
   const [name, setName] = useState('');
   const [values, setValues] = useState('');
   const job = useJob();
+  const { sessionId, inCase } = usePlace();
   const write = (job_: () => Promise<unknown>, done: string) => job.run(async () => {
     await props.onSessionSync?.();
     await job_();
@@ -95,7 +98,7 @@ function SeriesEditor({ series, onChanged, ...props }: TableProps & { series: Se
             {series.map((s) => (
               <tr key={s.name}>
                 <td>{s.name}</td><td className="sg-table__num">{s.count}</td><td className="sg-table__num">{num(s.min)}</td><td className="sg-table__num">{num(s.mean)}</td><td className="sg-table__num">{num(s.max)}</td>
-                <td><button type="button" className="tb-btn tb-btn--muted" aria-label={`Remove series ${s.name}`} disabled={job.busy} onClick={() => void write(() => removeSeries(s.name), 'Removed.')}>Remove</button></td>
+                <td><button type="button" className="tb-btn tb-btn--muted" aria-label={`Remove series ${s.name}`} disabled={job.busy} onClick={() => void write(() => removeSeries(s.name, sessionId), 'Removed.')}>Remove</button></td>
               </tr>
             ))}
           </tbody>
@@ -108,7 +111,7 @@ function SeriesEditor({ series, onChanged, ...props }: TableProps & { series: Se
         </label>
       </div>
       <div className="forge-actions">
-        <button type="button" className="tb-btn" disabled={job.busy || !name.trim() || !values.trim()} onClick={() => void write(async () => { await saveSeries(name.trim(), numbersIn(values)); setName(''); setValues(''); }, 'Saved in the project.')}>Save series</button>
+        <button type="button" className="tb-btn" disabled={job.busy || !name.trim() || !values.trim()} onClick={() => void write(async () => { await saveSeries(name.trim(), numbersIn(values), sessionId); setName(''); setValues(''); }, inCase ? `Kept in the case ${inCase.name}.` : 'Saved in the project.')}>Save series</button>
       </div>
       {job.error && <p className="sg-setting-hint" role="alert">{job.error}</p>}
       {job.message && <p className="sg-setting-hint" role="status">{job.message}</p>}
@@ -134,33 +137,34 @@ export function SiteSection({ procurementConfig, onProcurementConfigChange, ...r
     return () => { live = false; };
   }, []);
   const check = useJob();
+  const { sessionId, inCase } = usePlace();
   const [notes, setNotes] = useState<string[]>([]);
   return (
     <section className="constraints-workspace-section" data-tour="procurement-site">
       <Header title="Site">
         The place that buys: its load, its meter and the market price it sees. Each other page is there when it has rows: a site with solar alone, with a battery and a tariff, or with offers alone can all be run.
       </Header>
-      <Choice
+      {inCase ? <p className="sg-setting-hint">The solve box below the case says what is solved.</p> : <Choice
         label="A run solves" value={procurementConfig.enabled ? 'site' : 'model'} options={[['model', 'The whole model'], ['site', 'The site']]}
         onChange={(v) => onProcurementConfigChange({ ...procurementConfig, enabled: v === 'site' })}
-      />
+      />}
       {draft.length > 0 && <NameList
-        label="Site" names={draft.map((r) => r.site ?? '')} open={making ? -1 : open} onOpen={(i) => { setMaking(false); setAt(i); }} onAdd={() => setMaking(true)}
+        label="Site" names={draft.map((r) => r.site ?? '')} added={table.added} open={making ? -1 : open} onOpen={(i) => { setMaking(false); setAt(i); }} onAdd={() => setMaking(true)}
         onRemove={() => { change(draft.filter((_, i) => i !== open)); setAt(Math.max(open - 1, 0)); }}
       />}
       {(making || draft.length === 0) && <MakeSite {...props} names={names} onMade={() => { setMaking(false); setAt(draft.length); table.refresh(); }} />}
       {row && !making && (
         <SectionTabs id="procurementSite" label={`Site ${row.site ?? ''}`}>
-          <SectionTab id="place" label="Basics"><Fields row={row} onChange={set} fields={[{ key: 'site', label: 'Name', blank: 'needed' }, ...SITE_FIELDS.place, ...(row.resampled ? [RESAMPLED] : [])]} /></SectionTab>
-          <SectionTab id="market" label="Market price"><Fields row={row} onChange={set} fields={SITE_FIELDS.market} /></SectionTab>
+          <SectionTab id="place" label="Basics"><Fields row={row} base={table.base?.of[open]} onChange={set} fields={[{ key: 'site', label: 'Name', blank: 'needed' }, ...SITE_FIELDS.place, ...(row.resampled ? [RESAMPLED] : [])]} /></SectionTab>
+          <SectionTab id="market" label="Market price"><Fields row={row} base={table.base?.of[open]} onChange={set} fields={SITE_FIELDS.market} /></SectionTab>
           <SectionTab id="heat" label="Heat and gas">
-            <Fields row={row} onChange={set} fields={SITE_FIELDS.gas} />
+            <Fields row={row} base={table.base?.of[open]} onChange={set} fields={SITE_FIELDS.gas} />
             {(props.model.buses ?? []).some((b) => String(b.name ?? '') === `${row.site ?? ''} heat`)
               ? <p className="sg-setting-hint">Its heat is on the bus {row.site} heat. Demand and boiler are rows of the model: change them in Model → Editor, sheets loads and links.</p>
-              : table.changed
+              : table.changed && !inCase
                 ? <p className="sg-setting-hint">Save the site to add its heat.</p>
                 : heating !== row.site
-                  ? <div className="forge-actions"><button type="button" className="tb-btn" onClick={() => setHeating(row.site ?? '')}>Add heat to the site</button></div>
+                  ? <div className="forge-actions"><button type="button" className="tb-btn" onClick={() => { void (table.changed ? table.save() : Promise.resolve()).then(() => setHeating(row.site ?? '')); }}>Add heat to the site</button></div>
                   : <HeatForm key={row.site} {...props} site={row.site ?? ''} onMade={table.refresh} />}
           </SectionTab>
           <SectionTab id="series" label="Series"><SeriesEditor {...props} series={table.stored?.series ?? []} onChanged={table.refresh} /></SectionTab>
@@ -170,10 +174,11 @@ export function SiteSection({ procurementConfig, onProcurementConfigChange, ...r
       {(draft.length > 0 || table.changed) && <SaveBar table={table} about={SHEETS.sites} />}
       {draft.length > 0 && (
         <div className="forge-actions">
-          <button type="button" className="tb-btn" disabled={check.busy || table.changed} onClick={() => void check.run(async () => {
+          <button type="button" className="tb-btn" disabled={check.busy || (table.changed && !inCase)} onClick={() => void check.run(async () => {
             setNotes([]);
             await props.onSessionSync?.();
-            const found = (await getTables(true)).check;
+            if (inCase && table.changed) { await table.write(); await props.onSessionReload?.(); }
+            const found = (await getTables(true, sessionId)).check;
             if (!found?.ready) throw new Error(found?.problems.join(' ') ?? 'The server did not check the tables.');
             setNotes(found.notes);
             return 'A run can use the site, its offers and its tariff.';

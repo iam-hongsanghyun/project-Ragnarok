@@ -456,6 +456,8 @@ def apply(
     labels = labels or []
     touched_settings, touched_controls = bool(blanks), False
     _blank_out(settings, blanks)
+    for k in blanks & set(_SCENARIO_FIELDS):  # a run reads what the live scenario holds where the settings are blank
+        touched_controls = (scenario is not None and scenario.pop(_SCENARIO_FIELDS[k], None) is not None) or touched_controls
     for k in blanks & set(_ROLLING_FIELDS):
         for name in (_ROLLING_FIELDS[k], _ROLLING_COUNTS.get(k)):
             touched_controls = rolling.pop(name, None) is not None or touched_controls

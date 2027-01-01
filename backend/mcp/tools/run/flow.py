@@ -30,7 +30,7 @@ from backend.mcp.server import (
     description=(
         "Read the working project's Flow (experimental): user-defined process groups (directories and yearly/convergence "
         "Loop containers), individual step/branch/Feedback boxes inside each group, dashed side-feed bindings, "
-        "representative value deltas, the current cached vs. stale execution plan (plan.waiting: the boxes that the last run left waiting, each with "
+        "representative value deltas, the current cached vs. stale execution plan (plan.solves: how many solves it makes; plan.cases: what the cases of modules have to report; plan.waiting: the boxes that the last run left waiting, each with "
         "iteration and waitsFor, the boxes it needs a result of; plan.loops: how each loop ended or stands), and the project's "
         "RAGNAROK_Assumptions rows (assumptions) plus status summary (assumptionsSummary)."
     ),
@@ -44,8 +44,9 @@ async def get_flow() -> Any:
     description=(
         "Save or replace the working project's Flow definition (experimental) in project.db (_app_state). "
         "flow holds {name, description, groups: [{id, name, kind: group|loop, collapsed, parentLoopId, loop}], "
-        "nodes: [{id, groupId, parentId, order, name, kind: base|edit|policy|solve|extract|feedback|evaluate, "
-        "params, sideFeeds}]}. loop of a loop group is {mode: years, years: [2030, 2035]} or {mode: convergence, metric, tolerance, maxIterations}: "
+        "nodes: [{id, groupId, parentId, order, name, kind: base|edit|policy|case|solve|extract|feedback|evaluate, "
+        "params, sideFeeds}]}. A group with module and cases is the box of a module: change it with add_flow_module, add_flow_case and change_flow_case, and send it back here as it was read. "
+        "A solve box with solves = the name of a run choice (procurement) solves that whatever the project has switched on. loop of a loop group is {mode: years, years: [2030, 2035]} or {mode: convergence, metric, tolerance, maxIterations}: "
         "the loop stops when metric (total_cost, co2_emissions, any KPI) of every solve box in it moved by no more than tolerance (relative) from one pass "
         "to the next, or after maxIterations passes; all three are required. Optional: measure = change (blank) or value (the metric is a change itself, and the loop stops when it is no more than tolerance, from the second pass on), nodeIds = the solve boxes that decide (blank = all); metric may be a path in the result such as procurement.market.change. "
         "In a yearly loop each solve takes the model of its year: units outside build_year and lifetime are off, the snapshots of that year are used where the "
@@ -165,6 +166,122 @@ async def import_flow(path: str, load_model: bool = False, confirm: bool = False
     return await get_client().import_flow(package, load_model=load_model)
 
 
+def _said(answer: Any) -> Any:
+    """The answer without the whole Flow: the module box that was changed, where its cases hang, and the plan in numbers."""
+    if not isinstance(answer, dict) or "flow" not in answer:
+        return answer
+    flow, plan = answer["flow"], answer.get("plan") or {}
+    group = next((g for g in flow["groups"] if g["id"] == answer.get("groupId")), None)
+    places = [{"nodeId": n["id"], "caseId": n["params"]["caseId"], "under": n["parentId"], "solves": [s["id"] for s in flow["nodes"] if s["parentId"] == n["id"] and s["kind"] == "solve"]}
+              for n in flow["nodes"] if group and n["groupId"] == group["id"]]
+    return {**{k: v for k, v in answer.items() if k not in ("flow", "plan")}, "module": group, "places": places, "solves": plan.get("solves"), "toReport": plan.get("cases")}
+
+
+@mcp.tool(
+    annotations=_RO,
+    description=(
+        "List the modules whose inputs a Flow can hold cases of (experimental): id, label, its sheets with the columns that name a row (keys), its run settings, and what is solved below it. "
+        "A case is a set of differences from the project inside the Flow; the project itself is never changed by it."
+    ),
+)
+async def list_flow_modules() -> Any:
+    return await get_client().list_flow_modules()
+
+
+@mcp.tool(
+    annotations=_EDIT,
+    description=(
+        "Put a module into the project's Flow (experimental) as a box with one case that follows the project, and a solve box below it. module = an id of list_flow_modules. "
+        "under = ids of the boxes it hangs under (base, edit, policy or case), or [\"all\"] for every box of the band above; blank while there is only one. name = of the first case. "
+        "An untouched starter Flow gives way to it. Returns the module box with its cases, where they hang (places), and solves = how many solves the Flow makes."
+    ),
+)
+async def add_flow_module(module: str, under: list[str] | None = None, name: str | None = None) -> Any:
+    return _said(await get_client().add_flow_module(module, _under(under), name))
+
+
+def _under(under: list[str] | None) -> list[str] | str | None:
+    return "all" if under == ["all"] else under
+
+
+@mcp.tool(
+    annotations=_EDIT,
+    description=(
+        "Add a case to a module box of the Flow (experimental): a new one that follows the project, or with copy_of (id or name) a copy of another with its differences. group_id may stay blank while the Flow has one module box. "
+        "It hangs where the others do (a copy: where the copied one does); under = ids of other boxes, or [\"all\"]. Cases of several modules are never combined by themselves: what hangs under what is what you state."
+    ),
+)
+async def add_flow_case(name: str | None = None, copy_of: str | None = None, under: list[str] | None = None, group_id: str | None = None) -> Any:
+    return _said(await get_client().add_flow_case({"groupId": group_id, "name": name, "copyOf": copy_of, "under": _under(under)}))
+
+
+@mcp.tool(
+    annotations=_EDIT,
+    description=(
+        "Change what a case of the Flow holds (experimental); the project stays as it is. case = id or name. "
+        "changes = [{sheet, row, values: {column: value}}] changes or adds a row, {sheet, row, remove: true} removes one, {sheet, series, values: [one number for each snapshot]} does the same for a series. "
+        "row is the name, or {column: value} where several columns name it, such as {\"tariff\": \"T\", \"line\": \"energy\"} (keys of list_flow_modules). A value of null is blank. Example: "
+        "{\"sheet\": \"RAGNAROK_BuyOffers\", \"row\": \"ppa\", \"values\": {\"price\": 60}}. A value equal to that of the project is no difference and is not stored. "
+        "settings = {run setting: value} (names of get_run_settings), reset = settings that are blank in the case. "
+        "take_back = \"all\" or [{sheet, row, column}, {sheet, row}, {sheet, series}, {sheet}, {setting, field}]: from then on these follow the project again. "
+        "keep = true fixes every value of the module as it is in the project now, false releases them. under hangs the case under more boxes ([\"all\"] = under all). new_name renames it."
+    ),
+)
+async def change_flow_case(
+    case: str,
+    changes: list[dict[str, Any]] | None = None,
+    settings: dict[str, Any] | None = None,
+    reset: list[str] | None = None,
+    take_back: list[dict[str, Any]] | str | None = None,
+    keep: bool | None = None,
+    under: list[str] | None = None,
+    new_name: str | None = None,
+    group_id: str | None = None,
+) -> Any:
+    return _said(await get_client().change_flow_case({
+        "groupId": group_id, "caseId": case, "name": new_name, "under": _under(under), "changes": changes, "settings": settings, "reset": reset, "takeBack": take_back, "keep": keep,
+    }))
+
+
+@mcp.tool(
+    annotations=_RO,
+    description=(
+        "Read the inputs of a module as rows, with the project and each case of the Flow beside each other (experimental). Only what differs; all=true adds the rest of what the module has. "
+        "tables: for each sheet its rows with there (who has the row), and cells {column, project, cases: {case id: value}, stored (cases that hold a value of their own there), differs}. series: only their spread. settings: the run settings. "
+        "cases[].problems = a row the project has renamed or removed, or another time axis: the run of that case is refused until it is taken back or entered again. cases[].notes = what does not stop it. "
+        "The results are compared after run_flow with the tools that compare runs (compare_runs, for procurement compare_procurement_cases)."
+    ),
+)
+async def compare_flow_cases(group_id: str | None = None, all: bool = False) -> Any:
+    return await get_client().compare_flow_case({"groupId": group_id, "all": all})
+
+
+@mcp.tool(
+    annotations=_MUT,
+    description=(
+        "Delete a case from the Flow (experimental) with every box below it, also the cases of other modules that hang there; removed names them. The last case takes the module box with it. "
+        "The project stays as it is. Re-call with confirm=true to apply."
+    ),
+)
+async def delete_flow_case(case: str, group_id: str | None = None, confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(f"Delete the case {case!r} from the Flow, with every box below it.", {"case": case, "groupId": group_id})
+    return _said(await get_client().delete_flow_case({"groupId": group_id, "caseId": case}))
+
+
+@mcp.tool(
+    annotations=_MUT,
+    description=(
+        "Write the differences of one case into the project (experimental): its rows, series and run settings. It is logged like any other edit and can be undone with it; the case keeps what it holds. "
+        "Nothing else brings a case into the project. Refused while a row it changes is not in the project any more. Re-call with confirm=true to apply."
+    ),
+)
+async def apply_flow_case(case: str, group_id: str | None = None, confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(f"Write the differences of the case {case!r} into the project.", {"case": case, "groupId": group_id})
+    return (await get_client().apply_flow_case({"groupId": group_id, "caseId": case}))["applied"]
+
+
 declare_areas({
     "get_flow": "run",
     "save_flow": "run",
@@ -172,4 +289,11 @@ declare_areas({
     "run_flow": "run",
     "export_flow": "run",
     "import_flow": "run",
+    "list_flow_modules": "run",
+    "add_flow_module": "run",
+    "add_flow_case": "run",
+    "change_flow_case": "run",
+    "compare_flow_cases": "run",
+    "delete_flow_case": "run",
+    "apply_flow_case": "run",
 })

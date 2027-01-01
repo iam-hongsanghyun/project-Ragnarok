@@ -10,7 +10,7 @@ from backend.app.hook_registry.table import use
 
 from . import bill, choice, grid, least, resolve, risk, site, solve
 from .series import realign
-from .tables import ENERGIES, OPTION, SERIES, SITES, has_rows, read, rows_of
+from .tables import COLUMNS, ENERGIES, KEY, LATER, OPTION, SERIES, SITES, TARIFFS, has_rows, line_names, read, rows_of
 from .years import Axis
 
 mh = use("hook_registry.module_hooks")
@@ -247,6 +247,21 @@ def _stored(ctx: mh.RunContext) -> dict[str, Any]:
     return {}
 
 
+def _named(sheet: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{**r, "line": name} for r, name in zip(rows, line_names(rows), strict=True)] if sheet == TARIFFS else rows
+
+
+def _wrong_now(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    """What an edit of a case made wrong in the tables. A value that is only missing is no fault yet: the run asks for it."""
+    unknown = [f"{s} has no column {c!r}. The columns are {', '.join(known)}." for s, known in COLUMNS.items()
+               for c in dict.fromkeys(k for r in rows_of(after, s) for k in r) if c not in known and c not in LATER[s] and not any(c in r for r in rows_of(before, s))]
+    there = {p.text for p in read(before).problems}
+    return unknown or [p.text for p in read(after).problems if not p.missing and p.text not in there]
+
+
+mh.register("flow_module", "procurement", lambda: mh.FlowModule(
+    "procurement", "Procurement", sheets=(*KEY, SERIES), keys=KEY, settings=(OPTION,), entry="procurement", solves="procurement", option=OPTION,
+    rows=site.own_rows, named=_named, check=_wrong_now), module=MODULE, order=40)
 # After every other hook that changes the model (scenario values, physical risk), so the site is taken from what the run would solve.
 mh.register("submit", "procurement-site", _submit, module=MODULE, order=900)
 mh.register("guard", "procurement", _guard, module=MODULE, order=45)

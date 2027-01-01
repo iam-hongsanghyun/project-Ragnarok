@@ -48,6 +48,7 @@ import { RunDialog } from 'run/queue/RunDialog';
 import { withBlocks } from 'run/queue/logic/runChoice';
 import { RunningMenu, useCompanyRuns } from 'run/queue/RunningMenu';
 import { useRunBox } from 'run/queue/useRunBox';
+import { FUNCTIONS } from 'app/shell/tabs/registry';
 import { FlowView } from 'run/flow/FlowView';
 import { useFlowFile } from 'run/flow/useFlowFile';
 import { useRunQueue } from 'run/queue/useRunQueue';
@@ -668,6 +669,9 @@ function AppInner() {
             <FlowView
               onModelReload={reloadSessionModel}
               onQueueChanged={refreshQueue}
+              menus={FUNCTIONS}
+              sections={sections}
+              finishedJobs={queueJobs.filter((j) => j.finishedAt).length}
             />
           )}
 

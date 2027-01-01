@@ -11,13 +11,11 @@ const PARTS: Record<string, string> = {
 };
 const num = (v: number | null, unit: string): string => (v === null ? '-' : unit === 'share' ? `${(100 * v).toLocaleString(undefined, { maximumFractionDigits: 2 })} %` : v.toLocaleString(undefined, { maximumSignificantDigits: 7 }));
 
-export function Comparison() {
-  const [chosen, setChosen] = usePersistedState<string[]>('ui:procurement:compare', []);
-  const [runs, setRuns] = React.useState<ReportRunOption[]>([]);
+/** A table of the runs; the first is what the others are compared with. */
+export function ComparedRuns({ runs }: { runs: string[] }) {
   const [found, setFound] = React.useState<Compared | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  React.useEffect(() => { fetchReportRuns().then((r) => setRuns(r ?? [])).catch((e) => setError(messageOf(e))); }, []);
-  const asked = chosen.filter((n) => runs.some((r) => r.name === n)).join('\n');
+  const asked = runs.join('\n');
   React.useEffect(() => {
     let live = true;
     setError(null);
@@ -27,12 +25,7 @@ export function Comparison() {
   }, [asked]);
   const sites = new Set(found?.rows.map((r) => r.site)).size > 1;
   return (
-    <div data-tour="procurement-comparison">
-      <p className="sg-setting-hint">
-        A case is a stored run. Give each run a name of its own (Run → Scenarios, or its name in Results → History), such as Today, Without the PPA, Without the battery. To leave a contract, tariff, target or program out, set Used in a run to No on its page; the row stays in the table.
-      </p>
-      <RunPicker label="Add a case" runs={runs} chosen={chosen} onChange={setChosen} />
-      {!asked.includes('\n') && <p className="sg-setting-hint">Choose two or more runs. The others are compared with the first.</p>}
+    <>
       {error && <p className="sg-setting-hint" role="alert">{error}</p>}
       {found && (
         <div className="result-table-card">
@@ -59,6 +52,25 @@ export function Comparison() {
           {found.notes.map((n) => <p key={n} className="result-table-card__note" role="note">{n}</p>)}
         </div>
       )}
+    </>
+  );
+}
+
+export function Comparison() {
+  const [chosen, setChosen] = usePersistedState<string[]>('ui:procurement:compare', []);
+  const [runs, setRuns] = React.useState<ReportRunOption[]>([]);
+  const [error, setError] = React.useState<string | null>(null);
+  React.useEffect(() => { fetchReportRuns().then((r) => setRuns(r ?? [])).catch((e) => setError(messageOf(e))); }, []);
+  const asked = chosen.filter((n) => runs.some((r) => r.name === n));
+  return (
+    <div data-tour="procurement-comparison">
+      <p className="sg-setting-hint">
+        A case is a stored run. Give each run a name of its own (Run → Scenarios, or its name in Results → History), such as Today, Without the PPA, Without the battery. To leave a contract, tariff, target or program out, set Used in a run to No on its page; the row stays in the table.
+      </p>
+      <RunPicker label="Add a case" runs={runs} chosen={chosen} onChange={setChosen} />
+      {asked.length < 2 && <p className="sg-setting-hint">Choose two or more runs. The others are compared with the first.</p>}
+      {error && <p className="sg-setting-hint" role="alert">{error}</p>}
+      <ComparedRuns runs={asked} />
     </div>
   );
 }

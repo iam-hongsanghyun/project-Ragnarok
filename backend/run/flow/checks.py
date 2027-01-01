@@ -22,6 +22,7 @@ _BOUND = ("assumptionKey", "assumptionTarget", "assumptionBindings")
 FIELDS: dict[str, tuple[str, ...]] = {
     "base": ("snapshotStart", "snapshotEnd", "snapshotWeight"),
     "edit": ("adjustments", *_BOUND),
+    "case": ("caseId",),
     "policy": ("co2Cap", "disableCo2Cap", "carbonPrice", "carbonPriceSchedule", "discountRate", "customDsl", "options", *_BOUND),
     "extract": ("source", "metric", "budgetName", "targetVar", "multiplier", "offset"),
     "feedback": ("rules", "toNodeId"),

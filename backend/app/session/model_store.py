@@ -17,7 +17,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 from contextvars import ContextVar
+from pathlib import Path
 
 from . import session_store, sqlite_store
 
@@ -152,6 +154,30 @@ __all__ = [
 ]
 
 
+#: The start of the id of a session that is a working copy of a case of Flow (``backend/run/flow/place.py``). It is no project of the user, so no list shows it.
+PLACE_PREFIX = "flowcase-"
+
+
+def session_root() -> Path:
+    """The folder that holds the sessions."""
+    return session_store.SESSION_DIR
+
+
+def copy_session(session_id: str, to: str) -> dict | None:
+    """Copy the project of a session into another one, whole. Returns its meta, ``None`` without a project.
+
+    Raises:
+        ValueError: an id that is no folder name.
+    """
+    if not session_store._is_safe_id(to) or not session_store._is_safe_id(session_id):
+        raise ValueError("Not a session id.")
+    if USE_SQLITE:
+        return sqlite_store.export_file(session_id, session_root() / to / "project.db")
+    clear(to)
+    shutil.copytree(session_root() / session_id, session_root() / to)
+    return get_meta(to)
+
+
 def list_sessions() -> list[dict]:
     """Every session on this server that holds a project, newest first.
 
@@ -164,7 +190,7 @@ def list_sessions() -> list[dict]:
         return []
     out: list[dict] = []
     for entry in root.iterdir():
-        if not entry.is_dir() or entry.name.startswith(".") or not session_store._is_safe_id(entry.name):
+        if not entry.is_dir() or entry.name.startswith((".", PLACE_PREFIX)) or not session_store._is_safe_id(entry.name):
             continue
         meta = get_meta(entry.name)
         if not meta:

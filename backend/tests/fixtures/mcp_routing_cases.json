@@ -420,5 +420,13 @@
   "expect": [
    "list_run_choices"
   ]
+ },
+ {
+  "request": "compare two cases of the PPA price in Flow without changing the project",
+  "expect": [
+   "compare_flow_cases",
+   "add_flow_case",
+   "change_flow_case"
+  ]
  }
 ]

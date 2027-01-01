@@ -2,7 +2,7 @@
 
 export type FlowGroupKind = 'group' | 'loop';
 export type FlowLoopMode = 'years' | 'convergence';
-export type FlowNodeKind = 'base' | 'edit' | 'policy' | 'solve' | 'extract' | 'feedback' | 'evaluate';
+export type FlowNodeKind = 'base' | 'edit' | 'policy' | 'case' | 'solve' | 'extract' | 'feedback' | 'evaluate';
 
 export interface FlowLoopConfig {
   mode: FlowLoopMode;
@@ -24,6 +24,35 @@ export interface FlowLoopState {
   notes?: string[];
 }
 
+/** A case of a module: what differs from the project. The screen shows it and never builds a change itself; the server does. */
+export interface FlowCase {
+  id: string;
+  name: string;
+  changes: Record<string, unknown>[];
+  settings: Record<string, unknown>;
+  /** The values of the module as they were at `at`; null = the case follows the project. */
+  kept: { at: string } | null;
+}
+
+/** What a case has to report at one of its places. `problems` keep a run from starting. */
+export interface FlowCaseState {
+  nodeId: string;
+  groupId: string;
+  caseId: string;
+  name: string;
+  problems: { text: string }[];
+  notes: string[];
+}
+
+/** A module that a Flow can hold cases of (`GET /api/flow/modules`). */
+export interface FlowModule {
+  id: string;
+  label: string;
+  experimental: boolean;
+  solves: string | null;
+  solvesLabel: string | null;
+}
+
 export interface FlowGroup {
   id: string;
   name: string;
@@ -31,6 +60,9 @@ export interface FlowGroup {
   collapsed: boolean;
   parentLoopId: string | null;
   loop: FlowLoopConfig | null;
+  /** The box of a module, with its cases; a box of kind `case` (`params.caseId`) hangs one of them in the Flow. */
+  module?: string;
+  cases?: FlowCase[];
 }
 
 export interface FlowSideFeed {
@@ -88,6 +120,7 @@ export interface FlowNodeCacheEntry {
   summary?: Record<string, unknown>;
   updatedAt?: string;
   error?: string;
+  caseNotes?: string[];
 }
 
 export interface FlowNode {
@@ -149,6 +182,9 @@ export interface FlowPlan {
   waiting?: FlowWaiting[];
   loops?: FlowLoopState[];
   steps: FlowPlanStep[];
+  /** How many solves the Flow makes, and how many of them have no result yet. */
+  solves?: { total: number; toRun: number };
+  cases?: FlowCaseState[];
 }
 
 export interface FlowPackage {

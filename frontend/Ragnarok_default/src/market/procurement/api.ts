@@ -49,13 +49,13 @@ async function answer<T>(resp: Response): Promise<T> {
   }
   return resp.json() as Promise<T>;
 }
-const post = async <T>(path: string, body: object): Promise<T> => answer<T>(await fetch(`${API_BASE}/api/procurement/${path}`, {
-  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
+const post = async <T>(path: string, sessionId: string, body: object): Promise<T> => answer<T>(await fetch(`${API_BASE}/api/procurement/${path}`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId, ...body }),
 }));
 
 /** The stored tables. `check`: also as a run would read them. */
-export const getTables = async (check = false) =>
-  answer<ProcurementTables>(await fetch(`${API_BASE}/api/procurement/tables?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}&check=${check}`));
+export const getTables = async (check = false, sessionId = DEFAULT_SESSION_ID) =>
+  answer<ProcurementTables>(await fetch(`${API_BASE}/api/procurement/tables?session_id=${encodeURIComponent(sessionId)}&check=${check}`));
 
 /** Cases side by side. `values` and `change` (from the first case) have one entry for each; null = the case does not have it. */
 export interface Comparison {
@@ -87,11 +87,12 @@ export interface PriceLoop {
   notes: string[];
 }
 export const getLoop = async () => answer<PriceLoop>(await fetch(`${API_BASE}/api/procurement/loop?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`));
-export const setLoop = (rule: { tolerance: number | string | null; maxIterations: number | string | null; damping: number | string | null }) => post<PriceLoop>('loop', rule);
+export const setLoop = (rule: { tolerance: number | string | null; maxIterations: number | string | null; damping: number | string | null }) => post<PriceLoop>('loop', DEFAULT_SESSION_ID, rule);
 
-export const makeSite = (site: NewSite) => post<{ site: string; problems: string[] }>('site', site);
-export const addHeat = (heat: NewHeat) => post<{ problems: string[] }>('heat', heat);
+// The pages name the session of their place (`usePlace`): that of the project, or of a case.
+export const makeSite = (site: NewSite, sessionId: string) => post<{ site: string; problems: string[] }>('site', sessionId, site);
+export const addHeat = (heat: NewHeat, sessionId: string) => post<{ problems: string[] }>('heat', sessionId, heat);
 /** Replace a table. A wrong value is refused; a missing one is stored and named in `problems`. */
-export const saveRows = (table: TableId, rows: Cells[]) => post<{ rows: Cells[]; problems: string[] }>('rows', { table, rows, replace: true });
-export const saveSeries = (name: string, values: number[]) => post<{ series: SeriesSummary[] }>('series', { name, values });
-export const removeSeries = (name: string) => post<{ series: SeriesSummary[] }>('series', { name, remove: true });
+export const saveRows = (table: TableId, rows: Cells[], sessionId: string) => post<{ rows: Cells[]; problems: string[] }>('rows', sessionId, { table, rows, replace: true });
+export const saveSeries = (name: string, values: number[], sessionId: string) => post<{ series: SeriesSummary[] }>('series', sessionId, { name, values });
+export const removeSeries = (name: string, sessionId: string) => post<{ series: SeriesSummary[] }>('series', sessionId, { name, remove: true });

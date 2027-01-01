@@ -14,6 +14,7 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
+from . import boxes, cases
 from .checks import CARRY_SETTINGS, OPTIONS, RUN, circle, refuse_column, wrong_values
 from .schema import (
     ASSUMPTION_REF_PATTERN,
@@ -36,6 +37,9 @@ number = use("utils.number")
 ADJUST_OPS = ("set", "multiply", "add")
 #: Stands for the name of a run in a check before any run is there. What takes a name of a run checks all the rest then, and refuses to be solved with it.
 RUN_TO_COME = use("session.RUN_TO_COME")
+
+#: The same value under its name in the run settings and in the options of a run, where the two differ.
+_OPTION_OF = {"loadShedding": ("enableLoadShedding",), "windowStart": ("snapshotStart",), "windowEnd": ("snapshotEnd",), "carbonPrice": ("carbonPrice", "carbonPriceSchedule")}
 
 #: Sheets that are no part of what a solve reads, by the start of their name: an assumption counts where a box uses it, and the log and the copy of the
 #: settings change with every action; a library of scenarios is no input of a run.
@@ -368,7 +372,7 @@ def resolve_branch(
     carried_state: dict[str, Any] | None = None,
     assumptions: dict[str, dict[str, Any]] | None = None,
     runs: list[Any] | None = None,
-    project: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]] | None = None,
+    project: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Resolve effective adjustments, scenario settings, run options, assumptions, and input hash.
 
@@ -387,6 +391,10 @@ def resolve_branch(
     custom_dsl_parts: list[str] = []
     used_assumptions: dict[str, Any] = {}
 
+    solves = ""
+    case_settings: list[Any] = []
+    case_names: list[str] = []
+
     params: dict[str, Any] = {}
     for step in path:
         params = _resolve_params_with_bindings(step, vars_map, amap, used_assumptions)
@@ -403,6 +411,17 @@ def resolve_branch(
             adjustments.extend(
                 {**{k: v for k, v in adj.items() if k != "year"}, "box": step["name"]} for adj in params.get("adjustments") or [] if adj.get("year") in (None, "") or _whole(adj["year"]) == year
             )
+        elif kind == "case":
+            box, case = boxes.case_of_node(flow, step)
+            case_names.append(case["name"])
+            if case["changes"] or case["kept"]:
+                adjustments.append({"module": box["module"], "case": case})
+            for values, reset in cases.setting_steps(case):  # the lower box wins, also over what a box above it states
+                case_settings.append([values, reset])
+                for key in [*values, *reset]:
+                    for name in (key, *_OPTION_OF.get(key, ()), *(("rollingConfig",) if key.startswith("rolling") else ())):
+                        scenario.pop(name, None)
+                        options.pop(name, None)
         elif kind == "policy":
             if params.get("disableCo2Cap"):
                 co2_cap = None
@@ -426,13 +445,14 @@ def resolve_branch(
         elif kind == "solve":
             if isinstance(params.get("options"), dict):
                 options.update(params["options"])
-            stated = {k: v for k, v in params.items() if k not in ("options", "dryRun", "assumptionKey", "assumptionTarget", "assumptionBindings")}
+            stated = {k: v for k, v in params.items() if k not in ("options", "solves", "dryRun", "assumptionKey", "assumptionTarget", "assumptionBindings")}
             for key in ("carbonPrice", "discountRate"):
                 if (value := number(stated.pop(key, None), None)) is not None:
                     scenario[key] = value
             options.update(stated)  # every other field of a solve box is an option of its run
             if params.get("dryRun") is not None:
                 options["dryRun"] = bool(params["dryRun"])
+            solves = str(params.get("solves") or solves)
 
     if custom_dsl_parts:
         scenario["customDsl"] = "\n".join(p for p in custom_dsl_parts if p)
@@ -456,36 +476,52 @@ def resolve_branch(
         "scenario": scenario,
         "options": options,
         "carriedState": carry,
+        **({"solves": solves} if solves else {}),
+        **({"caseSettings": case_settings} if case_settings else {}),
+        **({"cases": case_names} if case_names else {}),
     }
     if path[-1]["kind"] in ("extract", "feedback", "evaluate"):
         effective["reads"] = {"params": params, "runs": runs or []}
     if used_assumptions:
         effective["assumptions"] = used_assumptions
     if project is not None and path[-1]["kind"] == "solve":
-        effective["project"] = project(scenario, options)
+        effective["project"] = project(effective)
     effective["inputHash"] = _hash_payload(effective)
     return effective
 
 
-def _completed(state: dict[str, str] | None, scenario: dict[str, Any], options: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    """What the boxes state, and the project's own settings for the rest."""
+def _completed(state: dict[str, str] | None, resolved: dict[str, Any], model: Callable[[], dict[str, Any]], **more: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    """What the boxes state, and for the rest the project's own settings with those of the cases above in place. ``model``: the model of the project."""
+    scenario, options = resolved["scenario"], {**resolved["options"], **more}
+    if steps := resolved.get("caseSettings"):
+        state = boxes.put_settings(state, steps, model(), who=" / ".join(resolved["path"]))
     full, all_options = use("scenarios.run_settings").complete(state, scenario, options)
     if "carbonPrice" in scenario and "carbonPriceSchedule" not in options:
         all_options["carbonPriceSchedule"] = []  # the price of the box, not the schedule of the project
+    if solves := resolved.get("solves"):
+        known = boxes.solve_choices()
+        if solves not in known:
+            raise FlowValidationError(f"{resolved['path'][-1]}: it solves {solves!r}, which no module here offers. Known: {', '.join(known) or 'none'}; without solves the box solves what the project does.")
+        option = known[solves][0]
+        all_options[option] = {**(all_options.get(option) or {}), "enabled": True}
     return full, all_options
 
 
-def project_inputs(session_id: str) -> Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]:
+def project_inputs(session_id: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
     """What a solve of this project depends on beside its boxes: the content of the model, and the Settings it is solved with. A setting that a box
     states is that of the box, so a change of it in the project is no change of that solve."""
     state = model_store.get_app_state(session_id)
     model = model_store.model_fingerprint(session_id, NO_MODEL_SHEETS)
 
-    def inputs(scenario: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
+    def time_axis() -> dict[str, Any]:
+        page = model_store.get_sheet_page(session_id, "snapshots", offset=0, limit=10_000_000)
+        return {"snapshots": (page or {}).get("rows") or []}
+
+    def inputs(resolved: dict[str, Any]) -> dict[str, Any]:
         try:
-            settings = _hash_payload(_completed(state, scenario, options))
-        except HTTPException as exc:  # the run is refused with this message
-            settings = str(exc.detail)
+            settings = _hash_payload(_completed(state, resolved, time_axis))
+        except (HTTPException, FlowValidationError) as exc:  # the run is refused with this message
+            settings = str(getattr(exc, "detail", exc))
         return {"model": model, "settings": settings}
 
     return inputs
@@ -532,15 +568,27 @@ def apply_adjustments_to_model(
     model: dict[str, list[dict[str, Any]]],
     adjustments: list[dict[str, Any]],
     co2_cap: float | None,
+    notes: list[str] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Return a deep-copied model with Flow edits and CO₂ cap applied.
+    """Return a deep-copied model with Flow edits, the cases of modules and the CO₂ cap applied. ``notes`` takes what a case says without being stopped by it.
 
     Raises:
         FlowValidationError: an edit has nothing it can change: no such sheet, unit or carrier, or no number to multiply or add to.
     """
     out = copy.deepcopy(model)
     for adj in adjustments:
-        _apply_adjustment(out, adj)
+        if "case" not in adj:
+            _apply_adjustment(out, adj)
+            continue
+        module = boxes.registered().get(adj["module"])
+        if module is None:
+            raise FlowValidationError(f"{adj['case']['name']}: {boxes.gone_module(adj)}")
+        done = cases.on(module, out, adj["case"])
+        if done.problems:
+            raise FlowValidationError(" ".join(f"{adj['case']['name']}: {p['text']}" for p in done.problems))
+        out = copy.deepcopy(done.model)
+        if notes is not None:
+            notes += [f"{adj['case']['name']}: {n}" for n in done.notes]
 
     if co2_cap is not None:
         gcs = list(out.get("global_constraints") or [])
@@ -1021,6 +1069,12 @@ def _waiting_in_a_circle(flow: dict[str, Any], needed: set[str]) -> list[str]:
     return []
 
 
+def _deltas(flow: dict[str, Any], node: dict[str, Any], assumptions: dict[str, dict[str, Any]]) -> list[str]:
+    if node["kind"] == "case":
+        return cases.summary(boxes.case_of_node(flow, node)[1])
+    return summarize_node_delta(node, assumptions)
+
+
 def plan_flow(
     flow: dict[str, Any],
     *,
@@ -1057,7 +1111,7 @@ def plan_flow(
             "iteration": it,
             "loopId": loop_group["id"] if loop_group else None,
             "path": resolved["path"],
-            "deltas": summarize_node_delta(node, amap),
+            "deltas": _deltas(flow, node, amap),
             "inputHash": resolved["inputHash"],
             "status": "cached" if is_cached else "stale",
             "waitsFor": waits,
@@ -1073,6 +1127,8 @@ def plan_flow(
         "totalSteps": len(steps),
         "cachedCount": sum(1 for s in steps if s["status"] == "cached"),
         "staleCount": sum(1 for s in steps if s["status"] == "stale"),
+        "solves": {"total": sum(s["kind"] == "solve" for s in steps), "toRun": sum(s["kind"] == "solve" and s["status"] == "stale" for s in steps)},
+        "cases": boxes.states(session_id, flow) if session_id is not None and any(n["kind"] == "case" for n in flow["nodes"]) else [],
         "variables": walk.variables,
         "loops": walk.loops(needed),
         "waiting": waiting,
@@ -1080,16 +1136,17 @@ def plan_flow(
     }
 
 
-def _payload_of(session_id: str, model: dict[str, Any], node: dict[str, Any], resolved: dict[str, Any], label: str, year: int | None) -> tuple[Any, list[str]]:
+def _payload_of(session_id: str, model: dict[str, Any], node: dict[str, Any], resolved: dict[str, Any], label: str, year: int | None) -> tuple[Any, dict[str, list[str]]]:
     """What a solve box submits: the edited model, as it is in ``year`` where the pass has one, and the project's own settings for all that no box
-    states, checked as any submitted run is. With it, what the year changed.
+    states, checked as any submitted run is. With it, what the year changed (``yearNotes``) and what the cases have to say (``caseNotes``).
 
     Raises:
         FlowValidationError: the run would be refused; the message names the box and says why.
     """
     state = model_store.get_app_state(session_id)
-    scenario, options = _completed(state, resolved["scenario"], {**resolved["options"], "runLabel": label})
-    patched = apply_adjustments_to_model(model, resolved["adjustments"], resolved["co2Cap"])
+    scenario, options = _completed(state, resolved, lambda: model, runLabel=label)
+    said: list[str] = []
+    patched = apply_adjustments_to_model(model, resolved["adjustments"], resolved["co2Cap"], said)
     notes: list[str] = []
     if year is not None:
         try:
@@ -1101,7 +1158,7 @@ def _payload_of(session_id: str, model: dict[str, Any], node: dict[str, Any], re
         queue_submit.refuse_invalid_model(payload)
     except HTTPException as exc:
         raise FlowValidationError(f"{node['name']}: {exc.detail}") from exc
-    return payload, notes
+    return payload, {k: v for k, v in (("yearNotes", notes), ("caseNotes", said)) if v}
 
 
 def execute_flow(
@@ -1177,8 +1234,7 @@ def _run_boxes(
             evaluations.append(summary)
         if node["kind"] == "extract":
             noted["extracted"] = summary["value"]
-        if said := summary.pop("yearNotes", None):
-            noted["yearNotes"] = said
+        noted |= {k: said for k in ("yearNotes", "caseNotes") if (said := summary.pop(k, None))}
         if payload := summary.pop("payload", None):
             item, pos = run_queue.enqueue_payload(payload)
             submitted_jobs.append({"nodeId": node["id"], "iteration": it, "jobId": item.id, "position": pos, "label": payload.options["runLabel"]})
@@ -1202,12 +1258,11 @@ def _outcome(
     if kind == "solve":
         if not base_model and not dry_run:
             return {"path": resolved["path"], "error": f"No model loaded in session {session_id!r}."}
-        label = f"{flow['name']} / {node['name']}" + (f" [{iteration}]" if iteration != "default" else "")
-        payload, notes = _payload_of(session_id, base_model, node, resolved, label, _year_of(flow, node, iteration)) if base_model else (None, [])
-        said = {"yearNotes": notes} if notes else {}
+        label = " / ".join([flow["name"], *resolved.get("cases", []), node["name"]]) + (f" [{iteration}]" if iteration != "default" else "")
+        payload, said = _payload_of(session_id, base_model, node, resolved, label, _year_of(flow, node, iteration)) if base_model else (None, {})
         if payload is not None and not dry_run and not payload.options.get("dryRun"):
             return {"payload": payload, **said}
-        return {"dryRun": True, **said, "path": resolved["path"], **{k: resolved[k] for k in ("scenario", "adjustments") if resolved[k]}}
+        return {"dryRun": True, **said, "path": resolved["path"], **{k: resolved[k] for k in ("scenario", "adjustments") if resolved[k] and not any("case" in a for a in resolved["adjustments"])}}
     if kind in ("extract", "feedback"):
         read = next(iter(walk.reads(node, iteration)), None)
         run_name = walk.entry(*read).get("runName") if read else None
@@ -1227,4 +1282,4 @@ def _outcome(
     if kind == "evaluate":
         loops = walk.loops(set(_sources_of(flow, node)))
         return {**evaluate_collect(flow, node, {**walk.variables, **walk.given}, assumptions=walk.assumptions, passes_of=walk.passes), **({"loops": loops} if loops else {}), **dry}
-    return {"deltas": summarize_node_delta(node, walk.assumptions)}
+    return {"deltas": _deltas(flow, node, walk.assumptions)}

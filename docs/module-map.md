@@ -146,7 +146,7 @@ backend/
       market_game/           the offers of a day as a game between companies
   run/                       send, follow and keep runs
     scenarios/               saved scenarios, their overrides, carbon library, constraint sheet, run settings
-    flow/                    graphical project process, layered scenario tree, yearly feedback loops, import/export
+    flow/                    graphical project process, layered scenario tree, modules with cases (what a module offers comes from its hook `flow_module` and, on the screen, from `flow` in its `menu.tsx`), yearly feedback loops, import/export
     engine/                  build, solve, read
       engines/               the solve engine behind one interface (PyPSA)
       network/               the workbook as a PyPSA network
@@ -196,6 +196,7 @@ src/
   app/                       code that many functions use
     shell/                   app frame: menu bar, panels
       tabs/                  the menu bar: order of the parts, list of the functions, old tabs, external modules
+    place/                   where a page writes: the project, or a case of a Flow
     components/              UI parts
       primitives/            the smallest of them: buttons, fields, cards
     hooks/                   React hooks
@@ -227,6 +228,9 @@ src/
       dashboard/             the dashboard
   training/                  tutorials and tours; no server code
     tour/                    the steps of a tour
+  run/
+    flow/
+      cases/                 the popup of a case: pages of the module, compare table, row editor
 ```
 
 Inside a function of the screen, these folders say what kind of code they hold and are no sub-functions: `api`, `cards`, `sections`, `logic`, `__fixtures__`.

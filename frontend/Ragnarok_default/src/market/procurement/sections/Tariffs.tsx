@@ -2,12 +2,13 @@
 import React, { useState } from 'react';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
+import { usePlace } from 'app/place/place';
 import type { TariffDay } from '../api';
 import {
   ACTIVE, daysText, demandFields, ENERGY, ENERGY_COLUMNS, FIXED_COLUMNS, freeName, LEVY_COLUMNS, LINE_YEARS, monthsText, setDemand, SHEETS, showsYears, SITE_OF, TARIFF_GROUP, TIER_COLUMNS, yearsOf, yearsText, type Draft, type Field,
 } from '../logic/tables';
 import { useTable, type TableProps } from '../useTable';
-import { Cell, Fields, Header, ModelledYears, NameList, SaveBar, Suggestions } from './Parts';
+import { Cell, CellMark, Fields, Header, ModelledYears, NameList, SaveBar, Suggestions } from './Parts';
 
 const num = (v: number): string => v.toLocaleString(undefined, { maximumSignificantDigits: 6 });
 const partOf = (r: Draft) => (r.part ?? '').toLowerCase();
@@ -46,8 +47,8 @@ export function ByHour({ days }: { days: TariffDay[] }) {
   );
 }
 
-function Lines({ label, rows, columns, onSet, onAdd, onRemove }: {
-  label: string; rows: { row: Draft; at: number }[]; columns: Field[]; onSet: (at: number, key: string, value: string) => void; onAdd: () => void; onRemove: (at: number) => void;
+function Lines({ label, rows, base, columns, onSet, onAdd, onRemove }: {
+  label: string; rows: { row: Draft; at: number }[]; base?: (Draft | null)[]; columns: Field[]; onSet: (at: number, key: string, value: string) => void; onAdd: () => void; onRemove: (at: number) => void;
 }) {
   return (
     <>
@@ -58,7 +59,7 @@ function Lines({ label, rows, columns, onSet, onAdd, onRemove }: {
             <tbody>
               {rows.map(({ row, at }, i) => (
                 <tr key={at}>
-                  {columns.map((c) => <td key={c.key}><Cell field={c} label={`${c.label}, ${label} line ${i + 1}`} value={row[c.key] ?? ''} onChange={(v) => onSet(at, c.key, v)} /></td>)}
+                  {columns.map((c) => <td key={c.key}><Cell field={c} label={`${c.label}, ${label} line ${i + 1}`} value={row[c.key] ?? ''} onChange={(v) => onSet(at, c.key, v)} /><CellMark field={c} label={`${c.label}, ${label} line ${i + 1}`} row={row} base={base?.[at]} onChange={(v) => onSet(at, c.key, v)} /></td>)}
                   <td><button type="button" className="tb-btn tb-btn--muted" aria-label={`Remove ${label} line ${i + 1}`} onClick={() => onRemove(at)}>Remove</button></td>
                 </tr>
               ))}
@@ -72,15 +73,15 @@ function Lines({ label, rows, columns, onSet, onAdd, onRemove }: {
 }
 
 /** A demand line is a group of fields, for which of them are needed depends on its basis. */
-function DemandLines({ rows, onRow, onAdd, onRemove }: {
-  rows: { row: Draft; at: number }[]; onRow: (at: number, row: Draft) => void; onAdd: () => void; onRemove: (at: number) => void;
+function DemandLines({ rows, base, onRow, onAdd, onRemove }: {
+  rows: { row: Draft; at: number }[]; base?: (Draft | null)[]; onRow: (at: number, row: Draft) => void; onAdd: () => void; onRemove: (at: number) => void;
 }) {
   return (
     <>
       {rows.map(({ row, at }, i) => (
         <div key={at} role="group" aria-label={`Demand line ${i + 1}`}>
           <h4>{row.line || `Demand line ${i + 1}`}</h4>
-          <Fields row={row} fields={demandFields(row)} onChange={(k, v) => onRow(at, setDemand(row, k, v))} />
+          <Fields row={row} base={base?.[at]} fields={demandFields(row)} onChange={(k, v) => onRow(at, setDemand(row, k, v))} />
           <div className="forge-actions"><button type="button" className="tb-btn tb-btn--muted" onClick={() => onRemove(at)}>Remove demand line {i + 1}</button></div>
         </div>
       ))}
@@ -90,7 +91,7 @@ function DemandLines({ rows, onRow, onAdd, onRemove }: {
 }
 
 /** The years of every line of a tariff, in one table. */
-function LineYears({ rows, onSet }: { rows: { row: Draft; at: number }[]; onSet: (at: number, key: string, value: string) => void }) {
+function LineYears({ rows, base, onSet }: { rows: { row: Draft; at: number }[]; base?: (Draft | null)[]; onSet: (at: number, key: string, value: string) => void }) {
   const count: Record<string, number> = {};
   return (
     <div className="rows-scroll">
@@ -101,7 +102,7 @@ function LineYears({ rows, onSet }: { rows: { row: Draft; at: number }[]; onSet:
             const part = partOf(row) || 'energy';
             count[part] = (count[part] ?? 0) + 1;
             const name = row.line || `${part} ${count[part]}`;
-            return <tr key={at}><td>{name}</td><td>{part}</td><td>{row.price ?? ''}</td>{LINE_YEARS.map((c) => <td key={c.key}><Cell field={c} label={`${c.label}, ${name}`} value={row[c.key] ?? ''} onChange={(v) => onSet(at, c.key, v)} /></td>)}</tr>;
+            return <tr key={at}><td>{name}</td><td>{part}</td><td>{row.price ?? ''}</td>{LINE_YEARS.map((c) => <td key={c.key}><Cell field={c} label={`${c.label}, ${name}`} value={row[c.key] ?? ''} onChange={(v) => onSet(at, c.key, v)} /><CellMark field={c} label={`${c.label}, ${name}`} row={row} base={base?.[at]} onChange={(v) => onSet(at, c.key, v)} /></td>)}</tr>;
           })}
         </tbody>
       </table>
@@ -121,6 +122,11 @@ export function TariffsSection(props: TableProps) {
   const energy = mine.find(({ row }) => row.energy)?.row.energy ?? '';
   const group = mine.find(({ row }) => row.choose_one)?.row.choose_one ?? '';
   const active = mine.find(({ row }) => row.active)?.row.active ?? '';
+  // what is stated once for the whole tariff, as the project has it
+  const { inCase } = usePlace();
+  const baseLines = table.base?.rows.filter((r) => (r.tariff ?? '') === name) ?? [];
+  const first = (key: string) => baseLines.find((r) => r[key])?.[key] ?? '';
+  const wholeBase = baseLines.length > 0 ? { tariff: name, site: first('site'), energy: first('energy'), choose_one: first('choose_one'), active: first('active') } : null;
   const tiers = tiersAsked === name || mine.some(({ row }) => isTier(row));
   const sites = (props.model[SHEETS.sites] ?? []).map((r) => String(r.site ?? ''));
   const set = (i: number, key: string, value: string) => change(draft.map((r, k) => (k === i ? { ...r, [key]: value } : r)));
@@ -131,7 +137,7 @@ export function TariffsSection(props: TableProps) {
   const of = (part: string) => mine.filter(({ row }) => partOf(row) === part || (part === 'energy' && !OTHER_PARTS.includes(partOf(row))));
   const lines = (part: string, label: string, columns: Field[]) => (
     <Lines
-      label={label} columns={columns} rows={of(part)}
+      label={label} columns={columns} rows={of(part)} base={table.base?.of}
       onSet={set} onAdd={() => add(part)} onRemove={remove}
     />
   );
@@ -142,7 +148,7 @@ export function TariffsSection(props: TableProps) {
         The retail tariff of the site, as prices for each hour. What no offer and no own equipment covers is bought under it. Where several could be chosen, they form a group, and the run takes the cheapest.
       </Header>
       <NameList
-        label="Tariff" names={names} open={open} onOpen={setAt}
+        label="Tariff" names={names} added={table.added} open={open} onOpen={setAt}
         onAdd={() => { change([...draft, { tariff: freeName('Tariff', names), part: 'energy' }]); setAt(names.length); }}
         onRemove={() => { change(draft.filter((r) => (r.tariff ?? '') !== name)); setAt(Math.max(open - 1, 0)); }}
       />
@@ -151,7 +157,7 @@ export function TariffsSection(props: TableProps) {
         <SectionTabs id="procurementTariffs" label={`Tariff ${name}`}>
           <SectionTab id="basics" label="Basics">
             <Fields
-              row={{ tariff: name, site, energy, choose_one: group, active }} onChange={setAll}
+              row={{ tariff: name, site, energy, choose_one: group, active }} base={wholeBase} onChange={setAll}
               fields={[{ key: 'tariff', label: 'Name', blank: 'needed' }, { ...ENERGY, hint: 'A site can be under one tariff for each.' }, TARIFF_GROUP,
                 ...(sites.length > 1 || site ? [{ ...SITE_OF, blank: sites.length > 1 ? 'needed' : SITE_OF.blank, options: sites.map((s): [string, string] => [s, s]) }] : []), ACTIVE]}
             />
@@ -164,12 +170,12 @@ export function TariffsSection(props: TableProps) {
               : <div className="forge-actions"><button type="button" className="tb-btn tb-btn--muted" onClick={() => setTiersAsked(name)}>Use tiers by monthly quantity</button></div>}
             <h4>Price by hour of the day (currency/MWh)</h4>
             {mine.some(({ row }) => isTier(row)) && <p className="sg-setting-hint">Of tiers, the lowest is shown: the price of the first MWh of a month.</p>}
-            {changed && <p className="sg-setting-hint">Save to see the sum of the changed lines.</p>}
+            {changed && <p className="sg-setting-hint">{inCase ? 'The sum of the changed lines is shown when you come back to this page.' : 'Save to see the sum of the changed lines.'}</p>}
             {!changed && days && days.length > 0 && <ByHour days={days} />}
           </SectionTab>
           <SectionTab id="demand" label="Demand charge">
             <p className="sg-setting-hint">Paid for the highest power, by month. A month that is only partly in the run is charged for that part.</p>
-            <DemandLines rows={of('demand')} onRow={(i, row) => change(draft.map((r, k) => (k === i ? row : r)))} onAdd={() => add('demand')} onRemove={remove} />
+            <DemandLines rows={of('demand')} base={table.base?.of} onRow={(i, row) => change(draft.map((r, k) => (k === i ? row : r)))} onAdd={() => add('demand')} onRemove={remove} />
           </SectionTab>
           <SectionTab id="fixed" label="Fixed part">
             <p className="sg-setting-hint">Paid by the month, whatever is bought.</p>
@@ -183,7 +189,7 @@ export function TariffsSection(props: TableProps) {
             <SectionTab id="years" label="Years">
               <ModelledYears years={yearsOf(props.pathwayConfig)} />
               <p className="sg-setting-hint">A line with no years holds in all of them. For a new price from a year on, end the old line and add one in its part. Each modelled year needs an energy line.</p>
-              <LineYears rows={mine} onSet={set} />
+              <LineYears rows={mine} base={table.base?.of} onSet={set} />
             </SectionTab>
           )}
         </SectionTabs>

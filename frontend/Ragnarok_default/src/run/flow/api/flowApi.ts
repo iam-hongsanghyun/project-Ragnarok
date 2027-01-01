@@ -1,7 +1,8 @@
 /** REST API client and browser file download/parse helpers for Flow (`/api/flow`). */
 import { API_BASE } from 'app/constants';
+import type { GridRow } from 'app/types';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
-import type { AssumptionRow, FlowAssumptionsSummary, FlowDefinition, FlowLoopState, FlowPackage, FlowPlan, FlowWaiting } from '../logic/types';
+import type { AssumptionRow, FlowAssumptionsSummary, FlowDefinition, FlowLoopState, FlowModule, FlowPackage, FlowPlan, FlowWaiting } from '../logic/types';
 
 export const ASSUMPTIONS_SHEET = 'RAGNAROK_Assumptions';
 
@@ -157,6 +158,54 @@ export async function importFlowRemote(
   });
   return jsonOrThrow(resp);
 }
+
+// ── modules and cases ───────────────────────────────────────────────────────
+// Every call works on the Flow it is given and saves nothing: the screen saves it, or the window of a case does when the user says so.
+
+async function post<T>(path: string, body: object): Promise<T> {
+  return jsonOrThrow<T>(await fetch(`${API_BASE}/api/flow/${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
+  }));
+}
+
+export interface ChangedFlow { flow: FlowDefinition; plan: FlowPlan; groupId?: string; caseId?: string; removed?: string[] }
+export type Under = string[] | 'all' | undefined;
+/** Where a difference is: a cell, a row, a series, a sheet, or a setting and its field. */
+export interface CaseRef { sheet?: string; row?: Record<string, unknown>; column?: string; series?: string; setting?: string; field?: string }
+export interface CaseChange { sheet: string; row?: Record<string, unknown>; series?: string; values?: Record<string, unknown> | number[]; remove?: boolean }
+
+export const fetchFlowModules = async (): Promise<FlowModule[]> =>
+  (await jsonOrThrow<{ modules?: FlowModule[] }>(await fetch(`${API_BASE}/api/flow/modules?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`))).modules ?? [];
+export const addModule = (flow: FlowDefinition, module: string, under?: Under) => post<ChangedFlow>('modules', { flow, module, under });
+export const addCase = (flow: FlowDefinition, groupId: string, opts: { copyOf?: string; under?: Under } = {}) => post<ChangedFlow>('cases/add', { flow, groupId, ...opts });
+export const changeCase = (flow: FlowDefinition, groupId: string, caseId: string, change: {
+  changes?: CaseChange[]; settings?: Record<string, unknown>; reset?: string[]; takeBack?: CaseRef[] | 'all'; keep?: boolean; under?: Under;
+}) => post<ChangedFlow>('cases/change', { flow, groupId, caseId, ...change });
+export const applyCase = (flow: FlowDefinition, groupId: string, caseId: string) =>
+  post<{ applied: { sheets: string[]; settings: string[]; notes: string[] }; plan: FlowPlan }>('cases/apply', { flow, groupId, caseId });
+
+export type CellValue = string | number | boolean | null | undefined;
+export interface ComparedCell { column: string; project: CellValue; cases: Record<string, CellValue>; stored: string[]; differs: string[] }
+export interface ComparedRow { row: Record<string, unknown>; label: string; there: Record<string, boolean>; stored: Record<string, string>; cells: ComparedCell[] }
+export interface Spread { count?: number; min?: number | null; mean?: number | null; max?: number | null }
+export interface ComparedSeries { sheet: string; series: string; there: Record<string, boolean>; stored: Record<string, string>; differs: string[]; project: Spread | null; cases: Record<string, Spread | null> }
+export interface ComparedSetting { setting: string; field?: string; project: unknown; cases: Record<string, unknown>; stored: string[]; differs: string[] }
+export interface CompareAnswer {
+  cases: { id: string; name: string; keptAt: string | null; problems: { text: string }[]; notes: string[] }[];
+  tables: { sheet: string; whole: boolean; differs: string[]; rows: ComparedRow[] }[];
+  series: ComparedSeries[];
+  settings: ComparedSetting[];
+}
+export const compareCases = (flow: FlowDefinition, groupId: string, all: boolean) => post<CompareAnswer>('cases/compare', { flow, groupId, all });
+
+/** The copy of the project in which the pages edit a case. `base`: the rows its differences are seen against, by sheet. */
+export interface OpenedPlace { place: string; base: Record<string, GridRow[]>; settings: Record<string, unknown>; problems: { text: string }[]; notes: string[] }
+export const openPlace = (flow: FlowDefinition, groupId: string, caseId: string) => post<OpenedPlace>('cases/place/open', { flow, groupId, caseId });
+export const collectPlace = (flow: FlowDefinition, groupId: string, caseId: string, place: string, settings: Record<string, unknown>) =>
+  post<ChangedFlow>('cases/place/collect', { flow, groupId, caseId, place, settings });
+export const closePlace = async (place: string): Promise<void> => {
+  await fetch(`${API_BASE}/api/flow/cases/place/close`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ place }) });
+};
 
 /** Trigger a browser download of a `.flow.json` package. */
 export function downloadFlowJson(pkg: FlowPackage): void {

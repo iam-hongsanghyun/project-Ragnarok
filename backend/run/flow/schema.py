@@ -18,7 +18,7 @@ ASSUMPTION_REF_PATTERN = re.compile(
 )
 
 VALID_GROUP_KINDS = frozenset({"group", "loop"})
-VALID_NODE_KINDS = frozenset({"base", "edit", "policy", "solve", "extract", "feedback", "evaluate"})
+VALID_NODE_KINDS = frozenset({"base", "edit", "policy", "case", "solve", "extract", "feedback", "evaluate"})
 VALID_LOOP_MODES = frozenset({"years", "convergence"})
 #: What the metric of a convergence loop is: a number whose change from one pass to the next has to settle, or a change itself.
 VALID_MEASURES = ("change", "value")
@@ -160,6 +160,50 @@ def _loop_config(gid: str, raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+#: What a stored change of a case needs beside its sheet, by what it does (``backend/run/flow/cases.py``).
+_CHANGE_NEEDS = {"add": ("values",), "change": ("values",), "remove": (), "table": ("rows",)}
+
+
+def _case_change(where: str, raw: Any) -> dict[str, Any]:
+    """One difference of a case, read as it was stored. What cannot be read is refused: passed over, the case would solve something else."""
+    op = raw.get("op") if isinstance(raw, dict) else None
+    if op not in _CHANGE_NEEDS or not raw.get("sheet"):
+        raise FlowValidationError(f"{where}: a change needs a sheet and an op, one of {', '.join(_CHANGE_NEEDS)}; it is {raw!r}.")
+    series = "series" in raw
+    missing = [k for k in _CHANGE_NEEDS[op] if k not in raw]
+    missing += [] if op == "table" or series or isinstance(raw.get("key"), dict) else ["key"]
+    missing += ["axis"] if series and op != "remove" and "axis" not in raw else []
+    if missing:
+        raise FlowValidationError(f"{where}: the change of {raw['sheet']} has no {', '.join(missing)}.")
+    if "values" in raw and not isinstance(raw["values"], list if series else dict):
+        raise FlowValidationError(f"{where}: the values of {raw['sheet']} must be {'a list' if series else 'an object'}.")
+    return copy.deepcopy(raw)
+
+
+def _cases(gid: str, raw: Any) -> list[dict[str, Any]]:
+    """The cases of a module box."""
+    if not isinstance(raw, list):
+        raise FlowValidationError(f"Group {gid!r}: cases must be a list.")
+    out: list[dict[str, Any]] = []
+    for c in raw:
+        cid = str(c.get("id") or "").strip() if isinstance(c, dict) else ""
+        where = f"Group {gid!r}, case {cid!r}"
+        if not cid or cid in {o["id"] for o in out}:
+            raise FlowValidationError(f"{where}: each case needs an id of its own.")
+        if not isinstance(c.get("changes") or [], list) or not isinstance(c.get("settings") or {}, dict):
+            raise FlowValidationError(f"{where}: changes must be a list, and settings an object.")
+        kept = c.get("kept") or None
+        if kept is not None and not (isinstance(kept, dict) and all(isinstance(kept.get(k), dict) for k in ("sheets", "rows", "series", "settings"))):
+            raise FlowValidationError(f"{where}: kept must hold sheets, rows, series and settings.")
+        out.append({
+            "id": cid, "name": str(c.get("name") or cid),
+            "changes": [_case_change(where, x) for x in c.get("changes") or []],
+            "settings": copy.deepcopy(c.get("settings") or {}),
+            "kept": copy.deepcopy(kept) if kept is None else {"at": str(kept.get("at") or ""), **{k: copy.deepcopy(kept[k]) for k in ("sheets", "rows", "series", "settings")}},
+        })
+    return out
+
+
 def default_flow() -> dict[str, Any]:
     """Minimal starter Flow: Base model → Policy → Solve."""
     return {
@@ -215,6 +259,8 @@ def normalize_flow(raw: dict[str, Any]) -> dict[str, Any]:
             loop_ids.add(gid)
             raw_loop = g.get("loop") if isinstance(g.get("loop"), dict) else {}
             loop_cfg = _loop_config(gid, raw_loop)
+        if g.get("cases") and not g.get("module"):
+            raise FlowValidationError(f"Group {gid!r} has cases, but names no module.")
         group_ids.add(gid)
         groups.append({
             "id": gid,
@@ -223,6 +269,7 @@ def normalize_flow(raw: dict[str, Any]) -> dict[str, Any]:
             "collapsed": bool(g.get("collapsed", False)),
             "parentLoopId": str(g["parentLoopId"]).strip() if g.get("parentLoopId") else None,
             "loop": loop_cfg,
+            **({"module": str(g["module"]), "cases": _cases(gid, g.get("cases") or [])} if g.get("module") else {}),
         })
 
     for g in groups:
@@ -233,6 +280,7 @@ def normalize_flow(raw: dict[str, Any]) -> dict[str, Any]:
             if pid == g["id"]:
                 raise FlowValidationError(f"Group {g['id']!r} cannot be its own parentLoopId.")
 
+    cases_of = {g["id"]: {c["id"] for c in g["cases"]} for g in groups if "cases" in g}
     nodes: list[dict[str, Any]] = []
     node_ids: set[str] = set()
     for idx, n in enumerate(nodes_raw):
@@ -249,6 +297,8 @@ def normalize_flow(raw: dict[str, Any]) -> dict[str, Any]:
         kind = str(n.get("kind") or "edit")
         if kind not in VALID_NODE_KINDS:
             raise FlowValidationError(f"Node {nid!r} has unknown kind {kind!r}.")
+        if kind == "case" and str((n.get("params") or {}).get("caseId") or "") not in cases_of.get(gid, ()):
+            raise FlowValidationError(f"Node {nid!r} is a case, but its group {gid!r} has no case {(n.get('params') or {}).get('caseId')!r}.")
         side_feeds: list[dict[str, Any]] = []
         for sf in (n.get("sideFeeds") or []):
             if not isinstance(sf, dict):
@@ -418,7 +468,7 @@ def summarize_node_delta(node: dict[str, Any], assumptions: dict[str, dict[str, 
         if params.get("customDsl"):
             chips.append("Custom DSL")
     elif kind == "solve":
-        chips.append("PyPSA optimise")
+        chips.append(f"Solves: {params['solves']}" if params.get("solves") else "PyPSA optimise")
         if params.get("dryRun"):
             chips.append("Dry run")
         for tk, ak in list(bindings.items())[:2]:

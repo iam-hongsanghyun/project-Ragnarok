@@ -30,7 +30,7 @@ export function TargetSection({ onUpdateRow, ...props }: TargetSectionProps) {
         How much of the power the site uses must be renewable, and how closely it is matched. A run that cannot reach it says how much can be reached.
       </Header>
       <NameList
-        label="Target" names={draft.map((r) => r.target ?? '')} open={open} onOpen={setAt}
+        label="Target" names={draft.map((r) => r.target ?? '')} added={table.added} open={open} onOpen={setAt}
         onAdd={() => { change([...draft, { target: freeName('Target', table.names) }]); setAt(draft.length); }}
         onRemove={() => { change(draft.filter((_, i) => i !== open)); setAt(Math.max(open - 1, 0)); }}
       />
@@ -39,7 +39,7 @@ export function TargetSection({ onUpdateRow, ...props }: TargetSectionProps) {
         <SectionTabs id="procurementTarget" label={`Target ${row.target ?? ''}`}>
           <SectionTab id="basics" label="Basics">
             <Fields
-              row={row} onChange={set}
+              row={row} base={table.base?.of[open]} onChange={set}
               fields={[...targetFields(row, showsYears(props.pathwayConfig, draft)), ...(sites.length > 1 || row.site ? [{ ...SITE_OF, blank: sites.length > 1 ? 'needed' : SITE_OF.blank, options: sites.map((s): [string, string] => [s, s]) }] : [])]}
             />
           </SectionTab>

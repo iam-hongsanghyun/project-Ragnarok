@@ -5,65 +5,48 @@ inside ``project.db`` like every project setting (``docs/project-file.md``).
 """
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Query
 
-from . import engine, schema, store
+from . import engine, routes_cases, schema, store
+from .bodies import Body, said
 
 router = APIRouter(prefix="/api/flow", tags=["flow"])
 
 
-class _Body(BaseModel):
-    """A request: a field it has not got is refused, as a misspelt one would be passed over."""
-
-    model_config = ConfigDict(extra="forbid")
-
-
-@contextmanager
-def _said() -> Iterator[None]:
-    """What is wrong with a Flow is the answer of the request."""
-    try:
-        yield
-    except schema.FlowValidationError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-class SaveFlowBody(_Body):
+class SaveFlowBody(Body):
     sessionId: str = "default"
     flow: dict[str, Any]
 
 
-class PlanFlowBody(_Body):
+class PlanFlowBody(Body):
     sessionId: str = "default"
     flow: dict[str, Any] | None = None
     targetNodeIds: list[str] | None = None
     force: bool = False
 
 
-class RunFlowBody(_Body):
+class RunFlowBody(Body):
     sessionId: str = "default"
     targetNodeIds: list[str] | None = None
     force: bool = False
     dryRun: bool = False
 
 
-class ExportFlowBody(_Body):
+class ExportFlowBody(Body):
     sessionId: str = "default"
     includeModel: bool = False
 
 
-class ImportFlowBody(_Body):
+class ImportFlowBody(Body):
     sessionId: str = "default"
     package: dict[str, Any]
     loadModel: bool = False
 
 
 @router.get("")
-@_said()
+@said()
 def get_flow(session_id: str = Query("default")) -> dict[str, Any]:
     """Return the session's Flow definition, saved flag, assumptions table, and current cache plan."""
     flow = engine.refresh_results(store.load_flow(session_id))
@@ -82,7 +65,7 @@ def get_flow(session_id: str = Query("default")) -> dict[str, Any]:
 
 
 @router.put("")
-@_said()
+@said()
 def put_flow(body: SaveFlowBody) -> dict[str, Any]:
     """Validate and save the Flow definition into the project's ``_app_state``."""
     saved = store.save_flow(body.sessionId, body.flow)
@@ -91,7 +74,7 @@ def put_flow(body: SaveFlowBody) -> dict[str, Any]:
 
 
 @router.post("/plan")
-@_said()
+@said()
 def post_plan_flow(body: PlanFlowBody) -> dict[str, Any]:
     """Preview resolved branches, representative deltas, loop iterations, and cache status."""
     flow = schema.normalize_flow(body.flow) if body.flow is not None else engine.refresh_results(store.load_flow(body.sessionId))
@@ -100,7 +83,7 @@ def post_plan_flow(body: PlanFlowBody) -> dict[str, Any]:
 
 
 @router.post("/run")
-@_said()
+@said()
 def post_run_flow(body: RunFlowBody) -> dict[str, Any]:
     """Execute stale steps of the saved Flow (or selected targets), persisting updated cache. ``waiting`` names the boxes that need a solve
     still in the queue: call again when it is done."""
@@ -119,16 +102,19 @@ def post_run_flow(body: RunFlowBody) -> dict[str, Any]:
 
 
 @router.post("/export")
-@_said()
+@said()
 def post_export_flow(body: ExportFlowBody) -> dict[str, Any]:
     """Export the session's Flow as a ``.flow.json`` template or self-contained package."""
     return store.export_flow_package(body.sessionId, include_model=body.includeModel)
 
 
 @router.post("/import")
-@_said()
+@said()
 def post_import_flow(body: ImportFlowBody) -> dict[str, Any]:
     """Import a ``.flow.json`` package into the session's project."""
     out = store.import_flow_package(body.sessionId, body.package, load_model=body.loadModel)
     amap = engine.load_session_assumptions(body.sessionId)
     return {**out, "plan": engine.plan_flow(out["flow"], assumptions=amap, session_id=body.sessionId)}
+
+
+router.include_router(routes_cases.router)
