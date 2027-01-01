@@ -108,7 +108,7 @@ A saved project with the old fields opens without an error. The old procurement 
 
 ### 2.6 Place
 
-Proposed: a part of its own beside Policy and Structure, menu **Market > Procurement**: `backend/market/procurement/`, screen `src/market/procurement/`, MCP `backend/mcp/tools/market/procurement.py`, tests `backend/tests/market/procurement/`.
+Decided (owner, 2027-01-01): a part of its own beside Market and Policy, menu **Market > Procurement**: `backend/market/procurement/`, screen `src/market/procurement/`, MCP `backend/mcp/tools/market/procurement.py`, tests `backend/tests/market/procurement/`.
 Market > Market holds the rules of the whole market; this is the view of one buyer. The core runs without it. It is experimental until the user confirms it.
 
 ## 3. Design
@@ -352,7 +352,6 @@ Steps 0 to 2 are already useful for a tender. Step 3 depends on 1, step 4 on 2, 
 
 | | Question | Recommended |
 |---|---|---|
-| 1 | Place: Market > Procurement, or a top menu of its own? | Market > Procurement |
 | 2 | Old procurement screen: gone in step 5, or at once? | step 5, when the new one gives the same answers |
 | 3 | PPA value: stays a study of its own? | yes, sellers use it |
 | 4 | Several sites with one contract (a group of plants): from the start? | yes as a `site` column in the tables from step 1; the screen shows one site until step 4 |
