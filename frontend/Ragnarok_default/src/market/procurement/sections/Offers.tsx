@@ -4,6 +4,7 @@ import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { freeName, offerFields, offerYearFields, setOffer, SHEETS, showsYears, SITE_OF, STRUCTURES, yearsOf } from '../logic/tables';
 import { useTable, type TableProps } from '../useTable';
+import { OldForm } from './OldForm';
 import { Fields, Header, ModelledYears, NameList, SaveBar, Suggestions } from './Parts';
 
 export function OffersSection(props: TableProps) {
@@ -21,6 +22,7 @@ export function OffersSection(props: TableProps) {
       <Header title="Offers">
         Contracts for power or gas that the buyer could sign, or has signed. The run takes those that make the run cheapest, each between its least and its most power.
       </Header>
+      <OldForm {...props} />
       <NameList
         label="Offer" names={draft.map((r) => r.offer ?? '')} open={open} onOpen={setAt}
         onAdd={() => { change([...draft, { offer: freeName('Offer', table.names) }]); setAt(draft.length); }}

@@ -1637,8 +1637,20 @@ export interface ProcurementSiteResult {
   /** A site with gas: the plan against the equipment that stands today. */
   compared?: { today?: ProcurementFigures; plan?: ProcurementFigures; change?: ProcurementFigures; reason: string } | null;
 }
+/** The cost of a mix of contracts in the scenarios. `planned`: its cost at the expected prices; null with the reason when there is no such mix. */
+export interface ProcurementMix {
+  weight?: number | null; most?: number | null; offers: { offer: string; mw: number; start?: number | null; energyMwh?: number }[];
+  expected: number | null; cvar: number | null; best: number | null; worst: number | null; planned: number | null; reason: string;
+}
+export interface ProcurementRiskResult {
+  name: string; cvarLevel: number; drawn: number; stated: string[]; seed: number | null; blockHours: number | null; draws: string | null;
+  plan: ProcurementMix; mixes: ProcurementMix[]; scenarios: { scenario: string; cost: number }[];
+  offers: { offer: string; planned: number; expected: number; cvar: number; best: number; worst: number }[]; notes: string[];
+}
 export interface ProcurementPlanResult {
   definition: string; sites: ProcurementSiteResult[]; total: number; undiscounted?: number; hours: number; years: number; notes: string[];
+  /** Only with a risk row; runs before it have none. */
+  risk?: ProcurementRiskResult | null;
 }
 
 /** The capacity market of a run. MW; prices in currency per MW and year. */

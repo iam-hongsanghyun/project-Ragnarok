@@ -3,6 +3,7 @@
  * equipment and the total. Every figure is the server's (`result.procurement`).
  */
 import React from 'react';
+import { RiskCard } from './RiskCard';
 import type { ProcurementBillLine, ProcurementOfferResult, ProcurementFigures, ProcurementPlanResult, ProcurementProgramResult, ProcurementSiteResult, ProcurementTargetResult, ProcurementYearResult } from 'app/types';
 
 const num = (v: number | null): string => (v === null ? '-' : v.toLocaleString(undefined, { maximumSignificantDigits: 7 }));
@@ -301,11 +302,13 @@ function Site({ site: s, money, one }: { site: ProcurementSiteResult; money: str
   );
 }
 
-export function ProcurementCard({ data, currencySymbol }: { data: ProcurementPlanResult; currencySymbol: string }) {
+/** `withRisk`: also the risk, where it has no place of its own. */
+export function ProcurementCard({ data, currencySymbol, withRisk = true }: { data: ProcurementPlanResult; currencySymbol: string; withRisk?: boolean }) {
   return (
     <div className="result-table-card" data-tour="procurement-plan">
       {data.sites.map((s) => <Site key={s.site} site={s} money={currencySymbol} one={data.sites.length === 1} />)}
       {data.sites.length > 1 && <p><strong>All sites: {num(data.total)} {currencySymbol}</strong></p>}
+      {withRisk && data.risk && <><h4>Risk</h4><RiskCard risk={data.risk} currencySymbol={currencySymbol} /></>}
       {data.notes.map((n) => <p key={n} className="result-table-card__note" role="note">{n}</p>)}
       <p className="result-table-card__note">{data.definition}</p>
     </div>

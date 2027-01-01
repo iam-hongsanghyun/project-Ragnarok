@@ -12,6 +12,8 @@ export interface ProcurementTables {
   tariffs: Cells[];
   targets: Cells[];
   programs: Cells[];
+  risk: Cells[];
+  scenarios: Cells[];
   series: SeriesSummary[];
   tariffByHour: Record<string, TariffDay[]>;
   problems: string[];
@@ -54,6 +56,15 @@ const post = async <T>(path: string, body: object): Promise<T> => answer<T>(awai
 /** The stored tables. `check`: also as a run would read them. */
 export const getTables = async (check = false) =>
   answer<ProcurementTables>(await fetch(`${API_BASE}/api/procurement/tables?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}&check=${check}`));
+
+/** Cases side by side. `values` and `change` (from the first case) have one entry for each; null = the case does not have it. */
+export interface Comparison {
+  cases: { run: string; label: string }[];
+  currency: string;
+  rows: { part: string; site: string; year: number | null; item: string; unit: string; values: (number | null)[]; change: (number | null)[] }[];
+  notes: string[];
+}
+export const compareCases = async (runs: string[]) => answer<Comparison>(await fetch(`${API_BASE}/api/procurement/compare?runs=${runs.map(encodeURIComponent).join(',')}`));
 
 export const makeSite = (site: NewSite) => post<{ site: string; problems: string[] }>('site', site);
 export const addHeat = (heat: NewHeat) => post<{ problems: string[] }>('heat', heat);

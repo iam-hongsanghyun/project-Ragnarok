@@ -10,6 +10,7 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import React from 'react';
 import { TopTab, ViewPaneHeader, ViewPanel } from 'app/components/primitives';
 import type { TopTabItem } from 'app/components/primitives';
+import { RunPicker } from 'app/components/RunPicker';
 import { fetchReport, fetchReportPerspectives } from 'results/results/reporting/api';
 import { fetchReportRuns } from 'app/session/api/runs';
 import type { ReportDocumentPayload, ReportPerspective } from 'results/results/reporting/logic/types';
@@ -27,6 +28,9 @@ export function ReportingView() {
   const [runName, setRunName] = usePersistedState<string>('ui:reporting:run-name', '');
   const [perspective, setPerspective] = usePersistedState<string>('ui:reporting:perspective', '');
   const [layout, setLayout] = usePersistedState<ReportLayout>('ui:reporting:layout', 'document');
+  const [compare, setCompare] = usePersistedState<string[]>('ui:reporting:compare', []);
+  // Only the report of a purchase plan puts runs side by side; a run that was deleted is not asked for.
+  const beside = perspective === 'procurement' ? compare.filter((n) => n !== runName && runs.some((r) => r.name === n)).join('\n') : '';
   const [doc, setDoc] = React.useState<ReportDocumentPayload | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -53,7 +57,7 @@ export function ReportingView() {
 
   React.useEffect(() => {
     if (!runName || !perspective) return;
-    const key = `${runName}::${perspective}`;
+    const key = `${runName}::${perspective}::${beside}`;
     const cached = reportCache.get(key);
     if (cached) {
       setDoc(cached);
@@ -62,7 +66,7 @@ export function ReportingView() {
     let live = true;
     setBusy(true);
     setError(null);
-    fetchReport(runName, perspective)
+    fetchReport(runName, perspective, beside ? beside.split('\n') : [])
       .then((payload) => {
         if (!live) return;
         reportCache.set(key, payload);
@@ -71,7 +75,7 @@ export function ReportingView() {
       .catch((e) => { if (live) setError(e instanceof Error ? e.message : String(e)); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [runName, perspective]);
+  }, [runName, perspective, beside]);
 
   const tabs: TopTabItem<string>[] = perspectives.map((p) => ({ id: p.id, label: p.label }));
   const active = perspectives.find((p) => p.id === perspective);
@@ -101,6 +105,7 @@ export function ReportingView() {
               </option>
             ))}
           </select>
+          {perspective === 'procurement' && <RunPicker label="Compare with" runs={runs.filter((r) => r.name !== runName)} chosen={compare} onChange={setCompare} />}
           <div className="subnav" role="group" aria-label="Report layout">
             <button
               type="button"

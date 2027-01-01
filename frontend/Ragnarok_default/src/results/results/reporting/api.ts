@@ -20,9 +20,11 @@ export async function fetchReportPerspectives(): Promise<ReportPerspective[]> {
 export async function fetchReport(
   runName: string,
   perspective: string,
+  /** Runs to put beside this one, for the perspectives that compare. */
+  compare: string[] = [],
 ): Promise<ReportDocumentPayload> {
   const resp = await fetch(
-    `${API_BASE}/api/reports/${encodeURIComponent(runName)}/${encodeURIComponent(perspective)}`,
+    `${API_BASE}/api/reports/${encodeURIComponent(runName)}/${encodeURIComponent(perspective)}${compare.length ? `?compare=${compare.map(encodeURIComponent).join(',')}` : ''}`,
   );
   return asJson<ReportDocumentPayload>(resp);
 }

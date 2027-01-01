@@ -5,6 +5,7 @@ import { EquipmentSection } from './sections/Equipment';
 import { OffersSection } from './sections/Offers';
 import { ProgramsSection } from './sections/Programs';
 import { ResultSection } from './sections/Result';
+import { RiskSection } from './sections/Risk';
 import { SiteSection } from './sections/Site';
 import { TargetSection } from './sections/Target';
 import { TariffsSection } from './sections/Tariffs';
@@ -13,7 +14,7 @@ export const menu: FunctionMenu = {
   id: 'market/procurement',
   folder: 'market/procurement',
   label: 'Procurement',
-  hint: 'What one buyer should sign: its site, own equipment, offers, tariff, renewable target, programs and bill',
+  hint: 'What one buyer should sign: its site, own equipment, offers, tariff, renewable target, programs, bill and risk',
   icon: lineIcon(<path d="M4 8h12l-1 8.5H5ZM7.5 8V5.5a2.5 2.5 0 0 1 5 0V8M8 12h4" />),
   items: [
     { id: 'procurementSite', label: 'Site', render: (p) => <SiteSection {...p} /> },
@@ -22,6 +23,7 @@ export const menu: FunctionMenu = {
     { id: 'procurementTariffs', label: 'Tariffs', render: (p) => <TariffsSection {...p} /> },
     { id: 'procurementTarget', label: 'Target', render: (p) => <TargetSection {...p} /> },
     { id: 'procurementPrograms', label: 'Programs', render: (p) => <ProgramsSection {...p} /> },
+    { id: 'procurementRisk', label: 'Risk', render: (p) => <RiskSection {...p} /> },
     { id: 'procurementResult', label: 'Result', render: (p) => <ResultSection {...p} /> },
   ],
 };

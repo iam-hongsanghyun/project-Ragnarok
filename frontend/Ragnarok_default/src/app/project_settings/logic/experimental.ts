@@ -355,10 +355,10 @@ const DEFAULT_EXPERIMENTAL_CONFIG: ExperimentalConfig = {
     {
       id: 'procurement',
       function: 'market/procurement',
-      items: ['procurementSite', 'procurementEquipment', 'procurementOffers', 'procurementTariffs', 'procurementTarget', 'procurementPrograms', 'procurementResult'],
+      items: ['procurementSite', 'procurementEquipment', 'procurementOffers', 'procurementTariffs', 'procurementTarget', 'procurementPrograms', 'procurementRisk', 'procurementResult'],
       label: 'Procurement',
       reason: 'The purchase plan of a buyer is not yet user-confirmed.',
-      sheets: ['RAGNAROK_BuySites', 'RAGNAROK_BuyOffers', 'RAGNAROK_BuyTariffs', 'RAGNAROK_BuyTargets', 'RAGNAROK_BuyPrograms', 'RAGNAROK_BuySeries'],
+      sheets: ['RAGNAROK_BuySites', 'RAGNAROK_BuyOffers', 'RAGNAROK_BuyTariffs', 'RAGNAROK_BuyTargets', 'RAGNAROK_BuyPrograms', 'RAGNAROK_BuyRisk', 'RAGNAROK_BuyScenarios', 'RAGNAROK_BuySeries'],
       options: ['procurementConfig'],
       studies: ['procurement'],
     },

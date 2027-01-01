@@ -164,7 +164,7 @@ describe('the pages', () => {
 
   it('a certificate shows its own fields, and a changed kind clears what the new one does not use', () => {
     const fields = offerFields({ kind: 'certificate' });
-    expect([keys(fields.basics), keys(fields.price), keys(fields.volume)]).toEqual([['kind', 'seller', 'signed'], ['price'], ['max_mwh']]);
+    expect([keys(fields.basics), keys(fields.price), keys(fields.volume)]).toEqual([['kind', 'seller', 'signed', 'active'], ['price'], ['max_mwh']]);
     expect(setOffer({ offer: 'A', structure: 'fixed', price: '5', max_mw: '3', renewable: 'yes' }, 'kind', 'certificate')).toEqual({ offer: 'A', kind: 'certificate', price: '5' });
     expect(keys(offerFields({ energy: 'gas' }).basics)).not.toContain('renewable');
   });
