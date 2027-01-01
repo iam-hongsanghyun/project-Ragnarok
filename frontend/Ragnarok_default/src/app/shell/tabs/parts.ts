@@ -1,7 +1,7 @@
 /**
  * The groups of the menu bar in their order, and the parts of each. They are the folders of `src`: a group is a top folder, a part a folder in it, and
  * the functions are the folders below. A group without parts holds its functions directly. This file holds the order and the names of the groups and
- * parts and nothing else: each function states its entry itself, in the `menu.tsx` of its folder (`registry.ts` collects them).
+ * parts and nothing else: each function states its entry itself, in the `menu.tsx` of its folder, with its place in the part (`registry.ts` collects them).
  */
 export type GroupId = 'file' | 'model' | 'component' | 'market' | 'structure' | 'tools' | 'run' | 'results';
 /** The id of a part does not name its group: saved projects and external modules hold it. A group without parts is a part itself. */

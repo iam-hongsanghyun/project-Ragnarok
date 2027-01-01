@@ -6,6 +6,7 @@ import { forgeTool } from 'tools/forge/forgeTool';
 export const menu: FunctionMenu = {
   id: 'renewables/siting',
   folder: 'component/renewables/siting',
+  order: 10,
   label: 'Siting',
   hint: 'Add a renewable potential as plants; screen sites; weather profiles',
   icon: lineIcon(<>

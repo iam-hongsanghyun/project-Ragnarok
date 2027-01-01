@@ -1,5 +1,6 @@
 /** What a function of a part states about itself in the `menu.tsx` of its folder. */
 import type React from 'react';
+import type { Name } from 'app/register/register';
 import type { WorkspaceTab } from 'app/types';
 import type { PartId, RightPartId } from './parts';
 import type { SectionProps } from './sectionProps';
@@ -11,6 +12,8 @@ interface ItemBase {
   /** Never changes: links, tours, setting problems and saved projects name it. */
   id: string;
   label: string;
+  /** What of another function it draws with. Without that function it is not in the menus. */
+  needs?: Name;
 }
 /** A whole view, drawn by `App` while `tab` is the open tab. */
 export interface ViewItem extends ItemBase { tab: WorkspaceTab }
@@ -43,6 +46,8 @@ export interface FunctionMenu {
   id: FunctionId;
   /** Its folder below `src`, which is its place in the menu: `<group>/<part>/<function>`, or `<group>/<function>` without a part between. */
   folder: string;
+  /** Its place among the functions of its part, in the order of use. */
+  order: number;
   /** Name in the menu of the part. */
   label: string;
   /** One line on what it is for, shown under the name. */

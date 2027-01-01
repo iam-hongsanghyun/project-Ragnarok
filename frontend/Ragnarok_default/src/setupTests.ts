@@ -41,3 +41,12 @@ applyConfigBundle(
 applyStandardTypesBundle(
   standardTypesFixture as unknown as Parameters<typeof applyStandardTypesBundle>[0],
 );
+
+// What one function takes of another by name (app/register/register.ts): a test loads only the folders it asks for.
+import { setSource } from 'app/register/register';
+import FOLDERS from 'app/register/folders.json';
+
+setSource({
+  units: () => Object.keys(FOLDERS),
+  load: (unit) => (unit in FOLDERS ? require(`${(FOLDERS as Record<string, string>)[unit]}/offers`) : undefined),
+});

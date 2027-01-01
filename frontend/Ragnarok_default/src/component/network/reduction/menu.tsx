@@ -6,6 +6,7 @@ import { forgeTool } from 'tools/forge/forgeTool';
 export const menu: FunctionMenu = {
   id: 'network/reduction',
   folder: 'component/network/reduction',
+  order: 10,
   label: 'Reduction',
   hint: 'Cluster the network, or cut out a window or some buses',
   hintWithoutExperimental: 'Cluster the network',

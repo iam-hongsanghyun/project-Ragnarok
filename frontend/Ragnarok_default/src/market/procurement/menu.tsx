@@ -16,6 +16,7 @@ import { TariffsSection } from './sections/Tariffs';
 export const menu: FunctionMenu = {
   id: 'market/procurement',
   folder: 'market/procurement',
+  order: 10,
   label: 'Procurement',
   hint: 'What one buyer should sign: its site, own equipment, offers, tariff, renewable target, programs, bill and risk',
   icon: lineIcon(<path d="M4 8h12l-1 8.5H5ZM7.5 8V5.5a2.5 2.5 0 0 1 5 0V8M8 12h4" />),

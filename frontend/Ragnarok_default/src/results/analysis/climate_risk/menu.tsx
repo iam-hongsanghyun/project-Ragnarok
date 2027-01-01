@@ -5,6 +5,7 @@ import type { FunctionMenu } from 'app/shell/tabs/types';
 export const menu: FunctionMenu = {
   id: 'analysis/climate_risk',
   folder: 'results/analysis/climate_risk',
+  order: 60,
   label: 'Climate risk',
   hint: 'Climate exposure and physical risk of the plants',
   icon: lineIcon(<>

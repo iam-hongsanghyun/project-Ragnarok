@@ -9,6 +9,7 @@ import { EssSection } from './sections/Ess';
 export const menu: FunctionMenu = {
   id: 'analysis/company',
   folder: 'results/analysis/company',
+  order: 30,
   label: 'Company',
   hint: 'Decisions, owners, asset swap, business case of storage',
   hintWithoutExperimental: 'Decisions and owners',

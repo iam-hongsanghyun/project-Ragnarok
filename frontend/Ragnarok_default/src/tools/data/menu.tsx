@@ -5,6 +5,7 @@ import type { FunctionMenu } from 'app/shell/tabs/types';
 export const menu: FunctionMenu = {
   id: 'tools/data',
   folder: 'tools/data',
+  order: 10,
   label: 'Data',
   hint: 'Import external data',
   icon: lineIcon(<>

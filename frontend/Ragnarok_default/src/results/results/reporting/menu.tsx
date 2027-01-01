@@ -5,6 +5,7 @@ import type { FunctionMenu } from 'app/shell/tabs/types';
 export const menu: FunctionMenu = {
   id: 'results/reporting',
   folder: 'results/results/reporting',
+  order: 30,
   label: 'Reporting',
   hint: 'Perspective-based reports from stored runs',
   icon: lineIcon(<>

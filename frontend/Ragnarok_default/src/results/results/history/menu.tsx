@@ -5,6 +5,7 @@ import type { FunctionMenu } from 'app/shell/tabs/types';
 export const menu: FunctionMenu = {
   id: 'results/history',
   folder: 'results/results/history',
+  order: 10,
   label: 'History',
   hint: 'Stored runs and the edits of the model',
   icon: lineIcon(<>

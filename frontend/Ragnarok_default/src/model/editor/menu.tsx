@@ -6,6 +6,7 @@ import { forgeTool } from 'tools/forge/forgeTool';
 export const menu: FunctionMenu = {
   id: 'model/editor',
   folder: 'model/editor',
+  order: 30,
   label: 'Editor',
   hint: 'Edit every sheet of the model in tables, on the map and as a diagram; cost curves',
   icon: lineIcon(<>

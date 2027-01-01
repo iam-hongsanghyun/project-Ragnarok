@@ -5,6 +5,7 @@ import type { FunctionMenu } from 'app/shell/tabs/types';
 export const menu: FunctionMenu = {
   id: 'run/flow',
   folder: 'run/flow',
+  order: 30,
   label: 'Flow',
   hint: 'Graphical project process, layered scenario tree, yearly feedback loops, and Import / Export',
   icon: lineIcon(<>

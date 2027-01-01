@@ -6,6 +6,7 @@ import { forgeTool } from 'tools/forge/forgeTool';
 export const menu: FunctionMenu = {
   id: 'model/check',
   folder: 'model/check',
+  order: 20,
   label: 'Check',
   hint: 'Check the model and repair what a run would refuse',
   icon: lineIcon(<path d="M4 10.5l4 4 8-9" />),

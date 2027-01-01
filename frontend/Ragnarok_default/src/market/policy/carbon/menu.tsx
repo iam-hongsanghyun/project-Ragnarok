@@ -7,6 +7,7 @@ import { PollutantsSection } from './emissions/sections/Pollutants';
 export const menu: FunctionMenu = {
   id: 'policy/carbon',
   folder: 'market/policy/carbon',
+  order: 10,
   label: 'Carbon',
   hint: 'Carbon price and its schedule; SOx, NOx and dust',
   hintWithoutExperimental: 'Carbon price and its schedule',

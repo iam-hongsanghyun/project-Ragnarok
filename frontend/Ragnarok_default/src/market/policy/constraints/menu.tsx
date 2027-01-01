@@ -6,6 +6,7 @@ import { StandardConstraintsSection, AdvancedConstraintsSection } from './sectio
 export const menu: FunctionMenu = {
   id: 'policy/constraints',
   folder: 'market/policy/constraints',
+  order: 40,
   label: 'Constraints',
   hint: 'User constraints, the constraint language, and switches for constraints',
   hintWithoutExperimental: 'User constraints and the constraint language',

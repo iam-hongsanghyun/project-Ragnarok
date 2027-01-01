@@ -7,6 +7,7 @@ import { NetworkExpansion } from './sections/NetworkExpansion';
 export const menu: FunctionMenu = {
   id: 'network/expansion',
   folder: 'component/network/expansion',
+  order: 50,
   label: 'Expansion',
   hint: 'Which lines may grow and how much room is left, and a solve in rounds until the impedances fit',
   hintWithoutExperimental: 'Solve in rounds until the impedances of the lines fit their new size',

@@ -12,6 +12,7 @@ import { SessionsSection } from 'app/session/sections/Sessions';
 export const menu: FunctionMenu = {
   id: 'settings',
   folder: 'settings',
+  order: 10,
   label: 'Settings',
   hint: 'Settings of the app: project defaults, limits, thresholds, keys, sessions',
   icon: lineIcon(<>

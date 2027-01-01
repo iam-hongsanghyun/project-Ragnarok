@@ -8,6 +8,7 @@ import { ContingencySection } from './sections/Contingency';
 export const menu: FunctionMenu = {
   id: 'network/security',
   folder: 'component/network/security',
+  order: 30,
   label: 'Security',
   hint: 'Power flow, N-1 outages of lines, security-constrained dispatch',
   icon: lineIcon(<path d="M10 3l6 2.5v4.5c0 3.5-2.5 6-6 7-3.5-1-6-3.5-6-7V5.5Z" />),

@@ -7,6 +7,7 @@ import { BiddingSection } from './sections/Bidding';
 export const menu: FunctionMenu = {
   id: 'analysis/bidding',
   folder: 'results/analysis/bidding',
+  order: 40,
   label: 'Bidding',
   hint: 'One owner as a price-taker, or with market power',
   hintWithoutExperimental: 'One owner as a price-taker',

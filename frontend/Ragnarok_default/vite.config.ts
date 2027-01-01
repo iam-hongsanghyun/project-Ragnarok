@@ -2,6 +2,7 @@ import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { writeRegister } from './scripts/generate-register.mjs';
 
 /** Collect REACT_APP_* environment variables baked into the client bundle. */
 function collectClientEnv(): Record<string, string> {
@@ -17,7 +18,8 @@ function collectClientEnv(): Record<string, string> {
 export default defineConfig(() => {
   const clientEnv = collectClientEnv();
   return {
-    plugins: [react(), tsconfigPaths()],
+    // The register of the functions is written from the folders before anything reads it.
+    plugins: [{ name: 'screen-register', buildStart: () => { writeRegister(); } }, react(), tsconfigPaths()],
     envPrefix: ['VITE_', 'REACT_APP_'],
     resolve: {
       alias: {

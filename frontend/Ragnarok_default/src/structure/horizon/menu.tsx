@@ -15,6 +15,7 @@ import { MgaSection } from './sections/Mga';
 export const menu: FunctionMenu = {
   id: 'structure/horizon',
   folder: 'structure/horizon',
+  order: 10,
   label: 'Horizon',
   hint: 'Window, multi-year planning, rolling horizon, uncertainty, near-optimal',
   icon: lineIcon(<path d="M3 13h14M5.5 13a4.5 4.5 0 0 1 9 0M10 4.5v2M4 7l1.4 1.4M16 7l-1.4 1.4M3 16h14" />),

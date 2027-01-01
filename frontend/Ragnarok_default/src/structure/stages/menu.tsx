@@ -5,6 +5,7 @@ import type { FunctionMenu } from 'app/shell/tabs/types';
 export const menu: FunctionMenu = {
   id: 'structure/stages',
   folder: 'structure/stages',
+  order: 20,
   label: 'Stages',
   hint: 'The chain of plans a rolling run follows, and the actor market',
   icon: lineIcon(<>

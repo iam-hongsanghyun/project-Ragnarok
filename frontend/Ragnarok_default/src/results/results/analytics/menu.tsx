@@ -5,6 +5,7 @@ import type { FunctionMenu } from 'app/shell/tabs/types';
 export const menu: FunctionMenu = {
   id: 'results/analytics',
   folder: 'results/results/analytics',
+  order: 20,
   label: 'Analytics',
   hint: 'Results dashboard, validation and comparison',
   icon: lineIcon(<>

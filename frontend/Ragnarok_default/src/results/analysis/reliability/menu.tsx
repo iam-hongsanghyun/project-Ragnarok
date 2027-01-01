@@ -9,6 +9,7 @@ import { ConvergenceSection } from './sections/Convergence';
 export const menu: FunctionMenu = {
   id: 'analysis/reliability',
   folder: 'results/analysis/reliability',
+  order: 10,
   label: 'Reliability',
   hint: 'Outage Monte Carlo, capacity credit, convergence',
   icon: lineIcon(<path d="M3 11h3l2-5 3.5 9 2-4H17" />),
