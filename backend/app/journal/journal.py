@@ -967,6 +967,8 @@ def revert_to(session_id: str, to_version: int) -> dict[str, Any]:
     """Undo every entry newer than ``to_version`` (newest first)."""
     with _lock(session_id):
         entries = _read_entries(session_id)
+        if to_version > (now := current_version(session_id)) or to_version < 0:
+            raise ValueError(f"there is no version {to_version}: the versions go from 0 to {now}.")
         pending = [e for e in entries if e["id"] > to_version]
         if not pending:
             return {"version": current_version(session_id), "undone": []}

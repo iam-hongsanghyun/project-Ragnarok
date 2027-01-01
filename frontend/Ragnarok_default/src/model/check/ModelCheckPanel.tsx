@@ -60,7 +60,8 @@ export function ModelCheckPanel({
       <div className="model-check-panel" role="status"><p className="sg-setting-hint">Model check unavailable: {error}</p></div>
     );
   }
-  if (findings.length === 0) return null;
+  const errors = result?.errors ?? [];
+  if (findings.length === 0 && errors.length === 0) return null;
 
   return (
     <div className="model-check-panel" data-tour="model-check" role="region" aria-label="Model check">
@@ -70,6 +71,9 @@ export function ModelCheckPanel({
         <button type="button" className="tb-btn" disabled={busy} onClick={() => void check()}>Check again</button>
       </div>
       <ul className="model-check-panel__list">
+        {errors.map((message) => (
+          <li key={message} className="model-check-finding model-check-finding--warn"><b>Error</b> — {message}</li>
+        ))}
         {findings.map((f) => (
           <li key={f.code} className={`model-check-finding model-check-finding--${f.level}`}>
             <div><b>{f.level === 'warn' ? 'Warning' : 'Note'}</b> — {f.message}</div>

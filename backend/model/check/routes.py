@@ -62,7 +62,11 @@ def model_check_case(payload: RunPayload) -> dict[str, Any]:
     model = resolved.model
     if not isinstance(model, dict):
         raise HTTPException(status_code=400, detail="The model to check is not a workbook of sheets.")
-    return check_model(model, resolved.scenario, resolved.options)
+    report = check_model(model, resolved.scenario, resolved.options)
+    errors = validate_case(payload)["errors"]
+    if errors:
+        report["verdict"] = f"A run is refused for {len(errors)} thing(s), named in errors." + (f" {report['verdict']}" if report["warnCount"] else "")
+    return {**report, "errors": errors}
 
 
 repair_router = APIRouter(tags=["forge-build"])
