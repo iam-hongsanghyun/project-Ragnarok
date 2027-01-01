@@ -16,7 +16,7 @@ from backend.app.outages.outage_rates import (
     unit_outage_rates,
 )
 
-is_on = use("utils.is_on")
+yes_no = use("utils.yes_no")
 
 RANDOM = (RATE_COLUMN, REPAIR_COLUMN, SIZE_COLUMN, *PARTIAL_COLUMNS)
 PLANNED = ("maintainable", "maintenance_duration", "maintenance_events", "maintenance_pu", "maintenance_source")
@@ -108,7 +108,7 @@ def write(model: dict[str, Any], key: str, rows: list[dict[str, Any]]) -> dict[s
         can = _can(at[0], parts.fails(assets, at[0], mine[at]))
         if none := [c for c in values if c not in can]:
             raise ValueError(f"{' '.join(at)}: {', '.join(none)} cannot be set here. " + (f"It has: {', '.join(can)}." if can else "It has no outages and no maintenance."))
-        changed.setdefault(at, {}).update({c: _planned(at, c, v) if c in PLANNED else v for c, v in values.items()})
+        changed.setdefault(at, {}).update({c: planned(at, c, v) if c in PLANNED else v for c, v in values.items()})
     sheets = {
         sheet: [{**r, **changed.get((sheet, str(r.get("name"))), {})} if isinstance(r, dict) else r for r in model.get(sheet) or []]
         for sheet in dict.fromkeys(s for s, _ in changed)
@@ -126,12 +126,12 @@ def write(model: dict[str, Any], key: str, rows: list[dict[str, Any]]) -> dict[s
     return sheets
 
 
-def _planned(at: parts.Key, column: str, value: Any) -> Any:
+def planned(at: parts.Key, column: str, value: Any) -> Any:
     """A maintenance cell, checked."""
     if ms.blank(value):
         return None
     if column == "maintainable":
-        return is_on(value)
+        return yes_no(value, f"{' '.join(at)}: {column}")
     if column == "maintenance_source":
         if str(value).strip().lower() not in SOURCES:
             raise ValueError(f"{' '.join(at)}: {column} must be one of {', '.join(SOURCES)}, got {value!r}.")

@@ -32,3 +32,13 @@ def relax_maintenance(model: dict[str, Any]) -> tuple[dict[str, Any], list[dict[
             new_rows.append(row)
         out[sheet] = new_rows
     return out, changed
+
+
+def maintenance_under_force_lp(names: list[str]) -> str:
+    """Why a Force-LP run with maintainable units is refused, and the ways out."""
+    return (
+        "Force-LP cannot relax scheduled maintenance: PyPSA has no switch for the maintainable binaries "
+        f"({', '.join(names[:4])}{'...' if len(names) > 4 else ''}). Give them fixed dates (Chain -> Place maintenance), or run the visible workbook step "
+        "'Relax maintenance' (Forge -> Operations; POST /api/model/relax-maintenance) to write maintainable = False, "
+        "or turn Force-LP off."
+    )

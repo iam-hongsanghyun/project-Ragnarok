@@ -188,6 +188,10 @@ async def set_piecewise_curve(
         return {"error": f"breakpoints must be [{{x, y}}, ...] or [[x, y], ...]: {exc}"}
     if fit is not None:
         return await _set_quadratic(spec["list_name"], targets, pts, confirm)
+    there = await get_client().component_names(spec["list_name"])
+    absent = [t for t in targets if t not in there]
+    if absent:
+        return {"error": f"The sheet {spec['list_name']} has no row {', '.join(map(repr, absent))}: a curve belongs to a component of the model."}
     curves = {
         target: [{"name": target, "breakpoint": i, spec["x"]: x, attribute: y} for i, (x, y) in enumerate(sorted(pts))]
         for target in targets

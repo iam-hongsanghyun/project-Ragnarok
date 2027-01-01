@@ -66,11 +66,11 @@ def temporal_cluster(
             reduced = network.cluster.temporal.resample(offset, **kwargs)
         elif method == "downsample":
             if not stride or int(stride) < 2:
-                raise HTTPException(status_code=400, detail="The stride (stride, 2 or more: every n-th snapshot is kept) is not given. Enter it in Model > Time > Temporal clustering.")
+                raise HTTPException(status_code=400, detail=f"The stride (stride, 2 or more: every n-th snapshot is kept) is {'not given' if stride is None else f'{stride}, which keeps them all or none'}. Enter it in Model > Time > Temporal clustering.")
             reduced = network.cluster.temporal.downsample(int(stride))
         else:
             if not num_segments or int(num_segments) < 1:
-                raise HTTPException(status_code=400, detail="The number of segments (numSegments, 1 or more) is not given. Enter it in Model > Time > Temporal clustering.")
+                raise HTTPException(status_code=400, detail=f"The number of segments (numSegments, 1 or more) is {'not given' if num_segments is None else num_segments}. Enter it in Model > Time > Temporal clustering.")
             if not has_tsam():
                 raise HTTPException(
                     status_code=400,
