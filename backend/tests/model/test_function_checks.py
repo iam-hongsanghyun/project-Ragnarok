@@ -383,7 +383,7 @@ def test_2_the_check_of_a_model_says_what_a_submission_says(desk: Desk) -> None:
 @pytest.mark.parametrize("template", ["ccgt", "heat_pump"])
 def test_5_the_discount_rate_of_settings_reaches_a_conversion(desk: Desk, template: str) -> None:
     """The row takes the rate of Settings, and one that is stated goes before it."""
-    body = {"templateId": template, "anchorBus": "b", "extendable": True, "values": {"capitalCost": 1000, "lifetime": 10, "fuelCost": 20}}
+    body = {"templateId": template, "anchorBus": "b", "extendable": True, "values": {"capitalCost": 1000, "lifetime": 10, **({"fuelCost": 20} if template == "ccgt" else {})}}
     for rate in (0.03, 0.09):
         desk.store(_heat(), {"discountRate": rate})
         assert desk.post("/api/build/conversion", **body, apply=True).status_code == 200

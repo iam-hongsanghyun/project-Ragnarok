@@ -97,7 +97,8 @@ def value_refusal(field: str, label: str, value: Any, fault: str) -> str:
     from .inputs import input_at
 
     about = input_at(field.removeprefix("options."))
-    what, where = (about.what, about.where) if about else (label, label)
+    name = field if field.startswith("scenario.") else label
+    what, where = (about.what, about.where) if about else (name, name)
     return f"{what} is {value!r}, which {fault}. Correct it in {where}."
 
 
@@ -118,15 +119,15 @@ def stated(root: str, at: dict[str, Any], below: str = "", rows: list[dict[str, 
             yield row, label, value
 
 
-def _problems(root: str, at: dict[str, Any], below: str = "") -> list[str]:
-    """What is wrong with the words, the numbers and the switches in ``at`` (see :func:`stated`)."""
+def _problems(root: str, at: dict[str, Any], below: str = "", words_only: bool = False) -> list[str]:
+    """What is wrong with the words and, unless ``words_only``, the numbers and the switches in ``at`` (see :func:`stated`)."""
     out = []
     for row, label, value in stated(root, at, below):
         field, allowed = row["path"], row.get("allowed")
         if field in ELSEWHERE:
             continue
         if not allowed:
-            if fault := _value_fault(str(row.get("type")), value) or _range_fault(row, value):
+            if not words_only and (fault := _value_fault(str(row.get("type")), value) or _range_fault(row, value)):
                 out.append(value_refusal(field, label, value, fault))
             continue
         word = str(value).strip().lower() if field in ANY_CASE else str(value)
@@ -135,10 +136,10 @@ def _problems(root: str, at: dict[str, Any], below: str = "") -> list[str]:
     return out
 
 
-def unknown_choices(options: dict[str, Any] | None, scenario: dict[str, Any] | None = None) -> list[str]:
+def unknown_choices(options: dict[str, Any] | None, scenario: dict[str, Any] | None = None, words_only: bool = False) -> list[str]:
     """One sentence for each word in a run's options and scenario that is none of the allowed ones, and for each value that cannot be read or used as
-    stated; a block that is switched off is not read."""
-    return [*_problems("options", options or {}), *_problems("scenario", scenario or {})]
+    stated (``words_only``: for each word alone); a block that is switched off is not read."""
+    return [*_problems("options", options or {}, words_only=words_only), *_problems("scenario", scenario or {}, words_only=words_only)]
 
 
 def unknown_in(block: str, cfg: dict[str, Any]) -> list[str]:

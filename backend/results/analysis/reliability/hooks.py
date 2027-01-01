@@ -81,14 +81,20 @@ def refuse_unknown_carriers(model: dict[str, Any], options: dict[str, Any]) -> N
 
 
 def _guard_study_inputs(ctx: mh.RunContext) -> None:
-    """A study that is switched on and lacks a value only the user can give is refused before the solve."""
-    try:
-        for block in ("outageMcConfig", "convergenceConfig", "correlatedSamplingConfig"):
-            if (cfg := ctx.options.get(block) or {}).get("enabled"):
+    """A study that is switched on and lacks a value only the user can give is refused before the solve, with all that is wrong."""
+    faults = []
+    for block in ("outageMcConfig", "convergenceConfig", "correlatedSamplingConfig"):
+        if (cfg := ctx.options.get(block) or {}).get("enabled"):
+            try:
                 required_inputs.check(block, cfg)
+            except ValueError as exc:
+                faults.append(str(exc))
+    try:
         refuse_unknown_carriers(ctx.model or {}, ctx.options)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        faults.append(str(exc))
+    if faults:
+        raise HTTPException(status_code=400, detail=" ".join(dict.fromkeys(faults)))
 
 
 mh.register("option_choices", "reliability", lambda: OPTIONS, module=MODULE)  # the worker, which has no queue, knows the fields too

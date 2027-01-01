@@ -167,11 +167,13 @@ def _refuse_invalid_model(payload: RunPayload) -> None:
     broken (duplicate names, dangling bus references, …) solved into wrong
     results instead of stopping.
     """
-    if unknown := unknown_choices(payload.options, payload.scenario):
+    if unknown := unknown_choices(payload.options, payload.scenario, words_only=True):
         raise HTTPException(status_code=400, detail="The run was not started: " + " ".join(unknown))
     if experimental := experimental_problem(payload.model, payload.options):
         raise HTTPException(status_code=400, detail="The run was not started: " + experimental)
-    report = validate_model(payload)
+    # With a number that cannot be read, the model alone is looked at; the checks below name the number with every other fault.
+    unread = unknown_choices(payload.options, payload.scenario)
+    report = validate_model(payload.model_copy(update={"options": {}}) if unread else payload)
     errors = [] if report.get("valid", True) else [str(e) for e in report.get("errors") or []]
     # WA4: the browser-only pre-run guards (empty window, DSL syntax, unresolved
     # carrier constraint), so a run from MCP/a script is stopped for the same reasons.

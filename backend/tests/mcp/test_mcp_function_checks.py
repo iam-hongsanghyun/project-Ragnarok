@@ -102,7 +102,7 @@ MISSING: dict[str, tuple[str, dict[str, Any], Callable[[], Rows], tuple[str, ...
     "summer months": ("apply_seasonal_rating", {"ratings": SEASON["ratings"]}, network.two_buses, ("summerMonths", "Network > Line rating")),
     "warm start hours": ("add_plant", {"type": "ccgt", "spec": {
         "plantId": "p", "bus": "b", "pNom": 100, "gasPrice": 20, "committable": True, "startCostHot": 5, "startCostWarm": 9}}, one_day, ("startWarmAfterHours",)),
-    "products of a chain": ("build_p2x_chain", {"spec": {**{k: v for k, v in demand.CHAIN.items() if k != "products"}, "bus": "b"}}, one_day, ("products",)),
+    "products of a chain": ("build_p2x_chain", {"spec": {k: v for k, v in demand.CHAIN.items() if k != "products"}}, one_day, ("products",)),
 }
 
 

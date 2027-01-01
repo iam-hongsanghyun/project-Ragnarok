@@ -237,7 +237,7 @@ def test_a_product_that_cannot_be_held_as_written_stops_the_run() -> None:
     for bad, text in [
         ([{"direction": "up"}], "give it a name"), ([_down(5), _down(6)], "another product has this name"), ([{"name": "Reserve", "direction": "up", "requirementMw": 1}], "has this name"),
         ([_down(5, direction="sideways")], "direction is 'sideways', which is not one of up, down"), ([_down(5, size=4)], "unknown field(s) size"), ([_down(0)], "requirementMw > 0"), ([_down(5, providers="gas")], "providers is 'gas', which is not one of all, thermal"),
-        ([_down(5, requirementType="fraction")], "(fraction)"), ([_down(5, responseMinutes=0)], "responseMinutes must be > 0"), ([_down(5, windError="much")], "windError is 'much', which is not a number"),
+        ([_down(5, requirementType="fraction")], "(fraction)"), ([_down(5, responseMinutes=0)], "responseMinutes must be > 0"), ([_down(5, windError="much")], "windError is 'much', which is no number"),
         ([_down(5, spinning=True)], "minStableLoad"), ("x", "list of products"), ([_down(5, providerSelector="carrier=none")], "down: no generator"),
     ]:
         with pytest.raises(HTTPException) as stopped:

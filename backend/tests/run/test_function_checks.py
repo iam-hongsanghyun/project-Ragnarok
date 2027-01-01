@@ -382,7 +382,7 @@ def _refused(desk: Desk, options: dict[str, Any], *words: str) -> None:
 
 def test_2_a_text_for_a_number_is_refused(desk: Desk) -> None:
     desk.store(one_day())
-    _refused(desk, {"rollingConfig": {"enabled": True, "horizonHours": 12, "overlapHours": "abc"}}, "overlapHours", "'abc'", "not a number")
+    _refused(desk, {"rollingConfig": {"enabled": True, "horizonHours": 12, "overlapHours": "abc"}}, "overlapHours", "'abc'", "no number")
 
 
 def test_2_an_option_that_does_not_exist_is_refused(desk: Desk) -> None:
