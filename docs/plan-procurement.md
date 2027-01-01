@@ -1,6 +1,6 @@
 # Plan: procurement, one module for the buyer of energy
 
-Status: **step 0 done** (2027-01-01). The module itself (steps 1 to 7) is designed, not started.
+Status: **steps 0 and 1 done** (2027-01-01). Steps 2 to 7 are designed, not started. What step 1 has, and where it differs from the design: [6.1](#61-step-1-as-built).
 
 The module answers one question for a company, a plant, a campus or a public body that buys energy:
 
@@ -319,7 +319,7 @@ Screen, in the order of use: **Site** · **DER** (opens the existing builders) �
 
 "The price at which each would be taken" comes from the reduced cost where the problem is linear. With binaries there is none, and the field stays empty with the reason.
 
-MCP with each step: read, set and delete rows of the three tables; make a site; check; result. `submit_solve` runs it. `optimize_procurement` keeps its name and moves to the new inputs in step 5.
+MCP with each step: read, set and delete rows of the three tables; make a site; check; result. `submit_solve` runs it. `optimize_procurement` (screen: Hedging mix, before "Procurement strategy") keeps its name and moves to the new inputs in step 5.
 
 ## 6. Steps
 
@@ -328,7 +328,7 @@ Each step is usable on its own, with screen, MCP, manual and tests. Tests: one b
 | Step | Content | Done when |
 |---|---|---|
 | 0 (done 2027-01-01) | correct the scenarios of today's function | the example in part 1 gives 20 in every scenario |
-| 1 | site, DER (solar, battery, and what the existing builders make on a site bus), offers for one year, market price, energy and fixed part of a tariff, experimental entry | each of these parts runs alone, without the tables of the others; the cheaper of two offers is taken up to its most; the bill equals the sum by hand |
+| 1 (done 2027-01-01) | site, DER (solar, battery, and what the existing builders make on a site bus), offers for one year, market price, energy and fixed part of a tariff, experimental entry | each of these parts runs alone, without the tables of the others; the cheaper of two offers is taken up to its most; the bill equals the sum by hand |
 | 2 | demand charge, tiers, choice between tariffs and between terms | a battery lowers the peak only if the charge is above its cost; one row of a group is signed |
 | 3 | renewable target, certificates, heat and gas, programs that pay DER | a target by the hour costs at least as much as by the year; a heat pump is chosen on the right side of the break-even price |
 | 4 | several years: start, term, indexation, investment | a 10-year contract ends after 10 years; the present value equals the sum by hand |
@@ -337,6 +337,20 @@ Each step is usable on its own, with screen, MCP, manual and tests. Tests: one b
 | 7 | PPA from a place: Siting sends places, the plan goes back to the map | of two places with the same energy the one that fits the load is signed; the break-even price equals the sum by hand |
 
 Steps 0 to 2 are already useful for a tender. Step 3 depends on 1, step 4 on 2, step 5 on 4, step 7 on 1 (better after 4, for the terms).
+
+### 6.1 Step 1 as built
+
+Code: `backend/market/procurement/`, screen `src/market/procurement/` (Market → Procurement), MCP `backend/mcp/tools/market/procurement.py`, tests `backend/tests/market/procurement/`, experimental entry
+`procurement`. Equations: [ALGORITHM.md](./ALGORITHM.md#procurement-of-a-site). Tables: `RAGNAROK_BuySites`, `RAGNAROK_BuyOffers`, `RAGNAROK_BuyTariffs`, `RAGNAROK_BuySeries` ([project-file.md](./project-file.md)).
+
+- The site has a table of its own, `RAGNAROK_BuySites`: name, buses, market price (a number, a series, or a bus of a stored run) and the price of sold surplus.
+- Offers have no `certificate`, no group, no start or term, no indexation and no `place`. Tariffs have the parts `energy` and `fixed`, and one tariff for each site. An entered value of a later step is
+  refused by name in the dry run and in the run.
+- `excess_share` blank = nothing is paid for output the site does not use. The design asked for it wherever a surplus is possible; that needs a solve to know.
+- The market price is a price for index, floor, cap, collar and settled offers and for resale. Buying at it is an index offer, as in 3.2.
+- "The price at which an offer would be taken" is worked out from the prices by hour of the run, not from the reduced cost: take-or-pay and resale are then part of it. With whole numbers it is empty, with the reason.
+- A run of a site is refused together with investment periods, a rolling horizon, N-1, power flow, contingency analysis, operating reserve, the capacity market and the stages of a chain.
+- The screen has no page Target or Run: there is nothing to enter there in step 1, and a run starts with the run button like any other.
 
 ## 7. Limits
 

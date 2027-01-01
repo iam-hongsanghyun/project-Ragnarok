@@ -751,6 +751,33 @@ The investment of the past is not in the cost. The answer is for the modelled pe
 The payment goes from consumers to units, so it is not in the system cost. The card **Capacity market** shows the price, the credited MW and the income of each unit; the company statement has a
 line for it. The numbers have no starting value: a run asks for them.
 
+#### Procurement (Experimental)
+
+*Market → Procurement*. For a buyer of electricity: which offers to sign and how much, under the tariff, with own equipment, so that the cost is least. Every part is there when it has rows. Solar alone, a tariff with a
+battery, or offers alone can each be run.
+
+1. **Site**: *Add site* makes a bus and a load (the same every hour, the energy of a year with a shape, or values hour by hour), or takes buses of the model. Set **A run solves** to *The site*. The market price is
+   needed by index, floor, cap, collar and settled offers only.
+2. **DER**: own equipment behind the meter. The buttons open the usual builders with the bus of the site filled in. Where the size may change (`p_nom_extendable`), the run chooses it.
+3. **Offers**: *Basics* (kind, seller, in force already), *Price* (the structure and only the prices it uses) and *Volume* (most and least MW, lots, output by hour, take-or-pay, surplus).
+4. **Tariffs**: lines with a price for months, days and hours. Lines that hold in the same hour add up. The table below shows the sum by hour; "none" is an hour without a price. The fixed part is paid by the month.
+5. Save each page, start a run as usual, and read **Result** or the card in Results → Analytics: the plan (offers not taken show the price at which they would be), the bill by line, the own equipment and the total.
+
+A missing or wrong value is named on the page, by *Check what a run would use*, in the dry run and in the run. Amounts are for the hours the run stands for: a run of one day shows the cost of one day. The demand charge is not
+available yet, so the value of a battery is understated. Market prices are taken as given. *Results → Analysis → Contracts → Hedging mix* is another tool: it mixes contracts against price risk on one price series.
+
+*시장 → 조달 (Market → Procurement, 실험 기능)*. 전력을 사는 쪽의 도구입니다. 요금제와 자체 설비가 있을 때 어떤 제안을 얼마나 계약해야 비용이 가장 적은지 구합니다. 각 부분은 행이 있을 때만 들어갑니다. 태양광만, 요금제와
+배터리만, 제안만 넣고도 실행할 수 있습니다.
+
+1. **Site**: *Add site*로 모선과 부하를 만들거나(매시간 같은 값, 연간 사용량과 형태, 시간별 값) 모델의 모선을 고릅니다. **A run solves**를 *The site*로 둡니다. 시장가격은 index, floor, cap, collar, settled 제안에만 필요합니다.
+2. **DER**: 계량기 뒤의 자체 설비입니다. 버튼을 누르면 기존 작성 화면이 사업장 모선이 채워진 채로 열립니다. 크기가 바뀔 수 있으면(`p_nom_extendable`) 실행이 크기를 정합니다.
+3. **Offers**: *Basics*(종류, 판매자, 이미 발효된 계약), *Price*(구조와 그 구조가 쓰는 가격만), *Volume*(최대·최소 MW, 단위 물량, 시간별 출력, 의무인수, 잉여).
+4. **Tariffs**: 월, 요일, 시간별 단가를 줄로 넣습니다. 같은 시간에 걸리는 줄은 더해집니다. 아래 표가 시간별 합계를 보이며, "none"은 단가가 없는 시간입니다. 고정요금은 월 단위로 냅니다.
+5. 화면마다 저장하고 평소처럼 실행한 뒤 **Result** 또는 Results → Analytics의 카드를 봅니다. 구매 계획(계약하지 않은 제안은 계약하게 되는 가격), 항목별 요금, 자체 설비, 합계가 나옵니다.
+
+빠지거나 틀린 값은 해당 화면, *Check what a run would use*, 시험 실행, 실행에서 이름으로 알려 줍니다. 금액은 실행이 대표하는 시간의 값입니다. 하루를 실행하면 하루 비용입니다. 기본요금(최대수요 요금)은 아직 없어서 배터리의 가치가 실제보다 작게
+나옵니다. 시장가격은 주어진 값으로 봅니다. *Results → Analysis → Contracts → Hedging mix*는 다른 도구로, 가격 시계열 하나에서 가격 위험에 대비한 계약 조합을 구합니다.
+
 #### Carbon price
 
 Applies an economy-wide carbon cost to all generators: price × the carrier's

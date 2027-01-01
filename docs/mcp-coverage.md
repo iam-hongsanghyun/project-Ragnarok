@@ -82,7 +82,8 @@ A new button that works only in the browser is not seen by a test.
 | Market simulation: grid finance, tariffs that follow cost, refunds | Market: Contracts | `/api/market/tariffs`, `/api/market/tariffs/plan` | `list_market_tariffs`, `set_market_tariff`, `remove_market_tariff` | not called on a server; tested with a stand-in client |
 | Market simulation: the offers of a day as a game | Structure: Stages (Actor market) | `/api/market/games`, `/api/market/games/{game}` | `check_market_game`, `set_market_game_settings`, `start_market_game`, `get_market_game`, `stop_market_game`, `continue_market_game`, `delete_market_game` | not called on a server; tested with a stand-in client |
 | Auction inputs (offers, blocks, limits, reserves) | Market: Rules | `/api/market/auction-inputs` | `get_auction_inputs`, `set_auction_inputs` | all 2 |
-| Procurement, value of flexible demand | Analysis: Contracts; Demand: Flexible demand | `/api/procurement/flexibility`, `/api/procurement/optimize`, `/api/runs/{name}` | `optimize_procurement`, `value_flexible_demand` | all 2 |
+| Procurement of a site: site, offers, tariffs, series, check, result | Market: Procurement | `/api/procurement/tables`, `/api/procurement/site`, `/api/procurement/rows`, `/api/procurement/series` | `get_procurement`, `make_procurement_site`, `set_procurement_rows`, `set_procurement_series`; `submit_solve`; `get_study_result(study='procurement')` | all 4 |
+| Hedging mix, value of flexible demand | Analysis: Contracts; Demand: Flexible demand | `/api/procurement/flexibility`, `/api/procurement/optimize`, `/api/runs/{name}` | `optimize_procurement`, `value_flexible_demand` | all 2 |
 | Market simulation: finance of candidate projects, policies side by side | Structure: Stages (Actor market) | `/api/market/project-finance`, `/api/market/project-finance/compare`, `/api/market/project-finance/formulas` | `get_project_finance`, `compare_project_policies`, `get_finance_formulas` | all 3 |
 | Market simulation: one day of dispatch and its price | Structure: Stages (Actor market) | `/api/market/dispatch` | `try_market_day` | all 1 |
 | Market simulation: price expected from costs, without a daily market | Structure: Stages (Actor market) | `/api/market/price-outlook` | `get_price_outlook` | not called on a server; tested with the example |
@@ -133,7 +134,7 @@ A new button that works only in the browser is not seen by a test.
 | EV fleets as entered | `get_ev_fleets` (`config`) |
 | Growth limit off again | `set_carrier_growth_limit(clear)` |
 | Clustering: conflicting values | `cluster_network_hac(resolve_conflicts, conflict_strategy)` |
-| Procurement without a run | `optimize_procurement(reference_price)` |
+| Hedging mix without a run | `optimize_procurement(reference_price)` |
 | Physical risk: another climate or year for one run | `physical_risk_run(climate, horizon_year)` |
 
 ### Faults fixed

@@ -1445,6 +1445,62 @@ Checked by hand (100 h, $y$ = 100/8760; load 100 MW, 150 MW in 10 h; `base` 100 
 load needs it. With a fixed cost of 5,000 in the run 50 MW stay, with 10,000 none. A requirement of 130 MW then brings back 30 MW, at a price of 10,000 − 9,500 = 500 for the run; one of
 165 MW brings back 65 MW, and the price is the whole fixed cost, because its last MW never runs.
 
+## Procurement of a site
+
+Code: `backend/market/procurement/` (`terms.py` prices, `solve.py` the problem, `bill.py` the result). Run option: `procurementConfig.enabled`. Tables: `RAGNAROK_BuySites`, `RAGNAROK_BuyOffers`,
+`RAGNAROK_BuyTariffs`, `RAGNAROK_BuySeries`. Tests: `backend/tests/market/procurement/`. The run takes the buses of the site out of the model and solves them alone; the rest of the model is not in it.
+
+**Price of an offer**, by its structure:
+
+$$ P_t = \pi_t + h(\pi_t) + b, \qquad P_t = \pi_t + m \;(\text{index}), \qquad \tau_t = \sum_{l:\, t \in l} \tau_l $$
+
+```
+P = pi + h(pi) + b;   index: P = pi + m;   tau = sum of the prices of the tariff lines that hold in the hour
+```
+
+$h$ is the payment to the seller in a power purchase agreement (`results/analysis/contracts/ppa.py`): fixed $K - \pi$, floor $\max(K - \pi, 0)$, cap $-\max(\pi - C, 0)$, collar both. So fixed gives $K$, floor
+$\max(\pi, K)$, cap $\min(\pi, C)$. $b$: premium, $m$: margin [currency/MWh]. A settled offer delivers nothing; the buyer pays $h(\pi) + b$ for each MWh of its profile.
+
+**Problem** (added to the PyPSA model of the site, whose own equipment keeps its costs and limits):
+
+$$ \min \sum_t w_t \Big( \tau_t i_t + \sum_k \big[(P_{k,t} + c_k)\, q_{k,t} + (P_{k,t} - \epsilon_k \pi_t)\, s_{k,t}\big] - \pi^x_t e_t \Big) + \sum_k \big( n f_k x_k + \bar P_k u_k \big) + \sum_j x_j \sum_t w_t g_{j,t} h_{j,t} + n F $$
+
+$$ q_{k,t} + s_{k,t} \le g_{k,t} x_k, \qquad u_k \ge \theta_k \sum_t w_t g_{k,t} x_k - \sum_t w_t (q_{k,t} + s_{k,t}), \qquad \underline{x}_k z_k \le x_k \le \overline{x}_k z_k, \qquad e_t \le \sum_{own} p_t $$
+
+```
+min sum_t w*( tau*i + sum_k [(P + c)*q + (P - eps*pi)*s] - px*e ) + sum_k ( n*f*x + Pm*u ) + sum_j x*sum_t(w*g*h) + n*F
+q + s <= g*x;   u >= theta*sum(w*g*x) - sum(w*(q + s));   xmin*z <= x <= xmax*z;   e <= own output;   q, s, u, i, e >= 0
+```
+
+| Symbol | Meaning |
+|---|---|
+| $x$, $z$ | power signed [MW]; signed or not |
+| $q$, $s$ | output of an offer that the site takes, and that it does not use and is sold on [MW] |
+| $i$, $e$ | power bought under the tariff, and own surplus sold [MW] |
+| $u$ | energy paid for and not taken [MWh], at $\bar P$, the mean price over the profile, not below 0 |
+| $\pi$, $\pi^x$, $\tau$, $c$ | market price, export price, tariff price, charges of the offer [currency/MWh] |
+| $f$, $F$ | fixed cost of an offer [currency/MW/year]; fixed part of the tariff [currency/year] |
+| $g$, $\epsilon$, $\theta$ | profile, `excess_share`, `take_share` [-] |
+| $w$, $n$ | hours of a snapshot [h]; hours of the run / 8760 [year] |
+
+A variable exists only where a value asks for it: $s$ with `excess_share`, $u$ with `take_share`, $z$ with `min_mw`, whole lots with `lot_mw`. Without the last two the problem is linear.
+
+**The price at which an offer that is not taken would be.** One MW of it is worth, at a price changed by $d$ [currency/MWh]:
+
+$$ d^* = \max_{Y} \frac{\sum_{t \le Y} w_t g_t m_t - (\theta G - Y)^+ \bar P - n f}{\max(Y, \theta G)}, \qquad m_t = \max(\lambda_t - P_t - c,\; \epsilon \pi_t - P_t) $$
+
+```
+d = max over Y of ( sum of w*g*m over the best hours up to Y - max(theta*G - Y, 0)*Pm - n*f ) / max(Y, theta*G)
+```
+
+$\lambda$: marginal price at the meter in this run; $G$: energy of 1 MW of the profile [MWh]; $Y$: energy taken, the best hours first. The stated price is today's price (or margin, or premium) plus $d^*$.
+It holds for the first MW: a larger size changes $\lambda$. With whole numbers there is no $\lambda$, and the field is empty with the reason.
+
+**Not in it.** The demand charge, so the value of a battery is understated; the effect of the purchase on the market price. The result says both.
+
+Checked by hand (one day, one bus; `test_solar_battery_two_offers_and_a_tariff`): an offer of 3 MW at 45 in force, one at 80 to choose, a tariff of 30 at night and 70 by day, solar and a battery. The offer at 80 is
+not taken and would be at 70; the bill equals the sum by line.
+
 ## Day-ahead and real time
 
 Code: `backend/run/engine/day_ahead.py`, settings in `backend/run/engine/day_ahead_config.py`, results in `backend/market/market/day_ahead/results.py`. Run option: `dayAheadConfig`, off to
