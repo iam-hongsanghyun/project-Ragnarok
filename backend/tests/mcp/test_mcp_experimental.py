@@ -472,3 +472,16 @@ def test_tool_catalogue_marks_experimental_tools() -> None:
     assert "[R, experimental] physical_risk_libraries:" in pr_text
     assert "[R, experimental] list_plants:" in render_catalogue(tools, "composites")
     assert "experimental]" not in render_catalogue(tools, "inspect")
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_lists_say_which_tools_and_studies_are_off(monkeypatch: pytest.MonkeyPatch, on: bool) -> None:
+    _patch_client(monkeypatch, _StubClient(show_experimental=on))
+    area = asyncio.run(mcp_server.mcp._tool_manager.call_tool("tool_catalogue", {"area": "composites"}))
+    assert ("list_plants: OFF. " in area) is not on
+    found = asyncio.run(mcp_unified.dispatch_call(action="search", query="list_plants"))["matches"]
+    assert all(("off" in t) is (t["experimental"] and not on) for t in found)
+    assert ("off" in asyncio.run(mcp_unified.dispatch_call(action="describe", tool="list_plants"))) is not on
+    studies = asyncio.run(mcp_server.mcp._tool_manager.call_tool("describe_studies", {}))["studies"]
+    assert {bool(s.get("off")) for s in studies if s.get("experimental")} == {not on}
+    assert not any("off" in s for s in studies if not s.get("experimental"))

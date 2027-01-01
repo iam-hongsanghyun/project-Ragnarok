@@ -1094,19 +1094,25 @@ def _recipe_text(recipe: Recipe) -> str:
     return f"{recipe[0]}: " + " -> ".join(recipe[1])
 
 
-def render_catalogue(tools: Iterable[Any], area: str | None = None) -> str:
-    """Text of the ``tool_catalogue`` tool: the area overview, or one area's tools and recipes."""
+def render_catalogue(tools: Iterable[Any], area: str | None = None, experimental_on: bool | None = None) -> str:
+    """Text of the ``tool_catalogue`` tool: the area overview, or one area's tools and recipes.
+
+    ``experimental_on`` is the switch of the open project. While it is off the experimental tools stay listed, each marked
+    ``OFF``; ``None`` (no project asked) leaves that out.
+    """
+    off = experimental_on is False
     groups = tools_by_area(tools)
     exp_tools = experimental_tool_names()
     if area is None:
         lines = [
             ("Ragnarok tool areas (call tool_catalogue(area=<id>) for one area's tools and recipes). "
             "R = read-only, W+confirm = writes, preview first then confirm=true, W = writes without a confirm argument, "
-            "experimental = disabled until Experimental functions are enabled in Settings."),
+            "experimental = disabled until Experimental functions are enabled in Settings."
+            + (" They are OFF in this project now." if off else "")),
         ]
         for a in AREAS.values():
             exp_count = sum(1 for t in groups[a.id] if t.name in exp_tools)
-            exp_note = f", {exp_count} experimental" if exp_count else ""
+            exp_note = f", {exp_count} experimental{' and OFF' if off else ''}" if exp_count else ""
             lines.append(
                 f"- {a.id} ({len(groups[a.id])} tools{exp_note}): {a.purpose} Start with: {', '.join(a.entry_points)}."
             )
@@ -1126,9 +1132,10 @@ def render_catalogue(tools: Iterable[Any], area: str | None = None) -> str:
         star = "*" if t.name in a.entry_points else " "
         mode = f"{_mode(t)}, experimental" if t.name in exp_tools else _mode(t)
         lines.append(
-            f"{star} [{mode}] {t.name}: {_first_sentence(t.description or '')}"
+            f"{star} [{mode}] {t.name}: {'OFF. ' if off and t.name in exp_tools else ''}{_first_sentence(t.description or '')}"
         )
-    lines.append("(* = entry point; experimental tools require Experimental functions to be on in Settings)")
+    lines.append("(* = entry point; experimental tools require Experimental functions to be on in Settings"
+                 + ("; OFF = refused now, because they are off in this project)" if off else ")"))
     lines.append("Recipes:")
     lines.extend(f"- {_recipe_text(r)}" for r in a.recipes)
     return "\n".join(lines)

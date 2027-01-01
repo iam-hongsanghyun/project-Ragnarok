@@ -4,6 +4,7 @@
 import React, { useState } from 'react';
 import { fillDiscountRate } from 'model/check/repairsApi';
 import { DateFormat } from 'app/project_settings/logic/types';
+import { getExperimentalEntries } from 'app/project_settings/logic/experimental';
 import { CURRENCIES, SETTINGS_CONFIG, SETTINGS_DEFAULTS } from 'app/constants';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { SearchableSelect } from 'app/components/SearchableSelect';
@@ -207,9 +208,15 @@ export function ProjectDefaultsSection(props: ProjectDefaultsSectionProps) {
               ))}
             </div>
             <p className="sg-setting-hint">
-              Unconfirmed functions carry an Experimental mark. When off, they are greyed in the menus, and the app and MCP agents refuse their changes and calculations. A run that uses
-              one is refused, also when only a sheet of it has rows. Saved projects that already use them still open.
+              Unconfirmed functions carry an Experimental mark. When off, they are not shown, and the app and MCP agents refuse their changes and calculations. A run that uses
+              one is refused, also when only a sheet of it has rows. Saved projects that already use them still open and keep their data.
             </p>
+            {!props.showExperimental && (
+              <details className="sg-setting-hint" data-testid="experimental-hidden-count">
+                <summary>{getExperimentalEntries().length} functions are hidden now</summary>
+                {getExperimentalEntries().map((e) => e.label).join('; ')}.
+              </details>
+            )}
           </div>
         </SectionTab>
       </SectionTabs>

@@ -7,7 +7,6 @@
  */
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { SWITCHED_OFF } from 'app/project_settings/ExperimentalSwitch';
 
 export interface MenuEntry {
   id: string;
@@ -19,8 +18,6 @@ export interface MenuEntry {
   current?: boolean;
   /** Marked as an unconfirmed experimental function. */
   experimental?: boolean;
-  /** Greyed: the switch of the experimental functions is off. It still opens. */
-  off?: boolean;
   /** `data-tour` name. */
   tourId?: string;
   /** What the entry unfolds. Without it the entry does `onSelect`. */
@@ -150,8 +147,7 @@ export function PopupMenu({ id, anchor, label, entries, focus, onClose, onStep, 
         type="button"
         role="menuitem"
         tabIndex={-1}
-        className={`popup-menu-item${entry.current && !(entry.entries && isOpen) ? ' is-current' : ''}${entry.experimental ? ' is-experimental' : ''}${entry.off ? ' is-off' : ''}`}
-        title={entry.off ? SWITCHED_OFF : undefined}
+        className={`popup-menu-item${entry.current && !(entry.entries && isOpen) ? ' is-current' : ''}${entry.experimental ? ' is-experimental' : ''}`}
         data-tour={entry.tourId}
         data-experimental={entry.experimental ? 'true' : undefined}
         data-unfolds={entry.entries ? entry.id : undefined}

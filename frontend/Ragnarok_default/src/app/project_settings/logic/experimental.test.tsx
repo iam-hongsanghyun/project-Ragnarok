@@ -1,7 +1,7 @@
 /** Experimental functions: single-source sync, Settings default off, menu marking, and saved-project access. */
 import fs from 'fs';
 import path from 'path';
-import React from 'react';
+import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { SETTINGS_DEFAULTS } from 'app/constants';
 import { click, mount, settle, stubFetch, type Mounted } from 'app/testing/dom';
@@ -10,9 +10,9 @@ import { GroupMenus } from 'app/shell/MenuBar';
 import { FUNCTIONS } from 'app/shell/tabs/registry';
 import { viewsOf, viewsOnOffer } from 'app/shell/tabs/viewsOnOffer';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
-import { useViews } from 'app/shell/useViews';
+import { useViews, type Views } from 'app/shell/useViews';
 import { refusalText } from 'app/utils/postJson';
-import { ExperimentalProjectBanner } from '../ExperimentalBanner';
+import { ExperimentalProjectBanner, HiddenPlaceBanner } from '../ExperimentalBanner';
 import {
   experimentalEntriesUsedByProject,
   getExperimentalEntries,
@@ -82,16 +82,38 @@ describe('menu bar and function page visibility', () => {
     'market/day_ahead',
   ];
 
-  it('keeps every function in the menus when off, greyed where it is experimental, and only marks them when on', async () => {
+  it('leaves out what is experimental when off, at every level, and nothing that still has an item left', () => {
     const off = viewsOnOffer([], { showExperimental: false });
     const on = viewsOnOffer([], { showExperimental: true });
-    const places = (v: typeof on) => v.groups.map((g) => [g.id, g.parts.map((p) => [p.id, p.views.map((x) => x.id)]), g.views.map((x) => x.id)]);
-    expect(places(off)).toEqual(places(on));
-    const offViews = off.groups.flatMap(viewsOf);
-    for (const id of FULLY_EXPERIMENTAL) expect(offViews.find((v) => v.id === id)?.off).toBe(true);
-    for (const id of ['analysis/bidding', 'policy/carbon', 'structure/horizon', 'network/security']) expect(offViews.find((v) => v.id === id)?.off).toBeUndefined();
-    expect(on.groups.flatMap(viewsOf).some((v) => v.off)).toBe(false);
+    const ids = (v: typeof on): string[] => v.groups.flatMap(viewsOf).concat(v.single).map((x) => x.id);
+    // Against the register: a function is there when one of its items is not in it. One without items opens a dialog.
+    const open = FUNCTIONS.filter((f) => f.items.length === 0 || f.items.some((i) => !isExperimentalItem(f.id, i.id))).map((f): string => f.id);
+    expect(ids(off)).toEqual(ids(on).filter((id) => open.includes(id)));
+    expect(ids(on).filter((id) => !open.includes(id))).toEqual(expect.arrayContaining(FULLY_EXPERIMENTAL));
 
+    // A group or a part is there when one function of it is, and every one that is there has something in it.
+    expect(off.groups.map((g) => g.id)).toEqual(on.groups.map((g) => g.id));
+    const parts = (v: typeof on) => v.groups.flatMap((g) => g.parts.filter((p) => p.views.length > 0).map((p) => `${g.id}/${p.id}`));
+    const gone = parts(on).filter((p) => !parts(off).includes(p));
+    expect(gone).toEqual(['component/generation', 'component/renewables', 'component/storage', 'component/demand']);
+    expect(off.groups.flatMap((g) => g.parts).every((p) => p.views.length > 0)).toBe(true);
+
+    // Mixed: it stays, without a mark, and its hint does not name what is hidden.
+    const carbon = off.groups.flatMap(viewsOf).find((v) => v.id === 'policy/carbon');
+    expect([carbon?.experimental, carbon?.hint]).toEqual([undefined, 'Carbon price and its schedule']);
+  });
+
+  it('has no experimental entry in the opened menus when off', async () => {
+    const { groups } = viewsOnOffer([], { showExperimental: false });
+    m = await mount(<GroupMenus groups={groups} tab="Welcome" onOpen={() => {}} validateResult={null} pluginCount={0} />);
+    await settle();
+    await click(document.querySelector('[data-tour="area-component"]'));
+    expect(document.querySelector('[role="menu"] [data-tour="part-network"]')).not.toBeNull();
+    expect(document.querySelector('[role="menu"] [data-tour="part-generation"]')).toBeNull();
+    expect(document.querySelector('[role="menu"] [data-experimental]')).toBeNull();
+  });
+
+  it('marks the experimental entries when on', async () => {
     const onViews = viewsOnOffer([], { showExperimental: true }).groups.flatMap(viewsOf);
     for (const id of FULLY_EXPERIMENTAL) {
       expect(onViews.find((v) => v.id === id)?.experimental).toBe(true);
@@ -112,7 +134,7 @@ describe('menu bar and function page visibility', () => {
     expect(expMenu?.querySelector('.experimental-badge')?.textContent).toBe('Experimental');
   });
 
-  it('greys experimental items in mixed functions when off, and marks them when on', async () => {
+  it('leaves experimental items out of mixed functions when off, and marks them when on', async () => {
     window.localStorage.setItem('ui:app:tab', JSON.stringify('analysis/bidding'));
 
     const sections = {
@@ -142,10 +164,8 @@ describe('menu bar and function page visibility', () => {
     await settle();
     const offItems = Array.from(document.querySelectorAll('[data-settings-section]'))
       .map((el) => el.getAttribute('data-settings-section'));
-    expect(offItems).toEqual(['merchant', 'bidding']);
-    expect(document.querySelector('[data-settings-section="bidding"]')?.classList.contains('is-off')).toBe(true);
-    // The page opens at an item that can be used.
-    expect(document.querySelector('[aria-current="page"]')?.getAttribute('data-settings-section')).toBe('merchant');
+    expect(offItems).toEqual(['merchant']);
+    expect(document.body.textContent).not.toContain('Bid strategy');
 
     await m.rerender(<Probe showExperimental />);
     await settle();
@@ -154,35 +174,65 @@ describe('menu bar and function page visibility', () => {
     expect(onItems).toEqual(['merchant', 'bidding']);
     const bidBtn = document.querySelector('[data-settings-section="bidding"]');
     expect(bidBtn?.classList.contains('is-experimental')).toBe(true);
-    expect(bidBtn?.classList.contains('is-off')).toBe(false);
     expect(bidBtn?.querySelector('.experimental-badge')?.textContent).toBe('Experimental');
     expect(isExperimentalItem('analysis/bidding', 'bidding')).toBe(true);
     expect(isExperimentalItem('analysis/bidding', 'merchant')).toBe(false);
   });
 
-  it('keeps a saved project open on an experimental tab when off, says that a run is refused, and offers to enable', async () => {
-    window.localStorage.setItem('ui:app:tab', JSON.stringify('PhysicalRisk'));
-    let enabled = false;
-    const sections = {
-      showExperimental: false,
-      onShowExperimentalChange: (v: boolean) => { enabled = v; },
-    } as unknown as SectionProps;
-
-    function Probe() {
-      const views = useViews(false);
-      return <FunctionPage views={views} sections={sections}><output>risk-view</output></FunctionPage>;
+  describe('a hidden place', () => {
+    let views: Views;
+    function Probe({ start = false }: { start?: boolean }) {
+      const [on, setOn] = React.useState(start);
+      views = useViews(on);
+      return (
+        <>
+          {views.hiddenPlace && <HiddenPlaceBanner place={views.hiddenPlace} onEnable={() => { setOn(true); views.openHidden(); }} onClose={views.closeHidden} />}
+          <button type="button" data-off onClick={() => setOn(false)} />
+          <output>{views.tab}</output>
+        </>
+      );
     }
+    const at = () => document.querySelector('output')?.textContent;
+    const banner = () => document.querySelector('.experimental-hidden-banner');
+    const kept = (key: string) => JSON.parse(window.localStorage.getItem(key) ?? 'null');
 
-    m = await mount(<Probe />);
-    await settle();
-    expect(document.querySelector('output')?.textContent).toBe('risk-view');
-    const notice = document.querySelector('.experimental-notice');
-    expect(notice?.textContent).toContain('Physical risk');
-    expect(notice?.textContent).toContain('a run that uses it is refused');
-    const btn = notice?.querySelector('button') ?? null;
-    expect(btn?.textContent).toContain('Enable experimental functions');
-    await click(btn);
-    expect(enabled).toBe(true);
+    it('that a project was left on opens a page near it with the reason, and one click opens it after all', async () => {
+      window.localStorage.setItem('ui:app:tab', JSON.stringify('PhysicalRisk'));
+      m = await mount(<Probe />);
+      await settle();
+      expect(at()).toMatch(/^analysis\//);
+      expect(banner()?.textContent).toContain('Climate risk');
+      await click(banner()?.querySelector('button') ?? null);
+      await settle();
+      expect([at(), banner()]).toEqual(['PhysicalRisk', null]);
+    });
+
+    it('in a function with other items opens one of those', async () => {
+      window.localStorage.setItem('ui:app:tab', JSON.stringify('policy/carbon'));
+      window.localStorage.setItem('ui:menu:policy/carbon', JSON.stringify('pollutants'));
+      m = await mount(<Probe />);
+      await settle();
+      expect([at(), kept('ui:menu:policy/carbon')]).toEqual(['policy/carbon', 'carbon']);
+      expect(banner()?.textContent).toContain('SOx, NOx and dust is an experimental function and hidden');
+      await click(banner()?.querySelectorAll('button')[1] ?? null);
+      expect(banner()).toBeNull();
+    });
+
+    it('that a link asks for, or that is open when the switch goes off, does the same', async () => {
+      m = await mount(<Probe start />);
+      await settle();
+      await act(async () => views.openItem('ramp'));
+      expect(at()).toBe('generation/plants');
+      await click(document.querySelector('[data-off]'));
+      await settle();
+      expect(at()).toMatch(/^network\//);
+      expect(banner()?.textContent).toContain('Generation');
+      await act(async () => views.openFunction('policy/limits'));
+      expect(banner()).toBeNull();
+      await act(async () => views.openFunction('run/flow'));
+      await settle();
+      expect([at() === 'Flow', Boolean(banner())]).toEqual([false, true]);
+    });
   });
 
   it('marks every item of the components, market, policy and structure but the ones that are open', () => {
@@ -222,7 +272,7 @@ describe('menu bar and function page visibility', () => {
     await settle();
     const banner = document.querySelector('.experimental-project-banner');
     expect(banner?.textContent).toContain('Actor market');
-    expect(banner?.textContent).toContain('A run that uses them is refused');
+    expect(banner?.textContent).toContain('a run that uses them is refused');
     await click(banner?.querySelector('button') ?? null);
     expect(clicked).toBe(true);
   });

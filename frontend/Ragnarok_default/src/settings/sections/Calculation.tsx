@@ -1,5 +1,6 @@
 /** Calculation section: the numbers modules calculate with (app/project_settings/logic/moduleConfigs). An empty field = its default. */
 import React from 'react';
+import { useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { MODULE_CONFIG_FIELDS, withConfigValue, type ModuleConfigKey, type ModuleConfigs } from 'app/project_settings/logic/moduleConfigs';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
@@ -9,7 +10,11 @@ export interface CalculationSectionProps {
   onModuleConfigChange: <K extends ModuleConfigKey>(key: K, value: Partial<ModuleConfigs[K]>) => void;
 }
 
+/** Numbers of an experimental function: hidden with it. */
+const OF_EXPERIMENTAL: readonly ModuleConfigKey[] = ['sitingScreeningConfig'];
+
 export function CalculationSection({ moduleConfigs, onModuleConfigChange }: CalculationSectionProps) {
+  const experimentalOn = useExperimentalSwitch();
   return (
     <section className="constraints-workspace-section">
       <header className="constraints-workspace-section-header">
@@ -17,7 +22,7 @@ export function CalculationSection({ moduleConfigs, onModuleConfigChange }: Calc
         <p>Tolerances, seeds, thresholds and window lengths that change a result. An empty field takes the grey number. Saved in the project.</p>
       </header>
       <SectionTabs id="calculation" label="Calculation">
-        {(Object.keys(MODULE_CONFIG_FIELDS) as ModuleConfigKey[]).map((key) => {
+        {(Object.keys(MODULE_CONFIG_FIELDS) as ModuleConfigKey[]).filter((key) => experimentalOn || !OF_EXPERIMENTAL.includes(key)).map((key) => {
           const stored = (moduleConfigs?.[key] ?? {}) as Record<string, number | string | undefined>;
           const change = (name: string, value: number | string | null) => onModuleConfigChange(key, withConfigValue(key, moduleConfigs?.[key], name, value));
           return (

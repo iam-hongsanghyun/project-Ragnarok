@@ -33,6 +33,8 @@ export interface FunctionMenu {
   label: string;
   /** One line on what it is for, shown under the name. */
   hint: string;
+  /** The hint while the experimental items of the function are hidden, for a hint that names them. */
+  hintWithoutExperimental?: string;
   /** Glyph (use `lineIcon`). */
   icon: React.ReactNode;
   /** What the function shows. More than one: its page lets the user choose. Empty: `action` does the work. */

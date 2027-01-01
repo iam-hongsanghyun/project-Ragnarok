@@ -8,6 +8,7 @@ export const menu: FunctionMenu = {
   folder: 'market/policy/constraints',
   label: 'Constraints',
   hint: 'User constraints, the constraint language, and switches for constraints',
+  hintWithoutExperimental: 'User constraints and the constraint language',
   icon: lineIcon(<>
     <rect x="3" y="4.5" width="14" height="4" rx="2" />
     <circle cx="13" cy="6.5" r="1.4" />

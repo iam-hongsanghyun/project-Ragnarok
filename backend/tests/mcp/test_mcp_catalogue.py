@@ -38,6 +38,19 @@ def _tools() -> list[Any]:
     return mcp._tool_manager.list_tools()
 
 
+class _Project:
+    """The project an agent works on, for a tool that only asks whether the experimental functions are on."""
+
+    async def get_app_state(self) -> dict[str, Any]:
+        return {"state": {}}
+
+
+@pytest.fixture
+def project(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(server, "_client", _Project())
+
+
+
 # ── registry ──────────────────────────────────────────────────────────────────────────────────────
 def test_every_tool_has_exactly_one_known_area() -> None:
     names = {t.name for t in _tools()}
@@ -81,7 +94,7 @@ def test_tool_catalogue_is_read_only_and_listed() -> None:
     assert "confirm" not in tool.parameters.get("properties", {})
 
 
-def test_tool_catalogue_overview_and_area() -> None:
+def test_tool_catalogue_overview_and_area(project: None) -> None:
     overview = asyncio.run(catalogue_tools.tool_catalogue())
     for area in AREAS:
         assert f"- {area} (" in overview
@@ -92,7 +105,7 @@ def test_tool_catalogue_overview_and_area() -> None:
     assert "Recipes:" in comp and "submit_solve" in comp
 
 
-def test_tool_catalogue_unknown_area_is_an_actionable_sentence() -> None:
+def test_tool_catalogue_unknown_area_is_an_actionable_sentence(project: None) -> None:
     out = asyncio.run(catalogue_tools.tool_catalogue("power"))
     assert out.startswith('error: unknown area "power"; valid: inspect, data')
 

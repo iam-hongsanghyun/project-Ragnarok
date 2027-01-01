@@ -9,6 +9,7 @@ export const menu: FunctionMenu = {
   folder: 'market/policy/carbon',
   label: 'Carbon',
   hint: 'Carbon price and its schedule; SOx, NOx and dust',
+  hintWithoutExperimental: 'Carbon price and its schedule',
   icon: lineIcon(<path d="M6 14a3 3 0 0 1 0-6 4 4 0 0 1 7.7-1A3.5 3.5 0 0 1 14 14Z" />),
   items: [
     { id: 'carbon', label: 'Carbon price', render: (p) => <CarbonSection {...p} /> },
