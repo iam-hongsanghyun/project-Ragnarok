@@ -698,7 +698,7 @@ itself: `gapWarnPct` (2), the gap above which the report warns.
 | `invest` (LT) | One LP, capacities free | `stepHours` (4), `multiYear` (false) | `capacities`, `yearly_limits`, `storage_level`, `storage_start`, all with prices |
 | `adequacy` (PASA) | Maintenance, outage samples, LOLE (§1.8, §1.9) | `samples` (200), `seed` (42), `maintenance` (`rule`, `milp`, `none`), `loleTarget` (h/yr, stated by the user) | `maintenance`, `outages`, `firm_capacity` |
 | `dispatch` (MT) | The whole year in one solve, capacities fixed | `stepHours` (3), `commitment` (`off`, `relaxed`, `full`) | `yearly_limits`, `storage_level`, `storage_start`; with prices unless `commitment` is `full` |
-| `rolling` (ST) | The year in windows | `stepHours` (1), `window` (`month`, `hours`), `windowHours` (168), `lookaheadHours` (72), `commitment` (`full`) | `yearly_limits`, `storage_level`, **without prices** |
+| `rolling` (ST) | The year in windows | `stepHours` (1), `window` (`month`, `hours`), `windowHours` and `overlapHours` (no default: needed for `hours`), `lookaheadHours` (72), `commitment` (`full`) | `yearly_limits`, `storage_level`, **without prices** |
 
 A kind can be used more than once. Example: a weekly `rolling` stage with 3 h steps, then a daily one with 1 h steps.
 PASA always works on hours.
@@ -807,7 +807,7 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `cascadePlans` | Level plans for the reservoirs of a hydro cascade: `off` or `on` | module; `dispatch` stage | - | `off` | built (module) |
 | `stepHours` | Time step of a stage | module for MT; each stage | h | 3 for MT, then by template | built for MT (module) |
 | `commitment` | Unit commitment in MT: `off` or `relaxed` | module; each stage | - | `off` | built for MT (module) |
-| `window`, `windowHours`, `lookaheadHours` | ST windows | `rolling` stage | -, h, h | month, 168, 72 | a2 |
+| `window`, `windowHours`, `lookaheadHours` | ST windows | `rolling` stage | -, h, h | month, none (needed for `hours`), 72 | a2 |
 | `gapWarnPct` | Gap above which the report warns | chain | % | 2 | a2 |
 | `outages` | Forced outages in the chain: `off`, `average`, `samples` | module | - | `off` | built (module) |
 | `loleSamples` ($N$), `loleSeed` | Outage samples drawn by PASA for LOLE, and their random seed. $N$ is also how many are ranked for ST | module | number, - | 200, 42 | built (module) |

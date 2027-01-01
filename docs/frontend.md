@@ -911,7 +911,9 @@ Backed by `/api/flow*` and persisted in `project.db` `_app_state`.
 `backend/data/config/experimental.json`) and `settings.showExperimental` (default `false`): hides
 experimental menu items and mixed-view tabs when off, marks them with red **Experimental** badges
 when on, and displays non-blocking notices when opening saved projects that reference experimental
-features.
+features. The server refuses the `routes` of the register while the switch is off, so a component that asks one
+by itself reads `useExperimentalSwitch()` (`app/project_settings/ExperimentalSwitch.ts`) and skips the call; `App.tsx`
+sends a change of the switch to the project at once.
 
 #### `HistoryView`
 
@@ -1544,7 +1546,7 @@ Rolling-horizon config serialisation.
 
 | Function | Signature | Effect |
 |---|---|---|
-| `defaultRollingConfig` | `() -> RollingHorizonConfig` | `enabled: false`, `horizonSnapshots: 168`, `overlapSnapshots: 24`, `stepSnapshots: 144` |
+| `defaultRollingConfig` | `() -> RollingHorizonConfig` | `enabled: false`; window, overlap and step `null`: the fields are blank until the user enters them |
 | `readRollingConfigFromModel` | `(model) -> RollingHorizonConfig` | Reads `RAGNAROK_Rolling` first row, including `terminalSoc` and the optional `terminalSocPenalty` (a blank cell is automatic, not 0) |
 | `writeRollingConfigToModel` | `(model, config) -> WorkbookModel` | Overwrites `RAGNAROK_Rolling`; `terminalSocPenalty` is written only when set |
 | `normalizeRollingConfig` | `(config) -> RollingHorizonConfig` | Clamps snapshot counts to positive integers; derives `stepSnapshots` as `horizon - overlap` |

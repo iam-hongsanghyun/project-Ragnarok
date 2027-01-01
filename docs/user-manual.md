@@ -533,6 +533,7 @@ Controls which portion of the snapshot index is submitted to the solver.
   (irregular spacing and pathway periods handled). Also in Build → Snapshots and, on a model-check
   warning, as an action. Nothing is changed until you press it.
 - **Sampled blocks (test run)** — a reduced set of blocks whose weightings represent the whole window.
+  The kind, the block size, and the number of blocks or the gap are blank until you enter them; a run without them is refused by name.
   The run applies it and says so in its notes; `POST /api/transform/sample` (MCP `sample_workbook`) writes the
   same sampled snapshots and weightings into the workbook. `start_up_cost` / `shut_down_cost` of
   committable units are multiplied by the same factor (PyPSA charges them per start, unweighted). The
@@ -583,7 +584,7 @@ across the snapshot timeline. This is useful for long time series that exceed
 practical LP memory limits. Storage state is forwarded between windows by the
 backend.
 
-**Parameters:**
+**Parameters** (the window and the overlap are blank until you enter them, and a run or a chain without them is refused; 0 is a valid overlap):
 
 | Parameter | Description |
 |---|---|
@@ -1005,7 +1006,7 @@ Settings that affect parsing and display across all sessions.
 | Discount rate | Fraction (0–1) | 0.05 | The project discount rate (0.05 = 5% WACC). It changes no cost at run time: the buttons beneath it (a Forge action) write it into the `discount_rate` column of every row that has an `overnight_cost`; PyPSA annuitises with the row's own rate, and a run is refused if such a row has none. |
 | Load shedding | Off / On | Off | When On, PyPSA's `add_load_shedding` puts a VOLL (value of lost load) generator (`<bus> load shedding`, carrier `LoadShedding`) at each bus, sized by the system peak of static and time-series loads, rather than causing solver infeasibility. |
 | Value of lost load | Currency/MWh | 2000 | Visible only when load shedding is On. Sets the penalty cost for unserved energy. |
-| Show experimental functions | Off / On | Off | Hides unconfirmed experimental features (such as Actor market, Stage chain, Physical risk, Bid strategy, Reliability studies, Procurement, and Flow) from menus and blocks their MCP tools when Off. When On, shows them with a red **Experimental** badge and returns a warning from experimental MCP tools. Saved projects that already use an experimental feature remain runnable with an on-screen notice. |
+| Show experimental functions | Off / On | Off | Hides unconfirmed experimental features (such as Actor market, Stage chain, Physical risk, Bid strategy, Reliability studies, Procurement, and Flow) from menus and blocks them everywhere when Off: in the app, over the API and over MCP. When On, shows them with a red **Experimental** badge and returns a warning from experimental MCP tools. Saved projects that already use an experimental feature still open, save and export, with an on-screen notice. A run of one is refused while the switch is Off, also when only a sheet of the feature has rows (for example fuel prices or pollutants): turn the switch On, or remove the rows. |
 
 #### Limits
 

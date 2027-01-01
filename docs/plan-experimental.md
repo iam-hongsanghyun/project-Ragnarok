@@ -4,7 +4,7 @@ Status: **built (way B: in place, marked, with a switch in Settings).**
 
 ## Implemented design
 
-1. **Single source of truth**: `backend/data/config/experimental.json` holds both `entries` (experimental functions, their UI items, project sheets, run options, study ids, and MCP tools) and `confirmed` (confirmation log: who, date, project, note). Served to the screen inside `GET /api/config` (`bundle.experimental`) and read by `backend/experimental.py` for the app and MCP.
+1. **Single source of truth**: `backend/data/config/experimental.json` holds both `entries` (experimental functions, their UI items, project sheets, run options, study ids, MCP tools, and `routes`: the method and address of each route of the app that changes or calculates something for them) and `confirmed` (confirmation log: who, date, project, note). Served to the screen inside `GET /api/config` (`bundle.experimental`) and read by `backend/experimental.py` for the app and MCP.
 2. **Project setting**: `showExperimental` in Settings → Project defaults (`project_ragnarok_settings`), default `false` for new projects, persisted in `project.db` `_app_state` like every setting (`docs/project-file.md`).
 3. **Screen (way B — in place, marked)**:
    - **Off**: fully experimental functions are hidden from the menu bar; experimental items inside mixed functions (`analysis/bidding`, `analysis/company`, `analysis/contracts`) are hidden from the function page.
@@ -14,13 +14,19 @@ Status: **built (way B: in place, marked, with a switch in Settings).**
    - **Off**: experimental tools — and `submit_solve` experimental options / `get_study_result` experimental studies — refuse cleanly with `status: "disabled"` and instructions pointing to Settings. `tool_catalogue` marks them with `experimental`.
    - **On**: calls run normally and attach `experimental: true` and `experimentalWarning`.
 5. **Runs (owner, 2026-12-30: the switch cannot be bypassed)**: while the switch is off, `POST /api/queue`, its dry run, a chain, a solve of a Flow, the LP
-   export and the worker refuse a run that uses an experimental option (stated, or saved in the project) or changes an experimental sheet with
-   `modelOverrides`. One check does it (`backend/run/queue/options/experimental_use.py`), with one message that names the functions and where the switch is;
+   export and the worker refuse a run that uses an experimental option (stated, or saved in the project), changes an experimental sheet with
+   `modelOverrides`, or has rows in an experimental sheet of its model (`sheets` of the register; an empty or blank row, and a row with `enabled` = false, do not
+   count). The message names the function and the sheet, and says to turn the switch on or to remove the rows. One check does it (`backend/run/queue/options/experimental_use.py`), with one message that names the functions and where the switch is;
    `/api/validate` and MCP give the same text. The switch is read from the project, not from the request; an item of the queue that is
    started again and ST of a chain solved again read it from the open project, not from their snapshot. A request without a project has it off.
-   The actor market does not go through the queue: its check, start and continue, the game, a trial day, the price outlook and the baseline refuse with
-   `options.refuse_while_off` of the same file.
-6. **Initial experimental list (confirmed by user, 2026-12-26)**:
+6. **Routes (owner, 2027-01-01: no way round the switch)**: one dependency of the whole app (`options.refuse_route`, `refuse_route` in the same file) looks up
+   the method and address of each request in the `routes` of the register, and answers 400 with the name of the function while the switch of the project of that
+   session is off. No route has a check of its own, except the continue of a stored market run or game, whose session only the stored run knows
+   (`options.refuse_while_off`). A new route of an experimental function that changes or calculates something goes into `routes`. Not in it, so always open: GET,
+   previews and plans that write nothing, lists, stopping a run, the switch itself, and opening, saving and exporting a project. The general sheet editor stays
+   open too, because it is how the rows are removed. The screen asks none of these routes by itself while the switch is off
+   (`app/project_settings/ExperimentalSwitch.ts`).
+7. **Initial experimental list (confirmed by user, 2026-12-26)**:
    - Actor market (Mago): `structure/stages` (`MarketSim`), `market/rules` (`actorRules`), `market/companies` (`actorCompanies`), `market/contracts` (`actorContracts`), `policy/support` (`actorPolicies`).
    - Non-PyPSA market simulation: `market/rules` (`marketsim`, auction / merit-order stack).
    - Stage chain: `structure/stages` (`Chain`, LT → PASA → MT/SDDP → ST).

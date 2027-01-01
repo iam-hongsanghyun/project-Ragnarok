@@ -278,7 +278,7 @@ Their files are directly in the folder of the part.
 | File | Belongs to | Reason |
 |---|---|---|
 | `backend/__init__.py` | `app` | process start: loads `.env`, sets the pandas option for every part |
-| `backend/experimental.py` | `app` | the register of the experimental functions and the message of a refused run; the app and the MCP server read it, and the MCP server never imports `backend.app` |
+| `backend/experimental.py` | `app` | the register of the experimental functions (options, sheets, routes, tools) and the message of a refused run; the app and the MCP server read it, and the MCP server never imports `backend.app` |
 | `backend/env_file.py` | `app` | reads `.env`; needs only the standard library, so the light MCP install can import it |
 | `backend/paths.py` | `app` | the folders of the program and the list of parts; never moves |
 | `backend/app/main.py` | `app` | starts the app: middleware, list of routes, web client. `backend.app.main:app` is its published address |

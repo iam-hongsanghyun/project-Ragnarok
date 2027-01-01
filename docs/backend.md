@@ -1306,7 +1306,8 @@ When pathway is enabled:
 
 **`RollingHorizonConfig`** — windows of a fixed length (`window: "hours"`, `horizonHours` / `overlapHours`, or the
 older snapshot counts) or one per calendar month (`window: "month"`, `lookaheadDays`). `resolve_rolling` converts hours
-to snapshots with the run's weights.
+to snapshots with the run's weights. **Nothing is filled in:** windows in hours need their length and overlap (0 = none), and a run, a chain or a check without them
+is refused by name (`rollingConfig` in `backend/app/required_inputs/inputs.py`; `samplingConfig` the same for `mode`, `blockSize`, and `blockCount` or `gapSnapshots`).
 
 **`optimize_windows(n, windows)`** solves both kinds in one loop: each window starts from the storage level the previous
 one committed. It does what PyPSA's `optimize_with_rolling_horizon` does, with one difference: **it stops at the first
@@ -2569,7 +2570,7 @@ from the live backend registry — and memoised for the life of the process.
 | `network_import_policy` | Curated rule table, read from disk |
 | `capabilities` | Solver-backend capability list from the backend registry |
 | `simulation_defaults` | `{defaultSnapshotCount, defaultSnapshotWeight}` from `system_defaults.json` → `simulation` |
-| `experimental` | Experimental registry from `backend/data/config/experimental.json` (shared by UI and MCP server) |
+| `experimental` | Experimental registry from `backend/data/config/experimental.json` (shared by the app, UI and MCP server). `sheets`: rows in one refuse a run while the switch is off; `routes`: refused by `options.refuse_route`, a dependency of every route ([plan-experimental.md](plan-experimental.md)) |
 | `build_id` / `backend_version` | The frontend's cache key |
 
 ---
@@ -2654,5 +2655,6 @@ into `backend/app/main.py` and the plugin/module install routers:
   in `project.db` `_app_state` (`ragnarok:flow:definition`).
 - `GET /api/flow`, `PUT /api/flow`, `POST /api/flow/plan`, `POST /api/flow/run`,
   `GET /api/flow/export`, `POST /api/flow/import`.
+- `PUT /api/flow`, `POST /api/flow/run` and `POST /api/flow/import` answer 400 while `showExperimental` is off (`routes` of the register).
 - All 6 MCP tools are gated by `backend/mcp/experimental.py`: refused when
   `showExperimental` is off, and executed with an `experimentalWarning` when on.
