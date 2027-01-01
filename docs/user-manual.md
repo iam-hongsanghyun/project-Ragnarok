@@ -783,7 +783,17 @@ A size that costs nothing in itself (an offer without a fixed cost) is reported 
 A period of five years counts as its first year, five times. A contract that ends inside a period counts to the end of it, and the result says so.
 
 A missing or wrong value is named on the page, by *Check what a run would use*, in the dry run and in the run. Amounts are for the hours the run stands for: a run of one day shows the cost of one day. A demand charge and
-the limits of tiers are taken for the part of the month that is in the run. A demand charge needs every hour, so sampled or averaged hours are refused. Market prices are taken as given. *Results → Analysis → Contracts → Hedging mix* is another tool: it mixes contracts against price risk on one price series.
+the limits of tiers are taken for the part of the month that is in the run. A demand charge needs every hour, so sampled or averaged hours are refused. Market prices are taken as given.
+
+**Risk.** The page *Risk* asks how far the cost can move when the market price does. Add a row, enter the *CVaR level* (0.95 looks at the worst 5 % of the scenarios), and say where the scenarios come from: a number to draw from the days of the run, a spread of
+the price level, or scenarios of your own in the second table. Load and output of contracts move only if you enter a spread or a factor for them. *Weight of risk* (0 = only the expected cost, 1 = only the bad cases) and *CVaR at most* each take one value or a
+list; each value gives one mix of contracts. *Result → Risk* shows the cost in every scenario, each contract with its spread, and the mixes. A fixed price has no spread, an index price has all of it, a cap cuts the dear cases. The battery and the heat pump
+do not react to a scenario.
+
+**Comparison.** Name each case in Run → Scenarios and change what makes it different, for example the column *active* of one offer to `no`. Run the cases, then choose them in *Result → Comparison*: what is signed, each line of the bill, share, peak and
+CO2 side by side, with the change against the first. *Results → Reporting*, perspective *Procurement*, writes plan, bill, cases, risk, inputs and limits as a report; *Compare with* adds the cases. The exported workbook holds the same figures.
+
+**From an older project.** What the former page *Hedging mix* held is offered once at the top of *Offers* and *Risk*: add it as rows or leave it.
 
 *시장 → 조달 (Market → Procurement, 실험 기능)*. 전력을 사는 쪽의 도구입니다. 요금제와 자체 설비가 있을 때 어떤 제안을 얼마나 계약해야 비용이 가장 적은지 구합니다. 각 부분은 행이 있을 때만 들어갑니다. 태양광만, 요금제와
 배터리만, 제안만 넣고도 실행할 수 있습니다.
@@ -813,7 +823,16 @@ the limits of tiers are taken for the part of the month that is in the run. A de
 5년짜리 기간은 첫해가 다섯 번 반복되는 것으로 봅니다. 기간 중간에 끝나는 계약은 그 기간 끝까지 세며, 결과에 그렇게 적힙니다.
 
 빠지거나 틀린 값은 해당 화면, *Check what a run would use*, 시험 실행, 실행에서 이름으로 알려 줍니다. 금액은 실행이 대표하는 시간의 값입니다. 하루를 실행하면 하루 비용입니다. 기본요금과 구간 한도는 그 달 중 실행에 들어간
-부분만큼 적용합니다. 기본요금에는 모든 시간이 필요하므로 표본이나 평균으로 줄인 시간은 거부합니다. 시장가격은 주어진 값으로 봅니다. *Results → Analysis → Contracts → Hedging mix*는 다른 도구로, 가격 시계열 하나에서 가격 위험에 대비한 계약 조합을 구합니다.
+부분만큼 적용합니다. 기본요금에는 모든 시간이 필요하므로 표본이나 평균으로 줄인 시간은 거부합니다. 시장가격은 주어진 값으로 봅니다.
+
+**위험.** *Risk* 화면은 시장가격이 움직일 때 비용이 얼마나 달라지는지 봅니다. 행을 더하고 *CVaR level*(0.95면 가장 나쁜 5 %의 시나리오)을 넣은 뒤, 시나리오를 어디서 얻을지 정합니다. 실행한 날들에서 뽑을 개수, 가격 수준의 변동 폭, 또는 둘째 표에 직접 적는
+시나리오입니다. 부하와 계약 출력은 변동 폭이나 배수를 넣을 때만 움직입니다. *Weight of risk*(0이면 기대비용만, 1이면 나쁜 경우만)와 *CVaR at most*에는 값을 하나 또는 여럿 넣을 수 있고, 값마다 계약 조합이 하나씩 나옵니다. *Result → Risk*에서 시나리오별 비용, 계약별
+변동 폭, 조합을 봅니다. 고정가격은 변동이 없고, 연동가격은 변동을 모두 받으며, 상한은 비싼 경우만 줄입니다. 배터리와 히트펌프는 시나리오에 반응하지 않습니다.
+
+**비교.** Run → Scenarios에서 사례마다 이름을 붙이고 다른 점만 바꿉니다. 예를 들어 한 제안의 *active*를 `no`로 둡니다. 실행한 뒤 *Result → Comparison*에서 고르면 계약 내용, 요금 항목, 비율, 최대전력, CO2가 나란히 나오고 첫 사례와의 차이도 보입니다.
+*Results → Reporting*의 *Procurement* 관점은 계획, 요금, 사례, 위험, 입력, 한계를 보고서로 씁니다. *Compare with*로 사례를 더합니다. 내보낸 통합문서에도 같은 값이 있습니다.
+
+**이전 프로젝트.** 예전 *Hedging mix* 화면의 내용은 *Offers*와 *Risk* 위쪽에 한 번 제시됩니다. 행으로 더하거나 그대로 둘 수 있습니다.
 
 #### Carbon price
 

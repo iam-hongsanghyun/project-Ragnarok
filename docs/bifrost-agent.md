@@ -310,11 +310,11 @@ The server has 378 tools in 19 areas (mode: R read-only, W+confirm preview then 
 | `time_ops` | 39 | `get_time_units`, `set_time_units`, `retarget_snapshots` |
 | `transforms` | 11 | `cluster_network`, `temporal_cluster`, `slice_model`, `sample_workbook` |
 | `fuel_costs` | 7 | `get_fuel_inputs`, `set_fuel_price`, `set_fuel_contracts`, `set_vom`, `get_fuel_costs` |
-| `procurement` | 5 | `get_procurement`, `make_procurement_site`, `add_procurement_heat`, `set_procurement_rows` |
+| `procurement` | 6 | `get_procurement`, `make_procurement_site`, `add_procurement_heat`, `set_procurement_rows`, `compare_procurement_cases` |
 | `policy` | 19 | `set_carbon_price`, `set_pollutants`, `set_annual_budget`, `set_custom_dsl`, `apply_demand_response` |
 | `run` | 31 | `submit_solve`, `get_queue`, `describe_run_options`, `submit_scenario` |
 | `results` | 18 | `list_runs`, `get_kpis`, `get_analytics`, `get_report` |
-| `studies` | 17 | `describe_studies`, `get_study_result`, `describe_analytics`, `optimize_procurement`, `value_flexible_demand`, `set_auction_inputs` |
+| `studies` | 16 | `describe_studies`, `get_study_result`, `describe_analytics`, `value_flexible_demand`, `set_auction_inputs` |
 | `market` | 46 | `list_market_rules`, `list_company_rules`, `list_policy_sets`, `list_market_contracts`, `check_market_inputs`, `start_market_run`, `get_market_run`, `get_market_statement` |
 | `physical_risk` | 10 | `physical_risk_seed`, `physical_risk_run`, `physical_risk_report` |
 | `siting` | 25 | `upload_siting_potential`, `set_siting_plan`, `apply_siting_potential`, `upload_siting_dataset`, `siting_portfolio_metrics` |
@@ -605,11 +605,12 @@ Recipes:
 - high and low gas price scenarios: set_fuel_price_scenario -> get_fuel_costs -> describe_run_options -> submit_solve(confirm=true) -> get_study_result
 - gas price and carbon price together: set_fuel_price -> set_carbon_price -> get_fuel_costs -> submit_scenario(confirm=true) -> compare_runs
 
-**`procurement`** - Procurement (site of a buyer: offers, tariff, own equipment). What a buyer of electricity should sign: a site with its load, offers made to it, its retail tariff, own solar or battery on the site bus, its heat and gas, renewable targets with certificates, and programs that pay its equipment. A run of the site gives the cheapest purchase plan and the bill by line. Each part is there when it has rows.
+**`procurement`** - Procurement (site of a buyer: offers, tariff, own equipment). What a buyer of electricity should sign: a site with its load, offers made to it, its retail tariff, own solar or battery on the site bus, its heat and gas, renewable targets with certificates, and programs that pay its equipment. A run of the site gives the cheapest purchase plan and the bill by line, the cost of the contracts in many scenarios (risk, CVaR, hedging mix), and a table of stored cases side by side. Each part is there when it has rows.
 
 | Tool | Mode | What it does |
 |---|---|---|
 | `add_procurement_heat` | W+confirm | Give a site its heat demand and its present gas boiler: a heat bus with a load, a gas bus and the boiler between them |
+| `compare_procurement_cases` | R | Cases of a buyer side by side, such as today, without the PPA, without the battery: what is signed, the cost of each line, own equipment, r… |
 | `get_procurement` | R | Read the procurement of a buyer (a factory, a data centre): its sites, the offers made to it, its retail tariffs, its renewable targets, th… |
 | `make_procurement_site` | W+confirm | Make the site of a buyer: its row in RAGNAROK_BuySites and, unless buses names buses of the model, a bus with its load |
 | `set_procurement_rows` | W+confirm | Set or delete rows of the procurement tables |
@@ -617,6 +618,7 @@ Recipes:
 
 Recipes:
 
+- hedge power procurement: how far the cost can move and which mix lowers that: set_procurement_rows(sheet=RAGNAROK_BuyRisk, confirm=true) -> submit_solve(confirm=true) -> get_study_result -> compare_procurement_cases -> get_report(perspective=procurement)
 - which offers should a factory sign: make_procurement_site(confirm=true) -> set_procurement_rows(confirm=true) -> get_procurement(check=true) -> submit_solve(confirm=true) -> get_study_result
 - solar and a battery behind the meter against a tariff: make_procurement_site(confirm=true) -> add_generator -> add_plant(confirm=true) -> set_procurement_rows(confirm=true) -> submit_solve(confirm=true) -> get_study_result
 
@@ -729,7 +731,7 @@ Recipes:
 - compare two runs: list_runs -> compare_runs -> compare_run_statistics
 - who produced what, and at what cost: get_run_totals -> get_asset_details -> compare_companies
 
-**`studies`** - Reliability, market and company studies. Studies that ride a normal solve as options: adequacy (LOLE / EENS), reserves, outage Monte Carlo, ELCC, LMP decomposition, price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging, value of flexible demand; finance of candidate projects and policies; one day of the market simulation. Auction clearing with block offers, zones, reserve and settlement.
+**`studies`** - Reliability, market and company studies. Studies that ride a normal solve as options: adequacy (LOLE / EENS), reserves, outage Monte Carlo, ELCC, LMP decomposition, price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; value of flexible demand; finance of candidate projects and policies; one day of the market simulation. Auction clearing with block offers, zones, reserve and settlement.
 
 | Tool | Mode | What it does |
 |---|---|---|
@@ -746,7 +748,6 @@ Recipes:
 | `get_study_result` | R | Read one study's result of a stored run, such as the loss of load or the supply reliability, without the rest of the analytics payload: stu… |
 | `list_expansion_room` | R | What can still be expanded, by part of the system, from the sheets alone (nothing is solved) |
 | `list_retirement_units` | R | Units that may retire, by part of the system, from the sheets and settings alone (nothing is solved) |
-| `optimize_procurement` | R | Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus… |
 | `set_auction_inputs` | W+confirm | Set the offers, block offers, zone limits and reserve offers of the auction |
 | `try_market_day` | R | Try one day of the market simulation on the loaded model (daily dispatch, SMP, limits of the grid, must-run, shortage) |
 | `value_flexible_demand` | R | What the flexible demand of a stored run (list_flex_demand) is worth |
@@ -757,7 +758,6 @@ Recipes:
 - merchant revenue or PPA value of one owner: describe_studies(study=merchant) -> submit_solve(confirm=true) -> get_study_result -> compare_companies
 - what sets the price (price formation, LMP components): submit_solve(confirm=true) -> get_study_result(study=price-formation) -> get_study_result(study=lmp-decomposition)
 - storage business case: describe_studies(study=ess) -> submit_solve(confirm=true) -> get_study_result(study=ess)
-- hedge power procurement: optimize_procurement
 - how a policy changes WACC and needed price of a project: list_policy_sets -> get_project_finance -> compare_project_policies -> get_finance_formulas
 - one day of the market: price, dispatch with and without the grid, cost of must-run rules: list_market_rules -> set_market_rule -> try_market_day -> try_market_day(compare_rules=true)
 - the price that investments can expect from costs and market rules, without a daily market: get_sheet_page(sheet=RAGNAROK_SimOutlookDays) -> edit_sheet(sheet=RAGNAROK_SimOutlookDays) -> get_price_outlook -> get_project_finance

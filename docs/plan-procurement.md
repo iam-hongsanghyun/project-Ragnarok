@@ -1,6 +1,6 @@
 # Plan: procurement, one module for the buyer of energy
 
-Status: **steps 0 to 3 done** (2027-01-02). Steps 4 to 7 are designed, not started. What the steps have, and where they differ from the design: [6.1](#61-step-1-as-built), [6.2](#62-step-2-as-built), [6.3](#63-step-3-as-built).
+Status: **steps 0 to 5 done** (2027-01-02). Steps 6 and 7 are designed, not started. What the steps have, and where they differ from the design: [6.1](#61-step-1-as-built), [6.2](#62-step-2-as-built), [6.3](#63-step-3-as-built), [6.4](#64-step-4-as-built), [6.5](#65-step-5-as-built). Part 1 describes the code before the module.
 
 The module answers one question for a company, a plant, a campus or a public body that buys energy:
 
@@ -85,7 +85,7 @@ mean over 200 scenarios is 67.9 (50.4 to 84.8). The value and the risk of a sola
 | site network taken out of a model, or made from a few inputs | runs solve the whole model |
 | bill, comparison with today's supply, report | |
 
-### 2.4 Goes away, each when its replacement has passed the same case
+### 2.4 Gone, each after its replacement had passed the same case
 
 | Removed | Replaced by | Step |
 |---|---|---|
@@ -94,7 +94,7 @@ mean over 200 scenarios is 67.9 (50.4 to 84.8). The value and the risk of a sola
 | `ppa_explorer.py`, its card, its part of the report and the result key `ppaExplorer` | ranking of the real offers | 5 |
 | `peakShare` of `ppaConfig`, which only the explorer uses | nothing | 5 |
 | cases `ppa` and `matched` and the contract inputs of `flexibility.py` | the site solved with and without flexibility | 5 |
-| browser keys `ui:procurement:*` | rows in the project | 5 |
+| browser keys `ui:procurement:*` of the old form; the run, run to compare and loads of *Value of flexible demand* stay | rows in the project | 5 |
 | experimental entry `contracts-procurement` | entry of the module | 1 |
 
 A saved project with the old fields opens without an error. The old procurement form is offered once as rows of the offer table; nothing is dropped without saying so.
@@ -324,7 +324,7 @@ Screen, in the order of use: **Site** · **DER** (opens the existing builders) �
 
 "The price at which each would be taken" comes from the reduced cost where the problem is linear. With binaries there is none, and the field stays empty with the reason.
 
-MCP with each step: read, set and delete rows of the three tables; make a site; check; result. `submit_solve` runs it. `optimize_procurement` (screen: Hedging mix, before "Procurement strategy") keeps its name and moves to the new inputs in step 5.
+MCP with each step: read, set and delete rows of the three tables; make a site; check; result. `submit_solve` runs it. `optimize_procurement` and its screen *Hedging mix* are gone since step 5: risk is part of the run, with the tables `RAGNAROK_BuyRisk` and `RAGNAROK_BuyScenarios`, and `compare_procurement_cases` puts stored runs side by side.
 
 ## 6. Steps
 
@@ -337,7 +337,7 @@ Each step is usable on its own, with screen, MCP, manual and tests. Tests: one b
 | 2 (done 2027-01-01) | demand charge, tiers, choice between tariffs and between terms | a battery lowers the peak only if the charge is above its cost; one row of a group is signed |
 | 3 (done 2027-01-02) | renewable target, certificates, heat and gas, programs that pay DER | a target by the hour costs at least as much as by the year; a heat pump is chosen on the right side of the break-even price |
 | 4 (done 2027-01-02) | several years: start, term, indexation, investment | a 10-year contract ends after 10 years; the present value equals the sum by hand |
-| 5 | risk, comparison, report; the removals of 2.4 | the old examples give the same mix through the new tables |
+| 5 (done 2027-01-02) | risk, comparison, report; the removals of 2.4 | the old examples give the same mix through the new tables |
 | 6 | link with the grid model: a large buyer changes the price (Flow loop) | the loop stops, or says that it did not |
 | 7 | PPA from a place: Siting sends places, the plan goes back to the map | of two places with the same energy the one that fits the load is signed; the break-even price equals the sum by hand |
 
@@ -424,6 +424,46 @@ module is a second set of years, weights or rates. A run of one year gives the s
 **The least size** (added with this step). A size that costs nothing is not decided by the problem, for an offer without a fixed cost, equipment without an investment and a program without a payment for readiness. A second solve
 holds the cost and takes the least of these sizes; the result says up to which size the cost is the same. An offer that could begin in several years at the same cost begins as late as it can.
 
+### 6.5 Step 5 as built
+
+Equations: [ALGORITHM.md](./ALGORITHM.md#procurement-of-a-site), *Risk*. Code: `risk.py`, `scenarios.py` (moved from the old function), `figures.py` (one table of figures for the page, the workbook, the comparison and the report),
+`backend/results/results/reporting/purchase.py` (report). Tables `RAGNAROK_BuyRisk` and `RAGNAROK_BuyScenarios`; page Risk, *Result → Risk* and *Result → Comparison*.
+
+**Risk** is way 2 of 3.6, inside the run.
+- The linear program for the CVaR is not a second model: its rows are added to the problem of the run, which is solved again for each level of risk. So every rule of the plan holds in every mix.
+- Scenarios are drawn (`scenarios`, `seed`, `block_hours`, spreads), stated by the user (`RAGNAROK_BuyScenarios`), or both. Nothing is assumed: without either the run is refused by name. `cvar_level` has no default.
+- `draws` = `all` is an addition: drawn days bring their load, output and operation too, as the old function did. Blank = the price only.
+- `side` = `sell` and `active` = `no` are additions to the offers: a contract that is sold, and a row that stays in the table without counting. `active` is in every table, so a case such as "without the PPA" is one cell or one override.
+- Several years are supported, by present value. A stochastic run of a site (way 3) stays refused.
+
+**Comparison.** A case is a stored run under the name its user gives it. No new store: overrides of a scenario (`offer=PPA`, column `active`) make the cases, and the comparison reads the figures of each run. Runs over different hours are compared, and the note says so.
+
+**Report.** The perspective *Procurement* begins with the plan, the bill, the cases, the risk, the inputs of the run and the limits it stated. The exported workbook has the same figures in `RAGNAROK_ResultProcurement`.
+
+**Old against new.** The cases of the old tests and the example of part 1, once through both (currency of the case; old = new in all 83 figures to the cent):
+
+| Case | Figure | Both |
+|---|---|---|
+| flat price of 50, forward at 50 | expected cost and CVaR; forward | 12,000; 0 MW |
+| PPA at 45, 80 samples | spot alone, expected / CVaR | 309,864.54 / 345,457.22 |
+| | with 100 MW of PPA | 216,000 / 216,000 |
+| PPA 5 above the mean, 100 samples, level 0.9 | spot alone | 313,233.40 / 345,652.48 |
+| | least CVaR | 338,934.47 |
+| | CVaR at most 340,278.07; 341,621.67; 342,965.27; 344,308.88 | 333,794.26 (80 MW); 328,654.04 (60); 323,513.83 (40); 318,373.61 (20) |
+| PPA at 55 and forward at 57, 120 samples | spot alone | 320,633.69 / 378,208.21 |
+| | least cost, 100 + 100 MW | 216,966.31 / 285,680.86 |
+| | CVaR at most 271,226.95; 278,453.91 | 248,322.10 (133.33 MW); 232,644.21 (166.67) |
+| 20 by day, 100 by night, output by day (part 1) | every scenario | 2,880 |
+| price, load and output together, 2 MW of PPA | expected / CVaR; each scenario | 8,337.23 / 10,401.23; no difference |
+| cap bought; cap, floor, swap sold, 50 MW each | expected / CVaR | 311,072.12 / 407,491.14; 318,679.92 / 473,286.79; 316,505.39 / 436,959.57; 322,314.03 / 508,003.37 |
+| flexible work of 50 MWh: spot, PPA, hourly matching | bill with / without flexibility | 2,900 / 3,400; 2,000 / 2,200; 2,150 / 2,350 |
+| shapes of a PPA: as produced, flat, peak | net of the buyer | −800; 100; 500 |
+
+One difference of meaning, not of numbers: the old retail share was one share of the load in all hours. As a tariff the run takes it in the hours where it is cheapest. The old form is offered as a tariff and says this.
+
+**Old projects.** They open and run. The former form and the contract of *Value of flexible demand* are offered once, on the pages Offers and Risk, as rows; what has no place in the tables is said there. `ppaConfig.peakShare` is read by nothing and the run
+says so. A stored run keeps its key `ppaExplorer`, which no screen shows. A saved dashboard with that card says that the card is gone. A contract sent to `POST /api/procurement/flexibility` is refused with the place where it belongs.
+
 ## 7. Limits
 
 - **Years between the modelled ones** are not in the run: a tariff line or a target that holds only in such a year does nothing, and a term is rounded to whole periods.
@@ -438,6 +478,7 @@ holds the cost and takes the least of these sizes; the result says up to which s
 - **Size [to check].** 8,760 hours times several years with binaries can be slow. Representative days that keep the peak day are a later option.
 - **Stochastic and several years together [to check].** PyPSA 1.4.0 shows no message that refuses it; it has not been tried. Ragnarok refuses custom constraints in stochastic runs today, so the demand charge and the target need the
   scenario dimension first.
+- **Risk.** Own equipment does not react to the prices of a scenario, so a battery or a heat pump looks riskier than it is. Peaks, take-or-pay, certificates and programs are those of the plan. Many scenarios over 8,760 hours have not been tried for speed.
 - **Not covered:** tax, accounting of derivatives, credit risk of the seller, legal terms.
 
 ## 8. To decide

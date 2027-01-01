@@ -1004,7 +1004,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `hooks.py` 
 | `analysis/company/` | company breakdown, statement, finance, asset swap, ESS business case | study hooks |
 | `analysis/reliability/` | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
 | `model/check/` | `checks.py` (`/api/model-check`), `diagnostics.py` (infeasibility) | `diagnose` hook |
-| `analysis/contracts/procurement/` | the CVaR procurement LP behind `/api/procurement/optimize`; `flexibility.py`: the value of flexible demand for its buyer and the system (`/api/procurement/flexibility`), on `component/demand/flexible/flex_alone.py` | the LP is stand-alone; the value reads stored runs |
+| `component/demand/flexible/flexibility.py` | the value of flexible demand for its buyer and the system (`/api/procurement/flexibility`), on `component/demand/flexible/flex_alone.py` | reads stored runs |
 | `demand/forecast/` | demand growth and snapshot retargeting (`growth.py`) | `timeseries` re-exports |
 | `network/reduction/` | busmap by column, conflict-aware strategies, parallel-link merge | `cluster_model.py` in the same folder calls it |
 

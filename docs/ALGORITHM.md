@@ -779,10 +779,6 @@ The value is a difference of cost: with a **reference schedule** that uses no fl
 | $P_{b,t}$, $P^{one}_t$ | price at bus $b$, one price for all places | currency/MWh |
 | $d_{b,t}$, $D_t$ | draw of the buyer at bus $b$, at all buses | MW |
 | $L_{l,t}$ | load $l$ of the run | MW |
-| $C_t$, $K$, $P^c_t$ | output of the contract, its price, the price where it feeds in | MW, currency/MWh |
-| $o_t$ | output used in the hour it is made | MW |
-| $\sigma$, $R_t$ | share of the price paid for excess output, and what that is | , currency/MWh |
-| $\nu$ | price of energy that is not matched | currency/MWh |
 | $c$ | costs the resources state: moving, reducing, work given up, sites | currency |
 
 **The reference** serves as much as possible, moves nothing in time, does `serve` work as soon as it can and draws at the own bus or else at the first site, in this order:
@@ -797,21 +793,16 @@ $V = \text{cost(fixed)} - \text{cost(used)}$, from two runs. ASCII: `V = cost(fi
 **For the buyer**, who takes the prices of one stored run as they are. The one price is what all loads of the run pay on average in that hour, so together they pay the same either way:
 
 $$ P^{one}_t = \frac{\sum_l L_{l,t}\, P_{b(l),t}}{\sum_l L_{l,t}} $$
-$$ \text{cost} = \sum_t w_t \Big( \sum_b P_{b,t}\, d_{b,t} + K C_t - P^c_t\, o_t - R_t (C_t - o_t) + \nu\,(D_t - o_t) \Big) + c, \qquad V = \text{cost}_{ref} - \min_d \text{cost} $$
-$$ o_t = \min(D_t, C_t), \qquad R_t = \sigma \max(P^c_t, 0) + \min(P^c_t, 0) $$
+$$ \text{cost} = \sum_t w_t \sum_b P_{b,t}\, d_{b,t} + c, \qquad V = \text{cost}_{ref} - \min_d \text{cost} $$
 
-ASCII: `Pone[t] = sum_l L[l,t]*P[b(l),t] / sum_l L[l,t];  cost = sum_t w[t]*(sum_b P[b,t]*d[b,t] + K*C[t] - Pc[t]*o[t] - R[t]*(C[t]-o[t]) + nu*(D[t]-o[t])) + c;  o = min(D, C);  R = sigma*max(Pc,0) + min(Pc,0);  V = cost_ref - min cost`
+ASCII: `Pone[t] = sum_l L[l,t]*P[b(l),t] / sum_l L[l,t];  cost = sum_t w[t]*sum_b P[b,t]*d[b,t] + c;  V = cost_ref - min cost`
 
-`spot` has no contract, `ppa` has one and $\nu = 0$, `matched` has $\nu$ as well. In the solve $o_t$ is a variable with $o_t \le C_t$, $o_t \le D_t$; what a covered MWh is worth more,
-$P^c_t - R_t + \nu$, is never below 0, so it ends at the smaller of the two. With $\sigma = 1$ and $\nu = 0$ the contract is purely financial: it changes no schedule and the value is that of `spot`.
-When nothing is saved, the buyer keeps the reference. Matching by the hour is $\sum w_t o_t / \sum w_t D_t$, over the run $\min(1, \sum w_t C_t / \sum w_t D_t)$.
-ASCII: `hourly = sum(w*o)/sum(w*D);  over the run = min(1, sum(w*C)/sum(w*D))`
+When nothing is saved, the buyer keeps the reference. What a contract, a tariff or a target makes of the flexibility is solved with the site of the buyer ([Procurement of a site](#procurement-of-a-site)).
 
 `valueAtLmp` takes the schedule made for the one price and prices it at the buses. Below 0 it says that the one price sends the demand to hours that are dear where it draws.
 
 Checked by hand: prices 10, 60, 90, 40. Work of 50 MWh within 5 to 20 MW in hours 1 to 3 costs 3,400 done at once and 2,900 at its best: value 500, for the buyer and for the system. Two buses, the
-other at 50 in every hour: moving 60 MW in space is worth $60 \cdot 10 + 60 \cdot 40 = 3{,}000$ with the price of each bus and 0 with one price. With a plant of 20 MW that runs only in hour 2 and no pay for
-excess, the work goes to that hour: value 200.
+other at 50 in every hour: moving 60 MW in space is worth $60 \cdot 10 + 60 \cdot 40 = 3{,}000$ with the price of each bus and 0 with one price.
 
 Limits of this: the buyer knows all prices of the run and does not change them, so for a large buyer the sum is an upper estimate; a run that already used the flexibility has flatter prices and gives less.
 
@@ -1447,8 +1438,8 @@ load needs it. With a fixed cost of 5,000 in the run 50 MW stay, with 10,000 non
 
 ## Procurement of a site
 
-Code: `backend/market/procurement/` (`terms.py` prices, `tariff.py` and `months.py` the tariff, `solve.py` the problem, `choice.py` the choice of a tariff, `target.py` the renewable target, `programs.py` the programs, `years.py` several years, `least.py` the least size, `bill.py` the result). Run option: `procurementConfig.enabled`. Tables: `RAGNAROK_BuySites`, `RAGNAROK_BuyOffers`,
-`RAGNAROK_BuyTariffs`, `RAGNAROK_BuyTargets`, `RAGNAROK_BuyPrograms`, `RAGNAROK_BuySeries`. Tests: `backend/tests/market/procurement/`. The run takes the buses of the site out of the model and solves them alone; the rest of the model is not in it.
+Code: `backend/market/procurement/` (`terms.py` prices, `tariff.py` and `months.py` the tariff, `solve.py` the problem, `choice.py` the choice of a tariff, `target.py` the renewable target, `programs.py` the programs, `years.py` several years, `least.py` the least size, `risk.py` and `scenarios.py` the risk, `figures.py` the comparison, `bill.py` the result). Run option: `procurementConfig.enabled`. Tables: `RAGNAROK_BuySites`, `RAGNAROK_BuyOffers`,
+`RAGNAROK_BuyTariffs`, `RAGNAROK_BuyTargets`, `RAGNAROK_BuyPrograms`, `RAGNAROK_BuyRisk`, `RAGNAROK_BuyScenarios`, `RAGNAROK_BuySeries`. Tests: `backend/tests/market/procurement/`. The run takes the buses of the site out of the model and solves them alone; the rest of the model is not in it.
 
 **Price of an offer**, by its structure:
 
@@ -1610,6 +1601,40 @@ min sum of a[j]*x[j] over the free sizes F,  cost <= C*(1 + 1e-9)
 
 $F$: offers without fixed cost, take-or-pay that is paid, settlement or resale that pays; equipment without investment cost; programs without a payment for readiness. $a_j$: modelled years in which an offer is in force, else 1. Other choices with yes or no stay as they were, and prices by
 hour are those of the first solve. So 6 MW offered and 5 needed are reported as 5, with "up to 6 MW costs the same".
+
+**Risk.** The plan is solved for the prices that are entered. The same problem is then solved again for each level of risk, with the cost of every scenario as a row of it, so least sizes, lots, groups, contracts in force, targets and
+take-or-pay hold in every mix. Own equipment keeps its size and its operation in all scenarios. The price of scenario $s$:
+
+$$ \pi_{s,t} = a_s\, \pi_{\tau_s(t)} + b_s, \qquad a_s = e^{\sigma z_s - \sigma^2/2}, \quad \sigma^2 = \ln(1 + v^2), \quad z_s \sim N(0, 1) $$
+
+```
+pi[s,t] = a[s]*pi[tau[s,t]] + b[s];  a = exp(sig*z - sig^2/2), sig^2 = ln(1 + v^2): mean 1, standard deviation v
+```
+
+Cost of a scenario and the mix for a weight $\lambda$ of risk (Rockafellar and Uryasev, *Optimization of conditional value-at-risk*, Journal of Risk 2 (2000) 21-41):
+
+$$ c_s = C + \sum_{j,t} \big(W_{s,t} P_j(\pi_{s,t}) - w_t P_j(\pi_t)\big)\, y_{j,t}, \qquad R = \zeta + \tfrac{1}{(1-\alpha) S} \sum_s u_s, \quad u_s \ge c_s - \zeta, \; u_s \ge 0 $$
+$$ \min \; (1-\lambda)\, \tfrac{1}{S} \sum_s c_s + \lambda R \qquad \text{or} \qquad \min \tfrac{1}{S} \sum_s c_s \;\; \text{with } R \le B $$
+
+```
+c[s] = C + sum of (W[s,t]*P(pi[s,t]) - w[t]*P(pi[t]))*y[t];  R = zeta + sum(u)/((1 - alpha)*S);  u >= c - zeta
+min (1 - lam)*mean(c) + lam*R,  or  min mean(c) with R <= B
+```
+
+| Symbol | Meaning | Unit | Column |
+|---|---|---|---|
+| $\tau_s(t)$ | place of the run that stands at $t$ in scenario $s$: whole blocks are drawn and keep the hour of the day | | `scenarios`, `seed`, `block_hours` |
+| $v$, $b_s$ | spread of the level of the price, and what a stated scenario adds | , currency/MWh | `price_spread`, `price_adder` |
+| $W_{s,t}$, $w_t$ | what 1 of money in the hour counts: in the plan hours times the weight of the year; in the scenario the same, or with `draws` = `all` the sum over the places where the day of $t$ is drawn | h | `draws` |
+| $P_j$, $y_{j,t}$ | price of the energy of offer $j$ by its terms, energy taken | currency/MWh, MW | |
+| $\alpha$, $\lambda$, $B$ | level of the CVaR, weight of risk, most CVaR | , , currency | `cvar_level`, `risk_weight`, `cvar_most` |
+| $S$, $u_s$, $\zeta$ | scenarios, all equally likely; excess over and value at risk | , currency | |
+
+Load and output that differ (`load_spread`, `volume_spread`, factors of stated scenarios) are balanced at the energy price of the tariff, and without one at the market price; under a tariff no more can be left out than is bought.
+Several years count with their present value. Terms that a scenario cannot hold (tiers with a change of load or output, or with `draws` = `all`) are refused by name.
+
+Checked by hand (`test_procurement_risk.py`): a market price of 50 that becomes 30, 40, 50 or 80. 1 MW fixed costs the same in all four, 1 MW of index has all of the spread, a cap of 45 cuts only the two dear ones. With $\alpha$ = 0.75 a MW of index
+costs $50 + 30\lambda$ and a fixed one 60, so the mix changes at $\lambda = 1/3$. The mixes of the former hedging function are the same to the cent ([plan](./plan-procurement.md#65-step-5-as-built)).
 
 **Not in it.** The effect of the purchase on the market price, and what a peak near the end of the run raises in the months after it. The run knows every hour before it comes, so a battery lowers the peak by more than in operation. The
 result says so.

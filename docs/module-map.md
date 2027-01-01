@@ -172,7 +172,6 @@ backend/
     company/                 owner views, statement, asset swap, storage business case
     bidding/                 merchant, bid strategy, optimal bid, strategic bidding
     contracts/               value of a PPA
-      procurement/           power purchase portfolio
     climate_risk/            climate damage, finance, outage uplift
       libraries/             bundled tables of the method
   tools/                     help around the model
@@ -381,6 +380,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `results/history` | `file/files` | export of a run |
 | `run/queue` | `structure/stages` | the solve worker runs the chain |
 | `run/queue` | `results/history` | a finished run is stored; the time estimate reads past runs |
+| `results/reporting` | `procurement` | the cases of a buyer side by side |
 | `run/flow` | `results/analytics` | an extract box reads the KPIs of a stored run |
 | `run/flow` | `results/history` | Flow reads stored runs to extract duals/KPIs and cache solved branches |
 | `results/history` | `run/queue` | the files of the queue |
