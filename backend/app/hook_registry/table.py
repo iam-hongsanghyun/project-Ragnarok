@@ -873,6 +873,7 @@ TABLE: dict[str, str] = {
     "session.is_series_sheet_name": "backend.app.session.timeseries:is_series_sheet_name",
     "session.loaded_model": "backend.app.session.loaded:loaded_model",
     "session.merge_rows": "backend.app.session.rule_rows:merge_rows",
+    "session.refuse_unknown": "backend.app.session.rule_rows:refuse_unknown",
     "session.model_store": "backend.app.session.model_store",
     "session.routes": "backend.app.session.routes",
     "session.routes_fragment": "backend.app.session.routes_fragment",

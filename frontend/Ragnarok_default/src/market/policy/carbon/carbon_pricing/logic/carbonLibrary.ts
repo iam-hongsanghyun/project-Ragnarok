@@ -20,12 +20,12 @@ function str(value: Primitive | undefined): string {
   return typeof value === 'string' ? value : '';
 }
 
-/** Sanitised, year-sorted copy of a schedule (drops non-numeric entries). */
+/** Sanitised copy of a schedule, sorted by year and month (drops non-numeric entries). */
 export function cloneSchedule(schedule: CarbonPriceScheduleEntry[]): CarbonPriceScheduleEntry[] {
   return (schedule ?? [])
-    .map((row) => ({ year: Number(row.year), price: Number(row.price) }))
+    .map((row) => ({ year: Number(row.year), ...(Number(row.month) ? { month: Number(row.month) } : {}), price: Number(row.price) }))
     .filter((row) => Number.isFinite(row.year) && Number.isFinite(row.price))
-    .sort((a, b) => a.year - b.year);
+    .sort((a, b) => a.year - b.year || (a.month ?? 1) - (b.month ?? 1));
 }
 
 export function readCarbonLibraryFromModel(model: WorkbookModel): CarbonScheduleProfile[] {

@@ -36,6 +36,10 @@ class _Fake:
         self.state: dict[str, str] = {}
         self.curves = [{"id": "low", "name": "Low", "schedule": [{"year": 2030, "price": 50.0}]}]
         self.sent: list[tuple[Any, ...]] = []
+        self.session_id = "s"
+
+    async def _post(self, path: str, body: dict[str, Any]) -> Any:
+        return {}  # the preview of a curve, which refuses none here
 
     async def get_meta(self) -> Any:
         return {"snapshotCount": 24, "filename": "demo"}

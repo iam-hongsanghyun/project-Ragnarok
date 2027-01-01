@@ -20,6 +20,7 @@ pollutants = use("emission_charges.pollutants")
 build_components = use("network_engine.build_components")
 model_store = use("session.model_store")
 merge_rows = use("session.merge_rows")
+refuse_unknown = use("session.refuse_unknown")
 
 router = APIRouter(tags=["policy-modules"])
 
@@ -28,6 +29,13 @@ LISTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "pollutants": (pollutants.SHEET, ("name", "year")),
     "factors": (pollutants.SHEET_FACTORS, ("pollutant", "carrier", "generator")),
     "abatement": (pollutants.SHEET_ABATEMENT, ("equipment", "carrier", "generator", "pollutant")),
+}
+
+#: request field -> every column of its sheet
+COLUMNS: dict[str, tuple[str, ...]] = {
+    "pollutants": ("name", "year", "price", "limit"),
+    "factors": ("pollutant", "carrier", "generator", "factor", "unit"),
+    "abatement": ("equipment", "carrier", "generator", "pollutant", "removal", "variable_cost", "efficiency_loss"),
 }
 
 
@@ -101,6 +109,7 @@ def pollutants_set(body: PollutantsSet) -> dict[str, Any]:
         for field, (sheet, columns) in LISTS.items():
             given = getattr(body, field)
             if given is not None:
+                refuse_unknown(given, COLUMNS[field], sheet)
                 changed[sheet] = given if body.replace else merge_rows(_sheets(model)[field], given, columns, sheet)
         after = {**model, **changed}
         rules = pollutants.read_rules(after)

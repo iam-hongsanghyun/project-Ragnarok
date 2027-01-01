@@ -21,6 +21,7 @@ from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
 from backend.mcp.tools.analysis import studies
 from backend.mcp.tools.market import fuel_costs
+from backend.mcp.tools.policy import annual_budgets, carbon_pricing, control_panel, emissions
 from backend.mcp.tools.run import queue
 from backend.mcp.tools.structure import chain, market_clock
 from backend.results.results.history import run_store
@@ -139,6 +140,32 @@ def test_a_scenario_fuel_price_that_changes_nothing_is_a_note_of_the_dry_run() -
     row = {"sheet": "carriers", "scopeType": "name", "scopeValue": "gas", "attribute": "fuel_price", "operation": "multiply", "value": 2.0}
     options = {"stochasticConfig": {"enabled": True, "scenarios": [{"name": "low", "weight": 0.5, "overrides": []}, {"name": "high", "weight": 0.5, "overrides": [row]}]}}
     assert "fuel_price overrides change nothing" in json.dumps(dry(model(), {}, options))
+
+
+def test_a_column_or_a_unit_that_does_not_exist_is_not_stored() -> None:
+    load(model())
+    for ask, words in (
+        (lambda: emissions.set_pollutants(pollutants=[{"name": "SOx", "prise": 1}], confirm=True), "unknown column prise"),
+        (lambda: fuel_costs.set_fuel_contracts([{"name": "c", "carrier": "gas", "price": 1, "quantty": 1}], confirm=True), "unknown column quantty"),
+        (lambda: annual_budgets.set_annual_budget("generators", "zz", "e_sum_max", 5.0, confirm=True), "no row 'zz' in generators"),
+        (lambda: control_panel.get_column_values("generators", "zz"), "no column 'zz'"),
+    ):
+        with pytest.raises(RagnarokAPIError) as stopped:
+            asyncio.run(ask())
+        assert words in str(stopped.value.detail)
+
+
+def test_a_carbon_curve_keeps_its_months_and_a_wrong_one_is_refused() -> None:
+    load(model())
+    rows = [{"year": 2030, "month": 7, "price": 9.0}, {"year": 2030, "price": 5.0}]
+    asyncio.run(carbon_pricing.set_carbon_schedule("s", rows, confirm=True))
+    kept = asyncio.run(server.get_client().list_carbon_schedules())["schedules"][0]["schedule"]
+    assert [(r.get("month"), r["price"]) for r in kept] == [(None, 5.0), (7, 9.0)]
+    twice = [{"year": 2030, "price": 5.0}, {"year": 2030, "price": 6.0}]
+    for ask in (lambda: carbon_pricing.set_carbon_schedule("t", twice, confirm=True), lambda: carbon_pricing.get_carbon_price(schedule=twice),
+                lambda: carbon_pricing.set_carbon_price("a", 5.0, schedule=twice, confirm=True)):
+        with pytest.raises(RagnarokAPIError, match="both start in 2030"):
+            asyncio.run(ask())
 
 
 # ── the check of a market run ────────────────────────────────────────────────

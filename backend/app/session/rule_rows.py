@@ -13,6 +13,13 @@ def row_key(row: dict[str, Any], columns: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(text(row.get(c)) for c in columns)
 
 
+def refuse_unknown(changes: list[dict[str, Any]], known: tuple[str, ...], sheet: str) -> None:
+    """Refuse a change that states a column the sheet does not have (``ValueError``): it would be stored and read by nothing."""
+    for i, change in enumerate(changes, start=1):
+        if unknown := sorted(set(map(str, change)) - {*known, "remove"}):
+            raise ValueError(f"{sheet}, row {i} of the change: unknown column {', '.join(unknown)}. The columns are {', '.join(known)}")
+
+
 def merge_rows(rows: list[dict[str, Any]], changes: list[dict[str, Any]], columns: tuple[str, ...], sheet: str) -> list[dict[str, Any]]:
     """``rows`` with ``changes``: a change with the same ``columns`` updates that row and keeps the columns it does not name; ``remove: true``
     deletes it. Raises ``ValueError`` when two rows have the same key, or there is no row to remove."""

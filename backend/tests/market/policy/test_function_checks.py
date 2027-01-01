@@ -36,6 +36,7 @@ from backend.tests._market_checks import (
     run,
     without_module,
 )
+from backend.tests._market_checks import refused as refused_run
 from backend.tests._market_run_checks import (
     DAY,
     LT,
@@ -404,7 +405,7 @@ def test_link_carbon_price_of_the_policy_set_to_the_day_and_to_the_project() -> 
 
 
 def test_a_carbon_price_that_is_no_number_is_refused_and_a_schedule_says_that_it_goes_first() -> None:
-    assert "scenario.carbonPrice" in refused(dry_run, model(), {"carbonPrice": "x"})
+    assert "scenario.carbonPrice" in refused_run(dry_run, model(), {"carbonPrice": "x"})
     notes = dry_run(model(), {"carbonPrice": 9.0}, carbonPriceSchedule=[{"year": 2030, "price": 5.0}])["built"]["notes"]
     assert any("schedule is used, not the flat price of 9" in x for x in notes)
 
@@ -417,4 +418,4 @@ def test_a_budget_stated_twice_and_a_period_of_no_pathway_are_said() -> None:
 
 def test_a_limit_that_is_no_number_is_named() -> None:
     mine = {"enabled": True, "label": "mine", "metric": "carrier_max_gen", "carrier": "gas", "value": "x"}
-    assert "'x' is not a number" in refused(dry_run, model(), {"constraints": [mine]})
+    assert "'x' is not a number" in refused_run(dry_run, model(), {"constraints": [mine]})
