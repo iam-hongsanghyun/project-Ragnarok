@@ -164,8 +164,9 @@ price" and "15 years with indexation" are two rows, and the solve takes one of t
 | `structure` | `fixed`, `index` (market plus a margin), `floor`, `cap`, `collar` | yes, not for a certificate |
 | `price`, `cap_price`, `margin`, `premium` | per MWh | what the structure needs |
 | `indexation` | change of the price per year | blank = 0 |
-| `start_from`, `start_to` | years in which it can begin | with several years |
-| `term_years` | length | with several years |
+| `price_year` | the year the prices are entered for; `indexation` counts from it | blank = the year in which it begins |
+| `start_from`, `start_to` | years in which it can begin; `signed`: `start_from` is the year in which it began | blank = the first year of the run, and the same year |
+| `term_years` | length | blank = no end |
 | `min_mw`, `max_mw` | if signed, at least and at most | `max_mw` yes |
 | `lot_mw` | whole lots only | no |
 | `profile` | generator of the model, a series, or 24 factors; blank = the same in all hours | no |
@@ -194,7 +195,7 @@ One row is one line of a price table. Rows with the same `tariff` belong togethe
 | `look_back_months`, `floor_share` | for `last_months`: how far back, and which share of that peak counts |
 | `earlier_peaks` | for `last_months`: the peaks of these months before the run [MW], the oldest first, or one number for all |
 | `levy_on` | for `levy`: the parts or lines it is taken on; blank = every line that is no levy |
-| `from_year`, `to_year`, `change` | years it holds, change per year |
+| `from_year`, `to_year`, `change`, `price_year` | years it holds, change per year, and the year the price is entered for (blank = `from_year`) |
 
 Two lines that hold in the same hour for the same part are added, and the screen shows the sum by hour, so a gap or an overlap is seen before a run.
 Importing a published tariff means filling this table. No national tariff is shipped.
@@ -335,7 +336,7 @@ Each step is usable on its own, with screen, MCP, manual and tests. Tests: one b
 | 1 (done 2027-01-01) | site, DER (solar, battery, and what the existing builders make on a site bus), offers for one year, market price, energy and fixed part of a tariff, experimental entry | each of these parts runs alone, without the tables of the others; the cheaper of two offers is taken up to its most; the bill equals the sum by hand |
 | 2 (done 2027-01-01) | demand charge, tiers, choice between tariffs and between terms | a battery lowers the peak only if the charge is above its cost; one row of a group is signed |
 | 3 (done 2027-01-02) | renewable target, certificates, heat and gas, programs that pay DER | a target by the hour costs at least as much as by the year; a heat pump is chosen on the right side of the break-even price |
-| 4 | several years: start, term, indexation, investment | a 10-year contract ends after 10 years; the present value equals the sum by hand |
+| 4 (done 2027-01-02) | several years: start, term, indexation, investment | a 10-year contract ends after 10 years; the present value equals the sum by hand |
 | 5 | risk, comparison, report; the removals of 2.4 | the old examples give the same mix through the new tables |
 | 6 | link with the grid model: a large buyer changes the price (Flow loop) | the loop stops, or says that it did not |
 | 7 | PPA from a place: Siting sends places, the plan goes back to the map | of two places with the same energy the one that fits the load is signed; the break-even price equals the sum by hand |
@@ -380,7 +381,7 @@ and Programs, *Site → Heat and gas*, *DER → Heat and CHP*.
 - Own output counts when the column `renewable` of its row says so, or else that of its carrier. A generator for which neither says it is not counted, and the result names it. A name is never read.
 - Energy that is sold, or delivered to a program, is taken off the renewable energy, unless `counts` has `sold`. Output that is not used is not energy and does not count.
 - Certificates are offers of the kind `certificate`: a price and, if entered, a most for a year. They count by year and month.
-- `year` in the table is taken only when it is the year of the run.
+- `year` in the table: the modelled year in which the target holds (since step 4); blank = every year.
 - A target that cannot be met ends the run with its name and the share that can be reached. This takes one more solve, after the failed one.
 - Without certificates, storage or sold output that counts, a target by year can only ask for as much as the hours hold: own output above the use is sold or lost, and neither counts.
 
@@ -397,7 +398,35 @@ and Programs, *Site → Heat and gas*, *DER → Heat and CHP*.
 - `penalty` blank = every call must be met; with a penalty the run may miss and pay.
 - Load that is cut is not a provider yet. Own generators, batteries and links that give power are.
 
+### 6.4 Step 4 as built
+
+Equations: [ALGORITHM.md](./ALGORITHM.md#procurement-of-a-site), *Several years*. Code: `years.py` (the years of a run), and each part by year. Several years are the investment periods of the project (*Multi-year planning*); nothing of the
+module is a second set of years, weights or rates. A run of one year gives the same result as before.
+
+**Years**
+- A period of several years counts as its first year, repeated: prices, tariff lines and targets are those of this year. PyPSA treats equipment the same way.
+- A contract that is in force at the start of a period counts for the whole period, also where its term ends inside; one that begins inside a period counts from the next. The result shows the year in which it ends, the year it counts to, and a note where they differ.
+- The objective weight of a period is that of the run: typed, or from the social discount rate. Costs of contracts, tariffs, programs and equipment are weighted with it, so there is one present value. The result has each year undiscounted as well.
+- **Months** are counted through. The months before January of a period are the last ones of the modelled year before it, also when years lie between them. `earlier_peaks` are those before the first.
+- **Part of a year and of a month** is taken for each year on its own hours, as in a run of one year.
+
+**Offers.** One generator for each year in which an offer can begin, with a binary each when there are several; at most one is signed. Fixed cost and settlement differ by year with indexation, so PyPSA gets one yearly cost with the same present value.
+- `price_year` is an addition to the design: an indexed price without the year it is entered for can be read two ways. Blank = the year in which the contract begins. A contract in force with indexation and without `start_from` needs it.
+- `indexation` changes price, cap, margin and premium, not `delivery_charge` and `fixed_cost`.
+- A contract in force in a group keeps the group closed for the whole run, also after it has ended.
+- Take-or-pay and `max_mwh` hold in each year.
+- A certificate has `start_from` and `term_years`, and no `start_to`: it is bought by year, as much as is needed, so there is nothing to choose.
+
+**Tariffs.** One choice between tariffs for the whole run; its lines change by year. A modelled year in which a tariff has no energy line is refused by its name. The contracted power is one for each year.
+
+**Programs** promise power for each year on its own. **Equipment** is that of the model: `build_year`, `lifetime`, `capital_cost`, or `overnight_cost` with the discount rate of its row or of the project. To choose when to build, enter one row for each year.
+
+**The least size** (added with this step). A size that costs nothing is not decided by the problem, for an offer without a fixed cost, equipment without an investment and a program without a payment for readiness. A second solve
+holds the cost and takes the least of these sizes; the result says up to which size the cost is the same. An offer that could begin in several years at the same cost begins as late as it can.
+
 ## 7. Limits
+
+- **Years between the modelled ones** are not in the run: a tariff line or a target that holds only in such a year does nothing, and a term is rounded to whole periods.
 
 - **The site takes prices as given.** A very large buyer changes them; before step 6 the results say so.
 - **Perfect foresight** within a run, so a battery saves more peak than in reality.
@@ -417,4 +446,4 @@ and Programs, *Site → Heat and gas*, *DER → Heat and CHP*.
 |---|---|---|
 | 2 | Old procurement screen: gone in step 5, or at once? | step 5, when the new one gives the same answers |
 | 3 | PPA value: stays a study of its own? | yes, sellers use it |
-| 4 | Several sites with one contract (a group of plants): from the start? | yes as a `site` column in the tables from step 1; the screen shows one site until step 4 |
+| 4 | Several sites with one contract (a group of plants): from the start? | yes as a `site` column in the tables from step 1; the screen shows a column for the site where there are several |

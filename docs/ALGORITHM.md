@@ -1447,7 +1447,7 @@ load needs it. With a fixed cost of 5,000 in the run 50 MW stay, with 10,000 non
 
 ## Procurement of a site
 
-Code: `backend/market/procurement/` (`terms.py` prices, `tariff.py` and `months.py` the tariff, `solve.py` the problem, `choice.py` the choice of a tariff, `target.py` the renewable target, `programs.py` the programs, `bill.py` the result). Run option: `procurementConfig.enabled`. Tables: `RAGNAROK_BuySites`, `RAGNAROK_BuyOffers`,
+Code: `backend/market/procurement/` (`terms.py` prices, `tariff.py` and `months.py` the tariff, `solve.py` the problem, `choice.py` the choice of a tariff, `target.py` the renewable target, `programs.py` the programs, `years.py` several years, `least.py` the least size, `bill.py` the result). Run option: `procurementConfig.enabled`. Tables: `RAGNAROK_BuySites`, `RAGNAROK_BuyOffers`,
 `RAGNAROK_BuyTariffs`, `RAGNAROK_BuyTargets`, `RAGNAROK_BuyPrograms`, `RAGNAROK_BuySeries`. Tests: `backend/tests/market/procurement/`. The run takes the buses of the site out of the model and solves them alone; the rest of the model is not in it.
 
 **Price of an offer**, by its structure:
@@ -1483,7 +1483,7 @@ q + s <= g*x;   u >= theta*sum(w*g*x) - sum(w*(q + s));   xmin*z <= x <= xmax*z;
 | $g$, $\epsilon$, $\theta$ | profile, `excess_share`, `take_share` [-] |
 | $w$, $n$ | hours of a snapshot [h]; hours of the run / 8760 [year] |
 
-A variable exists only where a value asks for it: $s$ with `excess_share`, $u$ with `take_share`, $z$ with `min_mw` or `choose_one`, whole lots with `lot_mw`. Without $z$, lots and tiers with a falling price the problem is linear.
+A variable exists only where a value asks for it: $s$ with `excess_share`, $u$ with `take_share`, $z$ with `min_mw`, `choose_one` or several years to begin in, whole lots with `lot_mw`. Without $z$, lots and tiers with a falling price the problem is linear.
 
 **One offer of a group** $G$ (`choose_one`): $\sum_{k \in G} z_k \le 1$, and 0 when one of them is in force already. ASCII: `sum of z over the group <= 1`.
 
@@ -1493,7 +1493,7 @@ $$ M_m \ge i_t \;\; \forall t \in m, \qquad P_m = \begin{cases} M_m & \text{mont
    \qquad C = \kappa \sum_m s_m P_m $$
 
 ```
-M[m] >= i[t] for t in m;   P = M | max(M[m], rho*max(M of the n months before)) | max of M over the run;   C = kappa*sum(s*P)
+M[m] >= i[t] for t in m;   P = M | max(M[m], rho*max(M of the n months before)) | max of M over the year;   C = kappa*sum(s*P)
 ```
 
 **Tiers.** $Q_m$ is the energy of month $m$ in the hours of the lines, $a_j$ to $b_j$ the tier $j$:
@@ -1567,6 +1567,49 @@ d = max over Y of ( sum of w*g*m over the best hours up to Y - max(theta*G - Y, 
 
 $\lambda$: marginal price at the meter in this run; $G$: energy of 1 MW of the profile [MWh]; $Y$: energy taken, the best hours first. The stated price is today's price (or margin, or premium) plus $d^*$.
 It holds for the first MW: a larger size changes $\lambda$. With whole numbers there is no $\lambda$, and the field is empty with the reason.
+
+**Several years.** Each investment period $p$ is one modelled year, and the run minimises
+
+$$ C = \sum_p \omega_p\, C_p, \qquad U = \sum_p Y_p\, C_p, \qquad P_{k,p} = P_k\, (1 + \rho_k)^{y_p - b_k} $$
+
+```
+C = sum of omega[p]*C[p];   U = sum of Y[p]*C[p];   price in the year p = P*(1 + rho)^(y[p] - b)
+```
+
+$C_p$: cost of the year $p$ as above, with equipment [currency]; $\omega_p$: objective weight of the period, typed or $\sum_{j=0}^{Y_p-1} v^{\,y_p - y_1 + j}$ with $v = 1/(1+r)$ and $r$ the social discount rate
+(ASCII: `omega = sum over j of v^(y[p] - y[1] + j)`); $Y_p$: years it stands for; $U$: the same undiscounted; $\rho_k$: `indexation` or `change`; $b_k$: `price_year`.
+
+An offer is there once for each start year $s$, in force in $A_s = \{p : s \le y_p < s + n\}$ with $n$ its `term_years`, and is signed once. PyPSA charges one capital cost in each of these years, so costs by MW that differ by year are levelled:
+
+$$ \sum_s z_{k,s} \le 1, \qquad \kappa_s = \frac{\sum_{p \in A_s} \omega_p\, \kappa_{s,p}}{\sum_{p \in A_s} \omega_p} $$
+
+```
+sum over s of z <= 1;   kappa = sum over A of omega*kappa[p] / sum over A of omega
+```
+
+$\kappa_{s,p}$: fixed cost and settlement of 1 MW in the year $p$ [currency/MW]. Dual values by hour are divided by $w_t\, \omega_p$, so $\lambda$ is a price of its year. The price at which an offer would be taken is then the change $d$ of the price of $b_k$ with
+
+$$ \sum_{p \in A} \omega_p \max_{Y} \big( v_p(Y) - d\, f_p \max(Y, \theta G_p) \big) = 0 $$
+
+```
+sum over A of omega[p] * max over Y of ( v[p](Y) - d*f[p]*max(Y, theta*G[p]) ) = 0
+```
+
+with $v_p$ the numerator of the formula above and $f_p = (1 + \rho)^{y_p - b}$. The sum is convex, piecewise linear and falls with $d$; Newton from the lowest yearly value finds the root in finite steps.
+
+Checked by hand (`test_procurement_years.py`, $r$ = 5 %, three periods of 5 years): 10 MW at 40 with a term of 10 years, then a tariff of 50: the years cost 400, 400 and 500 a modelled hour and the total is $\sum \omega_p C_p$. A peak of
+10 MW in December 2030 sets 8 MW in January 2031 with a share of 0.8.
+
+**The least size.** Where a size costs nothing, every size up to its most gives the same $C^*$. A second solve takes
+
+$$ \min \sum_{j \in F} a_j x_j \quad \text{s.t. the same problem}, \; C \le C^* (1 + 10^{-9}) $$
+
+```
+min sum of a[j]*x[j] over the free sizes F,  cost <= C*(1 + 1e-9)
+```
+
+$F$: offers without fixed cost, take-or-pay that is paid, settlement or resale that pays; equipment without investment cost; programs without a payment for readiness. $a_j$: modelled years in which an offer is in force, else 1. Other choices with yes or no stay as they were, and prices by
+hour are those of the first solve. So 6 MW offered and 5 needed are reported as 5, with "up to 6 MW costs the same".
 
 **Not in it.** The effect of the purchase on the market price, and what a peak near the end of the run raises in the months after it. The run knows every hour before it comes, so a battery lowers the peak by more than in operation. The
 result says so.

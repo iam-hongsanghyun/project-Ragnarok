@@ -761,7 +761,7 @@ battery, or offers alone can each be run.
 2. **DER**: own equipment behind the meter. The buttons open the usual builders with the bus of the site filled in. Where the size may change (`p_nom_extendable`), the run chooses it. *Heat and CHP* adds a heat pump, an electric boiler, a CHP or a heat store; efficiencies and costs are yours to enter.
 3. **Offers**: *Basics* (kind, seller, in force already, and a group of which at most one is signed, such as two terms of one seller), *Price* (the structure and only the prices it uses) and *Volume* (most and least MW, lots, output by hour, take-or-pay, surplus). *Energy* is power or gas. The kind *Certificate* is proof of renewable energy without energy: a price and, if you like, a most for a year.
 4. **Tariffs**: lines with a price for months, days and hours. Lines that hold in the same hour add up. The table below shows the sum by hour; "none" is an hour without a price. *Use tiers by monthly quantity* adds from and to in MWh a month. *Fixed part* is paid by the
-   month, and *Levies* are shares of other lines. *Demand charge* is paid for the highest power, bought under the tariff or, with *Power that counts*, all through the meter: of each month, of the month with a share of the months before, or one contracted power for the run. Only the fields of
+   month, and *Levies* are shares of other lines. *Demand charge* is paid for the highest power, bought under the tariff or, with *Power that counts*, all through the meter: of each month, of the month with a share of the months before, or one contracted power for the year. Only the fields of
    the chosen basis are shown. Several tariffs of one energy for one site need the same group in *Basics*; the run solves the site once with each and takes the cheapest.
 5. **Target**: the renewable share of all power the site uses, over the year, in each month or in each hour. By hour, only renewable energy of the same hour counts, and certificates do not. *Own equipment* says which generator is renewable. With a price of
    missing energy the run may miss the target and pay; without one it must be met, and a run that cannot names the share that can be reached.
@@ -769,6 +769,18 @@ battery, or offers alone can each be run.
    ready and nothing is delivered. What is promised does not lower the bill in the same hour.
 7. Save each page, start a run as usual, and read **Result** or the card in Results → Analytics: the plan (offers not taken show the price at which they would be), the bill by line, the
    demand charge by month, the bill under each tariff, the targets with the share by year, month and hour, the programs, the own equipment and the total. A site with gas also shows gas, power, both bills and CO2 (where the carriers state it) against the equipment of today.
+
+A size that costs nothing in itself (an offer without a fixed cost) is reported as the least that is enough; the plan says up to which MW the cost would be the same.
+
+**Several years.** With investment periods switched on in *Multi-year planning*, the pages show the years; with one year nothing new has to be filled in.
+
+- *Offers → Years and term*: the first and last year in which an offer can begin, its term, and the yearly change of its prices. The run signs it once, in the year that is best. The change counts from the year the prices are entered for; blank is the year in which the contract begins. For a contract in force, enter the year in which it began.
+- *Tariffs → Years*: for each line its first and last year and a yearly change. For a new price from a year on, end the old line and add one. Each modelled year needs an energy line.
+- *Target*: the year in which it holds, so the share can rise with one target for each year.
+- *DER*: own equipment is built in its `build_year` and stands for its `lifetime`. To let the run choose the year, enter one row for each.
+- *Result*: contracts, equipment, bill and share by year; the total as present value, with the weights of the periods, and undiscounted.
+
+A period of five years counts as its first year, five times. A contract that ends inside a period counts to the end of it, and the result says so.
 
 A missing or wrong value is named on the page, by *Check what a run would use*, in the dry run and in the run. Amounts are for the hours the run stands for: a run of one day shows the cost of one day. A demand charge and
 the limits of tiers are taken for the part of the month that is in the run. A demand charge needs every hour, so sampled or averaged hours are refused. Market prices are taken as given. *Results → Analysis → Contracts → Hedging mix* is another tool: it mixes contracts against price risk on one price series.
@@ -780,13 +792,25 @@ the limits of tiers are taken for the part of the month that is in the run. A de
 2. **DER**: 계량기 뒤의 자체 설비입니다. 버튼을 누르면 기존 작성 화면이 사업장 모선이 채워진 채로 열립니다. 크기가 바뀔 수 있으면(`p_nom_extendable`) 실행이 크기를 정합니다. *Heat and CHP*에서 히트펌프, 전기보일러, 열병합, 축열조를 더합니다. 효율과 비용은 직접 넣습니다.
 3. **Offers**: *Basics*(종류, 판매자, 이미 발효된 계약, 그리고 하나만 계약하는 묶음. 예: 한 판매자의 두 가지 조건), *Price*(구조와 그 구조가 쓰는 가격만), *Volume*(최대·최소 MW, 단위 물량, 시간별 출력, 의무인수, 잉여). *Energy*는 전력 또는 가스입니다. *Certificate*는 에너지 없이 재생에너지임을 증명하는 인증서로, 가격과 필요하면 연간 최대량을 넣습니다.
 4. **Tariffs**: 월, 요일, 시간별 단가를 줄로 넣습니다. 같은 시간에 걸리는 줄은 더해집니다. 아래 표가 시간별 합계를 보이며, "none"은 단가가 없는 시간입니다. *Use tiers by monthly quantity*를 누르면 월 사용량 구간(MWh)을 넣을 수 있습니다.
-   *Fixed part*는 월 단위로 내고, *Levies*는 다른 줄에 대한 비율입니다. *Demand charge*(기본요금)는 최대전력에 냅니다. *Power that counts*에서 이 요금제로 산 전력만 셀지, 계량기를 지나는 전력 전부를 셀지 고릅니다. 매월 최대, 이전 달들의 일정 비율을 반영한 최대, 실행 전체의 계약전력 가운데 고르며, 고른 방식에 필요한 칸만
+   *Fixed part*는 월 단위로 내고, *Levies*는 다른 줄에 대한 비율입니다. *Demand charge*(기본요금)는 최대전력에 냅니다. *Power that counts*에서 이 요금제로 산 전력만 셀지, 계량기를 지나는 전력 전부를 셀지 고릅니다. 매월 최대, 이전 달들의 일정 비율을 반영한 최대, 연간 계약전력 가운데 고르며, 고른 방식에 필요한 칸만
    보입니다. 한 사업장에 같은 에너지의 요금제가 여럿이면 *Basics*에 같은 묶음 이름을 넣습니다. 실행은 요금제마다 한 번씩 풀어 가장 싼 것을 택합니다.
 5. **Target**: 사업장이 쓰는 전력 전체 가운데 재생에너지 비율을 연간, 월별, 시간별로 정합니다. 시간별이면 같은 시간의 재생에너지만 세고 인증서는 세지 않습니다. *Own equipment*에서 어느 발전기가 재생에너지인지 정합니다. 부족분 가격을 넣으면 목표에 못 미친 만큼
    값을 치를 수 있고, 비워 두면 반드시 달성해야 합니다. 달성할 수 없으면 가능한 비율을 알려 줍니다.
 6. **Programs**: 자체 설비가 대기하거나 호출에 응하면 대가를 주는 제도입니다. 대기 또는 공급에 대한 대가와 가장 긴 호출 시간을 넣습니다. 호출은 직접 넣는 시계열(시간별로 약속한 전력 중 호출되는 비율)입니다. 넣지 않으면 대기만 하고 공급은 없습니다. 약속한 전력은
    같은 시간에 요금을 낮추는 데 쓰지 않습니다.
 7. 화면마다 저장하고 평소처럼 실행한 뒤 **Result** 또는 Results → Analytics의 카드를 봅니다. 구매 계획(계약하지 않은 제안은 계약하게 되는 가격), 항목별 요금, 월별 기본요금, 요금제별 비용, 목표 달성률(연간, 월별, 시간별), 제도별 수입, 자체 설비, 합계가 나옵니다. 가스를 쓰는 사업장은 지금 설비와 비교한 가스, 전력, 두 요금, CO2(에너지원에 배출계수가 있을 때)도 보입니다.
+
+크기 자체에 비용이 없으면(고정비가 없는 제안) 필요한 만큼의 가장 작은 크기를 보입니다. 몇 MW까지 비용이 같은지도 함께 나옵니다.
+
+**여러 해.** *Multi-year planning*에서 투자 기간을 켜면 화면에 연도 칸이 나타납니다. 한 해만 다룰 때는 새로 채울 것이 없습니다.
+
+- *Offers → Years and term*: 제안이 시작될 수 있는 첫해와 마지막 해, 계약 기간, 가격의 연간 변화율입니다. 실행은 가장 유리한 해에 한 번만 계약합니다. 변화율은 가격을 적은 기준 연도부터 셉니다. 비워 두면 계약이 시작되는 해입니다. 이미 발효된 계약에는 시작된 해를 넣습니다.
+- *Tariffs → Years*: 줄마다 첫해, 마지막 해, 연간 변화율을 넣습니다. 어느 해부터 단가가 바뀌면 기존 줄을 끝내고 새 줄을 더합니다. 다루는 해마다 에너지 단가가 있어야 합니다.
+- *Target*: 목표가 적용되는 해입니다. 해마다 목표를 하나씩 두면 비율을 높여 갈 수 있습니다.
+- *DER*: 자체 설비는 `build_year`에 지어 `lifetime` 동안 서 있습니다. 짓는 해를 실행이 고르게 하려면 해마다 행을 하나씩 넣습니다.
+- *Result*: 연도별 계약, 설비, 요금, 달성률과 합계입니다. 합계는 기간 가중치를 쓴 현재가치와 할인하지 않은 값으로 나옵니다.
+
+5년짜리 기간은 첫해가 다섯 번 반복되는 것으로 봅니다. 기간 중간에 끝나는 계약은 그 기간 끝까지 세며, 결과에 그렇게 적힙니다.
 
 빠지거나 틀린 값은 해당 화면, *Check what a run would use*, 시험 실행, 실행에서 이름으로 알려 줍니다. 금액은 실행이 대표하는 시간의 값입니다. 하루를 실행하면 하루 비용입니다. 기본요금과 구간 한도는 그 달 중 실행에 들어간
 부분만큼 적용합니다. 기본요금에는 모든 시간이 필요하므로 표본이나 평균으로 줄인 시간은 거부합니다. 시장가격은 주어진 값으로 봅니다. *Results → Analysis → Contracts → Hedging mix*는 다른 도구로, 가격 시계열 하나에서 가격 위험에 대비한 계약 조합을 구합니다.
