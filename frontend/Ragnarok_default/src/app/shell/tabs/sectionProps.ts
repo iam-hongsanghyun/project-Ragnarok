@@ -35,7 +35,6 @@ import type {
   ScenarioCatalog,
   SecurityConstrainedConfig,
   StochasticConfig,
-  ValuePoint,
   WorkbookModel,
 } from 'app/types';
 import type { DateFormat, SolveAcceptance, SolverType } from 'app/project_settings/logic/types';
@@ -169,12 +168,6 @@ export interface SectionProps {
   currencySymbol: string;
   lineCount: number;
   transformerCount: number;
-  /** Last run's cleared system price series — feeds the Procurement surface. */
-  priceSeries?: ValuePoint[] | null;
-  /** Last run's total dispatch (≈ load) per snapshot — for a load-shaped procurement profile. */
-  loadShape?: number[] | null;
-  /** Hours that each snapshot of the last run stands for. */
-  snapshotHours?: number[] | null;
 
   // Constraints
   constraints: CustomConstraint[];

@@ -154,7 +154,6 @@ export function buildResultPreset(results: RunResults, model?: WorkbookModel | n
   const hasAssetSwap = !!results.assetSwap;
   const hasEss = !!(results.essBusinessCase && results.essBusinessCase.sizes.length > 0);
   const hasPpa = !!(results.ppa && results.ppa.energyMWh > 0);
-  const hasPpaExplorer = !!(results.ppaExplorer && results.ppaExplorer.shapes.length > 0);
   const hasEnergyBalance = !!(results.energyBalance && results.energyBalance.carriers.length > 0);
   const hasDemandResponse = !!(results.demandResponse && results.demandResponse.loads.length > 0);
   const hasPriceElastic = !!(results.priceElastic && results.priceElastic.loads.length > 0);
@@ -430,12 +429,6 @@ export function buildResultPreset(results: RunResults, model?: WorkbookModel | n
   if (hasPpa) {
     const ppa: Card = { id: id('ppa'), kind: 'ppa' };
     rows.push(row({ cards: [{ card: ppa }] }));
-  }
-
-  // 9e6b. PPA opportunity explorer — shape ranking (DW4, conditional)
-  if (hasPpaExplorer) {
-    const pe: Card = { id: id('ppa-explorer'), kind: 'ppa-explorer' };
-    rows.push(row({ cards: [{ card: pe }] }));
   }
 
   // 9e7. Per-carrier energy balance — sector coupling (conditional; multi-carrier)

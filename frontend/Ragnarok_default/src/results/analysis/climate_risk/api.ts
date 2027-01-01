@@ -2,7 +2,7 @@
  * Physical Risk — typed client for `/api/physical-risk/*`.
  *
  * Mirrors the fetch/error-handling shape used elsewhere (e.g.
- * `app/session/api/session.ts`, `results/analysis/contracts/procurement/api.ts`): `API_BASE` prefix, JSON
+ * `app/session/api/session.ts`, `component/demand/flexible/valueApi.ts`): `API_BASE` prefix, JSON
  * body, and error detail extracted from the FastAPI `{detail}` envelope.
  */
 import { API_BASE } from 'app/constants';

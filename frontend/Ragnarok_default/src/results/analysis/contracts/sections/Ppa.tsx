@@ -169,16 +169,6 @@ export function PpaSection(props: PpaSectionProps) {
               )}
             </div>
           </SectionTab>
-          <SectionTab id="comparison" label="Comparison">
-            <div className="sg-setting-row">
-              <label className="sg-setting-label" htmlFor="rs-ppa-peak">Peak block of the comparison (% of the hours)</label>
-              <NumberDraftInput
-                id="rs-ppa-peak" step={5} scale={100} className="sg-num-input" value={cfg.peakShare} placeholder="no peak block"
-                onCommit={(peakShare) => set({ peakShare })}
-              />
-              <p className="sg-setting-hint">The comparison of shapes values the block in the hours of the highest price. Empty: the comparison has no peak block.</p>
-            </div>
-          </SectionTab>
         </SectionTabs>
       )}
     </section>

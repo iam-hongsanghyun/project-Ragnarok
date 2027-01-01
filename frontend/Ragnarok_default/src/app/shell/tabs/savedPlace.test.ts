@@ -24,12 +24,12 @@ const MARKET: Record<string, string> = {
   carbon: 'policy/carbon', pollutants: 'policy/carbon', fuelContracts: 'market/fuel', annualBudgets: 'policy/limits', constraints: 'policy/constraints', constraintsAdvanced: 'policy/constraints',
 };
 const ANALYSIS: Record<string, string> = {
-  decisions: 'analysis/company', procurement: 'analysis/contracts', company: 'analysis/company', merchant: 'analysis/bidding', bidding: 'analysis/bidding', ppa: 'analysis/contracts',
+  decisions: 'analysis/company', company: 'analysis/company', merchant: 'analysis/bidding', bidding: 'analysis/bidding', ppa: 'analysis/contracts',
   assetSwap: 'analysis/company', ess: 'analysis/company',
 };
 
-describe('the 46 old sections', () => {
-  it('are all here', () => expect(Object.keys({ ...SETTINGS, ...MARKET, ...ANALYSIS })).toHaveLength(46));
+describe('the old sections but Hedging mix', () => {
+  it('are all here', () => expect(Object.keys({ ...SETTINGS, ...MARKET, ...ANALYSIS })).toHaveLength(45));
 
   it('have one place each; only Retirement is under every part that has plants, with the plants of that part', () => {
     const places = Object.entries({ ...SETTINGS, ...MARKET, ...ANALYSIS }).map(([id, fnId]) => [id, fnId, FUNCTIONS.filter((f) => f.items.some((i) => i.id === id)).map((f) => f.id)] as const);
@@ -52,6 +52,17 @@ describe('the 46 old sections', () => {
   opens('Settings', 'ui:settings-section', SETTINGS);
   opens('Market', 'ui:market-section', MARKET);
   opens('PostAnalysis', 'ui:analysis-section', ANALYSIS);
+});
+
+it('Hedging mix opens the offers of Procurement, which show what the form held', () => {
+  const offers = { tab: 'market/procurement', set: [['ui:menu:market/procurement', 'procurementOffers']] };
+  keep('ui:analysis-section', 'procurement');
+  expect(savedPlace('PostAnalysis')).toEqual(offers);
+  keep('ui:menu:analysis/contracts', 'procurement');
+  const place = savedPlace('analysis/contracts');
+  expect(place).toEqual({ ...offers, set: [...offers.set, ['ui:menu:analysis/contracts', 'ppa']] });
+  for (const [k, v] of place.set) keep(k, v);
+  expect(savedPlace('analysis/contracts')).toEqual({ tab: 'analysis/contracts', set: [] });
 });
 
 describe('the old tabs', () => {

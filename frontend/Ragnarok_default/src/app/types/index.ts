@@ -936,8 +936,6 @@ export interface PpaConfig {
   /** 24 factors on the block by hour of the day; absent = the same all day. */
   shape?: number[];
   shapeWeekdaysOnly?: boolean;
-  /** Share of the hours in the peak block of the comparison; absent = no peak block. */
-  peakShare?: number | null;
 }
 
 /** PPA valuation result (PP1) — settlement vs spot, both sides. */
@@ -956,21 +954,6 @@ export interface PpaResult {
   structure?: PpaConfig['structure'];
   capPrice?: number;
   notes?: string[];
-}
-
-/** PPA opportunity explorer (DW4) — candidate contract shapes ranked by capture. */
-export interface PpaExplorerShape {
-  shape: string;
-  energyMWh: number;
-  avgSpotPrice: number;
-  sellerNet: number;
-  buyerNet: number;
-}
-
-export interface PpaExplorerResult {
-  currency: string;
-  strikePrice: number;
-  shapes: PpaExplorerShape[];
 }
 
 /** Demand response (M2) — shiftable load: consumption moves in time (energy
@@ -2709,7 +2692,6 @@ export interface RunResults {
   essBusinessCase?: EssBusinessCaseResult;
   /** PPA contract valuation (settlement vs spot). */
   ppa?: PpaResult;
-  ppaExplorer?: PpaExplorerResult;
   appliedConstraints?: AppliedConstraint[];
   emissionsBreakdown?: EmissionsBreakdown;
   /** Null without pollutant rules in the model. */

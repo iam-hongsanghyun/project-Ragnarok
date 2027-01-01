@@ -167,13 +167,6 @@ const DEFAULT_EXPERIMENTAL_CONFIG: ExperimentalConfig = {
       studies: ['ess'],
     },
     {
-      id: 'contracts-procurement',
-      function: 'analysis/contracts',
-      items: ['procurement'],
-      label: 'Hedging mix',
-      reason: 'CVaR-constrained power procurement hedging optimisation is not yet user-confirmed.',
-    },
-    {
       id: 'run-flow',
       function: 'run/flow',
       items: ['Flow'],

@@ -66,9 +66,9 @@ export function DecisionsSection(props: DecisionsSectionProps) {
     },
     {
       question: 'How do I buy power cheaply without bill risk?',
-      detail: 'Mix spot, PPA, forwards and retail to hedge your load within a CVaR risk budget.',
-      answer: 'optimal mix + cost-vs-risk frontier',
-      setup: () => { props.onNavigate('procurement'); },
+      detail: 'Enter your site, the offers you have and your tariff; a run of the site says what to sign, and how far its cost can move.',
+      answer: 'purchase plan, bill, and the mix by weight of risk',
+      setup: () => { props.onNavigate('procurementSite'); },
     },
   ];
 

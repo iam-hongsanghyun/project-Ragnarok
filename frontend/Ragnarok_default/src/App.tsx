@@ -255,9 +255,6 @@ function AppInner() {
   const sections: SectionProps = {
     onNavigate: openItem,
     model,
-    priceSeries: results?.systemPriceSeries ?? null,
-    loadShape: results?.dispatchSeries?.map((p) => p.total ?? 0) ?? null,
-    snapshotHours: results?.runMeta?.snapshotWeights ?? results?.systemPriceSeries?.map(() => results.runMeta?.snapshotWeight ?? 1) ?? null,
     scenarioCatalog,
     activeScenarioLabel: activeScenario?.label ?? null,
     scenarioDirty,

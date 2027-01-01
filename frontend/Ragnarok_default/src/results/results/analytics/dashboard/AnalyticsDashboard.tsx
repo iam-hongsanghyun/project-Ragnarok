@@ -52,7 +52,6 @@ import { OptimalBidCard } from 'results/analysis/bidding/cards/OptimalBidCard';
 import { AssetSwapCard } from 'results/analysis/company/cards/AssetSwapCard';
 import { EssCard } from 'results/analysis/company/cards/EssCard';
 import { PpaCard } from 'results/analysis/contracts/cards/PpaCard';
-import { PpaExplorerCard } from 'results/analysis/contracts/cards/PpaExplorerCard';
 import { EnergyBalanceCard } from 'results/results/analytics/cards/EnergyBalanceCard';
 import { DemandResponseCard } from 'component/demand/flexible/cards/DemandResponseCard';
 import { EvFleetsCard } from 'component/demand/ev/cards/EvFleetsCard';
@@ -578,10 +577,6 @@ export function AnalyticsDashboard({
           return results.ppa
             ? <PpaCard data={results.ppa} />
             : <p className="dashboard-cell-missing">This run did not include a PPA valuation.</p>;
-        case 'ppa-explorer':
-          return results.ppaExplorer
-            ? <PpaExplorerCard data={results.ppaExplorer} />
-            : <p className="dashboard-cell-missing">This run did not include a PPA shape comparison.</p>;
         case 'energy-balance':
           return results.energyBalance
             ? <EnergyBalanceCard data={results.energyBalance} />
@@ -716,7 +711,8 @@ export function AnalyticsDashboard({
     } catch (err) {
       return <p className="dashboard-cell-missing">Card failed to render.</p>;
     }
-    return null;
+    // A saved dashboard can hold a card that is gone, such as the comparison of PPA shapes.
+    return <p className="dashboard-cell-missing">This card is no longer part of the app ({String((card as { kind: unknown }).kind)}). Remove it from the dashboard.</p>;
   };
 
   const cardTitle = (card: Card): string => {
@@ -767,7 +763,6 @@ export function AnalyticsDashboard({
       case 'asset-swap': return 'Asset swap (repowering what-if)';
       case 'ess-business-case': return 'ESS business case (size sweep)';
       case 'ppa': return 'PPA contract (CfD settlement)';
-      case 'ppa-explorer': return 'PPA opportunity explorer (shape ranking)';
       case 'energy-balance': return 'Energy balance (by carrier)';
       case 'demand-response': return 'Demand response (shiftable load)';
       case 'price-elastic': return 'Price-elastic demand';

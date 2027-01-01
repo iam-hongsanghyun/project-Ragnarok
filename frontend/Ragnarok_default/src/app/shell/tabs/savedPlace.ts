@@ -24,6 +24,9 @@ const OLD_SECTION: Readonly<Record<string, [string, string]>> = {
 /** Every part had a Log page of its own before File, Log showed them all. */
 const OLD_LOG_TABS = LOG_PARTS.map(({ id }) => ({ id, tab: `${id}/log` }));
 
+/** An item that became another one: the form Hedging mix, whose rows are now offers, tariffs and risk. The page offers what the form held. */
+const OLD_ITEMS: Readonly<Record<string, string>> = { procurement: 'procurementOffers' };
+
 /** A function that went to another part, by the id it had: that was its tab, and named the key of its open item. */
 const OLD_FUNCTIONS: Readonly<Record<string, string>> = { 'structure/day_ahead': 'market/day_ahead' };
 
@@ -33,8 +36,8 @@ export function stored(key: string): unknown {
 
 /** The place of a section or view, null for an unknown one. `fnId` picks the function when several show it. */
 export function placeOfItem(id: string, fnId?: string): Place | null {
-  const found = placeOf(id, fnId);
-  return found ? { tab: tabOf(found.fn, found.item), set: [[storageKeyOf(found.fn), id]] } : null;
+  const found = OLD_ITEMS[id] ? placeOf(OLD_ITEMS[id]) : placeOf(id, fnId);
+  return found ? { tab: tabOf(found.fn, found.item), set: [[storageKeyOf(found.fn), found.item.id]] } : null;
 }
 
 /** Where a tab that was read from outside (a project, a link, a host, an agent) opens. */
@@ -56,6 +59,10 @@ export function savedPlace(tab: WorkspaceTab): Place {
     const section = String(stored('ui:settings-section'));
     const place = settings.items.some((i) => i.id === section) ? null : placeOfItem(section);
     if (place) return { ...place, set: [...place.set, ['ui:settings-section', settings.items[0].id]] };
+  }
+  if (name === 'analysis/contracts' && stored('ui:menu:analysis/contracts') === 'procurement') {
+    const place = placeOfItem('procurement')!;
+    return { ...place, set: [...place.set, ['ui:menu:analysis/contracts', 'ppa']] };
   }
   if (name === 'forge') {
     const op = String(stored('ui:forge-operation'));
