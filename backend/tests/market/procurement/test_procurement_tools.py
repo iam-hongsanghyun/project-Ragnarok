@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from backend.paths import REPO_ROOT
+from backend.tests.market.procurement.test_procurement_programs import everything
 from backend.tests.market.procurement.test_procurement_run import H, a_day, close, one_hour, site_of, solve
 from backend.tests.market.procurement.test_procurement_tariff import combined
 from backend.tests.mcp.test_mcp_results_function_checks import Agent
@@ -80,6 +81,26 @@ def test_tariffs_to_choose_from_through_the_tools(agent: Agent) -> None:
     site = agent.result("procurement", **ON)["result"]["procurement"]["sites"][0]
     close([site["total"], *(t["total"] for t in site["tariffs"])], [want["total"], *(t["total"] for t in want["tariffs"])])
     assert [x["mw"] for x in site["offers"]] == pytest.approx([4, 0]) and site["demand"][0]["month"] == "2030-01"
+
+
+def test_heat_targets_and_programs_through_the_tools(agent: Agent) -> None:
+    """The case of test_everything_at_once: the heat, the gas tariff, the offers, the targets and the program entered by an agent. The plan is the same."""
+    want, whole = site_of(solve(everything())), everything()
+    heat = ("Plant heat", "Plant gas", "Plant boiler", "Plant heat load", "pump", "tank", "gas", "heat", "gas boiler")
+    start = {k: ([r for r in v if r.get("name") not in heat] if k in ("buses", "links", "loads", "carriers", "stores") else v) for k, v in whole.items() if k not in ("RAGNAROK_BuyOffers", "RAGNAROK_BuyTargets", "RAGNAROK_BuyPrograms")}
+    start["RAGNAROK_BuySites"] = [{k: v for k, v in r.items() if k != "gas_bus"} for r in start["RAGNAROK_BuySites"]]
+    agent.open(start)
+    assert "gas_bus is missing" in " ".join(agent.call("get_procurement")["problems"])
+    assert "boiler_efficiency is missing" in agent.fails("add_procurement_heat", site="Plant", use="gas", mw=10, confirm=True)
+    assert agent.call("add_procurement_heat", site="Plant", use="gas", mw=10, boiler_efficiency=0.9, confirm=True)["problems"] == []
+    agent.call("add_component", component="links", name="pump", attributes=next(r for r in whole["links"] if r["name"] == "pump"), confirm=True)
+    agent.call("add_component", component="stores", name="tank", attributes=whole["stores"][0], confirm=True)
+    assert "max_mw" in agent.fails("set_procurement_rows", table="offers", rows=[{"offer": "paper", "kind": "certificate", "price": 4, "max_mw": 1}], confirm=True)
+    for table, sheet in (("offers", "RAGNAROK_BuyOffers"), ("targets", "RAGNAROK_BuyTargets"), ("programs", "RAGNAROK_BuyPrograms")):
+        assert rows(agent, table, *whole[sheet])["problems"] == []
+    assert agent.call("get_procurement", check=True)["check"] == {"ready": True, "problems": [], "notes": []}
+    site = agent.result("procurement", **ON)["result"]["procurement"]["sites"][0]
+    close([site["total"], site["bills"]["gas"], site["targets"][0]["reached"], site["programs"][0]["income"]], [want["total"], want["bills"]["gas"], 0.3, want["programs"][0]["income"]])
 
 
 def test_the_app_runs_without_the_folder(tmp_path: Path) -> None:

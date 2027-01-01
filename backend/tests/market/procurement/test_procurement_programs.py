@@ -5,7 +5,8 @@ from typing import Any
 
 import pytest
 
-from backend.market.procurement.tables import PROGRAMS, SERIES
+from backend.market.procurement.tables import OFFERS, PROGRAMS, SERIES, TARGETS
+from backend.tests.market.procurement.test_procurement_heat import GAS, heated, with_pump
 from backend.tests.market.procurement.test_procurement_run import (
     TARIFF,
     close,
@@ -89,3 +90,31 @@ def test_a_wrong_or_missing_value_of_a_program_is_named(program: dict[str, Any],
 
 def test_a_program_needs_own_equipment() -> None:
     assert "no own equipment" in refused(day({}, units={"storage_units": []}))
+
+
+def everything() -> dict[str, Any]:
+    """Two power tariffs, a gas tariff, a boiler, a heat pump of a size to choose with a heat store, the battery, sun with certificates for a month target, and a program."""
+    other = {**TARIFF, "tariff": "N", "price": 30, "hours": "0-11"}
+    model = heated(day({"calls": "call", "delivered_price": 100, "max_mw": 3}, tariff=(
+        {**TARIFF, "choose_one": "x"}, {**DEMAND, "choose_one": "x"}, {**other, "choose_one": "x"}, {**other, "line": "late", "price": 80, "hours": "12-23", "choose_one": "x"}, GAS)))
+    model = with_pump(model, p_nom_max=2, fom_cost=1000)
+    return {
+        **model, "stores": [{"name": "tank", "bus": "Plant heat", "carrier": "heat", "e_nom": 20, "e_cyclic": True}],
+        OFFERS: [{"offer": "sun", "kind": "delivered", "structure": "fixed", "price": 55, "max_mw": 8, "profile": "day", "renewable": "yes"}, {"offer": "paper", "kind": "certificate", "price": 4}],
+        SERIES: [{**r, "day": v} for r, v in zip(model[SERIES], (0, 1, 0.5, 0), strict=True)],
+        TARGETS: [{"target": "green", "share": 0.3, "matching": "month"}, {"target": "hourly", "share": 0.1, "matching": "hour", "shortfall_price": 50}],
+    }
+
+
+def test_everything_at_once() -> None:
+    """The bill adds up to the cost of the run, the targets count the power of the heat pump, and each comparison holds."""
+    result = solve(everything())
+    site = site_of(result)
+    close([site["total"], sum(r["cost"] for r in site["bill"]) + site["equipmentTotal"]], [result["runMeta"]["totalCost"]] * 2)
+    green, hourly = site["targets"]
+    pump = next(e for e in site["equipment"] if e["name"] == "pump")
+    close([green["reached"], hourly["reached"], site["programs"][0]["mw"], site["programs"][0]["deliveredMwh"]], [0.3, 0.1, 3, 18])
+    close(green["usedMwh"], site["demandMwh"] + pump["energyMwh"] / 3)  # what the program takes is not used by the site
+    close(site["bills"]["power"] + site["bills"]["gas"], site["billTotal"])
+    close(site["compared"]["plan"]["total"] - site["compared"]["today"]["total"], site["compared"]["change"]["total"])
+    assert pump["size"] > 0 and site["compared"]["change"]["gasMwh"] < 0 and len(site["tariffs"]) == 3

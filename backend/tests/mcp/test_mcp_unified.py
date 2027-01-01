@@ -70,7 +70,7 @@ def test_resolve_server_modes_preserve_full_registry() -> None:
     both_tools = asyncio.run(both_mcp.list_tools())
 
     assert full_mcp is server.mcp
-    assert len(full_tools) == 377
+    assert len(full_tools) == 378
     assert [t.name for t in unified_tools] == ["call"]
     assert len(both_tools) == 378
     assert "call" in {t.name for t in both_tools}
@@ -275,11 +275,11 @@ def test_runtime_exposure_switching_both_unified_and_full(monkeypatch: pytest.Mo
     assert initial["callExposed"] is True
     assert initial["exposedCount"] == 1
     assert initial["individualExposedCount"] == 0
-    assert initial["totalAvailable"] == 377
+    assert initial["totalAvailable"] == 378
     assert initial["listChangedSupported"] is True
     assert ctx.session.count == 0
 
-    # Expand to 'both' (all 377 individual tools + call)
+    # Expand to 'both' (all 378 individual tools + call)
     expanded = asyncio.run(
         unified.dispatch_call(
             action="expose",
@@ -331,7 +331,7 @@ def test_runtime_exposure_switching_both_unified_and_full(monkeypatch: pytest.Mo
     assert ctx.session.count == 2
     assert [t.name for t in asyncio.run(unified_mcp.list_tools())] == ["call"]
 
-    # Switch to 'full' (377 individual tools, 'call' removed)
+    # Switch to 'full' (378 individual tools, 'call' removed)
     full_res = asyncio.run(
         unified.dispatch_call(
             action="expose",
@@ -343,14 +343,14 @@ def test_runtime_exposure_switching_both_unified_and_full(monkeypatch: pytest.Mo
     )
     assert full_res["mode"] == "full"
     assert full_res["callExposed"] is False
-    assert full_res["exposedCount"] == 377
+    assert full_res["exposedCount"] == 378
     assert full_res["notified"] is True
     assert "call" not in {t.name for t in asyncio.run(unified_mcp.list_tools())}
     assert "reconnect or restart" in full_res["note"]
 
     # Global server.mcp remains untouched.
     assert "call" not in {t.name for t in asyncio.run(server.mcp.list_tools())}
-    assert len(asyncio.run(server.mcp.list_tools())) == 377
+    assert len(asyncio.run(server.mcp.list_tools())) == 378
 
 
 def test_runtime_selective_exposure_hide_and_errors() -> None:
