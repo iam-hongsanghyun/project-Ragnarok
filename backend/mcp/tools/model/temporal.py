@@ -142,6 +142,8 @@ async def set_snapshots(
     if weight_hours is not None and weight_hours <= 0:
         return {"error": "weight_hours must be above 0."}
     weights = {} if weight_hours is None else dict.fromkeys(("objective", "stores", "generators"), weight_hours)
+    if twice := sorted({s for s in snapshots if snapshots.count(s) > 1}):
+        return {"error": f"snapshots lists {', '.join(twice[:5])} more than once: each time step has its own label."}
     rows = [{"snapshot": s, **weights} for s in snapshots]
     size = {"count": len(rows), "first": snapshots[0] if rows else None, "last": snapshots[-1] if rows else None, "weightHours": weight_hours}
     if _needs_confirm(cheap=True) and not confirm:

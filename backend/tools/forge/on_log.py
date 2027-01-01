@@ -76,10 +76,25 @@ def _matched(book: Book, adj: dict[str, Any]) -> list[tuple[str, dict[str, Any]]
     return [(name, rows[i]) for name, i in book.names(sheet).items() if fh.row_matches(rows[i], adj.get("filters") or [])]
 
 
+def _idle(book: Book, adj: dict[str, Any], line: int) -> str | None:
+    """Why an adjustment can change nothing, or ``None``."""
+    sheet, column = adj.get("sheet") or "", adj.get("attribute") or ""
+    rows = book.rows(sheet)
+    if not rows:
+        return f"Line {line}: the model has no rows in the sheet {sheet!r}."
+    matched = _matched(book, adj)
+    if not matched:
+        absent = [str(f["column"]) for f in adj.get("filters") or [] if f.get("column") and not any(f["column"] in r for r in rows)]
+        return f"Line {line}: " + (f"the sheet {sheet} has no column {', '.join(absent)}." if absent else f"no row of {sheet} matches the filters.")
+    if adj.get("action", "set") != "set" and not any(fh.has_number(r, column) for _, r in matched):
+        return f"Line {line}: no matching row of {sheet} has a number in {column!r}."
+    return None
+
+
 def adjust(book: Book, adjustments: list[dict[str, Any]], baseline: dict[str, Any], mode: str) -> dict[str, Any]:
     """Apply adjustments in order. ``replace`` takes the place of what was applied before this call; the lines of one call all act.
 
-    Returns ``{sheets, changed, perAdjustment, baseline, log}``. ``baseline``: the given one with the originals of the cells that changed, for
+    Returns ``{sheets, changed, perAdjustment, baseline, log}``, and ``notes`` with the lines that had nothing to act on. ``baseline``: the given one with the originals of the cells that changed, for
     :func:`revert`.
     """
     found, per_adjustment, ids = dict(baseline), [], []
@@ -98,7 +113,9 @@ def adjust(book: Book, adjustments: list[dict[str, Any]], baseline: dict[str, An
         per_adjustment.append(changed)
         if changed and sheet not in touched:
             touched.append(sheet)
-    return {"sheets": {s: book.rows(s) for s in touched}, "changed": sum(per_adjustment), "perAdjustment": per_adjustment, "baseline": found, "log": book.view(ids=ids)}
+    idle = [said for i, adj in enumerate(adjustments, start=1) if (said := _idle(book, adj, i))]
+    return {"sheets": {s: book.rows(s) for s in touched}, "changed": sum(per_adjustment), "perAdjustment": per_adjustment, "baseline": found, "log": book.view(ids=ids),
+            **({"notes": idle} if idle else {})}
 
 
 def revert(book: Book, adjustments: list[dict[str, Any]], baseline: dict[str, Any]) -> dict[str, Any]:

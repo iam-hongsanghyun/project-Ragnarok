@@ -452,3 +452,16 @@ def test_2_a_blank_hour_of_demand_is_refused_before_the_queue(desk: Desk) -> Non
     day["loads-p_set"][3]["l"] = ""
     desk.store(day)
     _refused(desk, {}, "loads-p_set", "1 of 24 snapshots")
+
+
+def test_2_a_time_limit_of_a_unit_that_is_not_there_is_refused_before_the_queue(desk: Desk) -> None:
+    desk.store(one_day() | {"RAGNAROK_TimeUnits": [{"component": "generators", "name": "zz", "attribute": "min_up_time", "value": 2, "unit": "hours"}]})
+    said = desk.submit()
+    assert said.status_code == 400 and "generators.zz" in said.json()["detail"], said.text
+
+
+def test_4_time_steps_that_are_no_dates_keep_their_labels() -> None:
+    model = one_day() | {"snapshots": [{"snapshot": "0"}, {"snapshot": "first"}]}
+    model.pop("loads-p_set", None)
+    model["loads"][0]["p_set"] = 1.0
+    assert [row["timestamp"] for row in run_pypsa(model, {}, {})["dispatchSeries"]] == ["0", "first"]

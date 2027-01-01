@@ -26,7 +26,10 @@ def _snapshot_parts(snapshot: object) -> tuple[int | None, object]:
 
 def _snapshot_label(snapshot: object) -> tuple[str, str, int | None]:
     period, timestep = _snapshot_parts(snapshot)
-    ts = pd.Timestamp(timestep)
+    try:
+        ts = pd.Timestamp(timestep)
+    except ValueError:  # a step that is no date (0, 1, 2, or a word) is its own label
+        return str(timestep), str(timestep), period
     return ts.strftime("%H:%M"), ts.isoformat(), period
 
 

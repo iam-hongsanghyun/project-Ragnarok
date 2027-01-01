@@ -229,3 +229,10 @@ def test_4_the_build_tools_say_what_they_did_not_do(desk: Desk) -> None:
     assert "name is blank" in call("add_bus", name="", confirm=True)["error"]
     assert "marginal_cots" in call("set_component", component="Generator", name="g", attributes={"marginal_cots": 5}, confirm=True)["note"]
     assert call("remove_component", component="Generator", names=["g", "gone"], confirm=True) == {"deleted": 1, "notFound": ["gone"]}
+
+
+def test_2_a_time_step_listed_twice_is_refused() -> None:
+    from backend.mcp.tools.model import temporal
+
+    said = asyncio.run(temporal.set_snapshots(snapshots=["2030-01-01", "2030-01-01"], confirm=True))
+    assert "more than once" in said["error"]

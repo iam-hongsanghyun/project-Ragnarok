@@ -55,6 +55,7 @@ from backend.app.hook_registry.table import use
 add_limit = use("engine.add_limit")
 share_of = use("engine.share_of")
 number = use("utils.number")
+yes_no = use("utils.yes_no")
 read_time = use("utils.read_time")
 
 REGISTRY_SHEET = "RAGNAROK_P2X"
@@ -86,26 +87,29 @@ def normalise_config(raw: dict[str, Any] | None, *, stated: bool = True) -> dict
     r = dict(raw or {})
     pr = dict(r.get("priceRule") or {})
     ga = dict(r.get("gridAlternatives") or {})
+    on = {path: yes_no(block.get(key), f"rfnboConfig.{path}") for path, block, key in (
+        ("enabled", r, "enabled"), ("enforceAdditionality", r, "enforceAdditionality"), ("enforceGeographic", r, "enforceGeographic"),
+        ("priceRule.enabled", pr, "enabled"))}
     temporal = str(r.get("temporal") or "").lower() or None
-    if temporal is None and stated and r.get("enabled"):
+    if temporal is None and stated and on["enabled"]:
         raise ValueError("RFNBO matching is on: state the matching period (rfnboConfig.temporal, 'Temporal correlation' in the RFNBO rules): hourly, monthly or auto. There is no default.")
-    if stated and pr.get("enabled") and pr.get("thresholdEurPerMwh") in (None, ""):
+    if stated and on["priceRule.enabled"] and pr.get("thresholdEurPerMwh") in (None, ""):
         raise ValueError("The price rule is on: state its price threshold (rfnboConfig.priceRule.thresholdEurPerMwh, per MWh in the project's currency; the Regulation has 20 EUR). There is no default.")
     if temporal not in (None, "hourly", "monthly", "auto"):
         raise ValueError(f"rfnboConfig.temporal must be hourly|monthly|auto, got {temporal!r}.")
     return {
-        "enabled": bool(r.get("enabled", False)),
+        "enabled": on["enabled"],
         "temporal": temporal,
         "hourlyFrom": str(r.get("hourlyFrom") or HOURLY_FROM_DEFAULT),
         "chainId": r.get("chainId") or None,
         "electrolysers": [str(x) for x in r.get("electrolysers") or []],
         "designatedGenerators": [str(x) for x in r.get("designatedGenerators") or []],
-        "enforceAdditionality": bool(r.get("enforceAdditionality", False)),
+        "enforceAdditionality": on["enforceAdditionality"],
         "additionalityMonths": number(r.get("additionalityMonths"), ADDITIONALITY_MONTHS_DEFAULT),
         "unknownBuildYearAs": str(r.get("unknownBuildYearAs") or "fail").lower(),
-        "enforceGeographic": bool(r.get("enforceGeographic", False)),
+        "enforceGeographic": on["enforceGeographic"],
         "zoneColumn": r.get("zoneColumn") or None,
-        "priceRule": {"enabled": bool(pr.get("enabled", False)),
+        "priceRule": {"enabled": on["priceRule.enabled"],
                       "thresholdEurPerMwh": None if pr.get("thresholdEurPerMwh") in (None, "") else float(pr["thresholdEurPerMwh"]),
                       "euaFactor": number(pr.get("euaFactor"), PRICE_RULE_EUA_FACTOR),
                       "euaEurPerT": None if pr.get("euaEurPerT") in (None, "") else float(pr["euaEurPerT"])},
@@ -115,6 +119,13 @@ def normalise_config(raw: dict[str, Any] | None, *, stated: bool = True) -> dict
             "renewableCarriers": None if ga.get("renewableCarriers") is None else [str(c) for c in ga["renewableCarriers"]],
         },
     }
+
+
+def unknown_fields(raw: dict[str, Any]) -> list[str]:
+    """The fields of ``raw`` that are none of the settings: what they state would be passed over."""
+    known = normalise_config(None)
+    return [str(k) for k in raw if k not in known] + [
+        f"{block}.{k}" for block in ("priceRule", "gridAlternatives") if isinstance(raw.get(block), dict) for k in raw[block] if k not in known[block]]
 
 
 # ── registry / model helpers (rows in, rows out) ─────────────────────────────────

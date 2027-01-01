@@ -200,6 +200,8 @@ def start_problems(model: dict[str, Any] | None, scenario: dict[str, Any] | None
             contingency_enabled=modes.contingency_enabled, mga_enabled=modes.mga_enabled,
         ))
     attempt(use("network_engine.refuse_unreadable_curves"), model or {})
+    if model:
+        attempt(use("network_engine.time_units").refuse_absent, model)
     attempt(use("network_engine.cost_basis").refuse_overnight_without_rate, model or {})
     return problems
 

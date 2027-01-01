@@ -22,6 +22,7 @@ from backend.tests._component_checks import (
     ENERGY,
     LOAD,
     NIGHT,
+    SID,
     STAMPS,
     YEARS,
     Desk,
@@ -382,3 +383,11 @@ def test_2_demand_inputs_out_of_range_are_refused_not_clipped(desk: Desk) -> Non
     desk.store({**one_day(), "RAGNAROK_FlexDemand": [_resource("late", kind="reduce", load="l", p_max_mw=5, cost=1, start="soon")["resource"]]})
     said = desk.submit()
     assert said.status_code == 400 and "'soon' is not a date" in said.text, said.text
+
+
+def test_2_the_settings_of_hydrogen_rules_are_read_as_written(desk: Desk) -> None:
+    desk.store(one_day())
+    put = lambda **config: desk.client.put("/api/p2x/rfnbo/config", json={"sessionId": SID, "config": config})  # noqa: E731
+    assert "has no field foo" in put(foo=1).json()["detail"]
+    assert "enabled must be true or false" in put(enabled="maybe").json()["detail"]
+    assert put(enabled="no").json()["config"]["enabled"] is False

@@ -160,6 +160,14 @@ def read_rows(model: dict[str, Any]) -> list[TimeRow]:
     return out
 
 
+def refuse_absent(model: dict[str, Any]) -> None:
+    """Before the run: every row must be readable and name a component of the model. Raises ``ValueError``."""
+    rows = read_rows(model)
+    there = {c: {str(r.get("name")) for r in model.get(c) or [] if isinstance(r, dict)} for c in {r.component for r in rows}}
+    if absent := sorted({f"{r.component}.{r.name}" for r in rows if r.name not in there[r.component]}):
+        raise ValueError(f"{SHEET} names components that are not in the model: {', '.join(absent)}")
+
+
 def ramp_config_rows(model: dict[str, Any], cfg: dict[str, Any] | None, switched_off: list[Any] | None = None) -> list[dict[str, Any]]:
     """Rows the ``rampConfig`` run option stands for: the stated rate (fraction of p_nom per HOUR) per generator.
 

@@ -181,6 +181,17 @@ def _unit_row(role: str, label: str, sheet: str, row: Row, **extra: Any) -> dict
     return {"role": role, "label": label, "sheet": sheet, **{k: row[k] for k in keys if k in row}, **extra}
 
 
+def _unknown_keys(known: dict[str, Any], given: dict[str, Any], at: str = "") -> list[str]:
+    """The keys of ``given`` that the chain does not read. ``params`` is checked by its own table."""
+    out: list[str] = []
+    for key, value in given.items():
+        if key not in known:
+            out.append(f"{at}{key}")
+        elif isinstance(value, dict) and isinstance(known[key], dict) and known[key]:
+            out += _unknown_keys(known[key], value, f"{at}{key}.")
+    return out
+
+
 def build_chain(spec_in: dict[str, Any] | None, model: Model, *, project_rate: float | None = None) -> dict[str, Any]:
     """Build a P2X chain.
 
@@ -196,6 +207,9 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model, *, project_rate: f
     Raises:
         ValueError: a bad spec (unknown product, missing bus, name collision, bad profile ...), or a value the chain needs and the spec does not state.
     """
+    offtakes = {p: dict.fromkeys(("mode", "tonnesPerYear", "mw", "profile")) for p in ALL_PRODUCTS}
+    if unknown := _unknown_keys({**default_spec(), "offtake": offtakes}, {k: v for k, v in (spec_in or {}).items() if k != "currencyPerEur"}):
+        raise ValueError(f"The chain has no key {', '.join(unknown)}; get_p2x_chain_defaults (GET /api/p2x/chain/defaults) lists them.")
     spec = _merge(default_spec(), spec_in)
     if spec.pop("currencyPerEur", None) not in (None, ""):
         raise ValueError("currencyPerEur is no key of a chain: every value of params is in the currency of the project.")
