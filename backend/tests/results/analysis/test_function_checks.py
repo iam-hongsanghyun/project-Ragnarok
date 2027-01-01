@@ -250,6 +250,14 @@ def test_the_readouts_of_every_run(project: Project) -> None:
     assert_allclose(result["companyStatement"]["companies"][0]["netMargin"], MARGIN * YEAR - 5000 * SIZE, rtol=1e-9)
     setters = {row["carrier"]: (row["hours"], row["avgPrice"]) for row in result["priceFormation"]["setterSummary"]}
     assert setters == {"gas": (12 * YEAR, COST), "LoadShedding": (12 * YEAR, LOST)}
+    assert result["companies"]["untaggedCount"] == 0 and result["summary"][0]["detail"].startswith("1 generators") and result["runMeta"]["componentCounts"]["generators"] == 1  # unserved load is no plant
+
+
+def test_the_average_price_of_the_bid_study_is_that_of_the_run(project: Project) -> None:
+    """20 MW leave bus a at 10, 50 MW are served at bus b at 100: the average weighted by the power, not by the bus."""
+    result = project.solve(two_buses(), {"bidStrategyConfig": {"enabled": True, "owner": "me", "markup": 0.1}})
+    seen = result["bidStrategy"]["systemAvgPrice"]["baseline"]
+    assert_allclose([seen, result["runMeta"]["averageSystemPrice"]], [(24 * 20 * COST + L.sum() * LOST) / (24 * 20 + L.sum())] * 2, atol=0.01)
 
 
 # ── 5: values of another part ────────────────────────────────────────────────
@@ -325,3 +333,23 @@ def test_the_climate_damage_of_a_unit_raises_its_outage_rate(project: Project, m
     found = project.solve(small(), {"outageMcConfig": asked})["outageMc"]
     assert found["upliftApplied"] == {"g": 0.5}
     assert_allclose(found["eueDistribution"]["mean"], UNSERVED, rtol=1e-6)
+
+
+def test_a_value_that_a_study_cannot_use_is_refused_by_name_before_the_solve(project: Project) -> None:
+    """Words for numbers, values without a meaning, names that are not in the model and fields that do not exist: never read as 0, clipped or left out."""
+    project.open(small())
+    drawn = {"enabled": True, "forcedOutageRate": 0.5, "mttrHours": 1.0}
+    said = project.refusal(
+        outageMcConfig={**drawn, "nMembers": "many", "nMember": 3}, convergenceConfig={**drawn, "forcedOutageRate": 1.5, "batchSize": 2.5},
+        bidStrategyConfig={"enabled": True, "owner": "zz", "mode": "optimal", "minMarkup": 2, "maxMarkup": 1}, zzConfig={},
+        merchantConfig={"enabled": True, "priceSource": "series", "priceSeries": [1.0, 2.0]}, essConfig={"enabled": True, "maxHours": 1, "minSizeMW": 1, "maxSizeMW": 2, "capitalCostPerMW": 1, "bus": "zz"},
+        ppaConfig={"enabled": True, "owner": "me", "strikePrice": 1, "settlement": "bus", "settlementBus": "zz"}, elccConfig={**drawn, "carriers": ["zz"]},
+        financeConfig={"depreciationYears": -2, "priceColumn": "zz"},
+    )
+    for part in ("outageMcConfig.nMembers is 'many', which is no number", "outageMcConfig has no field nMember", "is 1.5: it must be 0 or more and below 1", "batchSize is 2.5, which is no whole number",
+                 "minMarkup is 2, above bidStrategyConfig.maxMarkup (1)", "unknown option(s) zzConfig", "The owner whose assets are analysed is not given", "has 2 values and the run 24 snapshots",
+                 "The bus 'zz' of the ESS", "The settlement bus 'zz'", "No unit of the model has the carrier zz", "depreciationYears is -2"):
+        assert part in said, (part, said)
+    assert "The owner 'zz' is in no row of the column owner (generators). It has: me." in project.refusal(bidStrategyConfig={"enabled": True, "owner": "zz", "markup": 1})
+    assert "No row of generators has the column 'zz'" in project.refusal(financeConfig={"priceColumn": "zz"})
+    assert "No generator matches what the asset swap is to retire" in project.refusal(assetSwapConfig={"enabled": True, "removeCarrier": "zz", "addCarrier": "wind", "addCapitalCost": 0, "addMarginalCost": 0})

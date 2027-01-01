@@ -18,6 +18,7 @@ from backend.app.hook_registry.table import use
 from backend.results.analysis.company.finance import link_assets, storage_assets
 
 primary_energy_emissions = use("emission_charges.accounting_primary_energy_emissions")
+is_shedding = use("utils.is_shedding")
 process_assets = use("results_engine.process_assets")
 
 _log = logging.getLogger("pypsa.solver")
@@ -100,7 +101,7 @@ def build_company_breakdown(
     for g in network.generators.index:
         owner = gen_owner.get(str(g))
         if not owner:
-            untagged += 1
+            untagged += not is_shedding(str(g))  # unserved load is no asset without an owner
             continue
         b = _bucket(owner)
         bus = str(network.generators.at[g, "bus"])

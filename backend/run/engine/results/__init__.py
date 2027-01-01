@@ -1392,7 +1392,7 @@ def _build_solved_payload(
     _gen_cap_detail = (
         f"{int(_real_gen.sum())} generators on electricity buses (installed, solved p_nom_opt)"
         if elec_scope is not None
-        else f"{len(network.generators)} generators (installed, solved p_nom_opt)"
+        else f"{int(_real_gen.sum())} generators (installed, solved p_nom_opt)"
     )
     _peak_demand_detail = (
         "electricity buses only, from workbook load profile"
@@ -1590,7 +1590,7 @@ def _build_solved_payload(
             # history. Same key set as that path, so the two agree.
             "componentCounts": {
                 "buses": len(network.buses),
-                "generators": len(network.generators),
+                "generators": int((~shedding_mask(network.generators)).sum()),
                 "loads": len(network.loads),
                 "lines": len(network.lines),
                 "links": len(network.links),

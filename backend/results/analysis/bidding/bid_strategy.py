@@ -23,8 +23,16 @@ from backend.app.hook_registry.table import use
 
 emission_charges = use("emission_charges.package")
 freeze_expansion = use("results_engine.freeze_expansion")
+electricity_bus_scope = use("results_engine.electricity_bus_scope")
+system_average_price = use("results_engine.system_average_price")
 
 _log = logging.getLogger("pypsa.solver")
+
+
+def system_avg_price(network: pypsa.Network) -> float | None:
+    """The average price of the run, by the same definition as in its summary (``runMeta.averageSystemPrice``)."""
+    found = system_average_price(network, electricity_bus_scope(network))
+    return None if found is None else round(found, 2)
 
 
 def _owner_generators(model: dict[str, list[dict[str, Any]]], owner: str, column: str) -> list[str]:
@@ -127,10 +135,9 @@ def build_bid_strategy(
     if not gens:
         return nothing(f"no generator has {owner!r} in column {column}")
 
-    w = network.snapshot_weightings["objective"]
     mc_true = _true_marginal_cost(network, gens)
     baseline = _profit(network, gens, mc_true)
-    sys_price_base = round(float((mp.mean(axis=1) * w).sum() / w.sum()), 2)
+    sys_price_base = system_avg_price(network)
 
     # Strategic re-solve: raise the owner's offers by the markup and re-clear.
     try:
@@ -163,8 +170,7 @@ def build_bid_strategy(
         return nothing(f"the market with the markup has no solution ({result[1] if isinstance(result, tuple) else status})")
 
     strategic = _profit(work, gens, mc_true)  # profit at TRUE cost, new clearing
-    wmp = work.buses_t.marginal_price
-    sys_price_strat = round(float((wmp.mean(axis=1) * w).sum() / w.sum()), 2) if not wmp.empty else None
+    sys_price_strat = system_avg_price(work)
 
     delta = round(strategic["profit"] - baseline["profit"], 2)
     _log.info(

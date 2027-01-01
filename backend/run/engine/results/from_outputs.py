@@ -340,7 +340,7 @@ def derive_imported_result(
     congested = use("project_settings.threshold_of_run")(options, "thresholdCongestedPct")
     summary = [
         {"label": "Generator capacity", "value": f"{round(generator_capacity):,} MW",
-         "detail": f"{len(network.generators)} generators (installed nameplate)"},
+         "detail": f"{int(_real_gen.sum())} generators (installed nameplate)"},
         {"label": "Storage capacity", "value": f"{round(storage_capacity):,} MW",
          "detail": f"{len(network.storage_units)} storage units (installed nameplate)"},
         {"label": "Peak demand", "value": f"{round(total_load):,} MW", "detail": "from workbook load profile"},
@@ -402,7 +402,7 @@ def derive_imported_result(
             "snapshotWeights": [float(w) for w in network.snapshot_weightings["generators"].reindex(network.snapshots).fillna(1.0).to_numpy()],
             "componentCounts": {
                 "buses": len(network.buses),
-                "generators": len(network.generators),
+                "generators": int((~shedding_mask(network.generators)).sum()),
                 "loads": len(network.loads),
                 "lines": len(network.lines),
                 "links": len(network.links),

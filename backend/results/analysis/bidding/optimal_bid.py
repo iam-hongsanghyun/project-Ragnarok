@@ -17,7 +17,13 @@ from typing import Any
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis.bidding.bid_strategy import _apply_offer, _owner_generators, _profit, _true_marginal_cost
+from backend.results.analysis.bidding.bid_strategy import (
+    _apply_offer,
+    _owner_generators,
+    _profit,
+    _true_marginal_cost,
+    system_avg_price,
+)
 
 emission_charges = use("emission_charges.package")
 limits = use("project_settings.limits")
@@ -26,15 +32,6 @@ _log = logging.getLogger("pypsa.solver")
 
 
 DEFAULT_STEPS = 8  # markups of the sweep where ``bidStrategyConfig.steps`` states none
-
-
-def _system_avg_price(network: pypsa.Network) -> float | None:
-    mp = network.buses_t.marginal_price
-    if mp is None or mp.empty:
-        return None
-    w = network.snapshot_weightings["objective"]
-    denom = float(w.sum()) or 1.0
-    return round(float((mp.mean(axis=1) * w).sum() / denom), 2)
 
 
 def build_optimal_bid(
@@ -83,7 +80,7 @@ def build_optimal_bid(
         "markup": 0.0,
         "profit": base["profit"],
         "energyMWh": base["energyMWh"],
-        "systemAvgPrice": _system_avg_price(network),
+        "systemAvgPrice": system_avg_price(network),
     }]
 
     try:
@@ -117,7 +114,7 @@ def build_optimal_bid(
             "markup": round(markup, 4),
             "profit": p["profit"],
             "energyMWh": p["energyMWh"],
-            "systemAvgPrice": _system_avg_price(work),
+            "systemAvgPrice": system_avg_price(work),
         })
 
     curve.sort(key=lambda c: c["markup"])
