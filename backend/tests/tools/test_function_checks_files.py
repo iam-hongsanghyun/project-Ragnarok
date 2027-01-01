@@ -1,10 +1,13 @@
 """The function checks of project files, sheet edits and the tools that change a model: what is asked for is done, and what cannot be done is said."""
 from __future__ import annotations
 
+import io
 import sqlite3
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
+import pandas as pd
 import pytest
 
 from backend.app.session import model_store
@@ -114,3 +117,79 @@ def test_an_edit_in_bulk_names_what_is_not_in_the_model(project: Project) -> Non
     assert rows("generators") == before
     assert query(half, {"column": "carrier", "op": "eq", "value": "gas"}).json()["changed"] == 1
     assert rows("generators")[0]["p_nom"] == 20
+
+
+# ── series, forecast and the time axis ───────────────────────────────────────
+
+
+def test_a_change_of_series_or_time_says_what_it_cannot_do_and_what_it_took_out(project: Project) -> None:
+    def call(path: str, **body: Any) -> Any:
+        return project.client.post(f"/api/{path}", json={"sessionId": SID, **body})
+
+    before, series = model_store.load_full_model(SID), "session/series/loads-p_set/transform"
+    refused(call(series, op="scale", factor=2, columns=["m"]), "no column 'm'")
+    refused(call(series, op="scale"), "needs factor")
+    refused(call(series, op="clip", minValue=5, maxValue=1), "above the upper bound")
+    refused(call("session/snapshots/forecast", fromYear=2029, toYear=2032, growthPct=1), "of 2030, not of 2029")
+    refused(call("session/snapshots/forecast", fromYear=2030, toYear=2032, growthPct=1, growSheets=["load"]), "'load'")
+    refused(call("session/snapshots/retarget", start="2030-01-01", end="2030-01-02", stepHours=0), "stepHours", "above 0")
+    refused(call("transform/sample", options={"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 2}}), "blockCount not given")
+    refused(call("transform/sample", options={"samplingConfig": {"enabled": True, "mode": "zz"}}), "'zz'")
+    assert model_store.load_full_model(SID) == before
+    done = call("session/snapshots/retarget", start="2030-01-01T00:00", end="2030-01-01T04:00", stepHours=2).json()
+    assert done["snapshots"] == 3 and "objective" in done["notes"][0] and "1 h" in done["notes"][1]
+
+
+# ── the master, other file formats, the journal and the model check ──────────
+
+
+def test_a_filter_of_the_master_that_matches_nothing_is_refused_and_a_project_file_can_be_the_master(project: Project) -> None:
+    saved = project.client.get("/api/project-file", params={"session_id": SID}).content
+
+    def stored(name: str, content: bytes) -> Any:
+        return project.client.post("/api/session/master/import", params={"session_id": SID}, files={"file": (name, content)})
+
+    def derived(**flt: Any) -> Any:
+        return project.client.post("/api/session/master/derive", json={"sessionId": SID, "mode": "remove", "filters": [flt]})
+
+    refused(stored("x.zip", b"no project"), "is not a project")
+    assert stored("master.db", saved).status_code == 200
+    refused(derived(sheet="plants", column="name", values=["a"]), "plants")
+    refused(derived(sheet="generators", column="colour", values=["a"]), "no column 'colour'")
+    refused(derived(sheet="generators", column="name", values=[]), "choose the values")
+    refused(derived(sheet="generators", column="name", values=["nobody"]), "nobody")
+
+
+def test_a_file_that_cannot_hold_or_be_read_as_the_whole_project_says_so(project: Project) -> None:
+    workbook = io.BytesIO()
+    with pd.ExcelWriter(workbook) as book:
+        pd.DataFrame([{"name": "b"}]).to_excel(book, sheet_name="buses", index=False)
+        pd.DataFrame([{"name": "g", "bus": "b"}]).to_excel(book, sheet_name="Generators", index=False)
+    read = project.client.post("/api/import/project/load", files={"file": ("w.xlsx", workbook.getvalue())})
+    assert "Generators" in read.json()["notes"][0]
+
+    plant = {**small()["generators"][0], "forced_outage_rate": 0.1}
+    project.open({**small(), "generators": [plant], "notes": [{"text": "kept"}]})
+    written = project.client.post("/api/export/pypsa-csv", json={"sessionId": SID})
+    missing = unquote(written.headers["X-Ragnarok-Left-Out"])
+    assert "the sheets notes" in missing and "forced_outage_rate of generators" in missing
+
+
+def test_a_matpower_case_names_what_the_model_does_not_take_over(project: Project) -> None:
+    case = """mpc.baseMVA = 100;
+mpc.bus = [1 3 0 0 0 0 1 1 0 380 1 1.1 0.9; 2 1 50 0 0 0 1 1 0 380 1 1.1 0.9];
+mpc.gen = [1 50 0 100 -100 1 100 0 200 10];
+mpc.branch = [1 2 0.01 0.1 0 0 0 0 0 0 1 -360 360];
+mpc.gencost = [2 0 0 3 0 20 0];"""
+    read = project.client.post("/api/import/matpower", files={"file": ("case.m", case.encode())})
+    assert read.status_code == 200, read.text
+    said = " ".join(read.json()["notes"])
+    assert all(word in said for word in ("gencost", "Pmin", "G0", "1-2"))
+
+
+def test_going_back_to_no_version_is_refused_and_the_model_check_names_what_a_run_is_refused_for(project: Project) -> None:
+    gone = project.client.post("/api/session/journal/revert", json={"sessionId": SID, "toVersion": 9999})
+    assert gone.status_code == 409 and "9999" in gone.text
+    project.open({**small(), "generators": [{**small()["generators"][0], "p_nom": "ten"}]})
+    report = project.client.post("/api/model-check", json={"sessionId": SID}).json()
+    assert any("p_nom" in message for message in report["errors"]) and "refused" in report["verdict"]

@@ -103,6 +103,13 @@ def _session_series_only(
     return out
 
 
+def model_to_export(model: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    """``model`` itself. Raises ``ValueError`` when there is none: a file of nothing is no export."""
+    if not model:
+        raise ValueError("no model is loaded in this session.")
+    return model
+
+
 def resolve_payload_model(payload: RunPayload) -> RunPayload:
     """Public entry point for cross-unit callers (e.g. ``run/flow``) to materialise a RunPayload."""
     return _resolve_payload_model(payload)

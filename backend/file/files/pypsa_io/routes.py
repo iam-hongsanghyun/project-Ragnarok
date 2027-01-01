@@ -26,7 +26,7 @@ from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
 
 from . import pandapower_env, pypsa_io
-from .network_files import _model_payload_to_network, _read_network_file, _store_network
+from .network_files import _model_payload_to_network, _read_network_file, _store_network, file_headers, left_out
 
 RunOption = use("options.RunOption")
 register_options = use("options.register_options")
@@ -54,7 +54,7 @@ async def export_netcdf(payload: RunPayload) -> Response:
     return Response(
         content=data,
         media_type="application/x-netcdf",
-        headers={"Content-Disposition": 'attachment; filename="ragnarok_network.nc"'},
+        headers=file_headers("ragnarok_network.nc", left_out(payload, network)),
     )
 
 
@@ -75,8 +75,16 @@ async def export_hdf5(payload: RunPayload) -> Response:
     return Response(
         content=data,
         media_type="application/x-hdf5",
-        headers={"Content-Disposition": 'attachment; filename="ragnarok_network.h5"'},
+        headers=file_headers("ragnarok_network.h5", left_out(payload, network)),
     )
+
+
+def _model_of(network: Any) -> dict[str, Any]:
+    """The workbook of an imported network. Raises ``ValueError`` for a network without a component: it would replace a model with nothing."""
+    model = pypsa_io.model_from_network(network)
+    if not any(rows for name, rows in model.items() if name not in ("snapshots", "network")):
+        raise ValueError("the file holds no component rows.")
+    return model
 
 
 async def _import_network(file: UploadFile, kind: str) -> dict[str, Any]:
@@ -85,7 +93,7 @@ async def _import_network(file: UploadFile, kind: str) -> dict[str, Any]:
 
     def _load() -> tuple[dict[str, Any], dict[str, Any] | None]:
         network = _read_network_file(raw, filename)
-        model = pypsa_io.model_from_network(network)
+        model = _model_of(network)
         # A network written after a solve carries its solution: store it as a run so
         # the results are served by the run routes (see `_store_bundle_as_run`).
         # One without a solution is an input-only case and stores nothing.
@@ -149,7 +157,7 @@ register_options(
 async def _import(builder, data: bytes, label: str) -> Any:
     try:
         network = await asyncio.to_thread(builder, data)
-        model = await asyncio.to_thread(pypsa_io.model_from_network, network)
+        model = await asyncio.to_thread(_model_of, network)
     except pandapower_env.PandapowerSettingUp as exc:
         # 202, not an error: the isolated pandapower env is being built (first use, ~1 min).
         # The model is untouched; the client retries the same request.
@@ -249,7 +257,7 @@ async def _export(payload: RunPayload, fmt: str) -> Response:
     return Response(
         content=data,
         media_type=media,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers=file_headers(filename, network_files.left_out(payload, network)),
     )
 
 

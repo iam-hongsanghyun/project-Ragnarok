@@ -75,12 +75,14 @@ def cors_kwargs(raw_origins: str | None = None) -> dict[str, Any]:
             "allow_origins": origins,
             "allow_methods": ["*"],
             "allow_headers": ["*"],
+            "expose_headers": ["Content-Disposition", "X-Ragnarok-Left-Out"],
         }
     return {
         "allow_origins": [],
         "allow_origin_regex": DEFAULT_LOOPBACK_ORIGIN_REGEX,
         "allow_methods": ["*"],
         "allow_headers": ["*"],
+        "expose_headers": ["Content-Disposition", "X-Ragnarok-Left-Out"],
     }
 
 

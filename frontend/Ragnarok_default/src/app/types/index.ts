@@ -2246,6 +2246,8 @@ export interface ProjectLoadResponse {
   runName?: string | null;
   conversation: Record<string, unknown> | null;
   filename?: string;
+  /** What of the file was not read into the model. */
+  notes?: string[];
   /** An OLD project (no ragnarok_schema_version) whose overnight `capital_cost` the server moved to `overnight_cost`
    *  before returning `model`; null when nothing needed converting. */
   costBasisMigration?: import('app/session/api/session').CostBasisMigration | null;
