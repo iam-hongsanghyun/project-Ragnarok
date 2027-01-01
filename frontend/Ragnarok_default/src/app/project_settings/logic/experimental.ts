@@ -445,15 +445,6 @@ export function isExperimentalFunction(fnId: string, itemIds: readonly string[])
   return itemIds.length > 0 && itemIds.every((id) => isExperimentalItem(fnId, id));
 }
 
-/** A row that says nothing: it is blank, or says `enabled: false` (the app keeps the sheets of the horizon settings also while they are off).
- *  The same rule as `_row_acts` in `backend/experimental.py`, which refuses a run for the other rows. */
-function isIdleRow(row: unknown): boolean {
-  if (!row || typeof row !== 'object' || Object.values(row).every((v) => v == null || String(v).trim() === '')) return true;
-  if (!('enabled' in row)) return false;
-  const { enabled } = row as { enabled: unknown };
-  return !enabled || ['false', '0', 'no'].includes(String(enabled).trim().toLowerCase());
-}
-
 /** True when a run option belongs to an experimental function. */
 export function isExperimentalOption(key: string): boolean {
   return activeConfig.entries.some((e) => e.options?.includes(key));
@@ -467,30 +458,4 @@ export function optionIsOn(key: string, value: unknown): boolean {
   if (block.parts && typeof block.parts === 'object' && Object.values(block.parts).some((p) => p?.enabled === true)) return true;
   // A block without a switch of its own (`chainStage`, `riskPreference`) is on when it states anything.
   return !('enabled' in block) && !key.endsWith('Config') && Object.keys(block).length > 0;
-}
-
-/**
- * Experimental entries already used by the open project: non-empty experimental
- * sheets in `model`, or enabled experimental run options. To look at a page is not to use it; the page has a notice of its own.
- */
-export function experimentalEntriesUsedByProject(
-  model: Record<string, unknown> | null | undefined,
-  runOptions: Record<string, unknown> | null | undefined,
-): ExperimentalEntry[] {
-  const used: ExperimentalEntry[] = [];
-  for (const entry of activeConfig.entries) {
-    const hasSheet = Boolean(
-      model && entry.sheets?.some((sheet) => {
-        const rows = model[sheet];
-        return Array.isArray(rows) && rows.some((row) => !isIdleRow(row));
-      }),
-    );
-    const hasOption = Boolean(
-      runOptions && entry.options?.some((key) => optionIsOn(key, runOptions[key])),
-    );
-    if (hasSheet || hasOption) {
-      used.push(entry);
-    }
-  }
-  return used;
 }

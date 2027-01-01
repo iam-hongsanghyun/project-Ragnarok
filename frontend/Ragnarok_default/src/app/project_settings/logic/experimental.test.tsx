@@ -12,9 +12,8 @@ import { viewsOf, viewsOnOffer } from 'app/shell/tabs/viewsOnOffer';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { useViews, type Views } from 'app/shell/useViews';
 import { refusalText } from 'app/utils/postJson';
-import { ExperimentalProjectBanner, HiddenPlaceBanner } from '../ExperimentalBanner';
+import { HiddenPlaceBanner } from '../ExperimentalBanner';
 import {
-  experimentalEntriesUsedByProject,
   getExperimentalEntries,
   isExperimentalItem,
   resetExperimentalConfig,
@@ -250,30 +249,5 @@ describe('menu bar and function page visibility', () => {
       const items = FUNCTIONS.find((f) => f.id === e.function)?.items.map((i) => i.id);
       expect(items).toEqual(expect.arrayContaining(e.items));
     }
-  });
-
-  it('counts an option or a sheet as used only when it is on', () => {
-    const ids = (model: Record<string, unknown>, options: Record<string, unknown>) => experimentalEntriesUsedByProject(model, options).map((e) => e.id);
-    expect(ids({ RAGNAROK_Sampling: [{ enabled: false }] }, { samplingConfig: { enabled: false }, twoStage: false })).toEqual([]);
-    expect(ids({ RAGNAROK_Sampling: [{ enabled: true }] }, {})).toEqual(['horizon-sampling']);
-    expect(ids({ RAGNAROK_Rolling: [{ enabled: true }] }, { riskPreference: { alpha: 0.95, omega: 0.5 }, twoStage: true })).toEqual(['horizon-two-stage']);
-    expect(ids({}, { retirementConfig: { enabled: false, parts: { storage: { enabled: true } } } })).toEqual(['generation-retirement']);
-  });
-
-  it('detects experimental features used by a saved project and renders the project banner', async () => {
-    const used = experimentalEntriesUsedByProject(
-      { RAGNAROK_SimActors: [{ name: 'A' }] },
-      { outageMcConfig: { enabled: true } },
-    );
-    expect(used.map((e) => e.id)).toEqual(['actor-market-stages', 'reliability-analysis']);
-
-    let clicked = false;
-    m = await mount(<ExperimentalProjectBanner entries={used} onEnable={() => { clicked = true; }} />);
-    await settle();
-    const banner = document.querySelector('.experimental-project-banner');
-    expect(banner?.textContent).toContain('Actor market');
-    expect(banner?.textContent).toContain('a run that uses them is refused');
-    await click(banner?.querySelector('button') ?? null);
-    expect(clicked).toBe(true);
   });
 });

@@ -11600,10 +11600,6 @@ section.data-import-filters__group {
   font-size: 12px;
 }
 
-.experimental-project-banner {
-  border-color: rgba(220, 38, 38, 0.45);
-}
-
 /* ── Flow (graphical scenario tree & yearly feedback loops) ── */
 .view.flow-view {
   display: flex;

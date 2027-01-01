@@ -4,7 +4,7 @@ Status: **agreed with the owner 2027-01-02, not started.** It builds on [plan-fl
 
 ## The problem
 
-A Flow starts with a base, a baseline and a solve box. What a module holds cannot be brought in: an edit is typed as sheet, column and value. Cases can be made in two places, as branches of a Flow and under Run > Scenarios.
+A Flow starts with a base, a baseline and a solve box. What a module holds cannot be brought in: an edit is typed as sheet, column and value.
 
 ## The rules
 
@@ -36,11 +36,9 @@ comes from the list of [plan-run-choice.md](./plan-run-choice.md), not from a se
 
 *Save* writes to the case. *Cancel* takes back all since the popup was opened; with changes in it, it asks once. The popup has no run button: the Flow runs.
 
-## Cases and Run > Scenarios
+## Run > Scenarios is something else
 
-There is one place for cases: Flow. Saved scenarios become cases of a Flow, with their run settings and changed values, and none is lost. *Add as Scenario* in the run box becomes *Add to Flow*. The MCP tools for scenarios lead to the cases.
-
-Flow is experimental, so it is hidden while the switch is off. Run > Scenarios is therefore removed only when Flow is no longer experimental, in the last step; until then both stay.
+A scenario is a single run that the user has set up. A case is a part of a Flow. Run > Scenarios, *Add as Scenario* and their MCP tools stay as they are, and nothing of them moves to Flow (owner, 2027-01-02).
 
 ## What has to change in the code
 
@@ -58,4 +56,3 @@ Flow is experimental, so it is hidden while the switch is off. Run > Scenarios i
 | 2 | module list with drag and drop, solve boxes that name what they solve; Procurement with popup and compare table | two cases of Procurement with different PPA prices run from the Flow and are compared; the owner tries it |
 | 3 | grid optimisation and the parts of the model it reads | the same for a case of the grid |
 | 4 | the other modules, one by one | each opens, saves and runs in a case |
-| 5 | saved scenarios move to Flow; Run > Scenarios is removed | an old project opens with its scenarios as cases |
