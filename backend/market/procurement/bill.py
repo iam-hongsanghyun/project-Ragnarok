@@ -96,7 +96,7 @@ def _lines(run: ProcurementRun, site: SiteRun, offers: list[dict[str, Any]]) -> 
             add("tariff", x.tariff, x.name, float((run.hours * site.holds[x.name]) @ drawn), "MWh", x.price * float((run.cost_hours * site.holds[x.name]) @ drawn))
     if site.export is not None:
         sold = run.power(EXPORT + site.site.name)
-        add("export", site.site.name, "sold", float(run.hours @ sold), "MWh", -float(run.cost_hours @ (sold * site.export)))
+        add("export", site.site.name, "sold", float(run.hours @ sold), "MWh", 0.0 - float(run.cost_hours @ (sold * site.export)))
     return out
 
 
