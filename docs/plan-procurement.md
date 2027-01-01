@@ -1,6 +1,6 @@
 # Plan: procurement, one module for the buyer of energy
 
-Status: **steps 0 and 1 done** (2027-01-01). Steps 2 to 7 are designed, not started. What step 1 has, and where it differs from the design: [6.1](#61-step-1-as-built).
+Status: **steps 0, 1 and 2 done** (2027-01-01). Steps 3 to 7 are designed, not started. What the steps have, and where they differ from the design: [6.1](#61-step-1-as-built), [6.2](#62-step-2-as-built).
 
 The module answers one question for a company, a plant, a campus or a public body that buys energy:
 
@@ -191,6 +191,8 @@ One row is one line of a price table. Rows with the same `tariff` belong togethe
 | `price` | in the unit of the part |
 | `demand_basis` | for `demand`: `month`, `last_months`, `contracted` |
 | `look_back_months`, `floor_share` | for `last_months`: how far back, and which share of that peak counts |
+| `earlier_peaks` | for `last_months`: the peaks of these months before the run [MW], the oldest first, or one number for all |
+| `levy_on` | for `levy`: the parts or lines it is taken on; blank = every line that is no levy |
 | `from_year`, `to_year`, `change` | years it holds, change per year |
 
 Two lines that hold in the same hour for the same part are added, and the screen shows the sum by hour, so a gap or an overlap is seen before a run.
@@ -284,9 +286,10 @@ A group holds all start years of its rows, so an offer is signed once. The binar
 
 **Demand charge**
 
-$$ P_m \ge i_t \;\; \forall t \in m, \qquad P_m \ge \rho\, P_{m'} \;\; \forall m' \in \{m-n, \dots, m-1\} $$
+$$ M_m \ge i_t \;\; \forall t \in m, \qquad P_m \ge M_m, \qquad P_m \ge \rho\, M_{m'} \;\; \forall m' \in \{m-n, \dots, m-1\} $$
 
-ASCII: `P[m] >= i[t] for t in m; P[m] >= rho*P[m'] for the n months before`. Peaks before the run are input. For `contracted`, $P$ is one value for the year.
+ASCII: `M[m] >= i[t] for t in m; P[m] >= M[m]; P[m] >= rho*M[m'] for the n months before`. $M$ is the power drawn, $P$ the power paid. The share counts what was drawn, so a peak falls out after $n$ months.
+Peaks before the run are input. For `contracted`, $P$ is one value for the run.
 
 **Tiers.** The monthly quantity is split into parts with their own price. Rising prices stay linear; falling prices need a binary per part, which the run notes say.
 
@@ -329,7 +332,7 @@ Each step is usable on its own, with screen, MCP, manual and tests. Tests: one b
 |---|---|---|
 | 0 (done 2027-01-01) | correct the scenarios of today's function | the example in part 1 gives 20 in every scenario |
 | 1 (done 2027-01-01) | site, DER (solar, battery, and what the existing builders make on a site bus), offers for one year, market price, energy and fixed part of a tariff, experimental entry | each of these parts runs alone, without the tables of the others; the cheaper of two offers is taken up to its most; the bill equals the sum by hand |
-| 2 | demand charge, tiers, choice between tariffs and between terms | a battery lowers the peak only if the charge is above its cost; one row of a group is signed |
+| 2 (done 2027-01-01) | demand charge, tiers, choice between tariffs and between terms | a battery lowers the peak only if the charge is above its cost; one row of a group is signed |
 | 3 | renewable target, certificates, heat and gas, programs that pay DER | a target by the hour costs at least as much as by the year; a heat pump is chosen on the right side of the break-even price |
 | 4 | several years: start, term, indexation, investment | a 10-year contract ends after 10 years; the present value equals the sum by hand |
 | 5 | risk, comparison, report; the removals of 2.4 | the old examples give the same mix through the new tables |
@@ -352,12 +355,28 @@ Code: `backend/market/procurement/`, screen `src/market/procurement/` (Market â†
 - A run of a site is refused together with investment periods, a rolling horizon, N-1, power flow, contingency analysis, operating reserve, the capacity market and the stages of a chain.
 - The screen has no page Target or Run: there is nothing to enter there in step 1, and a run starts with the run button like any other.
 
+### 6.2 Step 2 as built
+
+Equations: [ALGORITHM.md](./ALGORITHM.md#procurement-of-a-site). Code: `tariff.py` (bill and problem of a tariff), `months.py` (months of a run), `choice.py` (one tariff of a group).
+
+- **Part of a month.** A demand charge is taken for the hours of the run in a month over the hours of that month, the rule of the yearly amounts. Limits of tiers have the same part. So a run of one day pays 1/31 of
+  the charge of a January, and the sum of 31 such days is the month.
+- **What counts as demand**: the power bought under the tariff. Power from an offer does not count, and the result says so. A network operator that bills all power through the meter is not covered yet.
+- **Tiers** belong together when their months, days and hours are the same. They start at 0, without gap or overlap, and the last has no end.
+- **Tariffs of a group are each solved again**, not only billed on the same use: a battery runs and is sized differently under each. This takes one solve more for each tariff, and keeps the prices by hour that a binary would
+  take away. With several sites, the tariffs of one are compared while the others are on their first.
+- **Offers of a group** take a binary each, so the prices by hour are gone and the field "taken at" gives the reason.
+- **Hours that cannot show a peak are refused** with a demand charge: sampled blocks, hours left out, hours that were averaged (Model > Time marks the site with `resampled`), and one snapshot for a year.
+- Tariffs to choose from are refused together with iterative line expansion and a stochastic run in two stages.
+
 ## 7. Limits
 
 - **The site takes prices as given.** A very large buyer changes them; before step 6 the results say so.
 - **Perfect foresight** within a run, so a battery saves more peak than in reality.
 - **Metering.** Demand is often billed on 15 minutes. An hourly load understates the peak; the run states the step it used.
-- **Averaged or sampled hours** lose the peak. With a demand charge they are refused. Rolling windows cannot see a yearly quantity or a contract of several years and are refused too.
+- **Averaged or sampled hours** lose the peak. With a demand charge they are refused. Hours that were averaged before the site was made, or in another program, cannot be recognised when they have no gap.
+- **Demand charge on the power of the tariff only.** Power from an offer is not counted (6.2).
+- **Peaks after the run.** A peak near the end also raises what is paid later; that is not in the run, and the result says so. Rolling windows cannot see a yearly quantity or a contract of several years and are refused too.
 - **Size [to check].** 8,760 hours times several years with binaries can be slow. Representative days that keep the peak day are a later option.
 - **Stochastic and several years together [to check].** PyPSA 1.4.0 shows no message that refuses it; it has not been tried. Ragnarok refuses custom constraints in stochastic runs today, so the demand charge and the target need the
   scenario dimension first.

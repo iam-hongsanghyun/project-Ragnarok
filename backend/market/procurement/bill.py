@@ -32,6 +32,8 @@ DEMAND = (
 )
 AFTER_THE_RUN = "A peak near the end of the run also raises what is paid in the months after it. That is not in this run."
 COMPARED = ("Each tariff was solved again with the best purchases and equipment under it, not only billed on the same use. So the difference between two totals is what the choice of the tariff is worth.")
+RISING = "The price of the tiers rises with the quantity, so they fill in order by themselves and the problem stays linear."
+FALLING = "The price of a tier falls with the quantity. To fill the tiers in order the problem has whole numbers, so there are no prices by hour."
 _LISTS = {"Generator": "generators", "StorageUnit": "storage_units", "Store": "stores", "Link": "links"}
 
 
@@ -200,6 +202,9 @@ def results(run: ProcurementRun) -> dict[str, Any]:
     sites = [_site(run, s) for s in run.sites]
     lines = [x for t in run.chosen.values() for x in t.part(DEMAND_PART)]
     notes = [*(DEMAND if lines else (NO_DEMAND_CHARGE,)), PRICES_GIVEN]
+    tiered = [t for s in run.sites for t in s.tariffs if t.stacks()]
+    if tiered:
+        notes.append(FALLING if any(t.falling() for t in tiered) else RISING)
     if any(x.demand_basis == LAST_MONTHS for x in lines):
         notes.append(AFTER_THE_RUN)
     if any(x.demand_basis == CONTRACTED for x in lines):

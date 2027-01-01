@@ -131,7 +131,7 @@ backend/
     constraints/             user constraints and the constraint language
       control_panel/         switch PyPSA limits off by rule
     log/                     whose entries stand in the log of this part: global constraints
-  market/procurement/        what one buyer of energy signs: its site, offers, tariff and bill
+  market/procurement/        what one buyer of energy signs: its site, offers, tariffs and bill
   structure/                 how the problem is solved
     horizon/                 the window and what is uncertain in it
       stochastic/            weighted scenarios inside one solve
@@ -371,6 +371,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `plugins` | `results/history` | a plugin can read a stored run |
 | `procurement` | `analysis/contracts` | the one formula of a settlement |
 | `procurement` | `results/history`, `run/scenarios` | the market price of a stored run; whether the run settings solve the site |
+| `procurement` | `run/queue` | the number of solves for the progress of a run that compares tariffs |
 | `network/expansion` | `run/scenarios` | the project setting of the iterative expansion |
 | `policy/limits` | `results/analytics` | its report reads a stored run |
 | `policy/limits` | `structure/stages` | a limit is carried over from stage to stage |

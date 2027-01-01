@@ -1447,7 +1447,7 @@ load needs it. With a fixed cost of 5,000 in the run 50 MW stay, with 10,000 non
 
 ## Procurement of a site
 
-Code: `backend/market/procurement/` (`terms.py` prices, `solve.py` the problem, `bill.py` the result). Run option: `procurementConfig.enabled`. Tables: `RAGNAROK_BuySites`, `RAGNAROK_BuyOffers`,
+Code: `backend/market/procurement/` (`terms.py` prices, `tariff.py` and `months.py` the tariff, `solve.py` the problem, `choice.py` the choice of a tariff, `bill.py` the result). Run option: `procurementConfig.enabled`. Tables: `RAGNAROK_BuySites`, `RAGNAROK_BuyOffers`,
 `RAGNAROK_BuyTariffs`, `RAGNAROK_BuySeries`. Tests: `backend/tests/market/procurement/`. The run takes the buses of the site out of the model and solves them alone; the rest of the model is not in it.
 
 **Price of an offer**, by its structure:
@@ -1483,7 +1483,42 @@ q + s <= g*x;   u >= theta*sum(w*g*x) - sum(w*(q + s));   xmin*z <= x <= xmax*z;
 | $g$, $\epsilon$, $\theta$ | profile, `excess_share`, `take_share` [-] |
 | $w$, $n$ | hours of a snapshot [h]; hours of the run / 8760 [year] |
 
-A variable exists only where a value asks for it: $s$ with `excess_share`, $u$ with `take_share`, $z$ with `min_mw`, whole lots with `lot_mw`. Without the last two the problem is linear.
+A variable exists only where a value asks for it: $s$ with `excess_share`, $u$ with `take_share`, $z$ with `min_mw` or `choose_one`, whole lots with `lot_mw`. Without $z$, lots and tiers with a falling price the problem is linear.
+
+**One offer of a group** $G$ (`choose_one`): $\sum_{k \in G} z_k \le 1$, and 0 when one of them is in force already. ASCII: `sum of z over the group <= 1`.
+
+**Demand charge.** $M_m$ is the highest power bought under the tariff in month $m$, in the hours of the line; $P_m$ the power that is paid:
+
+$$ M_m \ge i_t \;\; \forall t \in m, \qquad P_m = \begin{cases} M_m & \text{month} \\ \max\big(M_m,\, \rho \max_{m-n \le m' < m} M_{m'}\big) & \text{last months} \\ \max_{m'} M_{m'} & \text{contracted} \end{cases},
+   \qquad C = \kappa \sum_m s_m P_m $$
+
+```
+M[m] >= i[t] for t in m;   P = M | max(M[m], rho*max(M of the n months before)) | max of M over the run;   C = kappa*sum(s*P)
+```
+
+**Tiers.** $Q_m$ is the energy of month $m$ in the hours of the lines, $a_j$ to $b_j$ the tier $j$:
+
+$$ Q_{m,j} = \min\big(\max(Q_m - s_m a_j,\, 0),\; s_m (b_j - a_j)\big), \qquad C = \sum_{m,j} \tau_j Q_{m,j} $$
+
+```
+Q[m,j] = min(max(Q[m] - s*a, 0), s*(b - a));   C = sum of tau[j]*Q[m,j]
+```
+
+Where prices rise, the cheap tiers fill first by themselves. Where one falls, a binary $y_j$ keeps the order: $Q_j \le \bar Q_j y_j$ and $Q_{j-1} \ge s (b_{j-1} - a_{j-1})\, y_j$ (ASCII: `Q[j] <= Qmax*y[j]; Q[j-1] >= width[j-1]*y[j]`),
+with $\bar Q$ from the most the site can draw.
+
+**Levy** of share $r$ on the lines $L$: $C = r \sum_{l \in L} C_l$ (ASCII: `C = r*sum of the cost of the lines`). In the problem each price is multiplied by 1 plus its levies.
+
+**One tariff of a group.** $T^* = \arg\min_T \big( \min C(x, q, i, \dots \mid T) + n F_T \big)$ (ASCII: `T* = the tariff with the least cost of the best plan under it`). The site is solved once with each tariff, for the plan
+differs under each; the same use billed under another tariff would overstate that tariff.
+
+| Symbol | Meaning |
+|---|---|
+| $s_m$ | part of month $m$ in the run: hours of the run in it / hours of the month [-] |
+| $\kappa$, $\rho$, $n$ (last months) | demand price [currency/MW/month]; `floor_share` [-]; `look_back_months` |
+| $a_j$, $b_j$, $\tau_j$ | limits of a tier [MWh/month] and its price [currency/MWh] |
+
+A demand charge needs every hour: sampled, averaged or left out hours are refused.
 
 **The price at which an offer that is not taken would be.** One MW of it is worth, at a price changed by $d$ [currency/MWh]:
 
@@ -1496,10 +1531,11 @@ d = max over Y of ( sum of w*g*m over the best hours up to Y - max(theta*G - Y, 
 $\lambda$: marginal price at the meter in this run; $G$: energy of 1 MW of the profile [MWh]; $Y$: energy taken, the best hours first. The stated price is today's price (or margin, or premium) plus $d^*$.
 It holds for the first MW: a larger size changes $\lambda$. With whole numbers there is no $\lambda$, and the field is empty with the reason.
 
-**Not in it.** The demand charge, so the value of a battery is understated; the effect of the purchase on the market price. The result says both.
+**Not in it.** The effect of the purchase on the market price, and what a peak near the end of the run raises in the months after it. The run knows every hour before it comes, so a battery lowers the peak by more than in operation. The
+result says so.
 
 Checked by hand (one day, one bus; `test_solar_battery_two_offers_and_a_tariff`): an offer of 3 MW at 45 in force, one at 80 to choose, a tariff of 30 at night and 70 by day, solar and a battery. The offer at 80 is
-not taken and would be at 70; the bill equals the sum by line.
+not taken and would be at 70; the bill equals the sum by line. Demand charge, tiers, levies and groups: `test_procurement_tariff.py`.
 
 ## Day-ahead and real time
 
