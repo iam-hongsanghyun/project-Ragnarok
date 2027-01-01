@@ -14,6 +14,8 @@ export function useComposites({ workingModel, setStatus }: { workingModel: Worki
 
   /** A composite the Build map asked to open in the Composites tab. */
   const [compositeFocus, setCompositeFocus] = useState<string | null>(null);
+  /** A bus on which the next composite is added (the equipment of a site). */
+  const [compositeBus, setCompositeBus] = useState<string | null>(null);
   /** A composite whose edit form is open in a popup over the current tab. */
   const [compositePopup, setCompositePopup] = useState<string | null>(null);
 
@@ -106,7 +108,7 @@ export function useComposites({ workingModel, setStatus }: { workingModel: Worki
   );
 
   return {
-    compositeFocus, setCompositeFocus, compositePopup, setCompositePopup, handleApplyConversion, handleApplyPlantChange,
+    compositeFocus, setCompositeFocus, compositeBus, setCompositeBus, compositePopup, setCompositePopup, handleApplyConversion, handleApplyPlantChange,
   };
 }
 

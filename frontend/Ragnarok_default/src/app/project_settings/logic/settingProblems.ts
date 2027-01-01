@@ -22,6 +22,7 @@ export const SECTION_OF_SETTING: Record<string, string> = {
   dayAheadConfig: 'dayAhead',
   retirementConfig: 'retirement',
   capacityMarketConfig: 'capacityMarket',
+  procurementConfig: 'procurementSite',
   samplingConfig: 'sampling',
   stochasticConfig: 'stochastic',
   securityConstrainedConfig: 'sclopf',

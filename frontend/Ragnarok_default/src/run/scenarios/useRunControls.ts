@@ -24,6 +24,7 @@ import {
   MgaConfig,
   OutageMcConfig,
   CapacityMarketConfig,
+  ProcurementConfig,
   DayAheadConfig,
   RetirementConfig,
   PathwayConfig,
@@ -43,7 +44,7 @@ import {
   buildScenarioPreset, defaultAssetSwapConfig, defaultBidStrategyConfig, defaultContingencyConfig, defaultConvergenceConfig,
   defaultCorrelatedSamplingConfig, defaultDemandResponseConfig, defaultElccConfig, defaultEssConfig, defaultFinanceConfig,
   defaultLmpDecompositionConfig, defaultMerchantConfig, defaultMgaConfig, defaultOutageMcConfig, defaultPowerFlowConfig, defaultPpaConfig,
-  defaultRampConfig, defaultCapacityMarketConfig, defaultDayAheadConfig, defaultReserveConfig, defaultSclopfConfig, defaultStochasticConfig,
+  defaultRampConfig, defaultCapacityMarketConfig, defaultProcurementConfig, defaultDayAheadConfig, defaultReserveConfig, defaultSclopfConfig, defaultStochasticConfig,
   defaultMarketSimConfig,
 } from './logic/scenarios';
 import { defaultRetirementConfig } from 'app/retirement/logic/config';
@@ -72,6 +73,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
   const [dayAheadConfig, setDayAheadConfig] = useState<DayAheadConfig>(defaultDayAheadConfig);
   const [retirementConfig, setRetirementConfig] = useState<RetirementConfig>(defaultRetirementConfig);
   const [capacityMarketConfig, setCapacityMarketConfig] = useState<CapacityMarketConfig>(defaultCapacityMarketConfig);
+  const [procurementConfig, setProcurementConfig] = useState<ProcurementConfig>(defaultProcurementConfig);
   const [outageMcConfig, setOutageMcConfig] = useState<OutageMcConfig>(defaultOutageMcConfig);
   const [correlatedSamplingConfig, setCorrelatedSamplingConfig] = useState<CorrelatedSamplingConfig>(defaultCorrelatedSamplingConfig);
   const [rampConfig, setRampConfig] = useState<RampConfig>(defaultRampConfig);
@@ -119,6 +121,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
       dayAheadConfig,
       retirementConfig,
       capacityMarketConfig,
+      procurementConfig,
       outageMcConfig,
       correlatedSamplingConfig,
       rampConfig,
@@ -223,6 +226,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     setDayAheadConfig({ ...defaultDayAheadConfig(), ...scenario.dayAheadConfig });
     setRetirementConfig({ ...defaultRetirementConfig(), ...scenario.retirementConfig });
     setCapacityMarketConfig({ ...defaultCapacityMarketConfig(), ...scenario.capacityMarketConfig });
+    setProcurementConfig({ ...defaultProcurementConfig(), ...scenario.procurementConfig });
     setOutageMcConfig(scenario.outageMcConfig ?? defaultOutageMcConfig());
     setCorrelatedSamplingConfig(scenario.correlatedSamplingConfig ?? defaultCorrelatedSamplingConfig());
     setRampConfig(scenario.rampConfig ?? defaultRampConfig());
@@ -247,7 +251,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     maxSnapshots, setMaxSnapshots, snapshotStart, setSnapshotStart, snapshotEnd, setSnapshotEnd, snapshotWeight, setSnapshotWeight, constraints,
     setConstraints, carbonPrice, setCarbonPrice, forceLp, setForceLp, dryRun, setDryRun, pathwayConfig, setPathwayConfig, rollingConfig,
     setRollingConfig, samplingConfig, setSamplingConfig, customDsl, setCustomDsl, stochasticConfig, setStochasticConfig, sclopfConfig,
-    setSclopfConfig, dayAheadConfig, setDayAheadConfig, retirementConfig, setRetirementConfig, capacityMarketConfig, setCapacityMarketConfig,
+    setSclopfConfig, dayAheadConfig, setDayAheadConfig, retirementConfig, setRetirementConfig, capacityMarketConfig, setCapacityMarketConfig, procurementConfig, setProcurementConfig,
     reserveConfig, setReserveConfig, outageMcConfig, setOutageMcConfig, correlatedSamplingConfig, setCorrelatedSamplingConfig,
     rampConfig, setRampConfig, elccConfig, setElccConfig, convergenceConfig, setConvergenceConfig, lmpDecompositionConfig, setLmpDecompositionConfig,
     powerFlowConfig, setPowerFlowConfig, marketSimConfig, setMarketSimConfig, contingencyConfig, setContingencyConfig, mgaConfig, setMgaConfig,

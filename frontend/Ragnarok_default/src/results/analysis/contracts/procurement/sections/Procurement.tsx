@@ -1,5 +1,5 @@
 /**
- * Procurement surface (PP2) — a use-case tool, not a config panel.
+ * Hedging mix (PP2; formerly "Procurement strategy") — a use-case tool, not a config panel.
  *
  * Goal → instruments → risk budget → answer, computed live against a price
  * series (your last run's cleared prices, or a series you enter).
@@ -209,13 +209,15 @@ export function ProcurementSection(props: ProcurementSectionProps) {
   return (
     <section className="constraints-workspace-section">
       <header className="constraints-workspace-section-header">
-        <h3>Procurement strategy</h3>
+        <h3>Hedging mix</h3>
         <p>
           Cover your load at the least expected cost <em>without</em> letting the
           worst-case bill run past a risk budget. Pick the instruments you can
           actually sign, set how much tail risk you'll tolerate, and read off the
           optimal mix and the whole cost-vs-risk frontier. This answers the
-          question directly — it does not change your next solve.
+          question directly — it does not change your next solve. It uses one price
+          series only. For a site with its own equipment, offers and tariff, use
+          Market → Procurement.
         </p>
       </header>
 

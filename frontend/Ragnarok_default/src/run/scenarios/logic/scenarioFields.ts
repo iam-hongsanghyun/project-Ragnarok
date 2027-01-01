@@ -32,6 +32,7 @@ const GROUP_LABELS: Record<string, string> = {
   dayAheadConfig: 'Day-ahead and real time',
   retirementConfig: 'Economic retirement',
   capacityMarketConfig: 'Capacity market',
+  procurementConfig: 'Procurement',
   outageMcConfig: 'Outage risk',
   correlatedSamplingConfig: 'Correlated risk',
   rampConfig: 'Ramp',

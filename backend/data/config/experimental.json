@@ -337,7 +337,7 @@
       "id": "contracts-procurement",
       "function": "analysis/contracts",
       "items": ["procurement"],
-      "label": "Procurement strategy",
+      "label": "Hedging mix",
       "reason": "CVaR-constrained power procurement hedging optimisation is not yet user-confirmed.",
       "sheets": [],
       "options": [],

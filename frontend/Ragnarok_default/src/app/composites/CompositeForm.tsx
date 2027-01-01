@@ -27,6 +27,8 @@ interface Props {
   onDoneEditing?: () => void;
   /** Settings -> Discount rate: written on every cost row unless the composite sets its own. */
   discountRate?: number;
+  /** A new composite starts with this bus in its electricity port. */
+  startBus?: string;
   /** Offer only the types this part of the power system registered. */
   part?: string;
 }
@@ -87,7 +89,7 @@ export function specFromValues(fields: PlantField[], values: Values): { spec: Va
   return { spec, error: null };
 }
 
-function startValues(type: PlantType, editing?: PlantCard | null, discountRate?: number): Values {
+function startValues(type: PlantType, editing?: PlantCard | null, discountRate?: number, startBus?: string): Values {
   const out: Values = {};
   for (const f of type.fields) {
     const stored = editing?.spec?.[f.key];
@@ -95,6 +97,7 @@ function startValues(type: PlantType, editing?: PlantCard | null, discountRate?:
     if (f.kind === 'generators' || f.kind === 'table') out[f.key] = Array.isArray(v) ? v : [];
     else if (f.kind === 'params') out[f.key] = { ...(v as Values | null) };
     else out[f.key] = f.kind === 'json' ? (v && Object.keys(v as object).length ? JSON.stringify(v) : '') : (v ?? '');
+    if (!editing && startBus && f.port === 'electricity' && f.kind !== 'generators') out[f.key] = startBus;
   }
   return out;
 }
@@ -130,7 +133,7 @@ function TechnologyValues({ field, values, onChange }: { field: PlantField; valu
   );
 }
 
-export function CompositeForm({ model, onApply, editing, onDoneEditing, discountRate, part }: Props) {
+export function CompositeForm({ model, onApply, editing, onDoneEditing, discountRate, part, startBus }: Props) {
   const [types, setTypes] = useState<PlantType[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [typeId, setTypeId] = useState('');
@@ -155,10 +158,10 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
 
   useEffect(() => {
     if (!type) return;
-    setValues(startValues(type, editing, discountRate));
+    setValues(startValues(type, editing, discountRate, startBus));
     setPreview(null);
     setError(null);
-  }, [type, editing, discountRate]);
+  }, [type, editing, discountRate, startBus]);
 
   const { spec, error: formError } = useMemo(() => {
     if (!type) return { spec: {}, error: null };

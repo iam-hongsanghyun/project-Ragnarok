@@ -76,7 +76,8 @@ import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { TopBar } from 'app/shell/TopBar';
 import { useLeaveGuard } from 'app/shell/useLeaveGuard';
 import { useViews } from 'app/shell/useViews';
-import { SETTINGS_DEFAULTS } from 'app/constants';
+import type { WorkspaceTab } from 'app/types';
+import { getNewRowDefaults, SETTINGS_DEFAULTS } from 'app/constants';
 
 
 
@@ -102,7 +103,7 @@ function AppInner() {
     maxSnapshots, snapshotStart, setSnapshotStart, snapshotEnd, setSnapshotEnd, snapshotWeight, setSnapshotWeight, constraints, setConstraints,
     carbonPrice, setCarbonPrice, forceLp, setForceLp, dryRun, setDryRun, pathwayConfig, setPathwayConfig, rollingConfig, setRollingConfig,
     samplingConfig, setSamplingConfig, customDsl, setCustomDsl, stochasticConfig, setStochasticConfig, sclopfConfig, setSclopfConfig, dayAheadConfig, setDayAheadConfig,
-    retirementConfig, setRetirementConfig, capacityMarketConfig, setCapacityMarketConfig, reserveConfig,
+    retirementConfig, setRetirementConfig, capacityMarketConfig, setCapacityMarketConfig, procurementConfig, setProcurementConfig, reserveConfig,
     setReserveConfig, outageMcConfig, setOutageMcConfig, correlatedSamplingConfig, setCorrelatedSamplingConfig, rampConfig, setRampConfig,
     elccConfig, setElccConfig, convergenceConfig, setConvergenceConfig, lmpDecompositionConfig, setLmpDecompositionConfig, powerFlowConfig,
     setPowerFlowConfig, marketSimConfig, setMarketSimConfig, contingencyConfig, setContingencyConfig, mgaConfig, setMgaConfig, merchantConfig,
@@ -132,7 +133,7 @@ function AppInner() {
   const importedFragments = useImportedFragments({ workingModel, setStatus, setTab });
   const { handleApplyImportedFragment, handleLoadStarterPack } = importedFragments;
   const composites = useComposites({ workingModel, setStatus });
-  const { compositeFocus, setCompositeFocus, compositePopup, setCompositePopup, handleApplyConversion, handleApplyPlantChange } = composites;
+  const { compositeFocus, setCompositeFocus, compositeBus, setCompositeBus, compositePopup, setCompositePopup, handleApplyConversion, handleApplyPlantChange } = composites;
   const {
     updateRowValue, bulkPaste, editRows, addRow, deleteRow, reorderRow, addColumn, deleteColumn, renameColumn, clearSheet, handleImportTsSheet,
   } = useSheetEdits({ settings, workingModel, composites, setStatus });
@@ -288,6 +289,16 @@ function AppInner() {
     onRetirementConfigChange: setRetirementConfig,
     capacityMarketConfig,
     onCapacityMarketConfigChange: setCapacityMarketConfig,
+    procurementConfig,
+    onProcurementConfigChange: setProcurementConfig,
+    procurementResult: results?.procurement ?? null,
+    onAddOnBus: (sheet, bus) => {
+      const rowIndex = (model[sheet] ?? []).length;
+      void editRows(sheet, [{ op: 'addRow', values: { ...getNewRowDefaults(sheet), bus } }]);
+      setTab('Model');
+      setJumpTo({ sheet, rowIndex });
+    },
+    onBuildOnBus: (view, bus) => { setCompositeBus(bus); setTab(view as WorkspaceTab); },
     reserveConfig,
     onReserveConfigChange: setReserveConfig,
     outageMcConfig,
@@ -419,6 +430,7 @@ function AppInner() {
           demandResponseConfig,
           dayAheadConfig,
           capacityMarketConfig,
+          procurementConfig,
           marketSimConfig,
           bidStrategyConfig,
           outageMcConfig,
@@ -637,6 +649,8 @@ function AppInner() {
             onApplyPlantChange={handleApplyPlantChange}
             focusPlantId={compositeFocus}
             onFocusHandled={() => setCompositeFocus(null)}
+            focusBus={compositeBus}
+            onBusHandled={() => setCompositeBus(null)}
           />
 
           {tab === 'ControlPanel' && <ControlPanelView />}

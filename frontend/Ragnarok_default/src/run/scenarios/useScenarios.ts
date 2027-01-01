@@ -15,7 +15,7 @@ import {
   buildScenarioPreset, defaultAssetSwapConfig, defaultBidStrategyConfig, defaultContingencyConfig, defaultConvergenceConfig,
   defaultCorrelatedSamplingConfig, defaultDemandResponseConfig, defaultElccConfig, defaultEssConfig, defaultFinanceConfig,
   defaultLmpDecompositionConfig, defaultMerchantConfig, defaultMgaConfig, defaultOutageMcConfig, defaultPowerFlowConfig, defaultPpaConfig,
-  defaultRampConfig, defaultCapacityMarketConfig, defaultDayAheadConfig, defaultReserveConfig, defaultScenarioCatalog, defaultSclopfConfig,
+  defaultRampConfig, defaultCapacityMarketConfig, defaultProcurementConfig, defaultDayAheadConfig, defaultReserveConfig, defaultScenarioCatalog, defaultSclopfConfig,
   defaultStochasticConfig, readScenarioCatalogFromModel, defaultMarketSimConfig,
 } from './logic/scenarios';
 import { defaultRetirementConfig } from 'app/retirement/logic/config';
@@ -52,6 +52,7 @@ export function useScenarios({
     dayAheadConfig: defaultDayAheadConfig(),
     retirementConfig: defaultRetirementConfig(),
     capacityMarketConfig: defaultCapacityMarketConfig(),
+    procurementConfig: defaultProcurementConfig(),
     outageMcConfig: defaultOutageMcConfig(),
     correlatedSamplingConfig: defaultCorrelatedSamplingConfig(),
     rampConfig: defaultRampConfig(),

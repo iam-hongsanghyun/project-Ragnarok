@@ -24,6 +24,9 @@ import type {
   Primitive,
   RampConfig,
   CapacityMarketConfig,
+  ProcurementConfig,
+  ProcurementPlanResult,
+  SheetName,
   DayAheadConfig,
   RetirementConfig,
   ReserveConfig,
@@ -87,6 +90,14 @@ export interface SectionProps {
   onRetirementConfigChange: (config: RetirementConfig) => void;
   capacityMarketConfig: CapacityMarketConfig;
   onCapacityMarketConfigChange: (config: CapacityMarketConfig) => void;
+  procurementConfig: ProcurementConfig;
+  onProcurementConfigChange: (config: ProcurementConfig) => void;
+  /** The plan of the shown run; null when it did not solve a site. */
+  procurementResult: ProcurementPlanResult | null;
+  /** Add a row on this bus and open it in the Model editor. */
+  onAddOnBus: (sheet: SheetName, bus: string) => void;
+  /** Open "Add a composite" of a part with this bus. */
+  onBuildOnBus: (tab: string, bus: string) => void;
   reserveConfig: ReserveConfig;
   onReserveConfigChange: (config: ReserveConfig) => void;
   outageMcConfig: OutageMcConfig;

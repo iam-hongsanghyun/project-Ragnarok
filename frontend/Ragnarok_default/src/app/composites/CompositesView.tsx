@@ -39,6 +39,9 @@ export interface CompositesHostProps {
   /** A composite to open for editing (the Build map's marker click). Cleared through `onFocusHandled`. */
   focusPlantId?: string | null;
   onFocusHandled?: () => void;
+  /** Open "Add a composite" with this bus in the electricity port. Cleared through `onBusHandled`. */
+  focusBus?: string | null;
+  onBusHandled?: () => void;
 }
 /** A block of the Rules section, brought by a part. */
 export interface CompositeRulesProps { model: WorkbookModel; onEdit: (plant: PlantCard) => void }
@@ -67,7 +70,7 @@ function usePartTypes(part?: string): { types?: PlantType[]; error: string | nul
   return state;
 }
 
-export function CompositesView({ model, discountRate, currencySymbol, onApplyPlantChange, focusPlantId, onFocusHandled, part, rules = [], runResults = [] }: Props) {
+export function CompositesView({ model, discountRate, currencySymbol, onApplyPlantChange, focusPlantId, onFocusHandled, focusBus, onBusHandled, part, rules = [], runResults = [] }: Props) {
   const [stored, setSection] = usePersistedState<Section>(part ? `ui:composites:${part}:section` : 'ui:composites:section', 'model');
   const sections = SECTIONS.filter((s) => s.id !== 'rules' || rules.length > 0);
   const section = sections.some((s) => s.id === stored) ? stored : 'model';
@@ -84,22 +87,33 @@ export function CompositesView({ model, discountRate, currencySymbol, onApplyPla
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusPlantId]);
 
+  const [startBus, setStartBus] = React.useState<string | undefined>();
+  React.useEffect(() => {
+    if (!focusBus) return;
+    setEditing(null);
+    setStartBus(focusBus);
+    setSection('add');
+    onBusHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusBus]);
+
   const edit = (card: PlantCard) => { setEditing(card); setSection('add'); };
   const apply = async (change: PlantChange, label: string) => {
     await onApplyPlantChange(change, label);
+    setStartBus(undefined);
     setSection('model');
   };
 
   return (
     <ViewPanel name="composites">
       <ViewPaneHeader variant="analytics">
-        <TopTab items={sections} active={section} onChange={(s) => { if (s !== 'add') setEditing(null); setSection(s); }} ariaLabel="Composites sections" />
+        <TopTab items={sections} active={section} onChange={(s) => { if (s !== 'add') { setEditing(null); setStartBus(undefined); } setSection(s); }} ariaLabel="Composites sections" />
       </ViewPaneHeader>
       <div className="cmp-scroll">
         {!ready && section !== 'rules' && <p className={error ? 'cmp-error' : 'cmp-note'} role={error ? 'alert' : undefined}>{error ?? 'Loading composite types...'}</p>}
         {ready && section === 'model' && <CompositeTable model={model} types={types} onEdit={edit} onPlace={(c) => { setPlaceSource(c); setSection('place'); }} onApply={onApplyPlantChange} focusPlantId={focusPlantId} />}
         {ready && section === 'add' && (
-          <CompositeForm model={model} part={part} onApply={apply} editing={editing} discountRate={discountRate}
+          <CompositeForm model={model} part={part} onApply={apply} editing={editing} discountRate={discountRate} startBus={startBus}
             onDoneEditing={() => { setEditing(null); setSection('model'); }} />
         )}
         {ready && section === 'place' && <PlaceForm key={placeSource?.plantId ?? 'none'} model={model} types={types} onApply={apply} initialSource={placeSource} />}

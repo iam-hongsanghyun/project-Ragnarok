@@ -62,7 +62,7 @@ describe('the folders and the menu', () => {
   it('opens the functions of File, Model, Structure, Tools and Run directly, and the composites of every kind below the parts of Component', () => {
     const named = Object.fromEntries(groups.map((g) => [g.id, g.views.map((v) => v.label)]));
     expect(named).toEqual({
-      file: ['Files', 'Log'], model: ['Build', 'Check', 'Editor', 'Time'], component: ['All composites'], market: [],
+      file: ['Files', 'Log'], model: ['Build', 'Check', 'Editor', 'Time'], component: ['All composites'], market: ['Procurement'],
       structure: ['Horizon', 'Stages'],
       tools: ['Data', 'Forge', 'Master model'], run: ['Queue', 'Scenarios', 'Flow'], results: [],
     });

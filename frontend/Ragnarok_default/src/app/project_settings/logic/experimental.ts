@@ -170,7 +170,7 @@ const DEFAULT_EXPERIMENTAL_CONFIG: ExperimentalConfig = {
       id: 'contracts-procurement',
       function: 'analysis/contracts',
       items: ['procurement'],
-      label: 'Procurement strategy',
+      label: 'Hedging mix',
       reason: 'CVaR-constrained power procurement hedging optimisation is not yet user-confirmed.',
     },
     {
@@ -351,6 +351,16 @@ const DEFAULT_EXPERIMENTAL_CONFIG: ExperimentalConfig = {
       sheets: ['RAGNAROK_FuelPrices', 'RAGNAROK_FuelPriceScenarios', 'RAGNAROK_VariableOM', 'RAGNAROK_FuelContracts'],
       options: ['fuelCosts'],
       studies: ['fuel-costs', 'fuel-contracts'],
+    },
+    {
+      id: 'procurement',
+      function: 'market/procurement',
+      items: ['procurementSite', 'procurementEquipment', 'procurementOffers', 'procurementTariffs', 'procurementResult'],
+      label: 'Procurement',
+      reason: 'The purchase plan of a buyer is not yet user-confirmed.',
+      sheets: ['RAGNAROK_BuySites', 'RAGNAROK_BuyOffers', 'RAGNAROK_BuyTariffs', 'RAGNAROK_BuySeries'],
+      options: ['procurementConfig'],
+      studies: ['procurement'],
     },
     {
       id: 'market-capacity',

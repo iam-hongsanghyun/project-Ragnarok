@@ -76,6 +76,7 @@ import { ConvergenceCard } from 'results/analysis/reliability/cards/ConvergenceC
 import { LmpDecompositionCard } from 'results/analysis/prices/cards/LmpDecompositionCard';
 import { PollutantsCard } from 'market/policy/carbon/emissions/cards/PollutantsCard';
 import { AuctionCard } from 'market/market/rules/cards/AuctionCard';
+import { ProcurementCard } from 'market/procurement/cards/ProcurementCard';
 import { FuelContractsCard } from 'market/market/fuel/cards/FuelContractsCard';
 import { EmissionsBreakdownCard } from 'market/policy/carbon/emissions/cards/EmissionsBreakdownCard';
 import { CapacityExpansionCard } from 'results/results/analytics/cards/CapacityExpansionCard';
@@ -673,6 +674,10 @@ export function AnalyticsDashboard({
           return results.marketSimulation
             ? <AuctionCard data={results.marketSimulation} />
             : <p className="dashboard-cell-missing">This run is not a market simulation (Market &amp; Policy, Market simulation).</p>;
+        case 'procurement':
+          return results.procurement
+            ? <ProcurementCard data={results.procurement} currencySymbol={currencySymbol} />
+            : <p className="dashboard-cell-missing">This run did not solve a site (Market, Procurement).</p>;
         case 'fuelContracts':
           return results.fuelContracts
             ? <FuelContractsCard data={results.fuelContracts} currencySymbol={currencySymbol} />
@@ -786,6 +791,7 @@ export function AnalyticsDashboard({
       case 'lmp-decomposition': return 'LMP decomposition (energy vs congestion)';
       case 'emissions-breakdown': return 'Emissions by generator / carrier';
       case 'auction': return 'Auction: zones, blocks, settlement';
+      case 'procurement': return 'Procurement of the site';
       case 'fuelContracts': return 'Fuel contracts and take-or-pay';
       case 'pollutants': return 'SOx, NOx, dust and CO2: emissions, cost, limits';
       case 'capacity-expansion': return 'Capacity expansion';

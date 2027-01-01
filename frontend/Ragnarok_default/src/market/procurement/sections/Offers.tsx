@@ -1,0 +1,47 @@
+/** Offers: a list, and the open one in three groups. Only the fields that its kind and structure use are shown. */
+import React from 'react';
+import { SectionTab, SectionTabs } from 'app/components/primitives';
+import { usePersistedState } from 'app/hooks/usePersistedState';
+import { freeName, offerFields, setOffer, SHEETS, SITE_OF, STRUCTURES } from '../logic/tables';
+import { useTable, type TableProps } from '../useTable';
+import { Fields, Header, NameList, SaveBar, Suggestions } from './Parts';
+
+export function OffersSection(props: TableProps) {
+  const table = useTable('offers', props);
+  const { draft, change } = table;
+  const [at, setAt] = usePersistedState<number>('ui:procurement:offer', 0);
+  const open = Math.min(Math.max(at, 0), draft.length - 1);
+  const row = draft[open];
+  const set = (key: string, value: string) => change(draft.map((r, i) => (i === open ? setOffer(r, key, value) : r)));
+  const sites = (props.model[SHEETS.sites] ?? []).map((r) => String(r.site ?? ''));
+  const fields = row && offerFields(row);
+  const siteField = { ...SITE_OF, blank: sites.length > 1 ? 'needed' : SITE_OF.blank, options: sites.map((s): [string, string] => [s, s]) };
+  return (
+    <section className="constraints-workspace-section" data-tour="procurement-offers">
+      <Header title="Offers">
+        Contracts for electricity that the buyer could sign, or has signed. The run takes those that make the year cheapest, each between its least and its most power.
+      </Header>
+      <NameList
+        label="Offer" names={draft.map((r) => r.offer ?? '')} open={open} onOpen={setAt}
+        onAdd={() => { change([...draft, { offer: freeName('Offer', table.names) }]); setAt(draft.length); }}
+        onRemove={() => { change(draft.filter((_, i) => i !== open)); setAt(Math.max(open - 1, 0)); }}
+      />
+      {!row && <p className="sg-setting-hint">No offers. The site then buys under its tariff or uses its own equipment.</p>}
+      {row && fields && (
+        <SectionTabs id="procurementOffers" label={`Offer ${row.offer ?? ''}`}>
+          <SectionTab id="basics" label="Basics">
+            <Fields row={row} onChange={set} fields={[{ key: 'offer', label: 'Name', blank: 'needed' }, ...fields.basics, ...(sites.length > 1 || row.site ? [siteField] : [])]} />
+          </SectionTab>
+          <SectionTab id="price" label="Price">
+            <Fields row={row} onChange={set} fields={[{ key: 'structure', label: 'Structure', blank: 'needed', options: STRUCTURES }, ...fields.price]} />
+          </SectionTab>
+          <SectionTab id="volume" label="Volume">
+            <Fields row={row} onChange={set} fields={fields.volume} />
+          </SectionTab>
+        </SectionTabs>
+      )}
+      <Suggestions model={props.model} series={table.stored?.series ?? []} />
+      <SaveBar table={table} about={SHEETS.offers} />
+    </section>
+  );
+}

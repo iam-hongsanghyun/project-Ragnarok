@@ -1,0 +1,23 @@
+import React from 'react';
+import { lineIcon } from 'app/components/lineIcon';
+import type { FunctionMenu } from 'app/shell/tabs/types';
+import { EquipmentSection } from './sections/Equipment';
+import { OffersSection } from './sections/Offers';
+import { ResultSection } from './sections/Result';
+import { SiteSection } from './sections/Site';
+import { TariffsSection } from './sections/Tariffs';
+
+export const menu: FunctionMenu = {
+  id: 'market/procurement',
+  folder: 'market/procurement',
+  label: 'Procurement',
+  hint: 'What one buyer should sign: its site, own equipment, offers, tariff and bill',
+  icon: lineIcon(<path d="M4 8h12l-1 8.5H5ZM7.5 8V5.5a2.5 2.5 0 0 1 5 0V8M8 12h4" />),
+  items: [
+    { id: 'procurementSite', label: 'Site', render: (p) => <SiteSection {...p} /> },
+    { id: 'procurementEquipment', label: 'DER', render: (p) => <EquipmentSection {...p} /> },
+    { id: 'procurementOffers', label: 'Offers', render: (p) => <OffersSection {...p} /> },
+    { id: 'procurementTariffs', label: 'Tariffs', render: (p) => <TariffsSection {...p} /> },
+    { id: 'procurementResult', label: 'Result', render: (p) => <ResultSection {...p} /> },
+  ],
+};

@@ -28,7 +28,7 @@ export function useModelRestore({
   const {
     maxSnapshots, setMaxSnapshots, snapshotStart, setSnapshotStart, snapshotEnd, setSnapshotEnd, snapshotWeight, setSnapshotWeight, constraints,
     setConstraints, carbonPrice, setCarbonPrice, forceLp, setForceLp, dryRun, setDryRun, pathwayConfig, setPathwayConfig, rollingConfig, setRollingConfig,
-    samplingConfig, setSamplingConfig, setCustomDsl, stochasticConfig, sclopfConfig, dayAheadConfig, retirementConfig, capacityMarketConfig, reserveConfig,
+    samplingConfig, setSamplingConfig, setCustomDsl, stochasticConfig, sclopfConfig, dayAheadConfig, retirementConfig, capacityMarketConfig, procurementConfig, reserveConfig,
     outageMcConfig, correlatedSamplingConfig, rampConfig, elccConfig, convergenceConfig, lmpDecompositionConfig, powerFlowConfig, marketSimConfig,
     contingencyConfig, mgaConfig, merchantConfig, ownerColumn, financeConfig, bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig,
     demandResponseConfig, carbonPriceSchedule, setCarbonPriceSchedule, setCarbonLibrary, captureCurrentScenario, applyScenarioConfigs,
@@ -110,6 +110,7 @@ export function useModelRestore({
           dayAheadConfig,
           retirementConfig,
           capacityMarketConfig,
+          procurementConfig,
           outageMcConfig,
           correlatedSamplingConfig,
           rampConfig,
@@ -160,7 +161,7 @@ export function useModelRestore({
   }, [
     settings.discountRate, settings.enableLoadShedding, settings.loadSheddingCost, setCustomDsl, setCarbonLibrary, setMaxSnapshots, setSnapshotEnd,
     setSnapshotStart, setResults, setResultsModel, setHydratedRunSeries, setValidateResult, snapshotWeight, carbonPrice, carbonPriceSchedule, forceLp,
-    constraints, stochasticConfig, sclopfConfig, dayAheadConfig, retirementConfig, capacityMarketConfig, reserveConfig, outageMcConfig,
+    constraints, stochasticConfig, sclopfConfig, dayAheadConfig, retirementConfig, capacityMarketConfig, procurementConfig, reserveConfig, outageMcConfig,
     correlatedSamplingConfig, rampConfig, elccConfig, convergenceConfig, lmpDecompositionConfig, powerFlowConfig, marketSimConfig, contingencyConfig,
     mgaConfig, merchantConfig, bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig, demandResponseConfig, ownerColumn, financeConfig,
     loadedScenarioLabelRef, setScenarioCatalog, setFilename, projectNameRef, setChartSections, setAnalyticsFocus, applyScenarioConfigs, setPathwayConfig,

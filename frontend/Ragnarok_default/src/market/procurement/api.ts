@@ -1,0 +1,48 @@
+/** The tables of a buyer on the server: `/api/procurement/*` (backend/market/procurement/routes.py). */
+import { API_BASE } from 'app/constants';
+import { DEFAULT_SESSION_ID } from 'app/session/api/session';
+import type { Cells, TableId } from './logic/tables';
+
+export interface SeriesSummary { name: string; count: number; min: number | null; max: number | null; mean: number | null }
+/** The price of a tariff on the days that are alike: 24 prices (null = no line holds) and how many lines hold in each hour. */
+export interface TariffDay { months: number[]; days: number[]; hours: (number | null)[]; lines: number[] }
+export interface ProcurementTables {
+  sites: Cells[];
+  offers: Cells[];
+  tariffs: Cells[];
+  series: SeriesSummary[];
+  tariffByHour: Record<string, TariffDay[]>;
+  problems: string[];
+  enabled: boolean;
+  check?: { ready: boolean; problems: string[]; notes: string[] };
+}
+export interface NewSite {
+  site: string;
+  buses?: string;
+  load_mw?: number;
+  load_series?: number[];
+  yearly_mwh?: number;
+  load_shape?: string;
+}
+
+async function answer<T>(resp: Response): Promise<T> {
+  if (!resp.ok) {
+    let detail: unknown = resp.statusText;
+    try { detail = (await resp.json())?.detail ?? detail; } catch { /* non-JSON */ }
+    throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+  }
+  return resp.json() as Promise<T>;
+}
+const post = async <T>(path: string, body: object): Promise<T> => answer<T>(await fetch(`${API_BASE}/api/procurement/${path}`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
+}));
+
+/** The stored tables. `check`: also as a run would read them. */
+export const getTables = async (check = false) =>
+  answer<ProcurementTables>(await fetch(`${API_BASE}/api/procurement/tables?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}&check=${check}`));
+
+export const makeSite = (site: NewSite) => post<{ site: string; problems: string[] }>('site', site);
+/** Replace a table. A wrong value is refused; a missing one is stored and named in `problems`. */
+export const saveRows = (table: TableId, rows: Cells[]) => post<{ rows: Cells[]; problems: string[] }>('rows', { table, rows, replace: true });
+export const saveSeries = (name: string, values: number[]) => post<{ series: SeriesSummary[] }>('series', { name, values });
+export const removeSeries = (name: string) => post<{ series: SeriesSummary[] }>('series', { name, remove: true });

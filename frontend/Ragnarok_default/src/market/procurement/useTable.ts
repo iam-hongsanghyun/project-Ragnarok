@@ -1,0 +1,64 @@
+/** A table of the buyer as a draft. Save sends the whole table; the server refuses a wrong value and names a missing one. */
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { WorkbookModel } from 'app/types';
+import { getTables, saveRows, type ProcurementTables } from './api';
+import { cellsOf, draftOf, NAME_OF, SHEETS, type Draft, type TableId } from './logic/tables';
+
+export interface TableProps {
+  model: WorkbookModel;
+  /** Push the working model to the session / pull it back: the rows are read from and written to the session workbook. */
+  onSessionSync?: () => Promise<void>;
+  onSessionReload?: () => Promise<void>;
+}
+
+export const messageOf = (e: unknown): string => (e instanceof Error ? e.message : 'The server did not answer.');
+
+/** One job at a time, with what it said. */
+export function useJob() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const run = useCallback(async (job: () => Promise<string | void>) => {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try { setMessage((await job()) || null); } catch (e) { setError(messageOf(e)); } finally { setBusy(false); }
+  }, []);
+  return { busy, error, message, run };
+}
+
+/** What the server reads in the stored tables; read again when one of them changes. */
+export function useStored(model: WorkbookModel): { stored: ProcurementTables | null; refresh: () => void } {
+  const [stored, setStored] = useState<ProcurementTables | null>(null);
+  const [asked, setAsked] = useState(0);
+  const key = JSON.stringify(Object.values(SHEETS).map((s) => model[s] ?? []));
+  useEffect(() => {
+    let live = true;
+    getTables().then((t) => { if (live) setStored(t); }).catch(() => { if (live) setStored(null); });
+    return () => { live = false; };
+  }, [key, asked]);
+  return { stored, refresh: useCallback(() => setAsked((n) => n + 1), []) };
+}
+
+export function useTable(table: TableId, { model, onSessionSync, onSessionReload }: TableProps) {
+  const sheet = model[SHEETS[table]];
+  const held = useMemo(() => draftOf(sheet), [sheet]);
+  const heldKey = JSON.stringify(cellsOf(held));
+  // `from` is the table the draft was made of: when the sheet changes elsewhere (an import, a tool), the draft starts again from it.
+  const [edited, setEdited] = useState<{ from: string; draft: Draft[] } | null>(null);
+  const draft = edited?.from === heldKey ? edited.draft : held;
+  const changed = JSON.stringify(cellsOf(draft)) !== heldKey;
+  const change = (rows: Draft[]) => setEdited({ from: heldKey, draft: rows });
+  const job = useJob();
+  const { stored, refresh } = useStored(model);
+  const save = () => job.run(async () => {
+    await onSessionSync?.();
+    await saveRows(table, cellsOf(draft));
+    await onSessionReload?.();
+    refresh();
+    return 'Saved in the project.';
+  });
+  const names = Array.from(new Set(draft.map((r) => r[NAME_OF[table]] ?? '')));
+  return { draft, names, changed, change, undo: () => setEdited(null), save, stored, refresh, job };
+}
+export type Table = ReturnType<typeof useTable>;

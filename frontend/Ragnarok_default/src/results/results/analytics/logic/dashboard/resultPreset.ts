@@ -268,6 +268,12 @@ export function buildResultPreset(results: RunResults, model?: WorkbookModel | n
     rows.push(row({ cards: [{ card: eb }] }));
   }
 
+  // 6a. The plan and bill of a site (conditional on a run of procurement)
+  if (results.procurement) {
+    const plan: Card = { id: id('procurement'), kind: 'procurement' };
+    rows.push(row({ cards: [{ card: plan }] }));
+  }
+
   // 6a. Fuel contracts (conditional on contracts in the model)
   if (results.fuelContracts) {
     const con: Card = { id: id('fuelContracts'), kind: 'fuelContracts' };

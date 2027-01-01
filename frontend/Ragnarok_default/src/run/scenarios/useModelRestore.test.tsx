@@ -42,7 +42,7 @@ const mockToast = { showToast: () => undefined };
 /** Run controls that hold a mode of the next run: the state, and the same mode in a scenario. */
 const MODES = {
   stochasticConfig: 'stochasticConfig', sclopfConfig: 'securityConstrainedConfig', reserveConfig: 'reserveConfig', dayAheadConfig: 'dayAheadConfig',
-  retirementConfig: 'retirementConfig', capacityMarketConfig: 'capacityMarketConfig', outageMcConfig: 'outageMcConfig',
+  retirementConfig: 'retirementConfig', capacityMarketConfig: 'capacityMarketConfig', procurementConfig: 'procurementConfig', outageMcConfig: 'outageMcConfig',
   correlatedSamplingConfig: 'correlatedSamplingConfig', rampConfig: 'rampConfig', elccConfig: 'elccConfig', convergenceConfig: 'convergenceConfig',
   lmpDecompositionConfig: 'lmpDecompositionConfig', powerFlowConfig: 'powerFlowConfig', marketSimConfig: 'marketSimConfig',
   contingencyConfig: 'contingencyConfig', mgaConfig: 'mgaConfig', merchantConfig: 'merchantConfig', bidStrategyConfig: 'bidStrategyConfig',

@@ -78,6 +78,7 @@ describe('menu bar and function page visibility', () => {
     'demand/p2x',
     'market/fuel',
     'market/capacity',
+    'market/procurement',
     'market/day_ahead',
   ];
 

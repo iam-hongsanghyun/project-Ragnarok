@@ -44,6 +44,7 @@ import { menu as policyCarbon } from 'market/policy/carbon/menu';
 import { menu as policyLimits } from 'market/policy/limits/menu';
 import { menu as policySupport } from 'market/policy/support/menu';
 import { menu as policyConstraints } from 'market/policy/constraints/menu';
+import { menu as marketProcurement } from 'market/procurement/menu';
 import { menu as structureHorizon } from 'structure/horizon/menu';
 import { menu as structureStages } from 'structure/stages/menu';
 import { menu as toolsData } from 'tools/data/menu';
@@ -78,6 +79,7 @@ export const FUNCTIONS: readonly FunctionMenu[] = [
   modelComposites,
   marketFuel, marketRules, marketCompanies, marketReserves, marketCapacity, marketContracts, marketDayAhead,
   policyCarbon, policyLimits, policySupport, policyConstraints,
+  marketProcurement,
   structureHorizon, structureStages,
   toolsData, toolsForge, toolsMaster,
   runQueue, runScenarios, runFlow,

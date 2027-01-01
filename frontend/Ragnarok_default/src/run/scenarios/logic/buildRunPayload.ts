@@ -94,6 +94,7 @@ export function buildRunPayload(
     dayAheadConfig: preset.dayAheadConfig,
     retirementConfig: preset.retirementConfig,
     capacityMarketConfig: preset.capacityMarketConfig,
+    procurementConfig: preset.procurementConfig,
     outageMcConfig: preset.outageMcConfig,
     correlatedSamplingConfig: preset.correlatedSamplingConfig,
     rampConfig: preset.rampConfig,

@@ -221,6 +221,9 @@ export interface RetirementConfig {
 export type RetirementPartId = 'generation' | 'renewables' | 'storage';
 export type RetirementPartConfig = Partial<Omit<RetirementConfig, 'parts'>>;
 
+/** Procurement (backend/market/procurement): a run solves the site of the buyer instead of the whole model. */
+export interface ProcurementConfig { enabled: boolean }
+
 /** Capacity market: a requirement with its price, or a stated payment (backend/market/market/capacity). A blank number is null. */
 export interface CapacityMarketConfig {
   enabled: boolean;
@@ -1564,6 +1567,25 @@ export interface RetirementResult {
   closings?: RetirementClosing[];
 }
 
+/** One offer of a procurement run. MW, MWh and amounts of the hours the run stands for. */
+export interface ProcurementOfferResult {
+  offer: string; seller: string; kind: string; structure: string; signed: boolean; renewable: boolean;
+  mw: number; maxMw: number; energyMwh: number; resoldMwh: number; unusedMwh: number; settlement: number; cost: number;
+  /** The price (of the column `takenAtColumn`) at which an offer that is not taken would be; null with the reason. */
+  takenAt: number | null; takenAtColumn: string; takenAtReason: string | null;
+}
+export interface ProcurementSiteResult {
+  site: string; meter: string; demandMwh: number; boughtMwh: number; renewableMwh: number; unservedMwh: number;
+  offers: ProcurementOfferResult[];
+  bill: { source: string; name: string; line: string; quantity: number | null; unit: string; cost: number }[];
+  billTotal: number;
+  equipment: { component: string; name: string; carrier: string; chosen: boolean; size: number | null; unit: string; fixedCost: number; runningCost: number; cost: number; energyMwh: number | null }[];
+  equipmentTotal: number; total: number; averageCost: number | null; notes: string[];
+}
+export interface ProcurementPlanResult {
+  definition: string; sites: ProcurementSiteResult[]; total: number; hours: number; years: number; notes: string[];
+}
+
 /** The capacity market of a run. MW; prices in currency per MW and year. */
 export interface CapacityMarketResult {
   mode: 'clearing' | 'fixed';
@@ -1883,6 +1905,7 @@ export interface ScenarioPreset {
   dayAheadConfig: DayAheadConfig;
   retirementConfig: RetirementConfig;
   capacityMarketConfig: CapacityMarketConfig;
+  procurementConfig: ProcurementConfig;
   outageMcConfig: OutageMcConfig;
   correlatedSamplingConfig: CorrelatedSamplingConfig;
   elccConfig: ElccConfig;
@@ -2624,6 +2647,8 @@ export interface RunResults {
   emissionsBreakdown?: EmissionsBreakdown;
   /** Null without pollutant rules in the model. */
   pollutants?: PollutantResults | null;
+  /** The plan and the bill of a run that solved a site. */
+  procurement?: ProcurementPlanResult | null;
   /** Null without fuel contracts in the model. */
   fuelContracts?: FuelContractResults | null;
   energyBalance?: EnergyBalanceResult;
