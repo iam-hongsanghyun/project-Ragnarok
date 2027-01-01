@@ -97,3 +97,13 @@ mh.register("replace_solve", "contingency", _contingency, module=MODULE, order=1
 mh.register("after_solve", "ac-feasibility", _ac_feasibility, module=MODULE, order=10, payload_keys=("acFeasibility",))
 mh.register("study", "phase-shifters", lambda ctx: {"phaseShifters": build_phase_shifters(ctx.network)}, module=MODULE, order=0,
             payload_keys=("phaseShifters",))
+mh.register("run_choice", "network-security", lambda: [
+    mh.RunChoice("power-flow", "what", "Grid check: power flow", "The flows and voltages of the dispatch that the workbook states. Nothing is optimised.",
+                 place="Component > Network > Security > Power flow", item="powerflow", option="powerFlowConfig",
+                 without={"exportLp": "It solves no optimisation problem, so there is no LP file."}),
+    mh.RunChoice("contingency", "what", "Grid check: N-1 contingency", "The flows after the loss of each line or transformer. Nothing is optimised.",
+                 place="Component > Network > Security > N-1 contingency", item="contingency", option="contingencyConfig",
+                 without={"exportLp": "It solves no optimisation problem, so there is no LP file."}),
+    mh.RunChoice("sclopf", "how", "N-1 constraints (SCLOPF)", "The dispatch must hold after the loss of any one branch.",
+                 place="Component > Network > Security > Security-constrained (SCLOPF)", item="sclopf", option="securityConstrainedConfig"),
+], module=MODULE, order=50)

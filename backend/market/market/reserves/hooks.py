@@ -110,3 +110,7 @@ mh.register("constraints", "reserves", _prepare, module=MODULE, order=40)
 mh.register("post_solve", "reserves", _after_solve, module=MODULE, order=40)
 mh.register("hint", "reserves", _hint, module=MODULE, order=40)
 mh.register("study", "reserves", _results, module=MODULE, order=900, payload_keys=(PAYLOAD_KEY,))
+mh.register("run_choice", "reserves", lambda: [
+    mh.RunChoice("reserve", "add", "Operating reserve", "Capacity is held back for reserve, beside the energy.",
+                 place="Market > Reserves > Operating reserve", item="reserve", option="reserveConfig"),
+], module=MODULE, order=100)

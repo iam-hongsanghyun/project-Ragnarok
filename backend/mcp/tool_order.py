@@ -96,6 +96,7 @@ TOOL_ORDER: tuple[str, ...] = (
     "get_project_template",
     "get_run_controls",
     "get_run_settings",
+    "list_run_choices",
     "set_run_settings",
     "get_app_state",
     "set_app_state",

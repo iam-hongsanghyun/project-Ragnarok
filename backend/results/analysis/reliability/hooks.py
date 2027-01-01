@@ -118,3 +118,13 @@ mh.register("study", "convergence",
             _optional_mc("convergenceConfig", "convergenceSampling", "build_convergence", "convergence",
                          "Convergence-controlled sampling"),
             module=MODULE, order=184, payload_keys=("convergenceSampling",))
+mh.register("run_choice", "reliability", lambda: [
+    mh.RunChoice("outage-mc", "add", "Outage Monte Carlo", "Lost load with random outages.",
+                 place="Results > Reliability > Outage Monte Carlo", item="outageMc", option="outageMcConfig"),
+    mh.RunChoice("correlated-sampling", "add", "Correlated sampling", "Random outages and weather that move together.",
+                 place="Results > Reliability > Correlated sampling", item="correlatedSampling", option="correlatedSamplingConfig"),
+    mh.RunChoice("elcc", "add", "ELCC / capacity credit", "How much firm capacity a unit is worth.",
+                 place="Results > Reliability > ELCC / capacity credit", item="elcc", option="elccConfig"),
+    mh.RunChoice("convergence", "add", "Convergence sampling", "How many samples the reliability figures need.",
+                 place="Results > Reliability > Convergence sampling", item="convergence", option="convergenceConfig"),
+], module=MODULE, order=150)

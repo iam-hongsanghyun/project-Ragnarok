@@ -213,26 +213,29 @@ def _check_types(options: dict[str, Any]) -> None:
             _check_fields(key, block, unknown_too=False)
 
 
-def _model_errors(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any]) -> list[str]:
+def model_errors(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any]) -> list[str]:
     """The errors of the check every run must pass (``/api/validate``)."""
     RunPayload = use("session.RunPayload")
     guards = use("options.guards")
     validate_model = use("network_engine.validate_model")
 
     # consistencyCheck would build the network: not for a settings check.
-    payload = RunPayload(model=model, scenario=scenario, options={k: v for k, v in options.items() if k != "consistencyCheck"})
+    payload = RunPayload.model_construct(model=model, scenario=scenario, options={k: v for k, v in options.items() if k != "consistencyCheck"})
     errors = validate_model(payload)["errors"]
     return [*errors, *guards.run_input_problems(model, scenario, options, after=errors)]
 
 
-def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any] | None) -> list[str]:
+def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any] | None, *, stage: bool = False) -> list[str]:
     """Every reason a run of ``model`` with these settings would be refused for before it is solved.
+
+    What the ``submit`` hooks refuse is asked first (hook kind ``submit_check``). A chain is then checked as the runs it is made of.
 
     Args:
         scenario: a run's ``scenario``.
         options: its ``options``.
         model: the session's model (:func:`session_model`), or None when it is not at hand; the checks that read it are
             then left to the run.
+        stage: this is one run of a chain, whose submission is checked already.
     """
     module_hooks = use("hook_registry.module_hooks")
     refuse_reserve = use("reserves.refuse_reserve")
@@ -244,6 +247,19 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
     refuse_stochastic_constraints = use("engine.refuse_stochastic_constraints")
 
     found: list[str] = []
+    parts: list[dict[str, Any]] = []
+    for hook in [] if stage else module_hooks.hooks("submit_check"):
+        try:
+            parts += hook.fn({"model": model or {}, "scenario": scenario, "options": dict(options)}) or []
+        except HTTPException as exc:
+            found.append(str(exc.detail))
+        except ValueError as exc:
+            found.append(str(exc))
+    if options.get("chainRun") and not stage:
+        # A chain that may not run has no stages yet: what else is on is then checked as one run over the whole window.
+        off = {k: {**(options.get(k) or {}), "enabled": False} for k in ("rollingConfig", "dayAheadConfig", "pathwayConfig")}
+        parts = parts or [{**options, **off, "chainRun": {"definition": {}}}]
+        return list(dict.fromkeys([*found, *(r for part in parts for r in refusals(scenario, part, model, stage=True))]))
 
     def attempt(step: Callable[..., Any], *args: Any) -> Any:
         try:
@@ -286,7 +302,7 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
         if modes.stochastic.enabled:
             attempt(refuse_stochastic_piecewise, model)
         if model.get("snapshots"):
-            found += attempt(_model_errors, scenario, options, model) or []
+            found += attempt(model_errors, scenario, options, model) or []
     return list(dict.fromkeys(found))
 
 

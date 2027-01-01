@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.experimental import acting_rows
 from backend.market.policy.constraints import limits_link
 
 from . import carrier_output_cap, investment_periods, period_budgets
@@ -45,3 +46,15 @@ mh.register("time_axis", "carrier-output-cap", _realign_limits, module=MODULE, o
 mh.register("guard", "period-budgets-guard", period_budgets.guard, module=MODULE, order=31)
 mh.register("build_step", "period-budgets-rolling", _carry_whole_run_limits, module=MODULE, order=90)
 mh.register("constraints", "period-budgets", period_budgets.prepare, module=MODULE, order=36)
+
+
+def _holds(model: dict[str, Any], _scenario: dict[str, Any], _options: dict[str, Any]) -> str:
+    """The limits of policy in a run, in words."""
+    sheets = (("global_constraints", "limit(s) of the whole system"), ("RAGNAROK_AnnualBudgets", "annual budget(s)"), (period_budgets.SHEET, "budget(s) by period"),
+              (carrier_output_cap.SHEET, "row(s) of output caps"), (carrier_output_cap.FLOOR_SHEET, "row(s) of output floors"))
+    return ", ".join(f"{count} {label}" for sheet, label in sheets if (count := acting_rows(model, sheet)))
+
+
+mh.register("run_choice", "limits", lambda: [
+    mh.RunChoice("policies", "model", "Policies and limits", place="Market > Policy > Limits > Annual budgets", item="annualBudgets", holds=_holds),
+], module=MODULE, order=330)

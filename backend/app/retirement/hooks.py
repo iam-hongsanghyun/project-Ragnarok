@@ -19,7 +19,7 @@ def _bad(text: object) -> HTTPException:
     return HTTPException(status_code=400, detail=f"Retirement: {text}")
 
 
-def _submit(data: dict[str, Any]) -> dict[str, Any]:
+def _check_submit(data: dict[str, Any]) -> None:
     """Refuse at once what the model and the options already rule out. A chain checks this in its own hook, where its stages are known."""
     options = data.get("options") or {}
     if chooses(options) and not (options.get("chainStage") or {}).get("stepHours"):
@@ -27,6 +27,10 @@ def _submit(data: dict[str, Any]) -> dict[str, Any]:
             units.check(options)
         except ValueError as exc:
             raise _bad(exc) from None
+
+
+def _submit(data: dict[str, Any]) -> dict[str, Any]:
+    _check_submit(data)
     return data
 
 
@@ -93,3 +97,9 @@ mh.register("submit", "retirement", _submit, module=MODULE, order=94)
 mh.register("guard", "retirement", _guard, module=MODULE, order=60)
 mh.register("build_step", "retirement", _build, module=MODULE, order=3)  # first: the other build steps see which sizes are open
 mh.register("post_solve", "retirement", _read, module=MODULE, order=30, payload_keys=(PAYLOAD_KEY,))
+mh.register("submit_check", "retirement", _check_submit, module=MODULE, order=94)
+mh.register("run_choice", "retirement", lambda: [
+    mh.RunChoice("retirement", "add", "Economic retirement", "Units may close where they do not earn what it costs to keep them.",
+                 place="Component > Generation > Retirement > Economic retirement", item="retirement", option=OPTION_KEY,
+                 notes=("Which units may retire, and whether whole units go with a relaxed unit commitment, is known only when the network is built; a run where none may stops and says so.",)),
+], module=MODULE, order=120)

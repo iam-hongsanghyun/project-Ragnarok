@@ -131,3 +131,11 @@ mh.register("constraints", "chain-price-cap", _price_cap, module=MODULE, order=5
 mh.register("constraints", "chain-paths", _prepare, module=MODULE, order=37)
 mh.register("post_solve", "chain-paths-report", _report, module=MODULE, order=90, payload_keys=(paths.FOLLOW_KEY, mt_update.UPDATES_KEY))
 mh.register("post_solve", "chain-hand-over", pathway.use_and_levels, module=MODULE, order=92, payload_keys=(pathway.HAND_OVER,))
+mh.register("submit_check", "chain", runner.run_check, module=MODULE, order=96)
+mh.register("run_choice", "chain", lambda: [
+    mh.RunChoice("stages", "what", "Stages in order (LT-PASA-MT-ST)", "Long term to short term: each stage is solved on the result of the one before it.",
+                 place="Structure > Stages > Chain", item="Chain", option=runner.OPTION_KEY, way="chain",
+                 notes=("The chain solves ST in rolling windows by itself, so Rolling horizon need not be chosen.",
+                        "A stage that finds no solution is known only when the one before it is solved."),
+                 without={"exportLp": "It solves several problems in turn, so there is no single LP file.", "scenario": "A scenario holds the settings of one run, not the stages."}),
+], module=MODULE, order=10)

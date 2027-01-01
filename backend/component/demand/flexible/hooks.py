@@ -239,3 +239,7 @@ mh.register("study", "demand-response", _outcome, module=MODULE, order=10,
             payload_keys=("demandResponse", "priceElastic"))
 mh.register("study", "flex-demand", lambda ctx: {"flexDemand": flex_network.outcome(ctx.network)}, module=MODULE, order=11,
             payload_keys=("flexDemand",))
+mh.register("run_choice", "demand-response", lambda: [
+    mh.RunChoice("demand-response", "add", "Demand response", "Loads may shift or give up part of their energy.",
+                 place="Component > Demand > Flexible demand > Demand response", item="demandResponse", option="demandResponseConfig"),
+], module=MODULE, order=230)

@@ -414,5 +414,11 @@
    "get_market_statement",
    "get_market_ledger"
   ]
+ },
+ {
+  "request": "why can I not run a rolling horizon together with SCLOPF",
+  "expect": [
+   "list_run_choices"
+  ]
  }
 ]

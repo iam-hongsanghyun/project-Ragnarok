@@ -78,6 +78,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "carbon_pricing": {"inputs": ("set_carbon_price", "set_carbon_schedule", "delete_carbon_schedule", "save_scenario"), "reads": ("get_carbon_price",)},
     "build_limits": {"inputs": ("set_capacity_limit",), "reads": ("get_capacity_limits", "list_expansion_room")},
     "capacity": {"inputs": ("set_run_settings", "edit_sheet", "submit_solve"), "reads": ("get_run_settings", "get_study_result", "get_world_state")},
+    "market_clock": {"inputs": ("set_market_settings", "start_market_run"), "reads": ("list_run_choices", "get_market_run")},
     "chain": {"inputs": ("set_chain_path", "delete_chain_path", "set_chain_settings", "build_chain_paths", "apply_chain_paths", "set_chain_definition", "submit_chain", "rerun_chain_st", "place_maintenance", "set_maintenance_schedule", "set_partial_outages", "apply_chain_capacities", "submit_solve"), "reads": ("get_maintenance_plan", "get_partial_outages", "get_chain_paths", "list_chain_runs", "get_chain_run", "get_built_chain_paths", "get_chain_definition", "preview_chain", "get_analytics")},
     "company": {"inputs": ("submit_solve", "edit_sheet"), "reads": ("compare_companies", "get_study_result", "get_run_analysis")},
     "control_panel": {"inputs": ("set_control_switches", "submit_solve"), "reads": ("get_control_switches", "preview_control_switches", "get_column_values")},

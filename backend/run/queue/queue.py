@@ -390,6 +390,7 @@ def _queue_summary(payload: RunPayload) -> dict[str, Any]:
         "backend": opts.get("backend"),
         "filename": opts.get("filename"),
         "chain": bool(opts.get("chainRun")),
+        "solved": use("scenarios.run_choices").solved(opts),
         "optionsOn": _options_on(opts),
         "overrideSheets": sorted({str(o.get("sheet")) for o in opts.get("modelOverrides") or [] if isinstance(o, dict)}),
         # A chain solves twice, so a stored run of either kind says nothing about its time.

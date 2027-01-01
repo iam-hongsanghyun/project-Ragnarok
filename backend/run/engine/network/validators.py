@@ -395,6 +395,31 @@ def _check_ts_sheets(
                     reported_nonpos_eff.add(col)
 
 
+def _row_findings(model: dict[str, Any]) -> tuple[list[str], list[str], list[str]]:
+    """The errors, warnings and notes about the rows themselves, which no option changes."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    notes: list[str] = []
+    for sheet in component_sheets():
+        rows = workbook_rows(model, sheet)
+        if not rows or sheet in {"snapshots", "network"}:
+            continue
+        _check_duplicate_names(sheet, rows, errors)
+        _check_required_fields(sheet, rows, errors)
+        _check_readable(sheet, rows, errors)
+        _check_numeric_sanity(sheet, rows, warnings, errors, notes)
+        _check_unknown_columns(sheet, rows, notes)
+        _check_output_columns(sheet, rows, notes)
+
+    _check_readable("snapshots", workbook_rows(model, "snapshots"), errors)
+
+    missing_buses, missing_carriers = missing_references(model)
+    if workbook_rows(model, "buses"):
+        errors.extend(missing_buses)
+    warnings.extend(f"{m} The run adds it with PyPSA's defaults." for m in missing_carriers)
+    return errors, warnings, notes
+
+
 def validate_model(payload: RunPayload) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -516,26 +541,13 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
             if p_set is None or p_set == 0:
                 warnings.append(f"Load '{name}' has zero or missing p_set with no time-series data — it contributes no demand.")
 
-    for sheet in known_static:
-        rows = workbook_rows(model, sheet)
-        if not rows or sheet in {"snapshots", "network"}:
-            continue
-        _check_duplicate_names(sheet, rows, errors)
-        _check_required_fields(sheet, rows, errors)
-        _check_readable(sheet, rows, errors)
-        _check_numeric_sanity(sheet, rows, warnings, errors, notes)
-        _check_unknown_columns(sheet, rows, notes)
-        _check_output_columns(sheet, rows, notes)
-
-    _check_readable("snapshots", snapshot_rows, errors)
-
-    missing_buses, missing_carriers = missing_references(model)
-    if buses:
-        errors.extend(missing_buses)
-    warnings.extend(f"{m} The run adds it with PyPSA's defaults." for m in missing_carriers)
+    once = use("required_inputs.once")
+    of_rows = once("rows", model, lambda: _row_findings(model))
+    for into, found in zip((errors, warnings, notes), of_rows, strict=True):
+        into.extend(found)
 
     _check_ts_sheets(
-        model, raw_snapshot_count, _snapshot_axis(snapshot_rows),
+        model, raw_snapshot_count, once("snapshot_axis", model, lambda: _snapshot_axis(snapshot_rows)),
         pathway.enabled, notes, warnings, errors,
     )
 

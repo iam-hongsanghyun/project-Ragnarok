@@ -44,6 +44,11 @@ Hook kinds, in the order a run reaches them:
     (:mod:`backend.app.retirement.parts`).
 ``expansion_part``
     The same for the one calculation of expansion (:mod:`backend.app.expansion.parts`).
+``submit_check``
+    ``fn(data) -> [options] | None``: what the ``submit`` hooks of the module would refuse (a 400), without a change of the run, so the list of
+    run choices can ask it. A module that divides the run returns the options its parts are solved with.
+``run_choice``
+    Not a step of a run: ``fn() -> [RunChoice]``, what the module lets a run solve, how, or what it adds.
 ``option_choices``
     ``fn() -> [row]``: options of a run as rows with ``path`` and, where only some words are allowed, ``allowed``; ``backend/app/required_inputs/choices.py`` refuses
     any other word.
@@ -91,7 +96,7 @@ _log = logging.getLogger(__name__)
 
 #: Where the engine asks the parts besides the kinds above: see :mod:`.engine_hooks`, which also runs them.
 ENGINE_KINDS = ("workbook_upgrade", "model_check", "horizon_step", "solve_loop", "after_solve", "time_axis", "stored_results")
-KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", "outage_part", "log_part", "option_choices", "health", *ENGINE_KINDS)
+KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", "outage_part", "log_part", "option_choices", "health", "run_choice", "submit_check", *ENGINE_KINDS)
 #: Kinds whose hooks return keys of the result.
 PAYLOAD_KINDS = ("study", "post_solve", "after_solve")
 
@@ -178,6 +183,35 @@ class RunContext:
             "contingency": self.contingency_enabled,
         }
         return [k for k, v in names.items() if v]
+
+
+@dataclass(frozen=True)
+class RunChoice:
+    """One thing a run can solve, one way to solve it, or one thing to add (hook kind ``run_choice``).
+
+    The list asks the run's own checks whether it can be chosen (:mod:`backend.run.scenarios.run_choices`); no rule stands here.
+    """
+
+    choice_id: str
+    #: ``what`` (exactly one), ``how``, ``add``, or ``model``: part of the model and no choice, shown with :attr:`holds`.
+    group: str
+    label: str
+    hint: str = ""
+    place: str = ""  # where the screen has it, in words
+    item: str = ""  # the id of that page
+    option: str = ""  # the block of a run's options that ``enabled`` switches on
+    way: str = "queue"  # what starts it: ``queue``, ``chain`` or ``companies``
+    entry: str = ""  # its entry in the experimental register; empty = the one that holds ``option``
+    #: What a run can refuse only after the network is built or solved, or what it leaves out without a refusal.
+    notes: tuple[str, ...] = ()
+    #: What the way of this choice does not have (``dryRun``, ``exportLp``, ``queueNext``, ``scenario``) and why.
+    without: dict[str, str] = field(default_factory=dict)
+    #: Why it takes none of the choices of ``how`` and ``add``; empty = it takes them where the checks let it.
+    alone: str = ""
+    #: ``fn(session_id) -> reasons``: for a way with checks of its own.
+    check: Callable[[str], list[str]] | None = None
+    #: ``fn(model, scenario, options) -> text``: what of it is in the run; empty = nothing.
+    holds: Callable[[dict[str, Any], dict[str, Any], dict[str, Any]], str] | None = None
 
 
 @dataclass(frozen=True)

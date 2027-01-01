@@ -1025,6 +1025,14 @@ class RagnarokClient:
         out = await self._get("/api/session/run-settings/problems", {"session_id": self.session_id})
         return out.get("problems") or []
 
+    async def list_run_choices(self, solve: str | None = None, with_items: list[str] | None = None, pairs: bool = False) -> Any:
+        params: dict[str, Any] = {"session_id": self.session_id, "pairs": str(pairs).lower()}
+        if solve is not None:
+            params["solve"] = solve
+        if with_items is not None:
+            params["with"] = with_items or [""]  # a single blank = none
+        return await self._get("/api/session/run-choices", params)
+
     async def set_run_settings(self, values: dict[str, Any], reset: list[str] | None = None) -> Any:
         body: dict[str, Any] = {"values": values, "sessionId": self.session_id}
         return await self._put("/api/session/run-settings", {**body, "reset": reset} if reset else body)

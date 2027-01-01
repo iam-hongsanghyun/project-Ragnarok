@@ -136,3 +136,15 @@ def _check_consistency(ctx: mh.RunContext, errors: list[str], warnings: list[str
 
 mh.register("model_check", "global-constraints", _check_limits, module=MODULE, order=10)
 mh.register("model_check", "consistency-check", _check_consistency, module=MODULE, order=20)  # after every check that needs no build
+
+
+def _holds(model: dict[str, Any], scenario: dict[str, Any], _options: dict[str, Any]) -> str:
+    """The constraints of a run in words."""
+    rows = sum(1 for c in scenario.get("constraints") or [] if isinstance(c, dict) and c.get("enabled"))
+    own = bool(scenario.get("constraintSpecs") or str(scenario.get("customDsl") or "").strip() or model.get("RAGNAROK_CustomDSL"))
+    return ", ".join(t for t in (f"{rows} constraint(s)" if rows else "", "constraints of your own" if own else "") if t)
+
+
+mh.register("run_choice", "constraints", lambda: [
+    mh.RunChoice("constraints", "model", "Constraints", place="Market > Policy > Constraints > Standard Constraints", item="constraints", holds=_holds),
+], module=MODULE, order=340)

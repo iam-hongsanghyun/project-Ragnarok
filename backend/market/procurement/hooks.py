@@ -192,3 +192,8 @@ mh.register("post_solve", "procurement", _costs, module=MODULE, order=43)
 mh.register("study", "procurement", _study, module=MODULE, order=62, payload_keys=("procurement",))
 mh.register("time_axis", "procurement-series", _realign, module=MODULE, order=25)
 mh.register("stored_results", "procurement", _stored, module=MODULE, order=15)
+mh.register("run_choice", "procurement", lambda: [
+    mh.RunChoice("procurement", "what", "Procurement of a site", "The cheapest purchase plan and the bill of one buyer. The grid is not solved.",
+                 place="Market > Procurement > Site", item="procurementSite", option=OPTION,
+                 notes=("Whether a choice between tariffs goes with line expansion in rounds or two-stage sizing is known only when the site is built; the run then stops and says so.",)),
+], module=MODULE, order=40)

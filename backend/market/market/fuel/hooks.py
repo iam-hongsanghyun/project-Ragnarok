@@ -246,3 +246,16 @@ def _stored_contracts(ctx: mh.RunContext) -> dict[str, Any]:
 
 mh.register("time_axis", "fuel-prices", _realign_prices, module=MODULE, order=20)
 mh.register("stored_results", "fuel-contracts", _stored_contracts, module=MODULE, order=10)
+
+
+def _holds(model: dict[str, Any], _scenario: dict[str, Any], options: dict[str, Any]) -> str:
+    """The fuel prices of a run in words."""
+    if not is_enabled(model, options):
+        return ""
+    sheets = ((inputs.SHEET_PRICES, "fuel prices"), (inputs.SHEET_VOM, "variable O&M"), (contracts.SHEET, "fuel contracts"))
+    return ", ".join(label for sheet, label in sheets if model.get(sheet))
+
+
+mh.register("run_choice", "fuel", lambda: [
+    mh.RunChoice("fuel-prices", "model", "Fuel prices", place="Market > Fuel > Fuel costs", item="fuelContracts", holds=_holds),
+], module=MODULE, order=310)

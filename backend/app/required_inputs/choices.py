@@ -9,8 +9,10 @@ The names are the paths of the same rows (:func:`unknown_names`): a name that a 
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import math
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from backend.app.hook_registry.table import use
@@ -31,6 +33,8 @@ ALSO = {"options.solverType": ("choose", "highs")}
 ELSEWHERE = frozenset({"options.backend"})
 #: Lists whose rows are off unless they say that they are on.
 OFF_UNSTATED = frozenset({"constraints"})
+
+_held: contextvars.ContextVar[dict[tuple[str, int], tuple[Any, Any]] | None] = contextvars.ContextVar("read_once", default=None)
 
 
 def _stated(at: Any, path: list[str], label: str, inside: bool) -> Iterator[tuple[str, Any]]:
@@ -53,9 +57,30 @@ def _stated(at: Any, path: list[str], label: str, inside: bool) -> Iterator[tupl
             yield from _stated(row, rest, f"{label}{name}[{i}].", False)
 
 
+@contextlib.contextmanager
+def read_once() -> Iterator[None]:
+    """For a caller that asks the same checks of one unchanged model many times: inside, :func:`once` works out each thing once."""
+    token = _held.set({})
+    try:
+        yield
+    finally:
+        _held.reset(token)
+
+
+def once(name: str, of: Any, make: Callable[[], Any]) -> Any:
+    """``make()``; inside :func:`read_once` the answer kept for ``name`` and the object ``of``. The answer is not to be changed."""
+    held = _held.get()
+    if held is None:
+        return make()
+    key = (name, id(of))
+    if key not in held:
+        held[key] = (of, make())  # `of` is held, so its id stays its own
+    return held[key][1]
+
+
 def documented() -> list[dict[str, Any]]:
     """The documented options, each once."""
-    return list({row["path"]: row for hook in module_hooks.hooks("option_choices") for row in hook.fn()}.values())
+    return once("documented", None, lambda: list({row["path"]: row for hook in module_hooks.hooks("option_choices") for row in hook.fn()}.values()))
 
 
 def choice_refusal(field: str, label: str, value: Any, allowed: list[Any]) -> str:

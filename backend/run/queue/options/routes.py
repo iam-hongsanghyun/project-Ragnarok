@@ -156,6 +156,7 @@ def export_lp(req: ExportLpRequest) -> dict[str, Any]:
     RunPayload = use("session.RunPayload")
     from .. import submit
 
+    use("scenarios.run_choices").refuse_export(req.options)
     stem = re.sub(r"[^A-Za-z0-9_.-]", "_", req.fileName or "model.lp") or "model.lp"
     if not stem.lower().endswith((".lp", ".mps")):
         stem += ".lp"

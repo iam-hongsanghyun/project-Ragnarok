@@ -87,7 +87,7 @@ Full index: **[docs/README.md](./docs/README.md)**
 | Document | Read it for |
 |---|---|
 | [docs/project-file.md](./docs/project-file.md) | SQLite `project.db` (v2) and `<run>.db` file format and scripting guide |
-| [docs/bifrost-agent.md](./docs/bifrost-agent.md) | Bifrost MCP server (378 tools, default `unified` `call` mode, client setup) |
+| [docs/bifrost-agent.md](./docs/bifrost-agent.md) | Bifrost MCP server (379 tools, default `unified` `call` mode, client setup) |
 | [docs/mcp-coverage.md](./docs/mcp-coverage.md) | MCP tool reach audit mapped to screens, `/api` routes, and exclusions |
 | [docs/ALGORITHM.md](./docs/ALGORITHM.md) | Mathematical equations behind Ragnarok features and assumptions |
 | [docs/SUPPORT_MATRIX.md](./docs/SUPPORT_MATRIX.md) | Generated PyPSA feature/attribute support matrix |
@@ -128,7 +128,7 @@ Authoritative PyPSA references: [Components](https://docs.pypsa.org/latest/user-
 
 ## AI Assistant (Bifrost MCP)
 
-Ragnarok ships an MCP server ([`backend/mcp/`](./backend/mcp/)) exposing **378 tools** to any MCP-capable client (Claude Code/Desktop, Codex CLI, Gemini CLI, Goose, LibreChat, or local models via LM Studio).
+Ragnarok ships an MCP server ([`backend/mcp/`](./backend/mcp/)) exposing **379 tools** to any MCP-capable client (Claude Code/Desktop, Codex CLI, Gemini CLI, Goose, LibreChat, or local models via LM Studio).
 
 By default, Bifrost runs in **`unified` mode**: a single unrestricted read/write `call` tool that keeps client context compact while supporting dry-run previews, batch pipelines, and dynamic runtime tool exposure switching (`capabilities.tools.listChanged`). Switch startup mode with `RAGNAROK_MCP_MODE` (`unified` | `both` | `full`) or CLI flags (`--unified`, `--both`, `--full`).
 
@@ -151,7 +151,7 @@ Ragnarok separates its **frontend** and **backend** so either side can evolve or
 - **`backend/app/`** — Engine-agnostic FastAPI host: run queue, SQLite session/project store, security guards, settings, hook registry, and plugin/module host. See [docs/backend.md](./docs/backend.md).
 - **`backend/run/engine/`** — Reference PyPSA 1.4.0 optimization adapter behind the pluggable `Backend` protocol (`options.backend`), schema builder, network builder, and result extraction.
 - **`backend/run/flow/`** — Graphical project process, layered scenario tree, yearly feedback loops, and `.flow.json` import/export (`Experimental`).
-- **`backend/mcp/`** — Bifrost MCP server (378 tools) bridging MCP clients to Ragnarok's REST API.
+- **`backend/mcp/`** — Bifrost MCP server (379 tools) bridging MCP clients to Ragnarok's REST API.
 - **`backend/data/config/experimental.json`** — Central registry of experimental UI functions, options, studies, and MCP tools.
 
 All dates are normalized to canonical **ISO 8601 (`YYYY-MM-DD`)** at import boundaries; details on locale input parsing, plugin contracts, and solve internals live in [docs/architecture.md](./docs/architecture.md), [docs/frontend.md](./docs/frontend.md), and [docs/backend.md](./docs/backend.md).

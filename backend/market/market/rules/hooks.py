@@ -123,3 +123,9 @@ mh.register("guard", "market-demand-steps", _guard_demand_steps, module=MODULE, 
 mh.register("guard", "strategic-bids", _guard_strategic, module=MODULE, order=29)
 mh.register("guard", "auction", _guard_auction, module=MODULE, order=30)
 mh.register("replace_solve", "market-sim", _market_sim, module=MODULE, order=10)
+mh.register("run_choice", "market-sim", lambda: [
+    mh.RunChoice("clearing", "what", "Market clearing", "The market is cleared from offers, by merit order or by an auction, in place of the optimisation.",
+                 place="Market > Rules > Market simulation", item="marketsim", option="marketSimConfig",
+                 notes=("The clearing takes the place of the optimisation, so a study that reads the result of an optimisation is not in the result.",),
+                 without={"exportLp": "It solves no optimisation problem, so there is no LP file."}),
+], module=MODULE, order=30)

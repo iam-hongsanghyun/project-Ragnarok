@@ -124,6 +124,16 @@ def _require_mago_if_used(settings: dict[str, Any]) -> None:
         raise HTTPException(501, reason)
 
 
+def start_problems(session: str) -> list[str]:
+    """Every reason a start would be refused for (:func:`check` and :func:`start_run`), for the list of run choices."""
+    try:
+        now = _settings(session)
+        _require_mago_if_used(now)
+        return _checked(_sheets(session), now)["problems"]
+    except HTTPException as exc:
+        return [str(exc.detail)]
+
+
 @router.post("/check")
 def check(body: CheckRequest) -> dict[str, Any]:
     """Everything that would stop a run, and remarks. Nothing is changed."""

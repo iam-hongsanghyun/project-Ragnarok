@@ -377,7 +377,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `policy/support` | `market/companies`, `market/contracts` | the finance of a project under each choice of policies, the MW left of it, and its PPA partners |
 | `policy/support` | `structure/stages` | its routes read the settings of a market run |
 | `renewables/siting` | `results/history`, `run/scenarios` | screening takes the price of a stored run as a reference; siting reads the run settings |
-| `results/history` | `file/files` | export of a run |
+| `results/history` | `file/files`, `run/scenarios` | export of a run; what a run solved, by the list of run choices |
 | `run/queue` | `structure/stages` | the solve worker runs the chain |
 | `run/queue` | `results/history` | a finished run is stored; the time estimate reads past runs |
 | `results/reporting` | `procurement` | the cases of a buyer side by side |

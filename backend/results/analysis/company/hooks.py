@@ -240,3 +240,9 @@ mh.register("study", "company-breakdown", _company_breakdown, module=MODULE, ord
 mh.register("study", "company-finance", _company_finance, module=MODULE, order=170, payload_keys=("companyFinance",))
 mh.register("study", "company-statement", _company_statement, module=MODULE, order=190,
             payload_keys=("companyStatement",))
+mh.register("run_choice", "company", lambda: [
+    mh.RunChoice("asset-swap", "add", "Asset swap (repowering)", "An owner replaces units, solved again.",
+                 place="Results > Company > Asset swap (repowering)", item="assetSwap", option="assetSwapConfig"),
+    mh.RunChoice("ess", "add", "ESS business case", "Income and cost of a battery at the prices of the run.",
+                 place="Results > Company > ESS business case", item="ess", option="essConfig"),
+], module=MODULE, order=180)

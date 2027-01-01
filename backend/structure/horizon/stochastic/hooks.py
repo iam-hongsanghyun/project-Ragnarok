@@ -55,3 +55,7 @@ def _collapse(ctx: mh.RunContext) -> dict[str, Any]:
 
 mh.register("build_step", "stochastic-overrides", _apply_overrides, module=MODULE, order=90)
 mh.register("post_solve", "stochastic-collapse", _collapse, module=MODULE, order=10, payload_keys=("stochastic",))
+mh.register("run_choice", "stochastic", lambda: [
+    mh.RunChoice("stochastic", "how", "Stochastic scenarios", "One decision for several weighted scenarios.",
+                 place="Structure > Horizon > Stochastic", item="stochastic", option="stochasticConfig"),
+], module=MODULE, order=50)

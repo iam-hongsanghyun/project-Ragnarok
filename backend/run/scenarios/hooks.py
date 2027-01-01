@@ -24,3 +24,17 @@ def _apply(data: dict[str, Any]) -> dict[str, Any]:
 
 mh.register("submit", "scenario-overrides", _apply, module="scenario-overrides", order=10)
 core_run_settings.register(run_settings)
+# What the core itself can solve. Every other choice is registered by its module.
+mh.register("run_choice", "core", lambda: [
+    mh.RunChoice("grid", "what", "Grid optimisation", "The least cost to supply the demand of the whole model.", place="Structure > Horizon > Simulation window", item="window"),
+    mh.RunChoice("pathway", "how", "Investment periods", "Several years solved together, with investment in each.",
+                 place="Structure > Horizon > Multi-year planning", item="planning", option="pathwayConfig"),
+    mh.RunChoice("rolling", "how", "Rolling horizon", "One window after the other, each from where the last one ended.",
+                 place="Structure > Horizon > Rolling horizon", item="rolling", option="rollingConfig"),
+    mh.RunChoice("sampling", "how", "Sampled blocks", "Only some blocks of time, weighted to stand for all.",
+                 place="Structure > Horizon > Sampled blocks", item="sampling", option="samplingConfig"),
+    mh.RunChoice("two-stage", "how", "Two-stage sizing", "Sizes from the relaxed problem, then the dispatch with them.",
+                 place="Structure > Horizon > Two-stage sizing", item="twoStage", option="twoStage"),
+    mh.RunChoice("mga", "add", "Near-optimal alternatives (MGA)", "Other plans that cost little more than the cheapest.",
+                 place="Structure > Horizon > Near-optimal (MGA)", item="mga", option="mgaConfig"),
+], module="core", order=0)

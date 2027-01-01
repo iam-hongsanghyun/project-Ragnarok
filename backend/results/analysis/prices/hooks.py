@@ -63,3 +63,7 @@ mh.register("guard", "reference-bus", _guard_reference_bus, module=MODULE, order
 mh.register("study", "price-formation", _price_formation, module=MODULE, order=150, payload_keys=("priceFormation",))
 mh.register("study", "lmp-decomposition", _lmp_decomposition, module=MODULE, order=185,
             payload_keys=("lmpDecomposition",))
+mh.register("run_choice", "prices", lambda: [
+    mh.RunChoice("lmp-decomposition", "add", "LMP decomposition", "The price at each bus by energy, congestion and losses.",
+                 place="Results > Prices > LMP decomposition", item="lmpDecomposition", option="lmpDecompositionConfig"),
+], module=MODULE, order=160)

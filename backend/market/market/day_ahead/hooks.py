@@ -65,3 +65,7 @@ mh.register("guard", "day-ahead-carriers", _guard, module=MODULE, order=35)
 # After the reserves: the runner needs what they keep of each solve.
 mh.register("constraints", "day-ahead", _prepare, module=MODULE, order=95)
 mh.register("post_solve", "day-ahead-results", _results, module=MODULE, order=95, payload_keys=(KEY,))
+mh.register("run_choice", "day-ahead", lambda: [
+    mh.RunChoice("day-ahead", "how", "Day-ahead and real time", "Each window of a rolling run is decided twice: the day before, and again in real time.",
+                 place="Market > Day-ahead > Day-ahead and real time", item="dayAhead", option="dayAheadConfig"),
+], module=MODULE, order=40)

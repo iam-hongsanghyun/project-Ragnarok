@@ -85,6 +85,12 @@ def _row_acts(row: Any) -> bool:
     return "enabled" not in row or str(row["enabled"]).strip().lower() in ("true", "1", "1.0", "yes")
 
 
+def acting_rows(model: dict[str, Any] | None, sheet: str) -> int:
+    """How many rows of a sheet say anything."""
+    rows = (model or {}).get(sheet)
+    return sum(1 for r in rows if _row_acts(r)) if isinstance(rows, list) else 0
+
+
 def experimental_sheets(model: dict[str, Any] | None) -> list[tuple[str, dict[str, Any]]]:
     """``[(sheet, entry), ...]`` of the sheets of a model that belong to an experimental function and have rows, in the order of the register."""
     return [

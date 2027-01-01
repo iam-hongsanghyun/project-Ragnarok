@@ -558,6 +558,10 @@ AREAS: dict[str, Area] = {
                     ("get_run_settings", "set_run_settings", "set_run_settings(confirm=true)", "submit_solve"),
                 ),
                 (
+                    "choose what a run solves and see why something cannot run",
+                    ("list_run_choices", "submit_solve", "submit_solve(confirm=true)", "get_queue"),
+                ),
+                (
                     "solve the working model and read the cost",
                     (
                         "validate_model",

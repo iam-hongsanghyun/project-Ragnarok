@@ -67,3 +67,7 @@ def _ppa(ctx: mh.RunContext) -> dict[str, Any]:
 
 mh.register("guard", "ppa-terms", _guard_ppa, module=MODULE, order=51)
 mh.register("study", "ppa", _ppa, module=MODULE, order=160, payload_keys=("ppa",))
+mh.register("run_choice", "contracts", lambda: [
+    mh.RunChoice("ppa", "add", "PPA contract", "What a power purchase agreement is worth at the prices of the run.",
+                 place="Results > Contracts > PPA contract", item="ppa", option="ppaConfig"),
+], module=MODULE, order=170)

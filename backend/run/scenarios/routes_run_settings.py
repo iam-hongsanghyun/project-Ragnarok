@@ -2,6 +2,7 @@
 
     GET    /api/session/run-settings           -> {settings: [{setting, value, unit, default, choices, description}]}
     GET    /api/session/run-settings/problems  -> {problems: [{setting, reason}]}
+    GET    /api/session/run-choices            -> what a run can solve, how and with what, with the reason of each row that cannot be chosen
     PUT    /api/session/run-settings           -> the settings, after writing {values: {setting: value}, reset: [setting]}
 """
 from __future__ import annotations
@@ -59,6 +60,19 @@ def get_run_settings_problems(session_id: str = Query("default", alias="session_
     from . import run_modes
 
     return {"problems": run_modes.session_problems(session_id)}
+
+
+@router.get("/run-choices")
+def get_run_choices(
+    session_id: str = Query("default", alias="session_id"),
+    solve: str | None = Query(None, description="What to solve; absent = what the project has on."),
+    chosen: list[str] | None = Query(None, alias="with", description="Ways and additions, one for each; a single blank = none; absent = those the project has on."),
+    pairs: bool = Query(False, description="Also name for each row what it does not go with, and why."),
+) -> dict:
+    """What a run can solve, how and with what, and why a row cannot be chosen beside the choice asked for. Changes nothing."""
+    from . import run_choices
+
+    return run_choices.listing(session_id, solve, None if chosen is None else [c for c in chosen if c], pairs=pairs)
 
 
 @router.put("/run-settings")

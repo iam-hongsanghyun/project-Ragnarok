@@ -123,10 +123,10 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
     so a later edit to the session never mutates an already-submitted or queued
     run. A legacy payload carrying an inline ``model`` is returned unchanged.
     """
+    app_state = use("project_settings.app_state")
     if payload.model is not None:
         model = payload.model
         if payload.sessionId:  # the settings are those of the project, whatever the request says they are
-            app_state = use("project_settings.app_state")
             state = model_store.get_app_state(payload.sessionId)
             model = {**{k: v for k, v in model.items() if k != app_state.SHEET}, **({app_state.SHEET: app_state.to_rows(state)} if state else {})}
     elif payload.sessionId:
@@ -137,8 +137,6 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
             )
         # The run keeps the settings it was solved with: the project's app state rides in the
         # snapshot as its RAGNAROK_AppState sheet (the network build skips RAGNAROK_* sheets).
-        app_state = use("project_settings.app_state")
-
         state = model_store.get_app_state(payload.sessionId)
         if state:
             model = {**model, app_state.SHEET: app_state.to_rows(state)}
@@ -157,6 +155,7 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
         data["scenario"], data["options"] = run_settings.complete(state, data.get("scenario"), data.get("options"))
     elif payload.sessionId:
         data["options"] = project_currency.into_options(data.get("options"), project_currency.of_project(payload.sessionId))
+    data["options"] = use("scenarios.run_choices").into_options(app_state.from_rows(model.get(app_state.SHEET) or []), payload.options, data.get("options") or {})
     # Module submit hooks (backend/app/hook_registry/module_hooks.py, kind "submit"), in declared order: the scenario cell
     # overrides, the DSL precedence (constraintSpecs > customDsl > the RAGNAROK_CustomDSL sheet), the opt-in
     # physical-risk outage uplift and the session's P2X RFNBO settings. They run HERE, at submit time, so the

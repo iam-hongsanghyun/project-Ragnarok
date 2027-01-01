@@ -167,3 +167,9 @@ mh.register("build_step", "merchant-price-series", _price_series_as_built, modul
 mh.register("study", "merchant", _merchant, module=MODULE, order=100, payload_keys=("merchant",))
 mh.register("study", "bid-strategy", _bid_strategy, module=MODULE, order=110, payload_keys=("bidStrategy",))
 mh.register("study", "optimal-bid", _optimal_bid, module=MODULE, order=111, payload_keys=("optimalBid",))
+mh.register("run_choice", "bidding", lambda: [
+    mh.RunChoice("merchant", "add", "Merchant (price-taker)", "What one owner earns at the prices of the run.",
+                 place="Results > Bidding > Merchant (price-taker)", item="merchant", option="merchantConfig"),
+    mh.RunChoice("bid-strategy", "add", "Bid strategy (market power)", "What an owner gains by offering above cost.",
+                 place="Results > Bidding > Bid strategy (market power)", item="bidding", option="bidStrategyConfig"),
+], module=MODULE, order=140)

@@ -83,6 +83,8 @@ _SKIPPED = (
 )
 #: Ways to solve in parts. A coarse stage solves its window once.
 _WHOLE = {"rollingConfig": "rolling windows", "dayAheadConfig": "day-ahead and real time", "twoStage": "two stages (commitment, then dispatch)"}
+#: What a coarse stage leaves out.
+NOT_COARSE = (*_SKIPPED, *_WHOLE)
 _COMMITMENT = ("committable", "p_min_pu", "ramp_limit_start_up", "ramp_limit_shut_down", "min_up_time", "min_down_time", "up_time_before", "down_time_before")
 
 

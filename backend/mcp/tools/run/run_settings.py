@@ -33,6 +33,14 @@ async def set_run_settings(values: dict[str, Any] | None = None, confirm: bool =
     return await get_client().set_run_settings(values, reset)
 
 
+@mcp.tool(
+    annotations=_RO,
+    description="What a run of the working project can solve, and why not: the list of the run box of the screen. what = what to solve, exactly one (grid, stages, companies, clearing, procurement, power-flow, contingency, as far as their modules are there); how = ways to solve it; add = studies and market parts added to it; model = what of the model is in the run (fuel prices, carbon price, policies, constraints). Each row has available, reasons (the words the run itself is refused with), place (the page where the missing input is entered), option (the run option it switches), notes, without (dryRun, exportLp, queueNext, scenario: why this way of running has none). solve and with_items ask about a choice without saving it: the rows then say what goes with it; left out = what the project has on; with_items=[] = none. ok and reasons say whether that choice can start. pairs=true adds to each row notWith = [{id, reason}], every row it does not go with. An experimental row is listed only while Experimental functions are on in Settings. Start the choice with submit_solve(run_choice={solve, with}).",
+)
+async def list_run_choices(solve: str | None = None, with_items: list[str] | None = None, pairs: bool = False) -> Any:
+    return await get_client().list_run_choices(solve, with_items, pairs)
+
+
 async def project_setting(name: str) -> Any:
     """The project's value of one run setting; its default when it is not set, None when no project is loaded."""
     try:
@@ -46,5 +54,6 @@ async def project_setting(name: str) -> Any:
 # Tool areas (see catalogue.py).
 declare_areas({
     "get_run_settings": "run",
+    "list_run_choices": "run",
     "set_run_settings": "run",
 })

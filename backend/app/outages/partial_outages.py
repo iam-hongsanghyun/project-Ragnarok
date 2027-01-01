@@ -40,11 +40,11 @@ def _blank(value: Any) -> bool:
 
 def described(model: dict[str, Any]) -> list[dict[str, Any]]:
     """Every row of the workbook with a partial-outage cell: ``{component, name}`` and the three columns. ``component`` is the sheet."""
-    return [
+    return use("required_inputs.once")("partial_outages", model, lambda: [
         {"component": sheet, "name": str(row.get("name") or ""), **{c: None if _blank(row.get(c)) else row[c] for c in PARTIAL_COLUMNS}}
         for sheet, rows in model.items() if isinstance(rows, list) and "-" not in sheet and not sheet.startswith("RAGNAROK_")
         for row in rows if isinstance(row, dict) and not all(_blank(row.get(c)) for c in PARTIAL_COLUMNS)
-    ]
+    ])
 
 
 def check(model: dict[str, Any], default_rates: Iterable[float] = (), *, chain: bool = False) -> None:

@@ -248,3 +248,7 @@ def _finish_configurations(ctx: mh.RunContext) -> dict[str, Any]:
 mh.register("post_solve", "plants-configurations", _finish_configurations, module=MODULE, order=60)
 
 types.register(*catalog.TYPES)
+mh.register("run_choice", "ramp", lambda: [
+    mh.RunChoice("ramp", "add", "Ramp-rate limits", "The output of a unit changes only as fast as the unit states.",
+                 place="Component > Generation > Plants > Ramp-rate limits", item="ramp", option="rampConfig"),
+], module=MODULE, order=220)

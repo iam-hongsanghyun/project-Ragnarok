@@ -130,6 +130,19 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     }}
 
 
+def run_check(data: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """What :func:`prepare` refuses, for the list of run choices. Returns the options that LT (where it is in the chain) and ST are solved with."""
+    if not (data.get("options") or {}).get(OPTION_KEY):
+        return None
+    options = prepare(data)["options"]
+    off = {key: {**(options.get(key) or {}), "enabled": False} for key in stages.NOT_COARSE}
+    later = {key: {**(options.get(key) or {}), "enabled": False} for key in ("pathwayConfig", "capacityMarketConfig")}
+    if retirement.is_on(options):
+        later[retirement.OPTION_KEY] = {"enabled": False}
+    first = [{**options, **off}] if chain_definition.has(options[OPTION_KEY]["definition"], "invest") else []
+    return [*first, {**options, **later}]
+
+
 def _check_choices(model: dict[str, Any], options: dict[str, Any], *, sizes: bool, target: bool) -> None:
     """A 400 when retirement or the capacity market cannot be decided in this chain. ``sizes``: it has an LT stage; ``target``: it builds to a reliability target."""
     if retirement.is_on(options):

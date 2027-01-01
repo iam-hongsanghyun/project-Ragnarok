@@ -28,17 +28,25 @@ def _config(options: dict[str, Any]) -> Config:
         raise _bad(exc) from None
 
 
+def _check_submit(data: dict[str, Any]) -> None:
+    """What a run without a chain cannot decide; a chain checks it in its own hook, where its stages are known."""
+    options = data.get("options") or {}
+    if not is_on(options) or options.get("chainRun") or (options.get("chainStage") or {}).get("stepHours"):
+        return
+    config = _config(options)
+    if config.by_target:
+        raise _bad("the requirement of a reliability target needs a chain with LT and PASA and its target on (adequacyLoop). State the requirement in MW or by the highest load instead.")
+    if config.clears and (options.get("rollingConfig") or {}).get("enabled"):
+        raise _bad("a rolling run chooses no capacity, so nothing can clear. Switch rolling off, use a chain with LT, or a fixed payment.")
+
+
 def _submit(data: dict[str, Any]) -> dict[str, Any]:
     """Keep the highest load of the run window with the run, before a stage of the chain takes means over longer steps."""
     options = data.get("options") or {}
     if not is_on(options) or (options.get("chainStage") or {}).get("stepHours"):
         return data
     config = _config(options)
-    if not options.get("chainRun"):
-        if config.by_target:
-            raise _bad("the requirement of a reliability target needs a chain with LT and PASA and its target on (adequacyLoop). State the requirement in MW or by the highest load instead.")
-        if config.clears and (options.get("rollingConfig") or {}).get("enabled"):
-            raise _bad("a rolling run chooses no capacity, so nothing can clear. Switch rolling off, use a chain with LT, or a fixed payment.")
+    _check_submit(data)
     if not (config.clears and config.requirement == PEAK):
         return data
     return {**data, "options": {**options, PEAK_KEY: market.peak_mw(data.get("model") or {}, options)}}
@@ -142,3 +150,9 @@ mh.register("guard", "capacity-market", _guard, module=MODULE, order=61)
 mh.register("constraints", "capacity-market", _prepare, module=MODULE, order=39)  # after the row of the reliability target (38), whose dual it may read
 mh.register("post_solve", "capacity-market", _publish, module=MODULE, order=42, payload_keys=(PAYLOAD_KEY,))
 mh.register("hint", "capacity-market", _hint, module=MODULE, order=42)
+mh.register("submit_check", "capacity-market", _check_submit, module=MODULE, order=94)
+mh.register("run_choice", "capacity-market", lambda: [
+    mh.RunChoice("capacity-market", "add", "Capacity market", "Payment for capacity, or a requirement with a price for it.",
+                 place="Market > Capacity > Capacity market", item="capacityMarket", option=OPTION_KEY,
+                 notes=("Whether a unit with a credit has a size to choose is known only when the network is built; without one the run stops and says so.",)),
+], module=MODULE, order=110)

@@ -39,3 +39,7 @@ register(Part(
 ))
 mh.register("guard", "iterative-expansion-links", _guard, module=MODULE, order=62)
 mh.register("solve_loop", "iterative-expansion", _rounds, module=MODULE, order=10)
+mh.register("run_choice", "line-expansion", lambda: [
+    mh.RunChoice("iterative-expansion", "how", "Line expansion in rounds", "Solve again with the impedance of the lines as they were sized, until it no longer changes.",
+                 place="Component > Network > Expansion > Iterative expansion", item="iterativeExpansion", option="iterativeExpansion"),
+], module=MODULE, order=80)

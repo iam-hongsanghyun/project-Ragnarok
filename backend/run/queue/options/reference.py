@@ -22,6 +22,7 @@ tables below is needed. Entry shape: :class:`RunOption`.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from typing import Any
 
 from backend.app.hook_registry.table import use
@@ -141,6 +142,9 @@ _SCALARS: list[RunOption] = [
     RunOption("options.modelOverrides[].name", "string", "Row 'name' to patch; in a table whose rows have no name, column=value, e.g. offer=PPA with sheet RAGNAROK_BuyOffers, column active, value no.", None, reader="backend/run/scenarios/overrides.py"),
     RunOption("options.modelOverrides[].column", "string", "Column (PyPSA attribute) to set, e.g. p_nom.", None, reader="backend/run/scenarios/overrides.py"),
     RunOption("options.modelOverrides[].value", "number|string|boolean", "New cell value.", None, reader="backend/run/scenarios/overrides.py"),
+    RunOption("options.runChoice", "object", "What this run solves and with what, by name, in place of the switches of each block (GET /api/session/run-choices, MCP list_run_choices, has the names). Resolved at the submission into those switches. A switch stated against it refuses the run. Absent = the switches of the project.", None, source="api", reader="backend/run/scenarios/run_choices.py"),
+    RunOption("options.runChoice.solve", "string", "What to solve: exactly one, e.g. grid, stages, clearing, procurement, power-flow, contingency. Absent = what the project has on.", None, source="api", reader="backend/run/scenarios/run_choices.py"),
+    RunOption("options.runChoice.with", "string[]", "The ways to solve and the additions of this run, e.g. rolling, reserve; every other one is off. Absent = those the project has on.", None, source="api", reader="backend/run/scenarios/run_choices.py"),
     RunOption("options.scenarioLabel", "string", "Label the stored run is tagged with (drives the Comparison pivot).", None, reader="backend/results/results/history/run_store.py, backend/run/queue/queue.py (_queue_label)"),
     RunOption("options.runLabel", "string", "Leads the History run-name derivation; give each run of a batch a distinct one.", None, source="ui", reader="backend/results/results/history/run_store.py"),
     RunOption("options.filename", "string", "Source file name; part of the run-name derivation and the export header.", None, reader="backend/results/results/history/run_store.py, backend/file/files/project_file/workbook.py"),
@@ -629,6 +633,12 @@ def _build_block_entries() -> list[RunOption]:
 
 
 def _all_entries() -> list[RunOption]:
+    """Every entry; collected again only after a module added one (:func:`register_options`)."""
+    return list(_collected(tuple(e.path for e in EXTRA_OPTIONS)))
+
+
+@lru_cache(maxsize=1)
+def _collected(_extra: tuple[str, ...]) -> tuple[RunOption, ...]:
     entries: list[RunOption] = []
     for e in _SCENARIO:
         e.group = e.group or "scenario"
@@ -644,7 +654,7 @@ def _all_entries() -> list[RunOption]:
     for e in entries:
         for bound, value in _RANGES.get(e.path.removeprefix("options."), {}).items():
             setattr(e, bound, value)
-    return entries
+    return tuple(entries)
 
 
 def all_entries() -> list[RunOption]:
