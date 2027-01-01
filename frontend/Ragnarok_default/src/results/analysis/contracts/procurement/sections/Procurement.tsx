@@ -455,7 +455,7 @@ export function ProcurementSection(props: ProcurementSectionProps) {
           <label className="sg-setting-hint">Seed<NumberDraftInput className="sg-number-input" integer min={0} value={seed} whenEmpty={START.seed} onCommit={setSeed} /></label>
           <label className="sg-setting-hint">Points of the frontier<NumberDraftInput className="sg-number-input" integer min={2} value={frontierPoints} whenEmpty={START.frontierPoints} onCommit={setFrontierPoints} /></label>
         </div>
-        <p className="sg-setting-hint">Each sample puts blocks of the price series together at random; longer blocks keep more of its order, and a block as long as the series gives the series itself.</p>
+        <p className="sg-setting-hint">Each sample puts blocks of the series together at random: price, load and contract profiles move together, and an hour of the day is only exchanged for the same hour of another day. Longer blocks keep more of the order. A series of one day or less, or a block as long as the series, gives the series itself.</p>
       </div>
 
       <div className="sg-setting-row">

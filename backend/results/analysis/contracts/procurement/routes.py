@@ -3,8 +3,8 @@
 A stateless endpoint over the CVaR-constrained instrument-mix optimizer
 (:mod:`backend.results.analysis.contracts.procurement`). The browser posts the price series it already
 holds (a completed run's system price, or an imported market-price series), a
-contract volume, and a menu of hedging instruments; the server bootstraps price
-scenarios and returns the optimal mix plus the cost-vs-risk efficient frontier.
+contract volume, and a menu of hedging instruments; the server resamples price, load
+and output together and returns the optimal mix plus the cost-vs-risk efficient frontier.
 
 Not tied to the solve path — procurement is a decision *on top of* prices, not
 another optimisation of the network — which is why it is its own use-case
@@ -87,6 +87,7 @@ class OptimizeRequest(_Body):
     cvarBudget: float | None = None
     bootstrap: int = 200
     blockHours: int = 24
+    """Hours of a block of the resampling. Price, load and profiles move together, and each hour of the day stays where it is."""
     seed: int = 7
     stress: list[StressCase] = []
     frontierPoints: int = 8
@@ -118,9 +119,6 @@ def optimize(req: OptimizeRequest) -> dict[str, Any]:
     hours = np.ones(T) if req.hours is None else np.asarray(req.hours, dtype=float)
     if hours.size != T or not bool((hours > 0).all()):
         raise HTTPException(422, f"hours needs one value above 0 for each of the {T} prices.")
-    step = float(hours.mean())
-    if hours.max() - hours.min() > 1e-9:
-        notes.append(f"The prices stand for {hours.min():g} to {hours.max():g} hours: a block of the resampling is counted with the mean of {step:.4g}.")
     if isinstance(req.loadMw, list):
         load = np.asarray(req.loadMw, dtype=float)
         if load.size == 0:
@@ -135,12 +133,13 @@ def optimize(req: OptimizeRequest) -> dict[str, Any]:
     if float(load.sum()) < 0:
         notes.append("The volume is below 0 over the hours: energy is sold, and a cost below 0 is income.")
 
-    scenarios, labels = generate_scenarios(
+    scenarios = generate_scenarios(
         prices,
         n_bootstrap=req.bootstrap,
-        block_hours=max(1, round(int(req.blockHours) / step)),
+        block_hours=req.blockHours,
         stress=[c.model_dump() for c in req.stress],
         seed=int(req.seed),
+        hours=hours,
     )
     instruments = {
         "ppa": req.ppa.model_dump(),
@@ -154,13 +153,12 @@ def optimize(req: OptimizeRequest) -> dict[str, Any]:
             alpha=float(req.alpha),
             cvar_budget=req.cvarBudget,
             frontier_points=req.frontierPoints,
-            hours=hours,
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    result["notes"] = notes
+    result["notes"] = notes + scenarios.notes
     result["currency"] = project_currency.of_request().symbol
-    result["scenarioCount"] = int(scenarios.shape[0])
+    result["scenarioCount"] = int(scenarios.prices.shape[0])
     result["horizonHours"] = round(float(hours.sum()), 2)
-    result["stressLabels"] = [lbl for lbl in labels if lbl not in ("observed",) and not lbl.startswith("bootstrap_")]
+    result["stressLabels"] = [lbl for lbl in scenarios.labels if lbl not in ("observed",) and not lbl.startswith("bootstrap_")]
     return result

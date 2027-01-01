@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from fastapi import HTTPException
 
-from backend.results.analysis.contracts.procurement import _cost_coefficients
+from backend.results.analysis.contracts.procurement import _cost_coefficients, generate_scenarios
 from backend.results.analysis.contracts.procurement.routes import OptimizeRequest, optimize
 from backend.run.engine.results import run_pypsa
 
@@ -68,9 +68,9 @@ def test_the_price_follows_the_unit_inside_its_limits() -> None:
 
 
 def test_other_instruments_pay_as_stated() -> None:
-    prices = np.array([[20.0, 80.0]])
+    observed = generate_scenarios(np.array([20.0, 80.0]), n_bootstrap=0, hours=np.array([1.0, 2.0]))
     others = [{"kind": k, "strike": 50.0, "premium": 5.0, "minMw": -1.0, "maxMw": 1.0} for k in ("swap", "cap", "floor")]
-    spot, coeff, names, bounds = _cost_coefficients(prices, np.array([1.0, 1.0]), {"others": others}, np.array([1.0, 2.0]))
+    spot, coeff, names, bounds = _cost_coefficients(observed, np.array([1.0, 1.0]), {"others": others})
     np.testing.assert_allclose(spot, [180.0])
     # swap (55-20)*1 + (55-80)*2; cap 5*1 + (5-30)*2; floor (5-30)*1 + 5*2
     np.testing.assert_allclose(coeff, [[-15.0, -45.0, -15.0]])

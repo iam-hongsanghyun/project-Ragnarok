@@ -4,9 +4,9 @@ A buyer with an hourly load faces spot-price risk and can hedge with a menu of
 instruments: a fixed-price PPA (as-produced or flat profile), a flat forward
 block, and a full-requirements retail tariff. The residual is settled at spot
 (net: excess contracted energy sells back at spot). Deterministic min-cost is
-trivial (100 % on the cheapest instrument) — the substance is RISK: price
-scenarios (bootstrap of the observed series + user stress cases) and a CVaR
-budget on total spend.
+trivial (100 % on the cheapest instrument) — the substance is RISK: scenarios
+(bootstrap of the observed price, load and output together + user stress cases,
+:mod:`.scenarios`) and a CVaR budget on total spend.
 
 Algorithm (Rockafellar–Uryasev CVaR linearization):
     $$ \\min_{x,\\zeta,u} \\; \\tfrac{1}{S}\\sum_s c_s(x)
@@ -17,21 +17,24 @@ Algorithm (Rockafellar–Uryasev CVaR linearization):
 
 Per-scenario cost is linear in the decisions (PPA MW ``p``, forward MW ``f``,
 retail share ``y``):
-    c_s = sum_t L_t P_st                       (full spot exposure)
-        + p * sum_t g_t (K - P_st)             (PPA replaces spot at strike K)
-        + f * sum_t (F - P_st)                 (forward block at price F)
-        + y * sum_t L_t (R - P_st)             (retail tariff at rate R)
+    $$ c_s = \\sum_t h_t \\left[ L_{st} P_{st} + p\\, g_{st} (K - P_{st}) + f (F - P_{st}) + y\\, L_{st} (R - P_{st}) \\right],
+       \\quad (P, L, g)_{st} = (P, L, g)_{\\tau_s(t)} $$
+    c_s = sum_t h_t L_st P_st                  (full spot exposure)
+        + p * sum_t h_t g_st (K - P_st)        (PPA replaces spot at strike K)
+        + f * sum_t h_t (F - P_st)             (forward block at price F)
+        + y * sum_t h_t L_st (R - P_st)        (retail tariff at rate R)
+Load and every profile are taken from the same source snapshot tau_s(t) as the price, so a scenario never
+pairs the price of one hour with the load or output of another. In the observed and the stress cases tau_s(t) = t.
 
 Further instruments (``instruments["others"]``, any number, each ``x`` MW between its bounds; below 0 = sold):
-    $$ c_s \\mathrel{+}= x \\sum_t g_t \\begin{cases} K - P_{st} & \\text{swap} \\\\ m - \\max(P_{st} - K, 0) & \\text{cap}
+    $$ c_s \\mathrel{+}= x \\sum_t h_t\\, g_{st} \\begin{cases} K - P_{st} & \\text{swap} \\\\ m - \\max(P_{st} - K, 0) & \\text{cap}
        \\\\ m - \\max(K - P_{st}, 0) & \\text{floor} \\end{cases} $$
-    ASCII: swap g*(K-P); cap g*(m - max(P-K,0)); floor g*(m - max(K-P,0)), summed over t, times x
+    ASCII: swap g*(K-P); cap g*(m - max(P-K,0)); floor g*(m - max(K-P,0)), with g_st and weighted with h_t, summed over t, times x
     with m the premium (currency/MWh of the profile g). A swap with a profile of the peak hours is a peak forward.
 
 Solved with scipy.optimize.linprog (HiGHS) — a small LP (instruments + S + 1 variables).
-Every sum over t is weighted with the hours h_t that the price stands for (1 for an hourly series).
-Symbols: L_t load (MW), P_st scenario price (currency/MWh), g_t PPA capacity
-factor (0–1), K/F/R instrument prices (currency/MWh), alpha CVaR tail level.
+Symbols: h_t hours that the price stands for (h; 1 for an hourly series), L_st load (MW), P_st price (currency/MWh) and g_st
+capacity factor of the PPA or contract (0–1) in scenario s, tau_s(t) source snapshot, K/F/R instrument prices (currency/MWh), alpha CVaR tail level.
 """
 from __future__ import annotations
 
@@ -41,6 +44,10 @@ import numpy as np
 from scipy.optimize import linprog
 
 from backend.app.hook_registry.table import use
+
+from .scenarios import Scenarios, generate_scenarios
+
+__all__ = ["KINDS", "Scenarios", "empirical_cvar", "generate_scenarios", "optimize_portfolio"]
 
 required = use("required_inputs.required")
 
@@ -55,38 +62,6 @@ def empirical_cvar(costs: np.ndarray, alpha: float) -> float:
     k = max(1, round((1.0 - alpha) * len(costs)))
     worst = np.sort(costs)[-k:]
     return float(worst.mean())
-
-
-def generate_scenarios(
-    prices: np.ndarray,
-    *,
-    n_bootstrap: int = 200,
-    block_hours: int = 24,
-    stress: list[dict[str, Any]] | None = None,
-    seed: int = 7,
-) -> tuple[np.ndarray, list[str]]:
-    """Price scenarios (S, T): the observed series first (deterministic case),
-    then moving-block bootstrap resamples (preserves intra-day shape), then any
-    user stress cases (a multiplier on the observed series and an adder in currency/MWh).
-    """
-    T = len(prices)
-    rows: list[np.ndarray] = [prices.astype(float)]
-    labels = ["observed"]
-    if n_bootstrap > 0 and T > 1:
-        rng = np.random.default_rng(seed)
-        block = max(1, min(int(block_hours), T))
-        n_blocks = int(np.ceil(T / block))
-        starts_max = T - block + 1
-        for b in range(n_bootstrap):
-            starts = rng.integers(0, starts_max, size=n_blocks)
-            sample = np.concatenate([prices[s:s + block] for s in starts])[:T]
-            rows.append(sample.astype(float))
-            labels.append(f"bootstrap_{b + 1}")
-    for case in stress or []:
-        mult, adder = float(case.get("multiplier", 1.0)), float(case.get("adder") or 0.0)
-        rows.append(prices.astype(float) * mult + adder)
-        labels.append(str(case.get("label") or f"stress ×{mult:g}" + (f" {adder:+g}" if adder else "")))
-    return np.vstack(rows), labels
 
 
 KINDS = ("swap", "cap", "floor")
@@ -114,20 +89,31 @@ def _bounds(instrument: dict[str, Any], name: str) -> tuple[float, float]:
 
 
 def _cost_coefficients(
-    scenario_prices: np.ndarray,  # (S, T)
-    load: np.ndarray,  # (T,)
+    scenarios: Scenarios,
+    load: np.ndarray,  # (T,), MW in the order of the observed series
     instruments: dict[str, Any],
-    hours: np.ndarray | None = None,  # (T,), h that each price stands for; None = 1
 ) -> tuple[np.ndarray, np.ndarray, list[str], list[tuple[float, float]]]:
     """Per-scenario constants (full spot) + linear coefficients per instrument.
 
     Returns (spot_cost (S,), coeff (S, N), names, bounds) where N is the number
     of ENABLED instruments in order [ppa, forward, retail, others...].
+
+    Load and profiles are given by snapshot of the observed series; each scenario reads them from the snapshots its prices come from.
+
+    Raises:
+        ValueError: the load is shorter than the prices, or an instrument cannot be read.
     """
-    S, T = scenario_prices.shape
-    h = np.ones(T) if hours is None else np.asarray(hours, dtype=float)[:T]
-    load = load * h  # MWh from here on, as every profile below
-    spot_cost = scenario_prices @ load  # (S,)
+    prices, h = scenarios.prices, scenarios.hours
+    S, T = prices.shape
+    if len(load) < T:
+        raise ValueError(f"The load has {len(load)} values and the prices {T}: give one value for each price.")
+
+    def energy(series: np.ndarray) -> np.ndarray:
+        """A series (T,) as MWh of each scenario and position (S, T)."""
+        return scenarios.along(series) * h
+
+    bought = energy(load)
+    spot_cost = (prices * bought).sum(axis=1)  # (S,)
     coeffs: list[np.ndarray] = []
     names: list[str] = []
     bounds: list[tuple[float, float]] = []
@@ -136,21 +122,21 @@ def _cost_coefficients(
     if ppa.get("enabled"):
         profile = _profile(ppa.get("profile"), T, "the PPA")
         strike = required(ppa.get("strike"), "The strike price of the PPA (per MWh)", _PLACE)
-        coeffs.append((strike - scenario_prices) @ (profile * h))  # (S,)
+        coeffs.append(((strike - prices) * energy(profile)).sum(axis=1))  # (S,)
         names.append("ppa")
         bounds.append(_bounds(ppa, "the PPA"))
 
     fwd = instruments.get("forward") or {}
     if fwd.get("enabled"):
         price = required(fwd.get("price"), "The price of the forward (per MWh)", _PLACE)
-        coeffs.append(price * float(h.sum()) - scenario_prices @ h)
+        coeffs.append(price * float(h.sum()) - prices @ h)
         names.append("forward")
         bounds.append(_bounds(fwd, "the forward"))
 
     retail = instruments.get("retail") or {}
     if retail.get("enabled"):
         rate = required(retail.get("price"), "The price of the retail tariff (per MWh)", _PLACE)
-        coeffs.append(rate * float(load.sum()) - spot_cost)
+        coeffs.append(rate * bought.sum(axis=1) - spot_cost)
         names.append("retail")
         bounds.append((0.0, 1.0))  # share of load
 
@@ -163,12 +149,12 @@ def _cost_coefficients(
         strike = required(other.get("strike"), f"The strike price of {name} (per MWh)", _PLACE)
         premium = float(other.get("premium") or 0.0) if kind == "swap" else required(other.get("premium"), f"The premium of {name} (per MWh)", _PLACE)
         if kind == "swap":
-            per_mwh = strike + premium - scenario_prices
+            per_mwh = strike + premium - prices
         elif kind == "cap":
-            per_mwh = premium - np.maximum(scenario_prices - strike, 0.0)
+            per_mwh = premium - np.maximum(prices - strike, 0.0)
         else:
-            per_mwh = premium - np.maximum(strike - scenario_prices, 0.0)
-        coeffs.append(per_mwh @ (profile * h))
+            per_mwh = premium - np.maximum(strike - prices, 0.0)
+        coeffs.append((per_mwh * energy(profile)).sum(axis=1))
         names.append(name if name not in names else f"{name} ({i + 1})")
         bounds.append(_bounds(other, name))
 
@@ -225,25 +211,22 @@ def _solve(
 
 
 def optimize_portfolio(
-    scenario_prices: np.ndarray,
+    scenarios: Scenarios,
     load: np.ndarray,
     instruments: dict[str, Any],
     *,
     alpha: float = 0.95,
     cvar_budget: float | None = None,
     frontier_points: int = 8,
-    hours: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Optimal instrument mix + cost-vs-risk efficient frontier.
 
     Returns a JSON-safe dict: the optimal portfolio under ``cvar_budget`` (or
     the unconstrained expected-cost minimum when None), the spot-only baseline,
     and the efficient frontier from the minimum-CVaR portfolio to the
-    unconstrained optimum. ``hours``: what each price stands for (h), 1 when not given.
+    unconstrained optimum. ``load`` (MW) and the profiles are in the order of the observed series.
     """
-    _S, T = scenario_prices.shape
-    load = np.asarray(load, dtype=float)[:T]
-    spot_cost, coeff, names, bounds = _cost_coefficients(scenario_prices, load, instruments, hours)
+    spot_cost, coeff, names, bounds = _cost_coefficients(scenarios, np.asarray(load, dtype=float), instruments)
 
     def portfolio(x: np.ndarray, costs: np.ndarray) -> dict[str, Any]:
         mix = {names[i]: round(float(x[i]), 4) for i in range(len(names))}
