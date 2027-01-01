@@ -10,8 +10,8 @@ Covers, with hand-checkable analytical cases:
   3. The merit order keeps extendable generators on a never-optimised network
      (market-sim study mode) by falling back to installed ``p_nom``.
   4. Market-simulation energy/currency totals honour snapshot weighting.
-  5. Weighted-basis consistency: price-formation per-carrier avgPrice and the
-     PPA explorer's peak block both respect snapshot weights.
+  5. Weighted-basis consistency: price-formation per-carrier avgPrice
+     respects snapshot weights.
 """
 from __future__ import annotations
 
@@ -29,7 +29,6 @@ from backend.results.analysis.bidding.strategic import (
     _strategy_config,
     build_strategic_bidding,
 )
-from backend.results.analysis.contracts.ppa_explorer import _peak_block
 from backend.results.analysis.prices.price_formation import build_price_formation
 from backend.run.engine.results.market import build_merit_order
 
@@ -254,35 +253,6 @@ def test_price_formation_avg_price_is_weight_weighted() -> None:
     np.testing.assert_allclose(row["hours"], 4.0, rtol=0, atol=1e-9)
     # Weighted mean (40·1 + 60·3) / 4 = 55 — the unweighted snapshot mean is 50.
     np.testing.assert_allclose(row["avgPrice"], 55.0, rtol=1e-9, atol=1e-6)
-
-
-def test_ppa_peak_block_uses_weighted_quantile() -> None:
-    n = pypsa.Network()
-    snaps = pd.date_range("2030-01-01", periods=4, freq="h")
-    n.set_snapshots(snaps)
-    n.add("Bus", "b")
-    n.buses_t.marginal_price["b"] = pd.Series([10.0, 20.0, 30.0, 100.0], index=snaps)
-    n.snapshot_weightings["objective"] = [5.0, 1.0, 1.0, 1.0]
-    # Total weight 8 h → the top 25% is 2 h: the 100 hour (1 h) AND the 30 hour
-    # (1 h). An unweighted count quantile would take only the single 100 hour.
-    res = _peak_block(n, flat_mw=10.0, strike=50.0, quantile=0.75)
-    assert res is not None
-    np.testing.assert_allclose(res["energyMWh"], 20.0, rtol=1e-9, atol=1e-6)
-    np.testing.assert_allclose(res["avgSpotPrice"], 65.0, rtol=1e-9, atol=1e-6)
-    np.testing.assert_allclose(res["sellerNet"], 50.0 * 20.0 - 1300.0, rtol=1e-9, atol=1e-6)
-
-
-def test_ppa_peak_block_equal_weights_matches_count_quantile() -> None:
-    n = pypsa.Network()
-    snaps = pd.date_range("2030-01-01", periods=4, freq="h")
-    n.set_snapshots(snaps)
-    n.add("Bus", "b")
-    n.buses_t.marginal_price["b"] = pd.Series([10.0, 20.0, 30.0, 100.0], index=snaps)
-    res = _peak_block(n, flat_mw=10.0, strike=50.0, quantile=0.75)
-    assert res is not None
-    # Equal weights: top 25% of 4 hours = the single 100 €/MWh hour.
-    np.testing.assert_allclose(res["energyMWh"], 10.0, rtol=1e-9, atol=1e-6)
-    np.testing.assert_allclose(res["avgSpotPrice"], 100.0, rtol=1e-9, atol=1e-6)
 
 
 def test_bid_strategy_static_cost_path_unchanged() -> None:

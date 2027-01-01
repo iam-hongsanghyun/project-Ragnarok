@@ -156,37 +156,6 @@ def test_the_damage_and_the_carbon_cost_arrive_in_the_climate_finance(project: P
         assert_allclose(found["portfolio"]["stressed"]["npv"], (2e6 - damage - carbon) * years - 1e6, rtol=1e-9)
 
 
-# ── procurement ──────────────────────────────────────────────────────────────
-
-BUY: dict[str, Any] = {"prices": PRICE, "loadMw": LOAD, "bootstrap": 0}
-HEDGE = {"forward": {"enabled": True, "price": 50}, "ppa": {"enabled": True, "strike": 60}, "retail": {"enabled": True, "price": 70}}
-
-
-@pytest.mark.parametrize(("name", "key"), [("forward", "The price of the forward"), ("ppa", "The strike price of the PPA"), ("retail", "The price of the retail tariff")])
-def test_procurement_names_a_missing_price(project: Project, name: str, key: str) -> None:
-    refused = project.client.post("/api/procurement/optimize", json={**BUY, name: {"enabled": True}})
-    assert refused.status_code == 422 and "not given. Enter" in refused.json()["detail"] and key in refused.json()["detail"], refused.text
-
-
-@pytest.mark.parametrize("name", ["none", *HEDGE])
-def test_procurement_costs_the_energy_and_takes_the_cheapest_hedge(project: Project, name: str) -> None:
-    """Without a hedge the cost is sum L P. A contract of x MW adds x sum (K - P), so it is taken up to the lowest limit, retail sum L (R - P)."""
-    price, load = np.array(PRICE), np.array(LOAD)
-    limit = 5.0
-    asked = {} if name == "none" else {name: {**HEDGE[name], **({} if name == "retail" else {"maxMw": limit})}}
-    answer = project.client.post("/api/procurement/optimize", json={**BUY, **asked})
-    assert answer.status_code == 200, answer.text
-    adds = {"none": 0.0, "forward": limit * (50 - price).sum(), "ppa": limit * (60 - price).sum(), "retail": (load * (70 - price)).sum()}[name]
-    assert_allclose((answer.json()["optimal"] or answer.json()["baseline"])["expectedCost"], (load * price).sum() + min(adds, 0), rtol=1e-6)
-
-
-def test_the_prices_of_a_run_are_what_procurement_pays(project: Project) -> None:
-    """The screen posts the price series of a run: with lost load at 200 the last 12 hours cost twice as much."""
-    series = project.solve(small(), {}, loadSheddingCost=200.0)["systemPriceSeries"]
-    answer = project.client.post("/api/procurement/optimize", json={**BUY, "prices": [row["value"] for row in series]}).json()
-    assert_allclose(answer["baseline"]["expectedCost"], (12 * 30 * COST + 12 * 50 * 200), rtol=1e-6)
-
-
 # ── strategic bidding ────────────────────────────────────────────────────────
 
 SIMULATED = {"enabled": True, "pricing": "uniform", "voll": 100}

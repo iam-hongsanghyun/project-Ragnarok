@@ -10,7 +10,6 @@ from typing import Any
 import numpy as np
 import pytest
 from fastapi import HTTPException
-from pydantic import ValidationError
 
 from backend.app.required_inputs import is_given, missing, required
 from backend.results.analysis.bidding.strategic import highest_level
@@ -29,7 +28,6 @@ from backend.results.analysis.climate_risk.transition import compute_transition_
 from backend.results.analysis.company.company_statement import build_company_statement
 from backend.results.analysis.company.comparison import compare_companies
 from backend.results.analysis.company.finance import build_company_finance
-from backend.results.analysis.contracts.procurement.routes import OptimizeRequest, optimize
 from backend.results.results.reporting import _section_finance
 from backend.run.engine.results import run_pypsa
 from backend.tests.results.analysis.test_ess import _solved_base
@@ -79,7 +77,7 @@ def test_a_missing_input_is_named_with_its_place() -> None:
 
 
 STUDIES = ("outageMc", "elcc", "convergenceSampling", "correlatedSampling", "essBusinessCase", "assetSwap", "merchant", "bidStrategy", "optimalBid", "ppa",
-           "ppaExplorer", "lmpDecomposition")
+           "lmpDecomposition")
 BLOCKS = ("outageMcConfig", "elccConfig", "convergenceConfig", "correlatedSamplingConfig", "essConfig", "assetSwapConfig", "financeConfig", "merchantConfig",
           "bidStrategyConfig", "ppaConfig", "lmpDecompositionConfig")
 
@@ -130,9 +128,9 @@ def test_the_defaults_of_the_bids_the_contract_and_the_prices() -> None:
     assert _run(bidStrategyConfig={"enabled": True, "owner": "Acme", "markup": 0.1})["bidStrategy"]["markupType"] == "percent"
     best = _run(bidStrategyConfig={"enabled": True, "owner": "Acme", "mode": "optimal", "maxMarkup": 1})["optimalBid"]
     assert len(best["curve"]) == 9  # none, and eight steps
-    res = _run(ppaConfig={"enabled": True, "owner": "Acme", "strikePrice": 55})
+    res = _run(ppaConfig={"enabled": True, "owner": "Acme", "strikePrice": 55, "peakShare": 0.25})
     assert (res["ppa"]["volumeType"], res["ppa"]["structure"], res["ppa"]["sellerNet"]) == ("generation", "cfd", 500.0)
-    assert not any("Peak" in shape["shape"] for shape in res["ppaExplorer"]["shapes"])
+    assert "ppaExplorer" not in res and any("peakShare is not used any more" in n for n in res["narrative"])  # of an older project
     _run(lmpDecompositionConfig={"enabled": True})  # with one bus there is nothing to split
 
 
@@ -158,15 +156,6 @@ def test_the_ranges_of_the_strategic_study_are_stated() -> None:
     with pytest.raises(ValueError, match=r"The highest adder on the bids .* is not given. Enter it in"):
         highest_level({})
     assert highest_level({"maxAdder": 0}) == 0.0
-
-
-def test_the_procurement_has_no_price_of_its_own() -> None:
-    for forward in [{"enabled": True, "maxMw": 1}, {"enabled": True, "price": 25}]:
-        with pytest.raises(ValidationError, match="prices"):
-            OptimizeRequest(loadMw=[1.0, 1.0])
-        with pytest.raises(HTTPException) as stop:
-            optimize(OptimizeRequest(prices=[10.0, 20.0], loadMw=[1.0, 1.0], forward=forward, alpha=0.0, bootstrap=0))
-        assert stop.value.status_code in (400, 422) and "not given. Enter it in" in str(stop.value.detail)
 
 
 def test_zero_is_a_value_and_blank_is_none() -> None:

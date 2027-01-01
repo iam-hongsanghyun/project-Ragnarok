@@ -13,7 +13,6 @@ from typing import Any
 
 from backend.mcp import server
 from backend.mcp.server import mcp
-from backend.mcp.tools.analysis import procurement as procurement_tools
 from backend.mcp.tools.app import journal as journal_tools
 from backend.mcp.tools.app import session as session_tools
 from backend.mcp.tools.demand import demand_forecast as demand_forecast_tools
@@ -60,7 +59,7 @@ class FakeClient:
         self.calls.append(("list_report_perspectives",))
         return {"perspectives": [{"id": "policy-maker", "sections": []}]}
 
-    async def get_report(self, run_name: str, perspective: str) -> dict:
+    async def get_report(self, run_name: str, perspective: str, compare: list[str] | None = None) -> dict:
         self.calls.append(("get_report", run_name, perspective))
         return {"runName": run_name, "perspective": perspective, "sections": []}
 
@@ -161,10 +160,6 @@ class FakeClient:
     async def run_plugin_contribute(self, plugin_id, config=None) -> dict:
         self.calls.append(("run_plugin_contribute", plugin_id))
         return {"buses": 3}
-
-    async def optimize_procurement(self, req) -> dict:
-        self.calls.append(("optimize_procurement", req))
-        return {"mix": {}, "frontier": []}
 
     async def forge_query(self, apply, req) -> dict:
         self.calls.append(("forge_query", apply, req.get("target")))
@@ -356,7 +351,7 @@ def test_tool_catalog_and_annotations() -> None:
         "get_function_log", "get_log_tree", "get_log_point",
         "get_master_meta",
         "run_plugin_analysis",
-        "optimize_procurement", "value_flexible_demand",
+        "value_flexible_demand", "compare_procurement_cases",
         "get_project_finance", "compare_project_policies",
         "get_finance_formulas", "try_market_day", "get_price_outlook",
         "decide_market_baseline", "compare_market_ways", "compare_market_runs",
@@ -569,10 +564,9 @@ def test_new_read_tools_pass_through(monkeypatch) -> None:
     assert asyncio.run(journal_tools.get_journal_diff(3))["id"] == 3
     assert asyncio.run(master_tools.get_master_meta())["years"] == [2030, 2040]
     assert asyncio.run(extensions_tools.run_plugin_analysis("p1"))["data"] == {}
-    assert asyncio.run(procurement_tools.optimize_procurement(prices=[1.0, 2.0], load_mw=50))["mix"] == {}
     for name in ("validate_case", "get_run_series", "get_series_window",
                  "get_sheet_stats", "get_journal", "get_master_meta",
-                 "run_plugin_analyze", "optimize_procurement"):
+                 "run_plugin_analyze"):
         assert fake.called(name), f"{name} not reached"
 
 
@@ -765,22 +759,6 @@ def test_cluster_conflict_knobs_reach_the_api(monkeypatch) -> None:
     call = next(c for c in fake.calls if c[0] == "cluster_network")
     assert call[2]["resolveConflicts"] is False
     assert call[2]["conflictStrategy"] == "max"
-
-
-def test_procurement_cvar_budget_reaches_the_api(monkeypatch) -> None:
-    # The tool is described as CVaR-CONSTRAINED; without cvarBudget it could only
-    # ever return the min-CVaR portfolio.
-    fake = _install(monkeypatch, "manual")
-    asyncio.run(procurement_tools.optimize_procurement(
-        prices=[1.0, 2.0], load_mw=50, cvar_budget=1000.0, bootstrap=500, block_hours=48,
-    ))
-    req = next(c for c in fake.calls if c[0] == "optimize_procurement")[1]
-    assert req["cvarBudget"] == 1000.0
-    assert req["bootstrap"] == 500 and req["blockHours"] == 48
-    # Omitted knobs must not be sent as nulls (the endpoint has its own defaults).
-    asyncio.run(procurement_tools.optimize_procurement(prices=[1.0], load_mw=10))
-    req2 = [c for c in fake.calls if c[0] == "optimize_procurement"][-1][1]
-    assert "cvarBudget" not in req2 and "bootstrap" not in req2
 
 
 def test_ev_region_shares_reach_the_api(monkeypatch) -> None:

@@ -598,14 +598,9 @@ class RagnarokClient:
     async def compare_market_runs(self, runs: list[str]) -> Any:
         return await self._post("/api/market/baseline/side-by-side", {"runs": runs})
 
-    # ── procurement optimizer (CVaR-constrained hedging mix) ───────────────────
+    # ── value of flexible demand ───────────────────────────────────────────────
     async def flexibility_value(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/procurement/flexibility", req)
-
-    async def optimize_procurement(self, req: dict[str, Any]) -> Any:
-        """``req`` is the full OptimizeRequest body (prices[], loadMw, ppa,
-        forward, retail, alpha, …). Stateless — not tied to the session."""
-        return await self._post("/api/procurement/optimize", req)
 
     # ── model edits / transforms (each returns the API response verbatim) ──────
     async def patch_sheet(self, name: str, ops: list[dict[str, Any]]) -> Any:

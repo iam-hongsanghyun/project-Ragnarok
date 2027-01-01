@@ -280,13 +280,6 @@ def test_network_matrix_size_and_the_request_wins(client: TestClient) -> None:
     assert len(ask(maxBranches=300)["adjacency"]["rows"]) == n
 
 
-def test_procurement_bootstrap_has_no_cap(client: TestClient) -> None:
-    r = client.post("/api/procurement/optimize", json={
-        "prices": [50.0, 80.0, 60.0, 90.0], "loadMw": 1.0, "bootstrap": 1001, "blockHours": 2, "frontierPoints": 2})
-    assert r.status_code == 200, r.text
-    assert r.json()["scenarioCount"] == 1002  # observed + 1001
-
-
 # ── stored runs: the session comes in the request header ─────────────────────
 
 
@@ -331,12 +324,7 @@ def test_journal_keeps_every_edit_and_the_whole_diff(client: TestClient) -> None
     assert len(body["entries"]) == 3 and "limitJournalEntries" in body["notes"][0]
 
 
-def test_frontiers_and_columns_have_no_cap(client: TestClient) -> None:
-    r = client.post("/api/procurement/optimize", json={
-        "prices": [50.0, 80.0, 60.0, 90.0], "hours": [12.0] * 4, "loadMw": 1.0, "frontierPoints": 30, "bootstrap": 20, "blockHours": 12,
-        "forward": {"enabled": True, "price": 72, "maxMw": 1}})  # dearer than the mean price of 70, and certain
-    assert r.status_code == 200, r.text
-    assert len(r.json()["frontier"]) > 24
+def test_columns_have_no_cap(client: TestClient) -> None:
     model = _model()
     model["buses"] = [{"name": f"b{i}"} for i in range(12)]
     model_store.save_model(SID, model)

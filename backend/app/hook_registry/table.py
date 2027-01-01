@@ -600,7 +600,6 @@ TABLE: dict[str, str] = {
     "policy_choice.package": "backend.market.policy.support.policy_choice",
     "prices.hooks": "backend.results.analysis.prices.hooks",
     "prices.options": "backend.results.analysis.prices.options",
-    "procurement.routes": "backend.results.analysis.contracts.procurement.routes",
     "procurement_market.case_of": "backend.market.procurement.routes:case_of",
     "procurement_market.compare": "backend.market.procurement.figures:compare",
     "procurement_market.routes": "backend.market.procurement.routes",

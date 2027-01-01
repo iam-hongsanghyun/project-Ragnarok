@@ -334,20 +334,6 @@
       "mcp_tools": []
     },
     {
-      "id": "contracts-procurement",
-      "function": "analysis/contracts",
-      "items": ["procurement"],
-      "label": "Hedging mix",
-      "reason": "CVaR-constrained power procurement hedging optimisation is not yet user-confirmed.",
-      "sheets": [],
-      "options": [],
-      "studies": [],
-      "routes": [
-        "POST /api/procurement/optimize"
-      ],
-      "mcp_tools": ["optimize_procurement"]
-    },
-    {
       "id": "run-flow",
       "function": "run/flow",
       "items": ["Flow"],

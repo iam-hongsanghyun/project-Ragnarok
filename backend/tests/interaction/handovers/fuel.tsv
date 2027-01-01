@@ -28,8 +28,6 @@ fuel-26	market/fuel	analysis/company	marginal cost, carbon -> companyStatement	b
 fuel-27	market/fuel	analysis/company	marginal cost -> companyFinance.annualMargin	backend/results/analysis/company/finance.py:360	yes	yes	no: one door	no: no limit of its own
 fuel-28	analysis/company	analysis/company	companies, companyStatement, companyFinance -> compare_companies	backend/results/analysis/company/comparison.py:15	yes	yes	yes	no: no limit of its own
 fuel-29	run/engine	analysis/contracts	price of the run, options.ppaConfig -> ppa	backend/results/analysis/contracts/ppa.py:42	yes	yes	no: one door	no: a volume of 0 has no result
-fuel-30	run/engine	analysis/contracts	price of the run -> ppaExplorer	backend/results/analysis/contracts/ppa_explorer.py:104	yes	yes	no: one door	no: no limit of its own
-fuel-31	run/engine	analysis/contracts	systemPriceSeries -> optimize_procurement	backend/mcp/tools/analysis/procurement.py:49	yes	no: nothing is divided	no: one door	no: no limit of its own
 fuel-32	market/fuel	structure/stages	fuel sheets -> market dispatch of a day	backend/structure/stages/market_dispatch/supply.py:107	yes	yes	no: one door	no: no limit of its own
 fuel-33	structure/stages	market/companies	cost of the dispatch -> ledger, fuel	backend/market/market/companies/market_ledger/daily.py:598	yes	yes	no: one door	no: no limit of its own
 fuel-34	market/contracts	market/companies	RAGNAROK_SimContracts cfd -> ledger	backend/market/market/companies/market_ledger/daily.py:534	yes	yes	no: one door	no: no limit of its own

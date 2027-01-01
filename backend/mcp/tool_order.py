@@ -72,7 +72,6 @@ TOOL_ORDER: tuple[str, ...] = (
     "get_journal_diff",
     "get_master_meta",
     "run_plugin_analysis",
-    "optimize_procurement",
     "value_flexible_demand",
     "forge_query",
     "promote_run",

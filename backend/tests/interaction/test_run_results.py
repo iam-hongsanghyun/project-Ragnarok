@@ -545,8 +545,6 @@ def test_a_project_in_eur_is_in_eur_everywhere(lab: Lab, monkeypatch: pytest.Mon
     assert lab.read("get_report", "euro", perspective="investor")["currency"] == "€"
     assert lab.result("euro", "companyStatement")["currency"] == "€"
     session = lab.sessions["euro"]
-    hedge = lab.tool("optimize_procurement", session, prices=[10.0, 30.0, 20.0, 40.0], load_mw=1.0, retail={"enabled": True, "price": 25.0})
-    assert hedge["currency"] == "€"
     fake_climada.install(monkeypatch)
     portfolio = lab.tool("physical_risk_seed", session, default_value_per_mw=1e6, confirm=True)
     risk = portfolio["sessionId"]
@@ -1010,11 +1008,6 @@ def test_run_results_68(lab: Lab) -> None:
     same(found, {o: m / YEARS for o, m in owners(MARGIN).items()})
     same(sum(found.values()), (28400 - TOTAL) / YEARS)  # what the load pays less what the units cost
     study_doors(lab, "company-statement", "companyStatement")
-
-
-def test_run_results_69(lab: Lab) -> None:
-    bill = lab.tool("optimize_procurement", load_mw=50, run_name=lab.names["base"], retail={"enabled": True, "price": 60})
-    same(bill["baseline"]["expectedCost"], 2 * 50 * (10 + 20 + 50 + 20))
 
 
 # ── 70 to 71: one investment period ──────────────────────────────────────────

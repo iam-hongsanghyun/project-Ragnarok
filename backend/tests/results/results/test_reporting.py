@@ -129,15 +129,6 @@ def _rich_result() -> dict:
             "spotValue": 40000.0, "contractValue": 45000.0,
             "sellerNet": 5000.0, "buyerNet": -5000.0,
         },
-        "ppaExplorer": {
-            "currency": "$", "strikePrice": 45.0,
-            "shapes": [
-                {"shape": "Peak block (top 25% hours)", "energyMWh": 500.0,
-                 "avgSpotPrice": 60.0, "sellerNet": -1000.0, "buyerNet": 1000.0},
-                {"shape": "Generation (as-produced)", "energyMWh": 1000.0,
-                 "avgSpotPrice": 40.0, "sellerNet": 5000.0, "buyerNet": -5000.0},
-            ],
-        },
         "adequacy": {
             "members": 200, "variability": 0.15, "firmCapacityMW": 240.0,
             "renewableCapacityMW": 189.0, "peakLoadMW": 174.67, "lole": 0.5,
@@ -212,18 +203,19 @@ def test_every_perspective_assembles_and_orders_sections(_runs_dir: Path) -> Non
     for p in reporting.list_perspectives():
         doc = reporting.build_report(name, p["id"])
         assert doc is not None
-        assert [s["id"] for s in doc["sections"]] == [s["id"] for s in p["sections"]]
+        # A run without a site has of the purchase only the plan, which says what to do.
+        assert [s["id"] for s in doc["sections"]] == [s["id"] for s in p["sections"] if not s["id"].startswith("purchase-") or s["id"] == "purchase-plan"]
         # With the rich payload, no section should degrade to unavailable.
         for section in doc["sections"]:
             kinds = {b["type"] for b in section["blocks"]}
-            assert "unavailable" not in kinds, (p["id"], section["id"])
+            assert ("unavailable" in kinds) == (section["id"] == "purchase-plan"), (p["id"], section["id"])
         assert doc["caveats"]
         assert doc["provenance"]["runName"] == name
 
 
 def test_missing_modules_degrade_to_unavailable(_runs_dir: Path) -> None:
     result = _rich_result()
-    for key in ("ppa", "ppaExplorer", "companyFinance", "merchant", "adequacy",
+    for key in ("ppa", "companyFinance", "merchant", "adequacy",
                 "nearOptimal"):
         result[key] = None
     name = _store(result)

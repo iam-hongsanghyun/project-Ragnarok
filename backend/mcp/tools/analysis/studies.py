@@ -47,7 +47,7 @@ STUDIES: tuple[dict[str, Any], ...] = (
      "enable": "options.bidStrategyConfig={enabled: true, mode: 'fixed', owner, markupType, markup}; markup is required."},
     {"id": "optimal-bid", "title": "Optimal bid: best mark-up of one owner against the market", "optionKey": "bidStrategyConfig", "resultKeys": ("optimalBid",), "hook": "optimal-bid",
      "enable": "options.bidStrategyConfig={enabled: true, mode: 'optimal', owner, maxMarkup, steps}; maxMarkup is required."},
-    {"id": "ppa", "title": "PPA valuation against the LMP and alternative contract shapes", "optionKey": "ppaConfig", "resultKeys": ("ppa", "ppaExplorer"), "hook": "ppa",
+    {"id": "ppa", "title": "PPA valuation against the LMP", "optionKey": "ppaConfig", "resultKeys": ("ppa",), "hook": "ppa",
      "enable": "options.ppaConfig={enabled: true, owner, strikePrice, flatMW, volumeType}; strikePrice is required, and flatMW with a flat volume."},
     {"id": "asset-swap", "title": "Asset swap between owners", "optionKey": "assetSwapConfig", "resultKeys": ("assetSwap",), "hook": "asset-swap",
      "enable": "options.assetSwapConfig={enabled: true, removeFilters: [{field, values}], addCarrier, addCapitalCost, addMarginalCost, ...}; what is retired (a column of the generators and its values) and the carrier of the replacement are required, and the two costs for a carrier that is not in the model. options.financeConfig.hoursPerYear: the year its amounts are of."},

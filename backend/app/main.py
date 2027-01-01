@@ -247,10 +247,6 @@ app.include_router(_tab_modules_router.router)
 _pypsa_earth_router = use("data.routes_pypsa_earth")
 app.include_router(_pypsa_earth_router.router)
 
-# Power procurement portfolio optimizer (PP2) — CVaR-constrained instrument mix
-# over a price series. A decision surface on top of prices, not a solve option.
-_procurement_router = use("procurement.routes")
-app.include_router(_procurement_router.router)
 _flexibility_value_router = use("flexible.routes_value")
 app.include_router(_flexibility_value_router.router)
 with mh.part_may_be_absent():

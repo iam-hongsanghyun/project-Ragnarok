@@ -10,7 +10,6 @@ from backend.app.hook_registry.table import use
 
 from .options import OPTIONS
 from .ppa import build_ppa, check_ppa_inputs, ppa_terms
-from .ppa_explorer import build_ppa_explorer
 
 number = use("utils.number")
 required_inputs = use("required_inputs.package")
@@ -38,10 +37,12 @@ def _guard_ppa(ctx: mh.RunContext) -> None:
 
 
 def _ppa(ctx: mh.RunContext) -> dict[str, Any]:
-    """Value a fixed-price PPA against the LMP (PP1) and rank alternative contract shapes at the same strike (DW4)."""
+    """Value a fixed-price PPA against the LMP."""
     cfg = ctx.options.get("ppaConfig") or {}
     if not bool(cfg.get("enabled", False)):
-        return {"ppa": None, "ppaExplorer": None}
+        return {"ppa": None}
+    if cfg.get("peakShare") not in (None, ""):
+        ctx.notes.append("ppaConfig.peakShare is not used any more: the comparison of contract shapes is gone. To compare shapes, enter each as an offer in Market > Procurement.")
     terms = ppa_terms(cfg)
     owner = str(cfg.get("owner", "") or "")
     flat_mw = number(cfg.get("flatMW"))
@@ -49,7 +50,7 @@ def _ppa(ctx: mh.RunContext) -> dict[str, Any]:
         strike = check_ppa_inputs(cfg)
     except ValueError as exc:  # stated also where the run did not go through the guard
         ctx.notes.append(f"PPA: no result. {exc}")
-        return {"ppa": None, "ppaExplorer": None}
+        return {"ppa": None}
     ppa = build_ppa(
         ctx.network, ctx.model,
         owner=owner,
@@ -61,17 +62,8 @@ def _ppa(ctx: mh.RunContext) -> dict[str, Any]:
         terms=terms,
         run_notes=ctx.notes,
     )
-    explorer = build_ppa_explorer(
-        ctx.network, ctx.model,
-        owner=owner,
-        owner_column=ctx.owner_column,
-        flat_mw=flat_mw,
-        strike_price=strike,
-        currency=ctx.currency,
-        terms=terms,
-    )
-    return {"ppa": ppa, "ppaExplorer": explorer}
+    return {"ppa": ppa}
 
 
 mh.register("guard", "ppa-terms", _guard_ppa, module=MODULE, order=51)
-mh.register("study", "ppa", _ppa, module=MODULE, order=160, payload_keys=("ppa", "ppaExplorer"))
+mh.register("study", "ppa", _ppa, module=MODULE, order=160, payload_keys=("ppa",))

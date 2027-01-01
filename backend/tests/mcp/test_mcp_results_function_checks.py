@@ -227,9 +227,6 @@ def test_a_request_about_a_run_or_a_contract_is_used_whole_or_refused(agent: Age
     assert "would keep everything" in pivot(filters=[{"scope": "component", "field": "p_nom", "op": ">"}])
     assert "vals" in pivot(filters=[{"scope": "component", "field": "carrier", "op": "in", "vals": ["gas"]}])
     assert "endIndex 99 is past the last snapshot (23)" in pivot(end=99)
-    hedge = {"enabled": True, "price": 40.0, "maxMw": 10.0}
-    assert "maxMW" in agent.fails("optimize_procurement", prices=[10.0, 100.0], load_mw=10.0, forward={**hedge, "maxMW": 1.0})
-    assert "bootstrap" in agent.fails("optimize_procurement", prices=[10.0, 100.0], load_mw=10.0, forward=hedge, bootstrap=-5)
     placed = small()
     placed["buses"][0].update(x=127.0, y=37.0)
     placed["generators"][0]["overnight_cost"] = 1000.0

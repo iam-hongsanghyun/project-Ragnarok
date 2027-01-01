@@ -92,7 +92,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "procurement": {"inputs": ("make_procurement_site", "set_procurement_rows", "set_procurement_series", "submit_solve"), "reads": ("get_procurement", "get_study_result")},
     "fuel": {"inputs": ("set_fuel_price", "set_vom", "set_fuel_price_scenario", "set_fuel_contracts"), "reads": ("get_fuel_inputs", "get_fuel_costs", "get_fuel_contracts", "get_study_result")},
     "expansion": {"inputs": ("set_run_settings", "submit_solve"), "reads": ("list_expansion_room", "get_run_settings", "describe_optimise_options", "get_analytics")},
-    **{key: {"inputs": ("submit_solve", "set_auction_inputs"), "reads": ("get_auction_inputs", "get_study_result", "describe_studies", "optimize_procurement")} for key in ("bidding", "contracts", "prices", "rules")},
+    **{key: {"inputs": ("submit_solve", "set_auction_inputs"), "reads": ("get_auction_inputs", "get_study_result", "describe_studies")} for key in ("bidding", "contracts", "prices", "rules")},
     "check": {"inputs": ("fill_discount_rate", "clean_placeholder_bounds"), "reads": ("check_model", "validate_model")},
     "security": {"inputs": ("set_run_settings", "submit_solve"), "reads": ("get_run_settings", "describe_optimise_options", "get_study_result")},
     "p2x": {"inputs": ("build_p2x_chain", "set_rfnbo_config"), "reads": ("preview_p2x_chain", "check_rfnbo", "get_p2x_results")},

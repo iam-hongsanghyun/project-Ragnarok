@@ -449,11 +449,21 @@ AREAS: dict[str, Area] = {
             "procurement",
             "Procurement (site of a buyer: offers, tariff, own equipment)",
             "What a buyer of electricity should sign: a site with its load, offers made to it, its retail tariff, own solar or battery on the site bus, its heat and gas, renewable targets with certificates, and programs that pay its equipment. "
-            "A run of the site gives the cheapest purchase plan and the bill by line. Each part is there when it has rows.",
-            ("get_procurement", "make_procurement_site", "add_procurement_heat", "set_procurement_rows"),
+            "A run of the site gives the cheapest purchase plan and the bill by line, the cost of the contracts in many scenarios (risk, CVaR, hedging mix), and a table of stored cases side by side. Each part is there when it has rows.",
+            ("get_procurement", "make_procurement_site", "add_procurement_heat", "set_procurement_rows", "compare_procurement_cases"),
             "buyer factory data centre site supply contract offer ppa index floor cap collar cfd retail tariff time of use bill purchase plan behind the meter "
-            "self consumption export price take-or-pay procurement renewable target 24/7 certificate heat pump boiler gas demand response program virtual power plant",
+            "self consumption export price take-or-pay procurement renewable target 24/7 certificate heat pump boiler gas demand response program virtual power plant hedge hedging portfolio cvar risk scenario swap forward compare cases",
             (
+                (
+                    "hedge power procurement: how far the cost can move and which mix lowers that",
+                    (
+                        "set_procurement_rows(sheet=RAGNAROK_BuyRisk, confirm=true)",
+                        "submit_solve(confirm=true)",
+                        "get_study_result",
+                        "compare_procurement_cases",
+                        "get_report(perspective=procurement)",
+                    ),
+                ),
                 (
                     "which offers should a factory sign",
                     (
@@ -630,11 +640,11 @@ AREAS: dict[str, Area] = {
             "studies",
             "Reliability, market and company studies",
             "Studies that ride a normal solve as options: adequacy (LOLE / EENS), reserves, outage Monte Carlo, ELCC, LMP decomposition, "
-            "price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging, value of flexible demand; finance of candidate projects and policies; one day of the market simulation. "
+            "price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; value of flexible demand; finance of candidate projects and policies; one day of the market simulation. "
             "Auction clearing with block offers, zones, reserve and settlement.",
-            ("describe_studies", "get_study_result", "describe_analytics", "optimize_procurement", "value_flexible_demand", "set_auction_inputs"),
+            ("describe_studies", "get_study_result", "describe_analytics", "value_flexible_demand", "set_auction_inputs"),
             "study adequacy reliability lole eens reserve outage monte carlo elcc lmp congestion price formation merchant bid ppa "
-            "ess asset swap company finance npv irr stochastic mga near-optimal procurement hedge cvar auction clearing block bid zone settlement make-whole reserve offer "
+            "ess asset swap company finance npv irr stochastic mga near-optimal auction clearing block bid zone settlement make-whole reserve offer "
             "project finance wacc needed price subsidy guarantee interest support policy comparison "
             "supply market research analysis",
             (
@@ -668,10 +678,6 @@ AREAS: dict[str, Area] = {
                 (
                     "storage business case",
                     ("describe_studies(study=ess)", "submit_solve(confirm=true)", "get_study_result(study=ess)"),
-                ),
-                (
-                    "hedge power procurement",
-                    ("optimize_procurement",),
                 ),
                 (
                     "how a policy changes WACC and needed price of a project",

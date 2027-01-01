@@ -517,23 +517,6 @@ def test_fuel_29(request: pytest.FixtureRequest) -> None:
     assert r["ppa"]["buyerNet"] == close(-seller)
 
 
-def test_fuel_30(request: pytest.FixtureRequest) -> None:
-    """The same contract for the output of South, for a flat block and for the dearest quarter of the hours, which is one snapshot."""
-    run = "run_carbon"
-    r = request.getfixturevalue(run)
-    mw = dispatched(r)
-    as_produced = sum(base.WEIGHT * (g + o) * (STRIKE - p) for g, o, p in zip(mw["gas"], mw["oil"], prices(r), strict=True))
-    shapes = {row["shape"].split(" ")[0]: row for row in r["ppaExplorer"]["shapes"]}
-    assert {n: s["sellerNet"] for n, s in shapes.items()} == close({"Generation": as_produced, "Flat": r["ppa"]["sellerNet"], "Peak": base.WEIGHT * SWAP_MW * (STRIKE - max(prices(r)))})
-    assert all(s["sellerNet"] == -s["buyerNet"] for s in shapes.values())
-
-
-def test_fuel_31(part: check.Part, run_carbon: dict[str, Any]) -> None:
-    """30 MW bought at the price of the run."""
-    r = part.tool("base", "optimize_procurement", run_name=run_carbon["run"], load_mw=SWAP_MW, ppa={"enabled": True, "strike": STRIKE, "maxMw": SWAP_MW}, bootstrap=0)
-    assert r["baseline"]["expectedCost"] == close(base.WEIGHT * SWAP_MW * (41 + 3 * 52))  # 11820
-
-
 # ── the market simulation ────────────────────────────────────────────────────
 
 FUEL_PAID = {"coal": 400 * 37, "gas": 120 * 21 + 120 * 27 + 60 * 51, "oil": 300 * 29}

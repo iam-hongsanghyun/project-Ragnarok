@@ -88,6 +88,17 @@ def test_a_target_and_take_or_pay_hold_in_a_mix_and_the_plan_stays() -> None:
     close(result["runMeta"]["totalCost"], plain["runMeta"]["totalCost"])
 
 
+def test_own_solar_a_group_a_target_and_a_tariff_together() -> None:
+    """2 MW of own solar leave 8 MW to buy, and half of the load is renewable, so at least 3 MW are wind. The other 5 are index at 50. With all weight on risk
+    they are of one contract of the group: 4 MW at 58 and one more of wind cost 492, 5 MW at 60 would cost 495, and both of the group 487. The tariff of 90 is never used."""
+    offers = [INDEX, {**FIXED, "choose_one": "deal"}, {"offer": "short", "price": 58, "max_mw": 4, "choose_one": "deal"}, {"offer": "wind", "price": 65, "max_mw": 10, "renewable": "yes", "take_share": 1}]
+    roof = {"name": "roof", "bus": "b", "carrier": "solar", "p_nom": 2, "renewable": "yes"}
+    found = risk_of(under_risk(*offers, risk={"risk_weight": "0, 1"}, tariff=[{**TARIFF, "price": 90}], generators=[roof], **{TARGETS: [{"target": "half", "share": 0.5, "matching": "year"}]}))
+    assert [{k: round(v, 4) for k, v in mw(m).items()} for m in found["mixes"]] == [{"index": 5, "fixed": 0, "short": 0, "wind": 3}, {"index": 0, "fixed": 0, "short": 4, "wind": 4}]
+    close([found["mixes"][0][k] for k in ("expected", "cvar")], [(195 + 250) * H, (195 + 400) * H])
+    close([found["mixes"][1][k] for k in ("expected", "cvar")], [492 * H] * 2)
+
+
 def test_a_settled_contract_hedges_and_can_be_sold() -> None:
     """Power at the market price, and a contract for the difference at 60: each MW takes one from the spread. Sold at 60 it earns 60 - price."""
     found = risk_of(under_risk({**INDEX, "signed": "yes"}, {**FIXED, "offer": "swap", "kind": "settled"}, risk={"risk_weight": "0, 1"}))

@@ -67,7 +67,6 @@ run_results-65	run/engine	analysis/studies	emissionsBreakdown -> study emissions
 run_results-66	run/engine	analysis/studies	companies -> study company-breakdown	backend/mcp/tools/analysis/studies.py:163	yes	yes	yes	no: a stored result has no blank
 run_results-67	run/engine	analysis/company	companies -> compare_companies, of a year	backend/results/analysis/company/routes.py:17	yes	yes	yes	no: a stored result has no blank
 run_results-68	run/engine	analysis/company	generators-p, prices -> companyStatement.netMargin of a year	backend/mcp/tools/analysis/studies.py:163	yes	yes	yes	no: a stored result has no blank
-run_results-69	run/engine	analysis/procurement	systemPriceSeries, snapshot weights -> optimize_procurement	backend/mcp/tools/analysis/procurement.py:47	yes	yes	no: only the tool takes a run	no: a stored result has no blank
 run_results-70	run/engine	results/analytics	outputs of one investment period -> get_period_results	backend/results/results/analytics/stored_run/routes.py:98	yes	yes	yes	yes
 run_results-71	run/engine	results/analytics	outputs of one investment period -> kpis of the period	backend/results/results/analytics/kpis/routes.py:21	yes	yes	yes	no: the periods are those of row 70
 run_results-72	run/engine	results/analytics	carrierMix -> get_analytics	backend/run/engine/results/__init__.py:1432	yes	yes	yes	no: a stored result has no blank

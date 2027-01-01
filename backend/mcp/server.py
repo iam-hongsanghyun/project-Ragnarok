@@ -223,7 +223,6 @@ from .tools.structure import market_price_outlook  # noqa: F401
 from .tools.analysis import company  # noqa: F401
 from .tools.demand import flexibility_value  # noqa: F401
 from .tools.market import auction as market_studies  # noqa: F401
-from .tools.analysis import procurement  # noqa: F401
 from .tools.results import reporting  # noqa: F401
 from .tools.app import log  # noqa: F401
 

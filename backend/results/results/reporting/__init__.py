@@ -667,37 +667,6 @@ def _section_ppa(ctx: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def _section_ppa_shapes(ctx: dict[str, Any]) -> list[dict[str, Any]]:
-    result = ctx["result"]
-    explorer = result.get("ppaExplorer")
-    if not explorer or not explorer.get("shapes"):
-        return [_unavailable(
-            "PPA shape comparison is not stored for this run.",
-            "Enable the PPA contract (ppaConfig) in the solve options.",
-        )]
-    cur = explorer.get("currency") or ctx["currency"]
-    shapes = explorer["shapes"]
-    best = shapes[0]  # builder sorts by capture (avgSpotPrice) descending
-    return [
-        _table(
-            f"Contract shapes at a {_fmt(explorer.get('strikePrice'), cur + '/MWh')} strike",
-            [
-                {"key": "shape", "label": "Shape"},
-                {"key": "energyMWh", "label": "Energy (MWh)"},
-                {"key": "avgSpotPrice", "label": f"Avg captured spot ({cur}/MWh)"},
-                {"key": "buyerNet", "label": f"Buyer net ({cur})"},
-                {"key": "sellerNet", "label": f"Seller net ({cur})"},
-            ],
-            shapes,
-        ),
-        _narrative(
-            f"Of the shapes compared, “{best.get('shape')}” captures the highest average "
-            f"spot value ({_fmt(best.get('avgSpotPrice'), cur + '/MWh')}) — the shape premium a "
-            f"buyer should expect to be priced into the strike."
-        ),
-    ]
-
-
 def _section_balance(ctx: dict[str, Any]) -> list[dict[str, Any]]:
     result = ctx["result"]
     balance = result.get("energyBalance") or {}
@@ -738,8 +707,8 @@ _SECTION_BUILDERS: dict[str, Callable[[dict[str, Any]], list[dict[str, Any]]]] =
     "finance": _section_finance,
     "merchant": _section_merchant,
     "ppa": _section_ppa,
-    "ppa-shapes": _section_ppa_shapes,
     "balance": _section_balance,
+    **purchase.BUILDERS,
 }
 
 _SECTION_TITLES: dict[str, str] = {
@@ -755,8 +724,8 @@ _SECTION_TITLES: dict[str, str] = {
     "finance": "Company finance",
     "merchant": "Merchant portfolio",
     "ppa": "PPA settlement",
-    "ppa-shapes": "PPA contract shapes",
     "balance": "Energy balance",
+    **purchase.TITLES,
 }
 
 
@@ -798,13 +767,12 @@ PERSPECTIVES: dict[str, dict[str, Any]] = {
     "ppa-buyer": {
         "label": "PPA buyer",
         "audience": "Corporate offtaker, procurement of clean energy",
-        "description": "What a PPA is worth in this market: settlement against spot, the cost "
-                       "of contract shape, and the emissions story behind the contract.",
+        "description": "What a PPA is worth in this market: settlement against spot, "
+                       "and the emissions story behind the contract.",
         "sections": [
             ("overview", "What market is this contract signed into?"),
             ("prices", "What is the spot price a PPA hedges against?"),
             ("ppa", "How does the contract settle against spot?"),
-            ("ppa-shapes", "What does the delivery shape cost?"),
             ("emissions", "What is the carbon intensity behind the contract?"),
         ],
     },
@@ -853,7 +821,7 @@ def list_perspectives() -> list[dict[str, Any]]:
             "audience": spec["audience"],
             "description": spec["description"],
             "sections": [
-                {"id": sid, "title": {**_SECTION_TITLES, **purchase.TITLES}[sid], "keyQuestion": question}
+                {"id": sid, "title": _SECTION_TITLES[sid], "keyQuestion": question}
                 for sid, question in spec["sections"]
             ],
         }
@@ -937,12 +905,12 @@ def build_report(run_name: str, perspective: str, compare: list[str] | None = No
     }
     sections = []
     for sid, key_question in spec["sections"]:
-        blocks = {**_SECTION_BUILDERS, **purchase.BUILDERS}[sid](ctx)
+        blocks = _SECTION_BUILDERS[sid](ctx)
         if not blocks:
             continue
         sections.append({
             "id": sid,
-            "title": {**_SECTION_TITLES, **purchase.TITLES}[sid],
+            "title": _SECTION_TITLES[sid],
             "keyQuestion": key_question,
             "blocks": blocks,
         })

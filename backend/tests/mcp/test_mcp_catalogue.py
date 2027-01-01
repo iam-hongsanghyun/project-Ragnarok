@@ -297,6 +297,7 @@ _NOT_AN_INPUT = {
     "RAGNAROK_PluginAnalytics": "report sheet of an exported run",
     "RAGNAROK_PluginConfigs": "report sheet of an exported run",
     "RAGNAROK_ResultMeta": "report sheet of an exported run",
+    "RAGNAROK_ResultProcurement": "report sheet of an exported run",
     "RAGNAROK_RunHistory": "report sheet of an exported run",
     "RAGNAROK_RunState": "report sheet of an exported run",
     "RAGNAROK_Settings": "report sheet of an exported run",

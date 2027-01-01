@@ -10,7 +10,7 @@ Market simulation         ``marketSimConfig`` (+ ``strategic``)  replaces the so
                                                                 auction (``engine``: blocks, zones, settlement)
 Merchant / price-taker    ``merchantConfig``                     ``merchant``
 Bid strategy              ``bidStrategyConfig``                  ``bidStrategy`` / ``optimalBid``
-PPA valuation, explorer   ``ppaConfig``                          ``ppa`` / ``ppaExplorer``
+PPA valuation             ``ppaConfig``                          ``ppa``
 Price formation           always                                 ``priceFormation``
 LMP decomposition         ``lmpDecompositionConfig``             ``lmpDecomposition``
 ========================  =====================================  ==============================================
