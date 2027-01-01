@@ -4,8 +4,8 @@ import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { Cells, TableId } from './logic/tables';
 
 export interface SeriesSummary { name: string; count: number; min: number | null; max: number | null; mean: number | null }
-/** The price of a tariff on the days that are alike: 24 prices (null = no line holds) and how many lines hold in each hour. */
-export interface TariffDay { months: number[]; days: number[]; hours: (number | null)[]; lines: number[] }
+/** The price of a tariff on the days that are alike: 24 prices (null = no line holds) and how many lines hold in each hour. `years`: first and last year of these prices, where lines state years. */
+export interface TariffDay { months: number[]; days: number[]; hours: (number | null)[]; lines: number[]; years?: (number | null)[] }
 export interface ProcurementTables {
   sites: Cells[];
   offers: Cells[];

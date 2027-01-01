@@ -9,6 +9,15 @@ export function Header({ title, children }: { title: string; children: React.Rea
   return <header className="constraints-workspace-section-header"><h3>{title}</h3><p>{children}</p></header>;
 }
 
+/** The years a run models, above the fields that refer to them. */
+export function ModelledYears({ years }: { years: number[] }) {
+  return (
+    <p className="sg-setting-hint">
+      {years.length > 1 ? `The run models the years ${years.join(', ')}. Each counts as its first year, repeated until the next one begins.` : 'The project has one modelled year: that of its first snapshot. Several are set in Multi-year planning.'}
+    </p>
+  );
+}
+
 /** The names of a table; one is open at a time. */
 export function NameList({ label, names, open, onOpen, onAdd, onRemove }: {
   label: string; names: string[]; open: number; onOpen: (at: number) => void; onAdd: () => void; onRemove: () => void;

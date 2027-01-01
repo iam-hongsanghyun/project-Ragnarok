@@ -4,10 +4,10 @@ import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import type { TariffDay } from '../api';
 import {
-  daysText, demandFields, ENERGY, ENERGY_COLUMNS, FIXED_COLUMNS, freeName, LEVY_COLUMNS, monthsText, setDemand, SHEETS, SITE_OF, TARIFF_GROUP, TIER_COLUMNS, type Draft, type Field,
+  daysText, demandFields, ENERGY, ENERGY_COLUMNS, FIXED_COLUMNS, freeName, LEVY_COLUMNS, LINE_YEARS, monthsText, setDemand, SHEETS, showsYears, SITE_OF, TARIFF_GROUP, TIER_COLUMNS, yearsOf, yearsText, type Draft, type Field,
 } from '../logic/tables';
 import { useTable, type TableProps } from '../useTable';
-import { Cell, Fields, Header, NameList, SaveBar, Suggestions } from './Parts';
+import { Cell, Fields, Header, ModelledYears, NameList, SaveBar, Suggestions } from './Parts';
 
 const num = (v: number): string => v.toLocaleString(undefined, { maximumSignificantDigits: 6 });
 const partOf = (r: Draft) => (r.part ?? '').toLowerCase();
@@ -18,14 +18,16 @@ const isTier = (r: Draft) => Boolean(r.from_mwh || r.to_mwh);
 export function ByHour({ days }: { days: TariffDay[] }) {
   const gaps = days.some((d) => d.hours.some((p) => p === null));
   const sums = days.some((d) => d.lines.some((n) => n > 1));
+  const years = days.some((d) => d.years);
   return (
     <>
       <div className="rows-scroll">
         <table className="sg-table" data-table="tariff-by-hour">
-          <thead><tr><th>Months</th><th>Days</th>{Array.from({ length: 24 }, (_, h) => <th key={h} className="sg-table__num">{h}</th>)}</tr></thead>
+          <thead><tr>{years && <th>Years</th>}<th>Months</th><th>Days</th>{Array.from({ length: 24 }, (_, h) => <th key={h} className="sg-table__num">{h}</th>)}</tr></thead>
           <tbody>
             {days.map((d, i) => (
               <tr key={i}>
+                {years && <td>{d.years ? yearsText(d.years) : 'all'}</td>}
                 <td>{monthsText(d.months)}</td><td>{daysText(d.days)}</td>
                 {d.hours.map((p, h) => (
                   <td key={h} className="sg-table__num" title={p === null ? 'No line holds in this hour.' : d.lines[h] > 1 ? `Sum of ${d.lines[h]} lines.` : undefined}>
@@ -38,6 +40,7 @@ export function ByHour({ days }: { days: TariffDay[] }) {
         </table>
       </div>
       {gaps && <p className="sg-setting-hint" role="alert">No line holds in the hours marked "none". Power bought then has no price, so a run that reaches them is refused.</p>}
+      {years && <p className="sg-setting-hint">A price that changes each year is shown for the first of the years of its row, or as entered where there is no first year.</p>}
       {sums && <p className="sg-setting-hint">A number in brackets: so many lines hold in that hour, and their prices add up.</p>}
     </>
   );
@@ -83,6 +86,26 @@ function DemandLines({ rows, onRow, onAdd, onRemove }: {
       ))}
       <div className="forge-actions"><button type="button" className="tb-btn" onClick={onAdd}>Add demand line</button></div>
     </>
+  );
+}
+
+/** The years of every line of a tariff, in one table. */
+function LineYears({ rows, onSet }: { rows: { row: Draft; at: number }[]; onSet: (at: number, key: string, value: string) => void }) {
+  const count: Record<string, number> = {};
+  return (
+    <div className="rows-scroll">
+      <table className="sg-table" data-table="tariff-years">
+        <thead><tr><th>Line</th><th>Part</th><th>Price</th>{LINE_YEARS.map((c) => <th key={c.key} title={c.hint}>{c.label}</th>)}</tr></thead>
+        <tbody>
+          {rows.map(({ row, at }) => {
+            const part = partOf(row) || 'energy';
+            count[part] = (count[part] ?? 0) + 1;
+            const name = row.line || `${part} ${count[part]}`;
+            return <tr key={at}><td>{name}</td><td>{part}</td><td>{row.price ?? ''}</td>{LINE_YEARS.map((c) => <td key={c.key}><Cell field={c} label={`${c.label}, ${name}`} value={row[c.key] ?? ''} onChange={(v) => onSet(at, c.key, v)} /></td>)}</tr>;
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -155,6 +178,13 @@ export function TariffsSection(props: TableProps) {
             <p className="sg-setting-hint">A share of other lines of this tariff, such as a tax or a fund.</p>
             {lines('levy', 'levy', LEVY_COLUMNS)}
           </SectionTab>
+          {showsYears(props.pathwayConfig, draft) && (
+            <SectionTab id="years" label="Years">
+              <ModelledYears years={yearsOf(props.pathwayConfig)} />
+              <p className="sg-setting-hint">A line with no years holds in all of them. For a new price from a year on, end the old line and add one in its part. Each modelled year needs an energy line.</p>
+              <LineYears rows={mine} onSet={set} />
+            </SectionTab>
+          )}
         </SectionTabs>
       )}
       <Suggestions model={props.model} series={[]} groups={draft.map((r) => r.choose_one ?? '')} />

@@ -1577,6 +1577,8 @@ export interface ProcurementOfferResult {
   sameCostUpToMw?: number | null;
   /** The price (of the column `takenAtColumn`) at which an offer that is not taken would be; null with the reason. */
   takenAt: number | null; takenAtColumn: string; takenAtReason: string | null;
+  /** First and last year of the contract, and the last year it counts for, as a period counts whole; null where nothing says anything about years or it has no end. */
+  start?: number | null; end?: number | null; countedFrom?: number | null; countedTo?: number | null; inForce?: boolean;
 }
 export interface ProcurementBillLine {
   source: string; name: string; line: string; quantity: number | null; unit: string; cost: number;
@@ -1589,11 +1591,13 @@ export interface ProcurementTariffResult {
 }
 /** The power of a demand line that is paid in a month. `share`: part of the month in the run; `because`: what sets it, where it is not the peak of the month. */
 export interface ProcurementDemandResult {
+  year?: number | null;
   /** `of`: the power that counts, that of the `tariff` or all through the `meter`. */
   tariff?: string; energy?: string; of?: string; line: string; basis: string; month: string; share: number; peakMw: number; peakAt: string | null; billedMw: number; because: string; cost: number;
 }
 /** A renewable target. Shares are parts of the power the site uses; null where it uses none. */
 export interface ProcurementTargetResult {
+  year?: number | null;
   target: string; share: number; matching: string; counts: string[]; shortfallPrice: number | null; usedMwh: number; dueMwh: number; renewableMwh: number; certificatesMwh: number;
   shortfallMwh: number; shortfallCost: number; reached: number | null; shareYear: number | null; shareMonth: number | null; shareHour: number | null;
   months: { month: string; usedMwh: number; renewableMwh: number; certificatesMwh: number; share: number | null; hourShare: number | null }[];
@@ -1601,18 +1605,31 @@ export interface ProcurementTargetResult {
 }
 /** A program that pays own equipment. Payments are above 0 when the site gets them; `how`: how its calls are in the run. */
 export interface ProcurementProgramResult {
+  year?: number | null;
   program: string; mw: number; availablePayment: number; deliveredMwh: number; deliveredPayment: number; missedMwh: number; penalty: number; income: number; calls: number;
   callableHours: number; readyHours: number; equipment: { name: string; readyMw: number; deliveredMwh: number }[]; how: string;
 }
 export type ProcurementFigures = Record<'powerMwh' | 'gasMwh' | 'powerBill' | 'gasBill' | 'equipment' | 'total' | 'tonnes', number | null>;
+export interface ProcurementEquipmentResult {
+  component: string; name: string; carrier: string; chosen: boolean; size: number | null; unit: string; fixedCost: number; runningCost: number; cost: number; energyMwh: number | null;
+  sameCostAbove?: boolean; sameCostUpTo?: number | null; standsFrom?: number | null; standsTo?: number | null;
+}
+/** A modelled year and the last one it stands for. `weight`: what its costs count in the present value; `stands`: its years. */
+export interface ProcurementYearResult {
+  year: number; to: number; weight: number; stands: number; offers: ProcurementOfferResult[]; bill: ProcurementBillLine[]; billTotal: number;
+  equipment: ProcurementEquipmentResult[]; equipmentTotal: number; total: number; targets: ProcurementTargetResult[];
+}
 export interface ProcurementSiteResult {
   site: string; meter: string; demandMwh: number; boughtMwh: number; renewableMwh: number; unservedMwh: number;
   offers: ProcurementOfferResult[];
   bill: ProcurementBillLine[];
   tariff: string; tariffs: ProcurementTariffResult[]; demand: ProcurementDemandResult[];
   billTotal: number;
-  equipment: { component: string; name: string; carrier: string; chosen: boolean; size: number | null; unit: string; fixedCost: number; runningCost: number; cost: number; energyMwh: number | null; sameCostAbove?: boolean; sameCostUpTo?: number | null }[];
-  equipmentTotal: number; total: number; averageCost: number | null; notes: string[];
+  equipment: ProcurementEquipmentResult[];
+  equipmentTotal: number; total: number; undiscounted?: number;
+  /** Each modelled year of a run with several; its costs are those of one year, not discounted. */
+  years?: ProcurementYearResult[];
+  averageCost: number | null; notes: string[];
   targets?: ProcurementTargetResult[]; programs?: ProcurementProgramResult[];
   /** Energy used on buses of another carrier, such as heat; the two bills; CO2 where the carriers say it. Runs before them have none. */
   otherDemand?: { carrier: string; mwh: number }[]; gasMwh?: number; gasTariff?: string; bills?: { power: number; gas: number };
@@ -1621,7 +1638,7 @@ export interface ProcurementSiteResult {
   compared?: { today?: ProcurementFigures; plan?: ProcurementFigures; change?: ProcurementFigures; reason: string } | null;
 }
 export interface ProcurementPlanResult {
-  definition: string; sites: ProcurementSiteResult[]; total: number; hours: number; years: number; notes: string[];
+  definition: string; sites: ProcurementSiteResult[]; total: number; undiscounted?: number; hours: number; years: number; notes: string[];
 }
 
 /** The capacity market of a run. MW; prices in currency per MW and year. */

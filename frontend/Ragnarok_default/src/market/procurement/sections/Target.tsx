@@ -3,7 +3,7 @@ import React from 'react';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import type { Primitive } from 'app/types';
-import { busesOf, freeName, ownGenerators, setTarget, SHEETS, SITE_OF, targetFields } from '../logic/tables';
+import { busesOf, freeName, ownGenerators, setTarget, SHEETS, showsYears, SITE_OF, targetFields } from '../logic/tables';
 import { useTable, type TableProps } from '../useTable';
 import { Fields, Header, NameList, SaveBar } from './Parts';
 
@@ -40,7 +40,7 @@ export function TargetSection({ onUpdateRow, ...props }: TargetSectionProps) {
           <SectionTab id="basics" label="Basics">
             <Fields
               row={row} onChange={set}
-              fields={[...targetFields(row), ...(sites.length > 1 || row.site ? [{ ...SITE_OF, blank: sites.length > 1 ? 'needed' : SITE_OF.blank, options: sites.map((s): [string, string] => [s, s]) }] : [])]}
+              fields={[...targetFields(row, showsYears(props.pathwayConfig, draft)), ...(sites.length > 1 || row.site ? [{ ...SITE_OF, blank: sites.length > 1 ? 'needed' : SITE_OF.blank, options: sites.map((s): [string, string] => [s, s]) }] : [])]}
             />
           </SectionTab>
           <SectionTab id="own" label="Own equipment">

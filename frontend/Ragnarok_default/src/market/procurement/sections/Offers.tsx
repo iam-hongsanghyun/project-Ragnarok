@@ -2,9 +2,9 @@
 import React from 'react';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
-import { freeName, offerFields, setOffer, SHEETS, SITE_OF, STRUCTURES } from '../logic/tables';
+import { freeName, offerFields, offerYearFields, setOffer, SHEETS, showsYears, SITE_OF, STRUCTURES, yearsOf } from '../logic/tables';
 import { useTable, type TableProps } from '../useTable';
-import { Fields, Header, NameList, SaveBar, Suggestions } from './Parts';
+import { Fields, Header, ModelledYears, NameList, SaveBar, Suggestions } from './Parts';
 
 export function OffersSection(props: TableProps) {
   const table = useTable('offers', props);
@@ -19,7 +19,7 @@ export function OffersSection(props: TableProps) {
   return (
     <section className="constraints-workspace-section" data-tour="procurement-offers">
       <Header title="Offers">
-        Contracts for power or gas that the buyer could sign, or has signed. The run takes those that make the year cheapest, each between its least and its most power.
+        Contracts for power or gas that the buyer could sign, or has signed. The run takes those that make the run cheapest, each between its least and its most power.
       </Header>
       <NameList
         label="Offer" names={draft.map((r) => r.offer ?? '')} open={open} onOpen={setAt}
@@ -38,6 +38,12 @@ export function OffersSection(props: TableProps) {
           <SectionTab id="volume" label="Volume">
             <Fields row={row} onChange={set} fields={fields.volume} />
           </SectionTab>
+          {showsYears(props.pathwayConfig, draft) && (
+            <SectionTab id="years" label="Years and term">
+              <ModelledYears years={yearsOf(props.pathwayConfig)} />
+              <Fields row={row} onChange={set} fields={offerYearFields(row)} />
+            </SectionTab>
+          )}
         </SectionTabs>
       )}
       <Suggestions model={props.model} series={table.stored?.series ?? []} groups={draft.map((r) => r.choose_one ?? '')} />

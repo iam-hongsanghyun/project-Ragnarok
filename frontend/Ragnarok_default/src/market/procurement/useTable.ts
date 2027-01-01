@@ -1,11 +1,13 @@
 /** A table of the buyer as a draft. Save sends the whole table; the server refuses a wrong value and names a missing one. */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { WorkbookModel } from 'app/types';
+import type { PathwayConfig, WorkbookModel } from 'app/types';
 import { getTables, saveRows, type ProcurementTables } from './api';
 import { cellsOf, draftOf, NAME_OF, SHEETS, type Draft, type TableId } from './logic/tables';
 
 export interface TableProps {
   model: WorkbookModel;
+  /** The investment periods of the project; the columns of years are shown with several. */
+  pathwayConfig?: PathwayConfig;
   /** Push the working model to the session / pull it back: the rows are read from and written to the session workbook. */
   onSessionSync?: () => Promise<void>;
   onSessionReload?: () => Promise<void>;

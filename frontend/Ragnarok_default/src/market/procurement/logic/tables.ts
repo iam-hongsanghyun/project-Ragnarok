@@ -1,4 +1,6 @@
 /** The columns of the procurement tables as the screen groups them. What each means is stated once in backend/market/procurement/tables.py. */
+import type { PathwayConfig } from 'app/types';
+
 export type TableId = 'sites' | 'offers' | 'tariffs' | 'targets' | 'programs';
 export type Cells = Record<string, string | number | boolean | null>;
 export type Draft = Record<string, string>;
@@ -49,7 +51,7 @@ export const TARIFF_GROUP: Field = {
 const PRICE_KEYS = ['price', 'cap_price', 'margin', 'premium'];
 const ONLY_DELIVERED = ['take_share', 'excess_share', 'delivery_charge'];
 /** What a certificate, which is no power, does not use. */
-const NO_CERTIFICATE = ['structure', 'energy', 'renewable', 'choose_one', 'cap_price', 'margin', 'premium', 'min_mw', 'max_mw', 'lot_mw', 'profile', ...ONLY_DELIVERED, 'fixed_cost'];
+const NO_CERTIFICATE = ['structure', 'energy', 'renewable', 'choose_one', 'cap_price', 'margin', 'premium', 'min_mw', 'max_mw', 'lot_mw', 'profile', ...ONLY_DELIVERED, 'fixed_cost', 'start_to'];
 
 export function offerFields(row: Draft): { basics: Field[]; price: Field[]; volume: Field[] } {
   const delivered = row.kind !== 'settled';
@@ -98,13 +100,45 @@ export function offerFields(row: Draft): { basics: Field[]; price: Field[]; volu
 export function setOffer(row: Draft, key: string, value: string): Draft {
   const next = { ...row, [key]: value };
   const clear = key === 'structure' ? PRICE_KEYS.filter((k) => !(PRICES[value] ?? []).some((f) => f.key === k))
-    
     : key === 'kind' && value === 'settled' ? ONLY_DELIVERED
       : key === 'kind' && value === 'certificate' ? NO_CERTIFICATE
-        : key === 'kind' ? ['max_mwh'] : key === 'energy' && value === 'gas' ? ['renewable'] : [];
+        : key === 'kind' ? ['max_mwh'] : key === 'energy' && value === 'gas' ? ['renewable'] : key === 'signed' && value ? ['start_to'] : [];
   for (const k of clear) delete next[k];
   return next;
 }
+
+/** The modelled years of the project; none when it has one year. */
+export function yearsOf(config: PathwayConfig | undefined): number[] {
+  return config?.enabled ? config.periods.map((p) => p.period).filter((p) => Number.isFinite(p)) : [];
+}
+const YEAR_COLUMNS = ['start_from', 'start_to', 'term_years', 'indexation', 'from_year', 'to_year', 'change', 'price_year', 'year'];
+/** Whether the columns of years are shown: the project has several years, or a row holds a value in one of them already. */
+export const showsYears = (config: PathwayConfig | undefined, rows: readonly Draft[]): boolean =>
+  yearsOf(config).length > 1 || rows.some((r) => YEAR_COLUMNS.some((k) => (r[k] ?? '').trim() !== ''));
+/** Year and term of an offer. */
+export const offerYearFields = (row: Draft): Field[] => {
+  const signed = Boolean(row.signed);
+  const begins = !signed && row.kind !== 'certificate';
+  return [
+    {
+      key: 'start_from', label: signed ? 'Year in which it began' : begins ? 'First year in which it can begin' : 'Year in which it begins', blank: 'the first year of the run',
+      hint: signed ? 'It may lie before the run.' : undefined,
+    },
+    ...(begins ? [{ key: 'start_to', label: 'Last year in which it can begin', blank: 'the same year', hint: 'The run picks one of its modelled years from the first to the last, and signs the offer once.' }] : []),
+    { key: 'term_years', label: 'Term (years)', blank: 'no end', hint: 'From the year in which it begins. A term that ends inside an investment period counts to the end of the period.' },
+    { key: 'indexation', label: 'Change of its prices each year (0.02 = 2 %)', blank: '0', hint: 'Price, cap, margin and premium change with it. Below 0 they fall.' },
+    ...(row.indexation ? [{ key: 'price_year', label: 'Year the prices are entered for', blank: signed && !row.start_from ? 'needed' : 'the year in which it begins', hint: 'The change counts from this year on.' }] : []),
+  ];
+};
+/** The years of a tariff line. */
+export const LINE_YEARS: Field[] = [
+  { key: 'from_year', label: 'From year', blank: 'the beginning' },
+  { key: 'to_year', label: 'To year', blank: 'no end' },
+  { key: 'change', label: 'Change each year (0.02 = 2 %)', blank: '0' },
+  { key: 'price_year', label: 'Year the price is entered for', blank: 'From year', hint: 'The change counts from this year on. It is needed for a line with a change and no first year.' },
+];
+/** [2030, 2034] -> "2030-2034"; an open end is said. */
+export const yearsText = ([from, to]: readonly (number | null)[]): string => (from === null && to === null ? 'all' : from === null ? `to ${to}` : to === null ? `from ${from}` : from === to ? `${from}` : `${from}-${to}`);
 
 export const SITE_FIELDS: { place: Field[]; market: Field[]; gas: Field[] } = {
   place: [{ key: 'buses', label: 'Buses, the first has the meter', blank: 'needed', suggest: 'bus', hint: 'Several are separated by a comma. What stands on them is the site.' }],
@@ -135,7 +169,7 @@ export const TIER_COLUMNS: Field[] = [
   { key: 'to_mwh', label: 'To (MWh/month)', blank: 'no end', hint: 'Where it ends. Blank for the last tier.' },
 ];
 const BASES: [string, string][] = [
-  ['month', 'Highest power of each month'], ['last_months', 'Highest power of the month, and a share of the months before'], ['contracted', 'One contracted power for the whole run'],
+  ['month', 'Highest power of each month'], ['last_months', 'Highest power of the month, and a share of the months before'], ['contracted', 'One contracted power for the whole year'],
 ];
 const LOOK_BACK: Field[] = [
   { key: 'look_back_months', label: 'Months before that count', blank: 'needed' },
@@ -176,14 +210,15 @@ export const FIXED_COLUMNS: Field[] = [
 
 const COUNTS: [string, string][] = [['offers', 'Renewable offers'], ['own', 'Own renewable equipment'], ['certificates', 'Certificates'], ['sold', 'Renewable output that is sold']];
 /** The fields of a target: what can count depends on the matching. */
-export const targetFields = (row: Draft): Field[] => [
+export const targetFields = (row: Draft, years = false): Field[] => [
   { key: 'target', label: 'Name', blank: 'needed' },
   { key: 'share', label: 'Renewable share of all power the site uses (0 to 1)', blank: 'needed' },
-  { key: 'matching', label: 'Matched', blank: 'needed', options: [['year', 'Over the year'], ['month', 'In each month'], ['hour', 'In each hour']], hint: 'Over the year means over the hours of the run. In each hour, only renewable energy of the same hour counts.' },
+  { key: 'matching', label: 'Matched', blank: 'needed', options: [['year', 'Over the year'], ['month', 'In each month'], ['hour', 'In each hour']], hint: 'Over the year means over the hours that the run models of it. In each hour, only renewable energy of the same hour counts.' },
   {
     key: 'counts', label: 'What counts', many: true, options: row.matching === 'hour' ? COUNTS.slice(0, 2) : COUNTS, blank: row.matching === 'hour' ? 'None chosen: offers and own equipment.' : 'None chosen: offers, own equipment and certificates.',
     hint: row.matching === 'hour' ? undefined : 'Choose sold output only if the site keeps the certificates of what it sells.',
   },
+  ...(years ? [{ key: 'year', label: 'Year in which it holds', blank: 'every year', hint: 'For a share that rises, enter one target for each year.' }] : []),
   { key: 'shortfall_price', label: 'Price of missing energy (currency/MWh)', blank: 'the target must be met', hint: 'With a price, the run may miss the target and pay for it.' },
 ];
 /** A changed cell of a target. By hour, certificates and sold output do not count. */
@@ -212,7 +247,7 @@ export const programFields = (row: Draft): { basics: Field[]; payment: Field[]; 
     { key: 'days', label: 'Days', blank: 'all', hint: 'Such as mon-fri.' },
     { key: 'hours', label: 'Hours', blank: 'all', hint: 'By their start: 17-20 is 17:00 to 21:00.' },
     { key: 'calls', label: 'Calls', blank: 'none: the power is only kept ready', suggest: 'series', hint: 'A series of the page Site: for each hour, the share of the promised power that is called (0 to 1). The run knows it from the start. Without it nothing is delivered.' },
-    { key: 'most_calls', label: 'Most calls in the run', blank: 'no limit', hint: 'After them nothing has to be kept ready.' },
+    { key: 'most_calls', label: 'Most calls in a year', blank: 'no limit', hint: 'After them nothing has to be kept ready.' },
     { key: 'rest_hours', label: 'Hours without a call after a call', blank: '0' },
   ],
 });
@@ -266,7 +301,7 @@ export const monthsText = (months: readonly number[]) => spans(months, MONTHS, 1
 export const daysText = (days: readonly number[]) => spans(days, DAYS, 0);
 
 export const SUPPLY = ['generators', 'storage_units', 'stores', 'links', 'loads'] as const;
-export interface Standing { sheet: string; name: string; carrier: string; bus: string; size: string }
+export interface Standing { sheet: string; name: string; carrier: string; bus: string; size: string; years: string }
 /** What stands on the buses of a site. A battery of a store and two links stands on a bus of its own, found through its links. */
 export function standingOn(model: Record<string, readonly object[] | undefined>, buses: readonly string[]): Standing[] {
   const text = (v: unknown) => (v === null || v === undefined ? '' : String(v));
@@ -283,7 +318,8 @@ export function standingOn(model: Record<string, readonly object[] | undefined>,
     if (on.length === 0) return [];
     const [key, unit] = sheet === 'stores' ? ['e_nom', 'MWh'] : sheet === 'loads' ? ['p_set', 'MW'] : ['p_nom', 'MW'];
     const chosen = ['true', '1', 'yes'].includes(text(r[`${key}_extendable`]).toLowerCase());
-    return [{ sheet, name: text(r.name), carrier: text(r.carrier), bus: on.join(', '), size: chosen ? `chosen by the run${text(r[`${key}_max`]) ? `, at most ${text(r[`${key}_max`])} ${unit}` : ''}` : text(r[key]) ? `${text(r[key])} ${unit}` : '' }];
+    const years = [text(r.build_year) && `from ${text(r.build_year)}`, text(r.lifetime) && text(r.lifetime) !== 'inf' && `for ${text(r.lifetime)} years`].filter(Boolean).join(' ') || 'always';
+    return [{ sheet, years, name: text(r.name), carrier: text(r.carrier), bus: on.join(', '), size: chosen ? `chosen by the run${text(r[`${key}_max`]) ? `, at most ${text(r[`${key}_max`])} ${unit}` : ''}` : text(r[key]) ? `${text(r[key])} ${unit}` : '' }];
   }));
 }
 

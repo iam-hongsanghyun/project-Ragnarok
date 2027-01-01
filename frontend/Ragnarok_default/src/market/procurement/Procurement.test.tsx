@@ -1,10 +1,10 @@
 /** The pages of procurement: what each field group shows, what is sent, and the result card. One offer, one tariff, no solve. */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
-import type { ProcurementPlanResult, WorkbookModel } from 'app/types';
+import type { PathwayConfig, ProcurementPlanResult, WorkbookModel } from 'app/types';
 import { button, click, mount, setValue, stubFetch, type Mounted } from 'app/testing/dom';
 import { takenText } from './cards/ProcurementCard';
-import { cellsOf, daysText, demandFields, monthsText, numbersIn, offerFields, programFields, setDemand, setOffer, setProgram, setTarget, standingOn, targetFields } from './logic/tables';
+import { cellsOf, daysText, demandFields, monthsText, numbersIn, offerFields, offerYearFields, programFields, setDemand, setOffer, setProgram, setTarget, showsYears, standingOn, targetFields } from './logic/tables';
 import { EquipmentSection } from './sections/Equipment';
 import { OffersSection } from './sections/Offers';
 import { newHeatOf } from './sections/Heat';
@@ -215,6 +215,62 @@ describe('the pages', () => {
     expect(newHeatOf('S', 'gas', 'flat', { mw: '10', boiler_efficiency: '0.9' })).toEqual({ site: 'S', use: 'gas', mw: 10, boiler_efficiency: 0.9 });
     expect(newHeatOf('S', 'heat', 'yearly', { yearly_mwh: '100', shape: 'day' })).toEqual({ site: 'S', use: 'heat', yearly_mwh: 100, shape: 'day' });
     expect(() => newHeatOf('S', 'gas', 'flat', { mw: '10' })).toThrow('Efficiency of the boiler');
+  });
+
+  it('Years: a sub-tab of Offers and Tariffs that a project with one year does not show', async () => {
+    const calls = stubFetch(() => ({ json: EMPTY }));
+    const several = { enabled: true, planningMode: 'pathway', snapshotMappingMode: 'repeat_all_snapshots', selectedPeriod: null, periods: [2030, 2035].map((period) => ({ period, objectiveWeight: 5, yearsWeight: 5 })) } as unknown as PathwayConfig;
+    const sheets = { RAGNAROK_BuyOffers: [{ offer: 'A', kind: 'delivered', structure: 'fixed', price: 40, max_mw: 5 }], RAGNAROK_BuyTariffs: [{ tariff: 'T', part: 'energy', price: 50 }, { tariff: 'T', part: 'fixed', price: 9 }] };
+    expect([showsYears({ ...several, enabled: false }, [{ offer: 'A' }]), showsYears(undefined, [{ offer: 'A', term_years: '5' }]), showsYears(several, [])]).toEqual([false, true, true]);
+    expect(keys(offerYearFields({ signed: 'yes', indexation: '0.02' }))).toEqual(['start_from', 'term_years', 'indexation', 'price_year']);
+    expect(setOffer({ offer: 'A', start_to: '2035' }, 'signed', 'yes')).toEqual({ offer: 'A', signed: 'yes' });
+    expect(keys(targetFields({}, true))).toContain('year');
+    mounted = await mount(<OffersSection model={model(sheets)} />);
+    expect(field('Term (years)')).toBeNull();
+    await mounted.unmount();
+    mounted = await mount(<OffersSection model={model(sheets)} pathwayConfig={several} />);
+    expect(mounted.container.textContent).toContain('The run models the years 2030, 2035');
+    await setValue(field('Last year in which it can begin'), '2035');
+    await setValue(field('Term (years)'), '10');
+    await click(button(mounted.container, 'Save'));
+    expect(calls.find((c) => c.url.endsWith('/rows'))!.body.rows).toEqual([{ offer: 'A', kind: 'delivered', structure: 'fixed', price: 40, max_mw: 5, start_to: 2035, term_years: 10 }]);
+    await mounted.unmount();
+    mounted = await mount(<TariffsSection model={model(sheets)} pathwayConfig={several} />);
+    await setValue(field('To year, energy 1'), '2034');
+    await setValue(field('Change each year (0.02 = 2 %), fixed 1'), '0.02');
+    await click(button(mounted.container, 'Save'));
+    expect(calls.filter((c) => c.url.endsWith('/rows')).pop()!.body.rows).toEqual([{ tariff: 'T', part: 'energy', price: 50, to_year: 2034 }, { tariff: 'T', part: 'fixed', price: 9, change: 0.02 }]);
+    await mounted.unmount();
+    mounted = await mount(<ByHour days={[{ months: [1], days: [0], hours: Array(24).fill(5), lines: Array(24).fill(1), years: [2030, null] }]} />);
+    expect(mounted.container.querySelector('tbody td')?.textContent).toBe('from 2030');
+  });
+
+  it('Result of several years: what holds in each, and the total as present value and undiscounted', async () => {
+    const offer = (mw: number, cost: number) => ({
+      offer: 'A', seller: '', kind: 'delivered', structure: 'fixed', signed: false, renewable: false, mw, maxMw: 5, energyMwh: 0, resoldMwh: 0, unusedMwh: 0, settlement: 0, cost,
+      takenAt: null, takenAtColumn: 'price', takenAtReason: 'It is taken.', start: 2030, end: 2034, countedFrom: 2030, countedTo: 2034, inForce: mw > 0,
+    });
+    const line = (name: string, cost: number) => ({ source: name === 'A' ? 'offer' : 'tariff', name, line: 'energy', quantity: 1, unit: 'MWh', cost });
+    const battery = (size: number) => ({ component: 'StorageUnit', name: 'B', carrier: 'battery', chosen: true, size, unit: 'MW', fixedCost: 0, runningCost: 0, cost: 0, energyMwh: 0, standsFrom: 2035, standsTo: 2039 });
+    const year = (of: number, mw: number, name: string, cost: number, size: number) => ({
+      year: of, to: of + 4, weight: 4, stands: 5, offers: [offer(mw, cost)], bill: [line(name, cost)], billTotal: cost, equipment: [battery(size)], equipmentTotal: 0, total: cost, targets: [],
+    });
+    const data: ProcurementPlanResult = {
+      definition: '', total: 1200, undiscounted: 1500, hours: 2, years: 1, notes: [],
+      sites: [{
+        site: 'Plant', meter: 'm', demandMwh: 2, boughtMwh: 2, renewableMwh: 0, unservedMwh: 0, offers: [offer(5, 400)], bill: [line('A', 400), line('T', 800)], billTotal: 1200, tariff: 'T', tariffs: [], demand: [],
+        equipment: [battery(2)], equipmentTotal: 0, total: 1200, undiscounted: 1500, averageCost: null, notes: [], years: [year(2030, 5, 'A', 100, 0), year(2035, 0, 'T', 200, 2)],
+      }],
+    };
+    mounted = await mount(<ResultSection procurementResult={data} procurementConfig={{ enabled: true }} currencySymbol="$" onNavigate={() => undefined} />);
+    const text = (table: string) => Array.from(mounted!.container.querySelectorAll(`[data-table="${table}"] tr`)).map((r) => Array.from(r.children).map((c) => c.textContent).join('|'));
+    expect(text('years')).toEqual([
+      'Costs of one year, not discounted ($)|2030-2034|2035-2039', 'Contracts in force', 'A|5 MW|-', 'Own equipment that stands', 'B|-|2 MW', 'Costs', 'A, energy|100|-', 'T, energy|-|200', 'Bill|100|200', 'Own equipment|0|0',
+      'Total of the year|100|200', 'Counts in the present value with|4|4',
+    ]);
+    expect(text('total')).toEqual(expect.arrayContaining(['Total, present value|1,200 $', 'Total of all years, not discounted|1,500 $']));
+    expect(text('plan')[1]).toContain('fixed|2030-2034|5 of 5');
+    expect(text('equipment')[1]).toContain('2035-2039');
   });
 
   it('Result: the plan, the bill and the price at which an offer would be taken', async () => {

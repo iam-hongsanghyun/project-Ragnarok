@@ -3,7 +3,7 @@
  * equipment and the total. Every figure is the server's (`result.procurement`).
  */
 import React from 'react';
-import type { ProcurementBillLine, ProcurementOfferResult, ProcurementFigures, ProcurementPlanResult, ProcurementProgramResult, ProcurementSiteResult, ProcurementTargetResult } from 'app/types';
+import type { ProcurementBillLine, ProcurementOfferResult, ProcurementFigures, ProcurementPlanResult, ProcurementProgramResult, ProcurementSiteResult, ProcurementTargetResult, ProcurementYearResult } from 'app/types';
 
 const num = (v: number | null): string => (v === null ? '-' : v.toLocaleString(undefined, { maximumSignificantDigits: 7 }));
 const PRICE_NAME: Record<string, string> = { price: 'price', margin: 'margin', premium: 'premium' };
@@ -85,10 +85,10 @@ function Demand({ site: s, money }: { site: ProcurementSiteResult; money: string
 const percent = (v: number | null): string => (v === null ? '-' : `${(v * 100).toLocaleString(undefined, { maximumFractionDigits: 2 })} %`);
 const MATCHED: Record<string, string> = { year: 'over the year', month: 'in each month', hour: 'in each hour' };
 
-function Target({ target: t, money }: { target: ProcurementTargetResult; money: string }) {
+function Target({ target: t, money, year }: { target: ProcurementTargetResult; money: string; year: boolean }) {
   return (
     <>
-      <h4>Renewable target: {t.target}</h4>
+      <h4>Renewable target: {t.target}{year ? `, ${t.year}` : ''}</h4>
       <div className="rows-scroll">
         <table className="sg-table" data-table="target">
           <tbody>
@@ -124,27 +124,28 @@ function Target({ target: t, money }: { target: ProcurementTargetResult; money: 
   );
 }
 
-function Programs({ programs, money }: { programs: ProcurementProgramResult[]; money: string }) {
+function Programs({ programs, money, year }: { programs: ProcurementProgramResult[]; money: string; year: boolean }) {
+  const said = Array.from(new Set(programs.map((p) => `${p.program}: ${p.how}`)));
   return (
     <>
       <h4>Programs</h4>
       <div className="rows-scroll">
         <table className="sg-table" data-table="programs">
           <thead><tr>
-            <th>Program</th><th className="sg-table__num">Promised (MW)</th><th className="sg-table__num">For readiness ({money})</th><th className="sg-table__num">Delivered (MWh)</th><th className="sg-table__num">For delivery ({money})</th>
+            <th>Program</th>{year && <th>Year</th>}<th className="sg-table__num">Promised (MW)</th><th className="sg-table__num">For readiness ({money})</th><th className="sg-table__num">Delivered (MWh)</th><th className="sg-table__num">For delivery ({money})</th>
             <th className="sg-table__num">Missed (MWh)</th><th className="sg-table__num">Penalty ({money})</th><th className="sg-table__num">Income ({money})</th><th>From</th>
           </tr></thead>
           <tbody>
             {programs.map((p) => (
-              <tr key={p.program}>
-                <td>{p.program}</td><td className="sg-table__num">{num(p.mw)}</td><td className="sg-table__num">{num(p.availablePayment)}</td><td className="sg-table__num">{num(p.deliveredMwh)}</td><td className="sg-table__num">{num(p.deliveredPayment)}</td>
+              <tr key={`${p.program}/${p.year}`}>
+                <td>{p.program}</td>{year && <td>{p.year}</td>}<td className="sg-table__num">{num(p.mw)}</td><td className="sg-table__num">{num(p.availablePayment)}</td><td className="sg-table__num">{num(p.deliveredMwh)}</td><td className="sg-table__num">{num(p.deliveredPayment)}</td>
                 <td className="sg-table__num">{num(p.missedMwh)}</td><td className="sg-table__num">{num(p.penalty)}</td><td className="sg-table__num">{num(p.income)}</td><td>{p.equipment.map((e) => e.name).join(', ') || '-'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {programs.map((p) => <p key={p.program} className="result-table-card__note" role="note">{p.program}: {p.how}</p>)}
+      {said.map((text) => <p key={text} className="result-table-card__note" role="note">{text}</p>)}
     </>
   );
 }
@@ -175,18 +176,64 @@ function Compared({ site: s, money }: { site: ProcurementSiteResult; money: stri
   );
 }
 
+const spanOf = (from: number | null | undefined, to: number | null | undefined): string => (from === null || from === undefined ? '-' : to === null || to === undefined ? `from ${from}` : to === from ? `${from}` : `${from}-${to}`);
+
+/** What holds and what it costs in each modelled year, side by side. */
+function Years({ years, money }: { years: ProcurementYearResult[]; money: string }) {
+  const cells = (of: (y: ProcurementYearResult) => string) => years.map((y) => <td key={y.year} className="sg-table__num">{of(y)}</td>);
+  const names = <T,>(rows: (y: ProcurementYearResult) => T[], name: (row: T) => string) => Array.from(new Set(years.flatMap((y) => rows(y).map(name))));
+  const lineOf = (b: ProcurementBillLine) => `${b.source === 'export' ? 'Sold surplus' : b.name}, ${b.line}${b.note ? ` (${b.note})` : ''}`;
+  const head = (text: string) => <tr><td colSpan={years.length + 1}><strong>{text}</strong></td></tr>;
+  const cost = (y: ProcurementYearResult, name: string) => { const mine = y.bill.filter((b) => lineOf(b) === name); return mine.length ? num(mine.reduce((sum, b) => sum + b.cost, 0)) : '-'; };
+  const size = (y: ProcurementYearResult, name: string) => { const e = y.equipment.find((x) => x.name === name); return e?.size ? `${num(e.size)} ${e.unit}` : '-'; };
+  const offers = names((y) => y.offers.filter((o) => o.mw > 0 || (o.certificatesMwh ?? 0) > 0), (o) => o.offer);
+  const signed = (y: ProcurementYearResult, name: string) => {
+    const o = y.offers.find((x) => x.offer === name);
+    return !o || !o.inForce ? '-' : o.kind === 'certificate' ? `${num(o.certificatesMwh ?? 0)} MWh` : `${num(o.mw)} MW`;
+  };
+  const targets = names((y) => y.targets, (t) => t.target);
+  return (
+    <>
+      <h4>By year</h4>
+      <div className="rows-scroll">
+        <table className="sg-table" data-table="years">
+          <thead><tr><th>Costs of one year, not discounted ({money})</th>{years.map((y) => <th key={y.year} className="sg-table__num">{spanOf(y.year, y.to)}</th>)}</tr></thead>
+          <tbody>
+            {offers.length > 0 && head('Contracts in force')}
+            {offers.map((n) => <tr key={`o/${n}`}><td>{n}</td>{cells((y) => signed(y, n))}</tr>)}
+            {names((y) => y.equipment, (e) => e.name).length > 0 && head('Own equipment that stands')}
+            {names((y) => y.equipment, (e) => e.name).map((n) => <tr key={`e/${n}`}><td>{n}</td>{cells((y) => size(y, n))}</tr>)}
+            {head('Costs')}
+            {names((y) => y.bill, lineOf).map((n) => <tr key={`b/${n}`}><td>{n}</td>{cells((y) => cost(y, n))}</tr>)}
+            <tr><td>Bill</td>{cells((y) => num(y.billTotal))}</tr>
+            <tr><td>Own equipment</td>{cells((y) => num(y.equipmentTotal))}</tr>
+            <tr><td><strong>Total of the year</strong></td>{cells((y) => num(y.total))}</tr>
+            <tr><td>Counts in the present value with</td>{cells((y) => num(y.weight))}</tr>
+            {targets.length > 0 && head('Renewable share reached')}
+            {targets.map((n) => <tr key={`t/${n}`}><td>{n}</td>{cells((y) => { const t = y.targets.find((x) => x.target === n); return t ? `${percent(t.reached)} of ${percent(t.share)}` : '-'; })}</tr>)}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
 function Site({ site: s, money, one }: { site: ProcurementSiteResult; money: string; one: boolean }) {
   const gas = (s.gasMwh ?? 0) > 0 || Boolean(s.compared);
+  const several = (s.years ?? []).length > 1;
+  const dated = s.offers.some((o) => typeof o.start === 'number');
+  const sum = several ? ', present value' : '';
   return (
     <div data-procurement-site={s.site}>
       {!one && <h4>{s.site}</h4>}
       <div className="rows-scroll">
         <table className="sg-table" data-table="total">
           <tbody>
-            <tr><td>Bill</td><td className="sg-table__num">{num(s.billTotal)} {money}</td></tr>
+            <tr><td>Bill{sum}</td><td className="sg-table__num">{num(s.billTotal)} {money}</td></tr>
             {gas && s.bills && <tr><td>of it gas</td><td className="sg-table__num">{num(s.bills.gas)} {money}</td></tr>}
-            <tr><td>Own equipment</td><td className="sg-table__num">{num(s.equipmentTotal)} {money}</td></tr>
-            <tr><td><strong>Total</strong></td><td className="sg-table__num"><strong>{num(s.total)} {money}</strong></td></tr>
+            <tr><td>Own equipment{sum}</td><td className="sg-table__num">{num(s.equipmentTotal)} {money}</td></tr>
+            <tr><td><strong>Total{sum}</strong></td><td className="sg-table__num"><strong>{num(s.total)} {money}</strong></td></tr>
+            {several && <tr><td>Total of all years, not discounted</td><td className="sg-table__num">{num(s.undiscounted ?? null)} {money}</td></tr>}
             {s.averageCost !== null && <tr><td>Cost per MWh used</td><td className="sg-table__num">{num(s.averageCost)} {money}/MWh</td></tr>}
             <tr><td>{gas ? 'Power used' : 'Energy used'}</td><td className="sg-table__num">{num(s.demandMwh)} MWh</td></tr>
             {(s.otherDemand ?? []).map((d) => <tr key={d.carrier}><td>Used, {d.carrier}</td><td className="sg-table__num">{num(d.mwh)} MWh</td></tr>)}
@@ -196,16 +243,17 @@ function Site({ site: s, money, one }: { site: ProcurementSiteResult; money: str
           </tbody>
         </table>
       </div>
+      {several && <Years years={s.years!} money={money} />}
       {s.offers.length > 0 && (
         <>
-          <h4>Purchase plan</h4>
+          <h4>Purchase plan{several ? ', all years' : ''}</h4>
           <div className="rows-scroll">
             <table className="sg-table" data-table="plan">
-              <thead><tr><th>Offer</th><th>Seller</th><th>Structure</th><th className="sg-table__num">Signed (MW)</th><th className="sg-table__num">Energy (MWh)</th><th className="sg-table__num">Cost ({money})</th><th>Taken</th></tr></thead>
+              <thead><tr><th>Offer</th><th>Seller</th><th>Structure</th>{dated && <th>Years</th>}<th className="sg-table__num">Signed (MW)</th><th className="sg-table__num">Energy (MWh)</th><th className="sg-table__num">Cost ({money})</th><th>Taken</th></tr></thead>
               <tbody>
                 {s.offers.map((o) => (
                   <tr key={o.offer}>
-                    <td>{o.offer}</td><td>{o.seller}</td><td>{o.kind === 'certificate' ? 'certificate' : o.structure}{o.kind === 'settled' ? ', settled' : ''}{o.energy === 'gas' ? ', gas' : ''}</td>
+                    <td>{o.offer}</td><td>{o.seller}</td><td>{o.kind === 'certificate' ? 'certificate' : o.structure}{o.kind === 'settled' ? ', settled' : ''}{o.energy === 'gas' ? ', gas' : ''}</td>{dated && <td>{o.mw > 0 || (o.certificatesMwh ?? 0) > 0 ? spanOf(o.start, o.end) : '-'}</td>}
                     <td className="sg-table__num">{o.kind === 'certificate' ? '-' : `${num(o.mw)} of ${num(o.maxMw)}`}</td>
                     <td className="sg-table__num">{o.kind === 'settled' ? '-' : num(o.kind === 'certificate' ? o.certificatesMwh ?? 0 : o.energyMwh)}</td>
                     <td className="sg-table__num">{num(o.cost)}</td><td>{takenText(o)}</td>
@@ -218,28 +266,28 @@ function Site({ site: s, money, one }: { site: ProcurementSiteResult; money: str
       )}
       {s.bill.length > 0 && (
         <>
-          <h4>Bill</h4>
+          <h4>Bill{several ? ', all years' : ''}</h4>
           <Bill lines={s.bill} total={s.billTotal} money={money} id="bill" />
         </>
       )}
       {s.compared && <Compared site={s} money={money} />}
-      {(s.targets ?? []).map((t) => <Target key={t.target} target={t} money={money} />)}
-      {(s.programs ?? []).length > 0 && <Programs programs={s.programs!} money={money} />}
+      {(s.targets ?? []).map((t) => <Target key={`${t.target}/${t.year}`} target={t} money={money} year={several} />)}
+      {(s.programs ?? []).length > 0 && <Programs programs={s.programs!} money={money} year={several} />}
       {(s.demand ?? []).length > 0 && <Demand site={s} money={money} />}
       {(s.tariffs ?? []).some((t) => !t.chosen) && <Tariffs site={s} money={money} />}
       {s.equipment.length > 0 && (
         <>
-          <h4>Own equipment</h4>
+          <h4>Own equipment{several ? ', all years' : ''}</h4>
           <div className="rows-scroll">
             <table className="sg-table" data-table="equipment">
               <thead><tr>
-                <th>Name</th><th>Carrier</th><th className="sg-table__num">Size</th><th>Size from</th><th className="sg-table__num">Energy (MWh)</th>
+                <th>Name</th><th>Carrier</th><th className="sg-table__num">Size</th><th>Size from</th>{several && <th>Stands</th>}<th className="sg-table__num">Energy (MWh)</th>
                 <th className="sg-table__num">Fixed cost ({money})</th><th className="sg-table__num">Running cost ({money})</th>
               </tr></thead>
               <tbody>
                 {s.equipment.map((e) => (
                   <tr key={`${e.component}/${e.name}`}>
-                    <td>{e.name}</td><td>{e.carrier}</td><td className="sg-table__num">{e.size === null ? '-' : `${num(e.size)} ${e.unit}`}</td><td>{e.chosen ? 'the run' : 'the model'}{e.sameCostAbove ? `, the least; ${e.sameCostUpTo ? `up to ${num(e.sameCostUpTo)} ${e.unit}` : 'a larger one'} costs the same` : ''}</td>
+                    <td>{e.name}</td><td>{e.carrier}</td><td className="sg-table__num">{e.size === null ? '-' : `${num(e.size)} ${e.unit}`}</td><td>{e.chosen ? 'the run' : 'the model'}{e.sameCostAbove ? `, the least; ${e.sameCostUpTo ? `up to ${num(e.sameCostUpTo)} ${e.unit}` : 'a larger one'} costs the same` : ''}</td>{several && <td>{spanOf(e.standsFrom, e.standsTo)}</td>}
                     <td className="sg-table__num">{num(e.energyMwh)}</td><td className="sg-table__num">{num(e.fixedCost)}</td><td className="sg-table__num">{num(e.runningCost)}</td>
                   </tr>
                 ))}

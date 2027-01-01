@@ -1,11 +1,11 @@
 /** DER: what stands at the site, and the builders of the app opened on its bus. Nothing is edited here. */
 import React, { useState } from 'react';
-import type { SheetName, WorkbookModel } from 'app/types';
+import type { PathwayConfig, SheetName, WorkbookModel } from 'app/types';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import { ConversionPicker } from 'model/build/ConversionPicker';
-import { busesOf, SHEETS, standingOn } from '../logic/tables';
+import { busesOf, SHEETS, standingOn, yearsOf } from '../logic/tables';
 import { Header } from './Parts';
 
 export interface EquipmentSectionProps {
@@ -17,12 +17,14 @@ export interface EquipmentSectionProps {
   onBuildOnBus: (tab: string, bus: string) => void;
   onApplyConversion: (fragment: WorkbookFragment, label: string) => void;
   discountRate: number | null;
+  pathwayConfig?: PathwayConfig;
 }
 
 /** What makes heat from power or gas. */
 const HEAT_MAKERS = ['heat_pump', 'resistive_heater', 'chp'];
 
-export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus, onApplyConversion, discountRate }: EquipmentSectionProps) {
+export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus, onApplyConversion, discountRate, pathwayConfig }: EquipmentSectionProps) {
+  const several = yearsOf(pathwayConfig).length > 1;
   const sites = (model[SHEETS.sites] ?? []).map((r) => ({ site: String(r.site ?? ''), buses: busesOf(r), gas: String(r.gas_bus ?? '') })).filter((s) => s.buses.length > 0);
   const [at, setAt] = usePersistedState<number>('ui:procurement:equipment', 0);
   const site = sites[Math.min(at, sites.length - 1)];
@@ -53,10 +55,15 @@ export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus, 
         <>
           {standing.length > 0 ? (
             <table className="sg-table" data-table="procurement-equipment">
-              <thead><tr><th>Name</th><th>Sheet</th><th>Carrier</th><th>Bus</th><th>Size</th></tr></thead>
-              <tbody>{standing.map((r) => <tr key={`${r.sheet}/${r.name}`}><td>{r.name}</td><td>{r.sheet}</td><td>{r.carrier}</td><td>{r.bus}</td><td>{r.size}</td></tr>)}</tbody>
+              <thead><tr><th>Name</th><th>Sheet</th><th>Carrier</th><th>Bus</th><th>Size</th>{several && <th>Stands</th>}</tr></thead>
+              <tbody>{standing.map((r) => <tr key={`${r.sheet}/${r.name}`}><td>{r.name}</td><td>{r.sheet}</td><td>{r.carrier}</td><td>{r.bus}</td><td>{r.size}</td>{several && <td>{r.sheet === 'loads' ? '' : r.years}</td>}</tr>)}</tbody>
             </table>
           ) : <p className="sg-setting-hint">Nothing stands at the site yet.</p>}
+          {several && (
+            <p className="sg-setting-hint">
+              In several years, build_year is the year in which equipment is built and lifetime how long it stands. To let the run choose when to build, enter one row for each year, with the cost of that year. Blank: it stands in every year.
+            </p>
+          )}
           <SectionTabs id="procurementEquipment" label={`Add at ${site.site}`}>
           <SectionTab id="power" label="Power">
           <h4>Add on bus {meter}</h4>
