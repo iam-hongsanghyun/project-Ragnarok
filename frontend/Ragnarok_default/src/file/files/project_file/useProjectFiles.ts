@@ -4,12 +4,11 @@ import { flushAppState } from 'app/project_settings/logic/appState';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { AppSettings } from 'app/project_settings/logic/types';
-import type { DeriveReport } from 'tools/master/api';
+import type { Offered } from 'app/register/register';
 import type { ShownRun } from 'app/runs/useShownRun';
-import type { RunSubmit } from 'run/queue/useRunSubmit';
 import type { RunControls } from 'app/run_settings/useRunControls';
 import type { Scenarios } from 'app/run_settings/useScenarios';
-import type { OpenRun } from 'results/results/history/useOpenRun';
+import type { OpenRun, RunSubmit } from 'app/register/taken';
 import type { StoredRuns } from 'app/runs/useStoredRuns';
 import { API_BASE } from 'app/constants';
 import { ProjectLoadResponse, RunResults, WorkspaceTab } from 'app/types';
@@ -18,6 +17,8 @@ import { createEmptyWorkbook, normalizeInputDatesToIso } from 'app/workbook/work
 import { useToast } from 'app/components/Toast';
 import { loadExample } from './api';
 import { projectBaseName } from './files';
+
+type DeriveReport = Parameters<React.ComponentProps<Offered<'master.MasterModelDialog'>>['onDerived']>[0];
 
 /** Whole projects: import, export, the bundled examples, an empty start, and a model derived from the master. */
 export function useProjectFiles({

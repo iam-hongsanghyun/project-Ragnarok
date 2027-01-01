@@ -25,13 +25,15 @@ import {
   WorkbookModel,
 } from 'app/types';
 import { ModelIssue } from 'app/validation/issue';
-import { ValidationPane } from 'model/check/ValidationPane';
 import { AnalyticsPane, EmptyAnalytics } from './dashboard/AnalyticsPane';
 import { ComparisonPane } from './comparison/ComparisonPane';
 import { AnalyticsSubnav } from './AnalyticsSubnav';
 import { solvedText } from 'app/utils/solved';
 import { LogPane } from 'app/server/LogPane';
 import { ViewPaneHeader } from 'app/components/primitives';
+import { use } from 'app/register/register';
+
+const ValidationPane = use('check.ValidationPane');
 
 interface ValidationResult {
   valid: boolean;

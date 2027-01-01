@@ -1,10 +1,6 @@
-import { useCallback, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import 'react-calendar/dist/Calendar.css';
-import { useFrontendPlugins } from 'plugins/frontendPlugins';
-import { PluginsView } from 'plugins/PluginsView';
-import { usePluginModelActions } from 'plugins/usePluginModelActions';
-import { usePluginStorageNotice } from 'plugins/usePluginStorageNotice';
 import { useClearModel } from 'app/session/useClearModel';
 import { useModelLoad } from 'app/session/useModelLoad';
 import { useOutsideChanges } from 'app/session/useOutsideChanges';
@@ -14,78 +10,59 @@ import { reloadPage } from 'app/project_settings/logic/reload';
 import { ExperimentalSwitch, useTellServer } from 'app/project_settings/ExperimentalSwitch';
 import { HiddenPlaceBanner } from 'app/project_settings/ExperimentalBanner';
 import { SettingProblemsBanner } from 'app/project_settings/SettingProblems';
-import { useSettings } from 'settings/useSettings';
-import { ForgeView } from 'tools/forge/ForgeView';
-import { useForgeActions } from 'tools/forge/useForgeActions';
-import { DataView } from 'tools/data/DataView';
-import { useImportedFragments } from 'tools/data/useImportedFragments';
-import { MasterModelDialog } from 'tools/master/MasterModelDialog';
-import { useWorkingModelIssues } from 'model/check/useWorkingModelIssues';
+import { useSettings } from 'app/project_settings/useSettings';
 import { CompositeEditModal } from 'app/composites/CompositeEditModal';
 import { useComposites } from 'app/composites/useComposites';
-import { CompositesTabs } from 'component/composites/CompositesTabs';
-import { useProjectFiles } from 'file/files/project_file/useProjectFiles';
-import { useWorkbookFile } from 'file/files/project_file/useWorkbookFile';
-import { PypsaIoDialog } from 'file/files/pypsa_io/PypsaIoDialog';
-import { usePypsaFiles } from 'file/files/pypsa_io/usePypsaFiles';
-import { WelcomeView } from 'file/files/WelcomeView';
-import { BuildView } from 'model/build/BuildView';
-import { ModelView } from 'model/editor/ModelView';
-import { useModelFacts } from 'model/editor/useModelFacts';
-import { useSheetEdits } from 'model/editor/useSheetEdits';
-import { MarketSimView } from 'structure/stages/market_clock/MarketSimView';
-import { ControlPanelView } from 'market/policy/constraints/control_panel/ControlPanelView';
-import { AnalyticsView } from 'results/results/analytics/AnalyticsView';
+import { useModelFacts } from 'app/session/useModelFacts';
+import { useSheetEdits } from 'app/session/useSheetEdits';
 import { useShownRun } from 'app/runs/useShownRun';
-import { PhysicalRiskSubTab, PhysicalRiskView } from 'results/analysis/climate_risk/PhysicalRiskView';
-import { SitingView } from 'component/renewables/siting/SitingView';
-import { ChainView } from 'structure/stages/chain/ChainView';
-import { workbookResolution } from 'app/workbook/resolution';
 import { normalizeRollingConfig } from 'app/run_settings/logic/rolling';
 import { normalizeSamplingConfig } from 'app/run_settings/logic/sampling';
-import { useTimeAxisActions } from 'model/time/useTimeAxisActions';
-import { RunDialog } from 'run/queue/RunDialog';
-import { withBlocks } from 'app/run_settings/logic/runChoice';
-import { RunningMenu, useCompanyRuns } from 'run/queue/RunningMenu';
-import { useRunBox } from 'run/queue/useRunBox';
-import { FUNCTIONS } from 'app/shell/tabs/registry';
-import { FlowView } from 'run/flow/FlowView';
-import { useFlowFile } from 'run/flow/useFlowFile';
-import { useRunQueue } from 'run/queue/useRunQueue';
-import { useRunSubmit } from 'run/queue/useRunSubmit';
+import { useTimeAxisActions } from 'app/session/useTimeAxisActions';
+import { FUNCTIONS, placeOf } from 'app/shell/tabs/registry';
 import { useConfigSheets } from 'app/run_settings/useConfigSheets';
 import { useModelRestore } from 'app/run_settings/useModelRestore';
 import { useRunControls } from 'app/run_settings/useRunControls';
 import { useScenarios } from 'app/run_settings/useScenarios';
-import { HistoryTab } from 'results/results/history/HistoryTab';
-import type { HistorySubTab } from 'results/results/history/HistoryTab';
-import { useOpenRun } from 'results/results/history/useOpenRun';
 import { useStoredRuns } from 'app/runs/useStoredRuns';
-import { ReportingView } from 'results/results/reporting/ReportingView';
-import { ResumeTutorialButton } from 'training/ResumeTutorialButton';
-import { SpotlightOverlay } from 'training/SpotlightOverlay';
-import { hasNetwork } from 'training/tour/engine';
-import { TourButton } from 'training/tour/TourButton';
-import { TourHost } from 'training/tour/TourHost';
-import { TrainingView } from 'training/TrainingView';
-import { useTraining } from 'training/useTraining';
 import { DialogProvider } from 'app/components/Dialog';
 import { ToastProvider, useToast } from 'app/components/Toast';
-import { usePersistedState } from 'app/hooks/usePersistedState';
 import { ErrorBoundary } from 'app/shell/ErrorBoundary';
 import { ExternalModuleHost } from 'app/shell/tabs/external/ExternalModuleHost';
 import { FunctionPage, pageOfTab } from 'app/shell/FunctionPage';
+import { allOf, optional, use } from 'app/register/register';
+import type { AppParts } from 'app/shell/tabs/appParts';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { TopBar } from 'app/shell/TopBar';
 import { useLeaveGuard } from 'app/shell/useLeaveGuard';
 import { useViews } from 'app/shell/useViews';
-import { placeOf } from 'app/shell/tabs/registry';
 import { openPageOf } from 'app/shell/tabs/savedPlace';
 import { flushAppState } from 'app/project_settings/logic/appState';
 import type { WorkspaceTab } from 'app/types';
 import { getNewRowDefaults, SETTINGS_DEFAULTS } from 'app/constants';
 
+// What the app cannot run without: the runs and the files.
+const useRunBox = use('queue.useRunBox');
+const useRunQueue = use('queue.useRunQueue');
+const useRunSubmit = use('queue.useRunSubmit');
+const useCompanyRuns = use('queue.useCompanyRuns');
+const useOpenRun = use('history.useOpenRun');
+const useProjectFiles = use('files.useProjectFiles');
+const useWorkbookFile = use('files.useWorkbookFile');
+const usePypsaFiles = use('files.usePypsaFiles');
+// What only the views of a function, or a button that is then absent, need.
+const useWorkingModelIssues = optional('check.useWorkingModelIssues');
+const useTraining = optional('training.useTraining');
+const useImportedFragments = optional('data.useImportedFragments');
+const useForgeActions = optional('forge.useForgeActions');
+const useFlowFile = optional('flow.useFlowFile');
+const useFrontendPlugins = optional('plugins.useFrontendPlugins');
+const usePluginModelActions = optional('plugins.usePluginModelActions');
+const usePluginStorageNotice = optional('plugins.usePluginStorageNotice');
 
+/** The buttons, dialogs and inputs that functions have whichever view is open. */
+const PIECES = allOf('appPieces').sort((a, b) => a.order - b.order);
+const NO_ISSUES: AppParts['modelIssues'] = [];
 
 function AppInner() {
   const { showToast } = useToast();
@@ -95,9 +72,7 @@ function AppInner() {
   useTellServer(settings.showExperimental);
   const { tab, setTab, externalModules, activeExternalModule, openItem, openFunction } = views;
   const workingModel = useWorkingModel({ settings, tab });
-  const {
-    model, setModel, requestStaticResync, modelPushesInFlight, sessionBootChecked, sessionSeriesCounts, refreshSeriesCounts, handleSessionSync,
-  } = workingModel;
+  const { model, setModel, requestStaticResync, modelPushesInFlight, handleSessionSync } = workingModel;
   const runControls = useRunControls({ settings, updateSettings });
   const {
     maxSnapshots, snapshotStart, setSnapshotStart, snapshotEnd, setSnapshotEnd, snapshotWeight, setSnapshotWeight, constraints, setConstraints,
@@ -117,43 +92,33 @@ function AppInner() {
   const { openBox: openRunBox, close: closeRunBox } = runBox;
   const openRunConditions = useCallback(() => openRunBox({ at: 'conditions' }), [openRunBox]);
   const training = useTraining({ setTab, openItem, openRunConditions, closeRunBox });
-  const {
-    guide, setGuide, startGuide, completeGuide, trainingActiveId, setTrainingActiveId, trainingProgress, setTrainingProgress, trainingSection,
-    setTrainingSection,
-  } = training;
   const scenarios = useScenarios({ settings, runControls, setStatus });
   const {
     scenarioCatalog, setScenarioCatalog, activeScenario, scenarioDirty, filename, handleSelectScenario, handleDuplicateScenario,
     handleUpdateActiveScenarioFromCurrent, handleDeleteScenario, handleRenameScenario, handleScenarioNotesChange, handleAddScenarioFromConsole,
   } = scenarios;
   const shownRun = useShownRun({ settings, workingModel, runControls });
-  const {
-    analyticsSubTab, setAnalyticsSubTab, results, analyticsFocus, setAnalyticsFocus, chartSections, setChartSections, activeRunName,
-    setNeededRunWindows, setNeededAssetKinds, validateResult, analyticsModel, analyticsBounds, analyticsBusIndex, selectedPeriod, periodStatus,
-    displayResults, systemDispatchRows, systemDispatchSeries, storageRows,
-  } = shownRun;
+  const { setAnalyticsSubTab, results, validateResult, displayResults } = shownRun;
   const restore = useModelRestore({ settings, runControls, scenarios, shownRun });
   const modelLoad = useModelLoad({ settings, workingModel, restore });
-  const { resetForNewModel, reloadSessionModel, refreshStaticFromSession } = modelLoad;
+  const { reloadSessionModel, refreshStaticFromSession } = modelLoad;
   const { settingsPendingReload, setSettingsPendingReload } = useOutsideChanges({ restore, modelLoad });
   useConfigSheets({ workingModel, runControls, scenarios });
   useSessionRestore({ workingModel, restore, modelLoad, setStatus });
-  const { bounds, busIndex, carbonCheck, merchantOwners, modelCarriers, modelBuses } = useModelFacts({ workingModel, runControls });
-  const { modelIssues } = useWorkingModelIssues({ workingModel });
+  const facts = useModelFacts({ workingModel, runControls });
+  const { carbonCheck, merchantOwners, modelCarriers, modelBuses } = facts;
+  const { modelIssues = NO_ISSUES } = useWorkingModelIssues({ workingModel });
   const importedFragments = useImportedFragments({ workingModel, setStatus, setTab });
-  const { handleApplyImportedFragment, handleLoadStarterPack } = importedFragments;
   const composites = useComposites({ workingModel, setStatus });
-  const { compositeFocus, setCompositeFocus, compositeBus, setCompositeBus, compositePopup, setCompositePopup, handleApplyConversion, handleApplyPlantChange } = composites;
-  const {
-    updateRowValue, bulkPaste, editRows, addRow, deleteRow, reorderRow, addColumn, deleteColumn, renameColumn, clearSheet, handleImportTsSheet,
-  } = useSheetEdits({ settings, workingModel, composites, setStatus });
+  const { setCompositeFocus, setCompositeBus, compositePopup, setCompositePopup, handleApplyConversion, handleApplyPlantChange } = composites;
+  const edits = useSheetEdits({ settings, workingModel, composites, setStatus });
+  const { updateRowValue, editRows, addRow, deleteRow, reorderRow } = edits;
   const storedRuns = useStoredRuns({ tab, shownRun, setStatus });
   const { backendRuns } = storedRuns;
   const openRun = useOpenRun({ settings, updateSettings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, setStatus, setTab });
-  const { resultImportInputRef, handleImportResultXlsx } = openRun;
   const runQueue = useRunQueue({ settings, updateSettings, workingModel, runControls, modelLoad, storedRuns, setTab, setStatus });
   const {
-    queueJobs, activeQueueJobs, queueConcurrency, queueCpuCount, refreshQueue, handleSetQueueConcurrency, handleCancelQueueItem, handleRerunQueueItem,
+    queueJobs, queueConcurrency, queueCpuCount, handleSetQueueConcurrency, handleCancelQueueItem, handleRerunQueueItem,
     handleImportQueueItem, handleDeleteQueueItem,
   } = runQueue;
   const companyRuns = useCompanyRuns(Math.max(500, (settings.queuePollSeconds ?? SETTINGS_DEFAULTS.queuePollSeconds) * 1000));
@@ -161,44 +126,30 @@ function AppInner() {
     settings, workingModel, runControls, scenarios, shownRun, runQueue, setStatus, closeRunBox, onCompaniesStarted: () => void companyRuns.refresh(),
     onFlowStarted: () => openItem('Flow'),
   });
-  const { buildExportBody, batchBusy, handleRunBatch, handleRunModel, exportLpBusy, handleExportLp } = runSubmit;
+  const { batchBusy, handleRunBatch } = runSubmit;
   const workbookFile = useWorkbookFile({ settings, workingModel, scenarios, modelLoad, runSubmit, setStatus });
-  const { fileInputRef, handleImport, handleOpenWorkbook, saveWorkbook, saveAsWorkbook } = workbookFile;
-  const {
-    projectImportInputRef, handleImportProject, handleExportProjectFile, handleExportProject, handleStartFromScratch, handleLoadExample,
-    handleMasterDerived,
-  } = useProjectFiles({
+  const projectFiles = useProjectFiles({
     settings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, openRun, runSubmit, setStatus, setTab,
   });
-  const {
-    pypsaIoOpen, setPypsaIoOpen, csvFolderImportInputRef, netcdfImportInputRef, hdf5ImportInputRef, handlePypsaIoImported, handlePypsaIoExport,
-    handleExportNetcdf, handleExportHdf5, handleImportNetcdf, handleImportHdf5, handleExportCsvFolder, handleImportCsvFolder,
-  } = usePypsaFiles({ settings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, openRun, setStatus, setTab });
-  const { flowImportInputRef, handleImportFlow, handleExportFlow } = useFlowFile({
-    setStatus,
-    setTab,
-    onModelReload: reloadSessionModel,
-  });
+  const pypsaFiles = usePypsaFiles({ settings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, openRun, setStatus, setTab });
+  const flowFile = useFlowFile({ setStatus, setTab, onModelReload: reloadSessionModel });
   const {
     handleClusterPreview, handleClusterApply, handleTemporalPreview, handleTemporalApply, handleScaleCarrierCapacity, handleQueryEditPreview,
     handleQueryEditApply, handleRetargetSnapshots, handleForecastSnapshots, handleDriverForecast, handleEvDemand, handleReplaceModel,
     handleAttachHydroInflow, handleApplySeasonalRating, handleAttachRenewableProfiles,
-  } = useForgeActions({ workingModel, runControls, shownRun, modelLoad, importedFragments });
-  const {
-    handleApplyResolution, handleSetWeightingsFromSpacing, handleMakeNonCyclic, handleGenerateSnapshots,
-  } = useTimeAxisActions({ workingModel, runControls, scenarios, shownRun, modelLoad });
+  } = useForgeActions({ workingModel, runControls, shownRun, modelLoad });
+  const timeAxis = useTimeAxisActions({ workingModel, runControls, scenarios, shownRun, modelLoad });
+  const { handleApplyResolution, handleSetWeightingsFromSpacing, handleMakeNonCyclic } = timeAxis;
   const { clearModel, handleClearModel, handleClearCache } = useClearModel({ modelLoad, setFileHandle: workbookFile.setFileHandle, setStatus });
   useLeaveGuard({ workingModel, hasJobs: queueJobs.length > 0 });
   usePluginStorageNotice();
-  const { handleBackendModelBuilt, handleMergeSheets } = usePluginModelActions({ workingModel, scenarios, modelLoad, setTab });
+  const pluginActions = usePluginModelActions({ workingModel, scenarios, modelLoad, setTab });
 
-  const [physicalRiskSubTab, setPhysicalRiskSubTab] = usePersistedState<PhysicalRiskSubTab>('ui:physical-risk-subtab', 'Assets');
-  // History sub-navigation: the stored runs, or the journal of edits.
-  const [historySubTab, setHistorySubTab] = usePersistedState<HistorySubTab>('ui:history-subtab', 'History');
-  // Master-model dialog (Model toolbar → Master…): import a multi-year master
-  // and derive a filtered working model from it.
-  const [masterDialogOpen, setMasterDialogOpen] = useState(false);
+  /** The dialog that is open over the view, by the id its function gave it. */
+  const [dialog, setDialog] = useState<string | null>(null);
   const [jumpTo, setJumpTo] = useState<{ sheet: string; rowIndex: number } | null>(null);
+  const openRow = (sheet: string, rowIndex: number) => { setTab('Model'); setJumpTo({ sheet, rowIndex }); };
+  const openComposites = (plantId?: string) => { setCompositeFocus(plantId ?? null); setTab('Composites'); };
 
   const frontendPlugins = useFrontendPlugins();
 
@@ -238,22 +189,22 @@ function AppInner() {
   };
   const files: SectionProps['files'] = {
     hasResults: Boolean(results),
-    onOpen: handleOpenWorkbook,
-    onSave: saveWorkbook,
-    onSaveAs: saveAsWorkbook,
-    onImportProject: () => projectImportInputRef.current?.click(),
-    onExportProject: handleExportProject,
-    onExportProjectFile: () => { void handleExportProjectFile(); },
-    onOpenMasterModel: () => setMasterDialogOpen(true),
-    onImportCsvFolder: () => csvFolderImportInputRef.current?.click(),
-    onExportCsvFolder: handleExportCsvFolder,
-    onImportNetcdf: () => netcdfImportInputRef.current?.click(),
-    onExportNetcdf: handleExportNetcdf,
-    onImportHdf5: () => hdf5ImportInputRef.current?.click(),
-    onExportHdf5: handleExportHdf5,
-    onOpenPypsaIo: () => setPypsaIoOpen(true),
-    onImportFlow: () => flowImportInputRef.current?.click(),
-    onExportFlow: () => { void handleExportFlow(false); },
+    onOpen: workbookFile.handleOpenWorkbook,
+    onSave: workbookFile.saveWorkbook,
+    onSaveAs: workbookFile.saveAsWorkbook,
+    onImportProject: () => projectFiles.projectImportInputRef.current?.click(),
+    onExportProject: projectFiles.handleExportProject,
+    onExportProjectFile: () => { void projectFiles.handleExportProjectFile(); },
+    onOpenMasterModel: FUNCTIONS.some((f) => f.action === 'masterModel') ? () => setDialog('masterModel') : undefined,
+    onImportCsvFolder: () => pypsaFiles.csvFolderImportInputRef.current?.click(),
+    onExportCsvFolder: pypsaFiles.handleExportCsvFolder,
+    onImportNetcdf: () => pypsaFiles.netcdfImportInputRef.current?.click(),
+    onExportNetcdf: pypsaFiles.handleExportNetcdf,
+    onImportHdf5: () => pypsaFiles.hdf5ImportInputRef.current?.click(),
+    onExportHdf5: pypsaFiles.handleExportHdf5,
+    onOpenPypsaIo: () => pypsaFiles.setPypsaIoOpen(true),
+    onImportFlow: flowFile.handleImportFlow && (() => flowFile.flowImportInputRef?.current?.click()),
+    onExportFlow: flowFile.handleExportFlow && (() => { void flowFile.handleExportFlow?.(false); }),
   };
   const queue: SectionProps['queue'] = {
     jobs: queueJobs,
@@ -296,8 +247,7 @@ function AppInner() {
     onAddOnBus: (sheet, bus) => {
       const rowIndex = (model[sheet] ?? []).length;
       void editRows(sheet, [{ op: 'addRow', values: { ...getNewRowDefaults(sheet), bus } }]);
-      setTab('Model');
-      setJumpTo({ sheet, rowIndex });
+      openRow(sheet, rowIndex);
     },
     onBuildOnBus: (view, bus) => { setCompositeBus(bus); setTab(view as WorkspaceTab); },
     onApplyConversion: handleApplyConversion,
@@ -376,6 +326,13 @@ function AppInner() {
     files,
     queue,
   };
+  const app: AppParts = {
+    views, menus: FUNCTIONS, sections, settings, updateSettings, workingModel, modelLoad, facts, edits, timeAxis, modelIssues, clearModel, composites,
+    openComposites: settings.showExperimental ? openComposites : undefined, jumpTo, openRow, runControls, scenarios, shownRun, storedRuns, openRun,
+    runQueue, runSubmit, runBox, companyRuns, projectFiles, workbookFile, pypsaFiles, training, importedFragments, flowFile, plugins: frontendPlugins,
+    pluginActions, dialog, setDialog, showToast,
+  };
+  const pieces = (place: 'bar' | 'over') => PIECES.filter((p) => p.place === place).map((p) => <Fragment key={p.id}>{p.render(app)}</Fragment>);
 
   return (
     <ExperimentalSwitch.Provider value={settings.showExperimental}>
@@ -399,343 +356,44 @@ function AppInner() {
           </div>
         )}
       </div>
-      <input ref={fileInputRef} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden onChange={handleImport} />
-      <input ref={projectImportInputRef} type="file" accept=".db,.sqlite,.sqlite3,.zip,application/zip,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden onChange={handleImportProject} />
-      <input ref={resultImportInputRef} type="file" accept=".zip,application/zip,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden multiple onChange={handleImportResultXlsx} />
-      <input ref={csvFolderImportInputRef} type="file" accept=".zip,application/zip" hidden onChange={handleImportCsvFolder} />
-      <input ref={netcdfImportInputRef} type="file" accept=".nc" hidden onChange={handleImportNetcdf} />
-      <input ref={hdf5ImportInputRef} type="file" accept=".h5,.hdf5" hidden onChange={handleImportHdf5} />
-      <input ref={flowImportInputRef} type="file" accept=".json,.flow.json,application/json" hidden onChange={(e) => { void handleImportFlow(e); }} />
 
       <TopBar
         views={views}
-        tutorialButtons={<><ResumeTutorialButton training={training} tab={tab} setTab={setTab} /><TourButton /></>}
-        runningMenu={(
-          <RunningMenu
-            jobs={activeQueueJobs}
-            companies={companyRuns.runs}
-            onCancel={handleCancelQueueItem}
-            onCompaniesChanged={() => void companyRuns.refresh()}
-            onOpenQueue={() => openItem('queue')}
-          />
-        )}
+        pieces={pieces('bar')}
         filename={filename}
         status={status}
         runMeta={displayResults?.runMeta}
         validateResult={validateResult}
-        pluginCount={frontendPlugins.installed.length}
+        pluginCount={frontendPlugins.installed?.length ?? 0}
         sendingModel={modelPushesInFlight > 0}
         onClear={() => void handleClearModel()}
         onClearCache={() => void handleClearCache()}
-        onAction={(action) => { if (action === 'masterModel') setMasterDialogOpen(true); }}
+        onAction={setDialog}
         onRun={() => openRunBox()}
       />
 
       <div className="workspace-body">
         <div className="workspace-main">
 
-          <FunctionPage views={views} sections={sections}>
-          {tab === 'Build' && (
-            <BuildView
-              model={model}
-              busIndex={busIndex}
-              onUpdateRow={updateRowValue}
-              onAddRow={addRow}
-              onDeleteRow={deleteRow}
-              onAddColumn={addColumn}
-              onDeleteColumn={deleteColumn}
-              onRenameColumn={renameColumn}
-              onClearTable={clearSheet}
-              onImportTsSheet={handleImportTsSheet}
-              onBulkPaste={bulkPaste}
-              modelIssues={modelIssues}
-              currencySymbol={settings.currencySymbol}
-              dateFormat={settings.dateFormat}
-              onOpenRunSetup={() => openRunBox({ dryRun: false })}
-              onOpenConstraintsWorkspace={() => openItem('constraints')}
-              onSessionSync={handleSessionSync}
-              onSessionReload={refreshStaticFromSession}
-              onApplyConversion={handleApplyConversion}
-              onOpenComposites={settings.showExperimental ? (plantId) => { setCompositeFocus(plantId ?? null); setTab('Composites'); } : undefined}
-              discountRate={settings.discountRate ?? SETTINGS_DEFAULTS.discountRate}
-              requestedStep={guide?.stops[guide.index]?.buildStep ?? null}
-              snapshotWeight={snapshotWeight}
-              onSnapshotWeightChange={setSnapshotWeight}
-              onSetWeightingsFromSpacing={handleSetWeightingsFromSpacing}
-              onGenerateSnapshots={handleGenerateSnapshots}
-            />
-          )}
-
-          {tab === 'Model' && (
-            <ModelView
-              model={model}
-              bounds={bounds}
-              busIndex={busIndex}
-              onApplyPlantChange={handleApplyPlantChange}
-              onEditComposite={settings.showExperimental ? setCompositePopup : undefined}
-              onOpenComposite={settings.showExperimental ? (plantId) => { setCompositeFocus(plantId ?? null); setTab('Composites'); } : undefined}
-              onUpdateRow={updateRowValue}
-              onAddRow={addRow}
-              onDeleteRow={deleteRow}
-              onAddColumn={addColumn}
-              onDeleteColumn={deleteColumn}
-              onRenameColumn={renameColumn}
-              onClearTable={clearSheet}
-              onImportTsSheet={handleImportTsSheet}
-              onTsSheetChanged={refreshSeriesCounts}
-              onSessionSync={handleSessionSync}
-              onSessionReload={refreshStaticFromSession}
-              onBulkPaste={bulkPaste}
-              modelIssues={modelIssues}
-              jumpTo={jumpTo}
-              currencySymbol={settings.currencySymbol}
-              dateFormat={settings.dateFormat}
-              seriesSheetCounts={sessionSeriesCounts}
-              {...files}
-            />
-          )}
-
-          {tab === 'Welcome' && (
-            <WelcomeView
-              onNavigate={setTab}
-              onStartScratch={handleStartFromScratch}
-              onLoadExample={handleLoadExample}
-              onLoadStarterPack={handleLoadStarterPack}
-            />
-          )}
-
-          {tab === 'Data' && (
-            <DataView
-              onApplyFragment={handleApplyImportedFragment}
-              model={model}
-              onSessionSync={handleSessionSync}
-              onSessionReload={refreshStaticFromSession}
-              onSetWeightingsFromSpacing={handleSetWeightingsFromSpacing}
-            />
-          )}
-
-          {tab === 'Forge' && <ForgeView {...forge} />}
-
-          {tab === 'Analytics' && (
-            <AnalyticsView
-              analyticsSubTab={analyticsSubTab}
-              onAnalyticsSubTabChange={setAnalyticsSubTab}
-              validateResult={validateResult}
-              modelIssues={modelIssues}
-              onValidate={() => openRunBox({ dryRun: true })}
-              onRun={() => openRunBox({ dryRun: false })}
-              onSessionSync={handleSessionSync}
-              onNavigateToTable={(sheet, rowIndex) => {
-                setTab('Model');
-                setJumpTo({ sheet, rowIndex });
-              }}
-              displayResults={displayResults}
-              filename={filename}
-              model={analyticsModel}
-              bounds={analyticsBounds}
-              busIndex={analyticsBusIndex}
-              analyticsFocus={analyticsFocus}
-              setAnalyticsFocus={setAnalyticsFocus}
-              chartSections={chartSections}
-              setChartSections={setChartSections}
-              dispatchRows={systemDispatchRows}
-              dispatchSeries={systemDispatchSeries}
-              storageRows={storageRows}
-              currencySymbol={settings.currencySymbol}
-              pathwayConfig={pathwayConfig}
-              onSelectedPeriodChange={(period) => setPathwayConfig((current) => ({ ...current, selectedPeriod: period }))}
-              onNeedSeries={setNeededRunWindows}
-              onNeedAssets={setNeededAssetKinds}
-              periodStatus={periodStatus}
-              backendRuns={backendRuns}
-              activeRunName={activeRunName}
-            />
-          )}
-
-          {tab === 'PhysicalRisk' && (
-            <PhysicalRiskView
-              currencySymbol={settings.currencySymbol}
-              subTab={physicalRiskSubTab}
-              onSubTabChange={setPhysicalRiskSubTab}
-            />
-          )}
-
-          {tab === 'Siting' && (
-            <SitingView
-              model={model}
-              bounds={bounds}
-              onSyncModel={handleSessionSync}
-              onModelChanged={refreshStaticFromSession}
-              expansionResults={displayResults?.expansionResults ?? null}
-              currencySymbol={settings.currencySymbol}
-              discountRate={settings.discountRate ?? SETTINGS_DEFAULTS.discountRate}
-              runName={activeRunName}
-              period={selectedPeriod}
-            />
-          )}
-
-          {compositePopup && (
-            <CompositeEditModal
-              model={model}
-              plantId={compositePopup}
-              discountRate={settings.discountRate ?? SETTINGS_DEFAULTS.discountRate}
-              onApply={handleApplyPlantChange}
-              onClose={() => setCompositePopup(null)}
-              onOpenInComposites={(plantId) => { setCompositeFocus(plantId); setTab('Composites'); }}
-            />
-          )}
-
-          <CompositesTabs
-            tab={tab}
-            model={model}
-            discountRate={settings.discountRate ?? SETTINGS_DEFAULTS.discountRate}
-            currencySymbol={settings.currencySymbol}
-            onApplyPlantChange={handleApplyPlantChange}
-            focusPlantId={compositeFocus}
-            onFocusHandled={() => setCompositeFocus(null)}
-            focusBus={compositeBus}
-            onBusHandled={() => setCompositeBus(null)}
-          />
-
-          {tab === 'ControlPanel' && <ControlPanelView />}
-
-          {tab === 'Chain' && (
-            <ChainView
-              model={model}
-              hasModel={Object.values(model).some((rows) => Array.isArray(rows) && rows.length > 0)}
-              onSessionSync={handleSessionSync}
-              onSessionRefresh={refreshStaticFromSession}
-              buildRunBody={buildExportBody}
-              jobs={queueJobs}
-              onQueued={refreshQueue}
-            />
-          )}
-
-          {tab === 'MarketSim' && <MarketSimView {...market} />}
-
-          {tab === 'Flow' && (
-            <FlowView
-              onModelReload={reloadSessionModel}
-              onQueueChanged={refreshQueue}
-              menus={FUNCTIONS}
-              sections={sections}
-              finishedJobs={queueJobs.filter((j) => j.finishedAt).length}
-            />
-          )}
-
-          {tab === 'History' && (
-            <HistoryTab
-              subTab={historySubTab}
-              onSubTabChange={setHistorySubTab}
-              storedRuns={storedRuns}
-              openRun={openRun}
-              onSessionChanged={reloadSessionModel}
-            />
-          )}
-
-          {tab === 'Plugins' && (
-            <PluginsView
-              host={frontendPlugins}
-              model={model}
-              onBackendModelBuilt={handleBackendModelBuilt}
-              onReplaceModel={(next) => resetForNewModel(next)}
-              onMergeSheets={handleMergeSheets}
-              customDsl={customDsl}
-              onCustomDslChange={setCustomDsl}
-              results={displayResults}
-            />
-          )}
-
-          {activeExternalModule && (
-            <ExternalModuleHost key={activeExternalModule.manifest.id} module={activeExternalModule} />
-          )}
-
-          {tab === 'Reporting' && <ReportingView />}
-
-          {tab === 'Training' && (
-            <TrainingView
-              onNavigate={setTab}
-              onStartGuide={startGuide}
-              activeId={trainingActiveId}
-              onActiveIdChange={setTrainingActiveId}
-              progressById={trainingProgress}
-              onProgressByIdChange={setTrainingProgress}
-              openSection={trainingSection}
-              onOpenSectionChange={setTrainingSection}
-              modelSummary={{
-                filename,
-                buses: model.buses?.length ?? 0,
-                generators: model.generators?.length ?? 0,
-                loads: model.loads?.length ?? 0,
-                snapshots: model.snapshots?.length ?? 0,
-              }}
-              // The banner confirms first.
-              onClearModel={clearModel}
-              onLoadExample={(id) => handleLoadExample(id, { stayOnTab: true })}
-            />
-          )}
+          <FunctionPage app={app}>
+            {compositePopup && (
+              <CompositeEditModal
+                model={model}
+                plantId={compositePopup}
+                discountRate={settings.discountRate ?? SETTINGS_DEFAULTS.discountRate}
+                onApply={handleApplyPlantChange}
+                onClose={() => setCompositePopup(null)}
+                onOpenInComposites={openComposites}
+              />
+            )}
+            {activeExternalModule && (
+              <ExternalModuleHost key={activeExternalModule.manifest.id} module={activeExternalModule} />
+            )}
           </FunctionPage>
         </div>
       </div>
 
-      {/* ── Run dialog ── */}
-      <RunDialog
-        box={runBox}
-        conditions={{
-          activeScenarioLabel: activeScenario?.label ?? null,
-          activeConstraintCount: constraints.filter((row) => row.enabled).length,
-          snapshotStart,
-          snapshotEnd,
-          ...withBlocks({ pathwayConfig, rollingConfig, samplingConfig }, runBox.list?.options ?? {}),
-        }}
-        resolution={workbookResolution(model.snapshots)}
-        onApplyResolution={handleApplyResolution}
-        onOpenItem={openItem}
-        onRun={(start) => void handleRunModel(start)}
-        onQueueNext={(start) => void handleRunModel(start, true)}
-        onAddScenario={(start) => void handleAddScenarioFromConsole(start).then((added) => { if (added) closeRunBox(); })}
-        onExportLp={(start) => void handleExportLp(start)}
-        exportLpBusy={exportLpBusy}
-      />
-
-      {/* ── Training walkthrough overlay ──
-        Root-level so it outlives a view switch, and pointer-transparent so the
-        control it rings stays clickable while it is being explained. */}
-      {guide && (
-        <SpotlightOverlay
-          stops={guide.stops}
-          index={guide.index}
-          onIndexChange={(i) => setGuide((g) => (g ? { ...g, index: i } : g))}
-          onClose={() => setGuide(null)}
-          onComplete={completeGuide}
-        />
-      )}
-
-      {/* Guided tour: offers itself on first run, driven by training/tour/steps.ts. */}
-      <TourHost
-        ctx={{
-          tab, hasModel: hasNetwork(model), runDialogOpen: runBox.open, runConditionsOpen: runBox.open && runBox.page === 'conditions',
-          activeJobs: activeQueueJobs.length, runCount: backendRuns.length, hasResults: !!displayResults,
-        }}
-        ready={sessionBootChecked}
-        onNavigate={(t) => setTab(t)}
-      />
-
-      {/* ── Master model dialog (import multi-year master → derive by filter) ── */}
-      <PypsaIoDialog
-        open={pypsaIoOpen}
-        onClose={() => setPypsaIoOpen(false)}
-        onImported={handlePypsaIoImported}
-        onExport={handlePypsaIoExport}
-        showToast={showToast}
-      />
-
-      <MasterModelDialog
-        open={masterDialogOpen}
-        onClose={() => setMasterDialogOpen(false)}
-        onDerived={handleMasterDerived}
-        showToast={showToast}
-      />
+      {pieces('over')}
     </div>
     </ExperimentalSwitch.Provider>
   );

@@ -2,7 +2,7 @@
  * The page of a function: what the menu entry opens.
  *
  * A function that is one whole view shows just that view. Otherwise its items are listed beside the open one, or above it when
- * one of them is a whole view, which needs the width. `App` draws the whole views (`children`); a section draws itself.
+ * one of them is a whole view, which needs the width. Every item draws itself, and `children` stays over whichever view is open.
  */
 import React, { useEffect } from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
@@ -13,9 +13,9 @@ import { SettingProblemsNote } from 'app/project_settings/SettingProblems';
 import { ResizablePanels } from './ResizablePanels';
 import { shownItems } from './tabs/hidden';
 import { functionLabel, functionOfTab, placeOf, storageKeyOf } from './tabs/registry';
-import type { SectionProps } from './tabs/sectionProps';
 import { isView, type FunctionMenu, type MenuItem } from './tabs/types';
-import type { Views } from './useViews';
+import type { AppParts } from './tabs/appParts';
+import { allOf } from 'app/register/register';
 
 /** The function whose page draws items for this tab, null where only a view is shown. */
 export function pageOfTab(tab: string): FunctionMenu | null {
@@ -23,27 +23,30 @@ export function pageOfTab(tab: string): FunctionMenu | null {
   return fn && (fn.items.length > 1 || fn.items.some((i) => !isView(i))) ? fn : null;
 }
 
-export function FunctionPage({ views, sections, children }: { views: Views; sections: SectionProps; children: React.ReactNode }) {
+export function FunctionPage({ app, children }: { app: AppParts; children?: React.ReactNode }) {
+  const { views } = app;
   // A hidden place is left for a shown one before anything of it is drawn.
   if (views.leaving) return null;
   const fn = pageOfTab(views.tab);
   if (fn) {
-    return <Page key={fn.id} fn={fn} views={views} sections={sections}>{children}</Page>;
+    return <Page key={fn.id} fn={fn} app={app}>{children}</Page>;
   }
   const wholeFn = functionOfTab(views.tab);
   const wholeItem = wholeFn?.items.find((i) => isView(i) && i.tab === views.tab) ?? wholeFn?.items[0];
+  const plain = allOf('plainViews').find((v) => v.tab === views.tab);
+  const view = <>{wholeItem && isView(wholeItem) ? wholeItem.view(app) : plain?.render(app)}{children}</>;
   const expEntry = wholeFn && wholeItem ? experimentalEntryForItem(wholeFn.id, wholeItem.id) : undefined;
-  if (!expEntry) return <>{children}</>;
+  if (!expEntry) return view;
   return (
     <div className="function-page">
       <ExperimentalFunctionNotice entry={expEntry} />
-      <div className="function-page-main">{children}</div>
+      <div className="function-page-main">{view}</div>
     </div>
   );
 }
 
-function Page({ fn, views, sections, children }: { fn: FunctionMenu; views: Views; sections: SectionProps; children: React.ReactNode }) {
-  const { tab, openItem, showExperimental } = views;
+function Page({ fn, app, children }: { fn: FunctionMenu; app: AppParts; children?: React.ReactNode }) {
+  const { tab, openItem, showExperimental } = app.views;
   // With the switch off the experimental items are not in the list.
   const items = shownItems(fn, showExperimental);
   const [last, setLast] = usePersistedState<string>(storageKeyOf(fn), items[0].id);
@@ -87,15 +90,15 @@ function Page({ fn, views, sections, children }: { fn: FunctionMenu; views: View
     />
   );
   const content = isView(open) ? (
-    <>{expNotice}{children}</>
+    <>{expNotice}{open.view(app)}{children}</>
   ) : open.plain ? (
-    <>{expNotice}{note}{open.render(sections)}</>
+    <>{expNotice}{note}{open.render(app.sections)}</>
   ) : (
     <main className="settings-section-main">
       {expNotice}
       {note}
       {open.withNextRun && <p className="sg-setting-hint">This study is carried out by the next run: state it here, then press Run. Its result is in Results → Results → Analytics.</p>}
-      {open.render(sections)}
+      {open.render(app.sections)}
     </main>
   );
 

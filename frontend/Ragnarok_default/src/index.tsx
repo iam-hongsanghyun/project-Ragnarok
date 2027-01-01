@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
 import { ConfigBootstrap } from './ConfigBootstrap';
-import { trustPluginsInstalledHere } from 'plugins/logic/trust';
+import { allOf } from 'app/register/register';
 import { restoreAtBoot } from 'app/project_settings/logic/appState';
 
 /**
@@ -98,7 +98,7 @@ if (NativeResizeObserver) {
 // project's values (app/project_settings/logic). A slow or absent backend does not hold the app: it boots after the timeout
 // on the browser's own values.
 const BOOT_RESTORE_TIMEOUT_MS = 4000;
-trustPluginsInstalledHere();
+allOf('beforeStart').forEach((step) => step());
 let rendered = false;
 void Promise.race([
   restoreAtBoot(() => rendered),

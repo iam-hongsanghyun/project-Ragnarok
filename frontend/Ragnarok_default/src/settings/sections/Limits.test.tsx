@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { SETTINGS_CONFIG } from 'app/constants';
 import { headOf, LIMIT_FIELDS, readLimit, withLimit } from 'app/project_settings/logic/limits';
-import { useSettings } from 'settings/useSettings';
+import { useSettings } from 'app/project_settings/useSettings';
 import { setValue, mount, type Mounted } from 'app/testing/dom';
 import { LimitsSection } from './Limits';
 

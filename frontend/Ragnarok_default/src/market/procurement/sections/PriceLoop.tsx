@@ -1,10 +1,12 @@
 /** Price loop: a buyer so large that its draw changes the market price. Grid and site are solved in turns by a loop of Flow, which this page writes and runs. */
 import React from 'react';
-import { runFlowRemote } from 'run/flow/api/flowApi';
 import { getLoop, setLoop, type LoopEnd, type PriceLoop } from '../api';
 import { messageOf } from '../useTable';
 import { Fields, Header } from './Parts';
 import type { Draft, Field } from '../logic/tables';
+import { use } from 'app/register/register';
+
+const runFlowRemote = use('flow.runFlowRemote');
 
 const RULE: Field[] = [
   { key: 'tolerance', label: 'Tolerance (0.01 = 1 %)', blank: 'needed', hint: 'The loop has settled when price and draw of every site change by no more than this share.' },

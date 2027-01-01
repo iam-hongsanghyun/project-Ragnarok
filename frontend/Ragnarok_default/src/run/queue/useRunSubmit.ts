@@ -3,8 +3,8 @@ import { DEFAULT_SESSION_ID, putStaticModel } from 'app/session/api/session';
 import { flushAppState } from 'app/project_settings/logic/appState';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { AppSettings } from 'app/project_settings/logic/types';
-import { generatorCarriers, sameConstraintSet, unresolvedCarrierConstraints } from 'market/policy/constraints/logic/custom';
-import { dslRunProblem, dslToSpecs } from 'market/policy/constraints/logic/dsl';
+import { generatorCarriers, sameConstraintSet, unresolvedCarrierConstraints } from 'app/run_settings/logic/constraints';
+import { dslRunProblem, dslToSpecs } from 'app/run_settings/logic/modelSettings';
 import type { ShownRun } from 'app/runs/useShownRun';
 import { exportAndDownloadLp } from 'run/queue/options/api/optimise';
 import { buildRunPayload } from 'app/run_settings/logic/buildRunPayload';
@@ -15,10 +15,12 @@ import { ScenarioPreset } from 'app/types';
 import { useToast } from 'app/components/Toast';
 import { refusalText } from 'app/utils/postJson';
 import { APP_STATE_LIVE_EVENT } from 'app/project_settings/logic/appState';
-import { runFlowRemote } from 'run/flow/api/flowApi';
-import { startStoredRun } from 'structure/stages/market_clock/api';
 import type { RunStart } from 'app/run_settings/logic/runChoice';
 import type { RunQueue } from './useRunQueue';
+import { use } from 'app/register/register';
+
+const runFlowRemote = use('flow.runFlowRemote');
+const startStoredRun = use('stages.startStoredRun');
 
 /** Starts work from the live settings: a run, a batch of scenarios, a validation, an LP file. */
 export function useRunSubmit({

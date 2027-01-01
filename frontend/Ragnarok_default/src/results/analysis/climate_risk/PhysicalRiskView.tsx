@@ -73,11 +73,10 @@ const TAB_KIND: Partial<Record<PhysicalRiskSubTab, ReportKind>> = {
 
 export interface PhysicalRiskViewProps {
   currencySymbol: string;
-  subTab: PhysicalRiskSubTab;
-  onSubTabChange: (tab: PhysicalRiskSubTab) => void;
 }
 
-export function PhysicalRiskView({ subTab, onSubTabChange, currencySymbol }: PhysicalRiskViewProps) {
+export function PhysicalRiskView({ currencySymbol }: PhysicalRiskViewProps) {
+  const [subTab, setSubTab] = usePersistedState<PhysicalRiskSubTab>('ui:physical-risk-subtab', 'Assets');
   const { showToast } = useToast();
   const [lastSessionId, setLastSessionId] = usePersistedState<string | null>('ui:physical-risk-session-id', null);
   const [portfolio, setPortfolioState] = useState<Portfolio | null>(null);
@@ -179,7 +178,7 @@ export function PhysicalRiskView({ subTab, onSubTabChange, currencySymbol }: Phy
     <div className="analytics-view">
       <div className="analytics-view-main">
         <ViewPaneHeader variant="analytics">
-          <TopTab items={SUB_TABS} active={subTab} onChange={onSubTabChange} ariaLabel="Physical Risk sub-tabs" />
+          <TopTab items={SUB_TABS} active={subTab} onChange={setSubTab} ariaLabel="Physical Risk sub-tabs" />
         </ViewPaneHeader>
 
         {savedError && <p className="sg-error-text">Last saved run: {savedError}</p>}

@@ -9,6 +9,7 @@ import { FunctionPage } from 'app/shell/FunctionPage';
 import { GroupMenus } from 'app/shell/MenuBar';
 import { FUNCTIONS } from 'app/shell/tabs/registry';
 import { viewsOf, viewsOnOffer } from 'app/shell/tabs/viewsOnOffer';
+import type { AppParts } from 'app/shell/tabs/appParts';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { useViews, type Views } from 'app/shell/useViews';
 import { refusalText } from 'app/utils/postJson';
@@ -156,7 +157,7 @@ describe('menu bar and function page visibility', () => {
 
     function Probe({ showExperimental }: { showExperimental: boolean }) {
       const views = useViews(showExperimental);
-      return <FunctionPage views={views} sections={sections}><div /></FunctionPage>;
+      return <FunctionPage app={{ views, sections } as AppParts} />;
     }
 
     m = await mount(<Probe showExperimental={false} />);

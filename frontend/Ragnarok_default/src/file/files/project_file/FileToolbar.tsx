@@ -16,7 +16,8 @@ export interface FileToolbarProps {
   onExportProject: () => void;
   /** Download the project file (.db): model + every app setting (docs/project-file.md). */
   onExportProjectFile: () => void;
-  onOpenMasterModel: () => void;
+  /** Absent without the master model. */
+  onOpenMasterModel?: () => void;
   onImportCsvFolder: () => void;
   onExportCsvFolder: () => void;
   onImportNetcdf: () => void;
@@ -57,14 +58,18 @@ export function FileToolbar(props: FileToolbarProps) {
       >
         Save Project File
       </button>
-      <div className="view-toolbar-sep" />
-      <button
-        className="tb-btn"
-        onClick={props.onOpenMasterModel}
-        title="Import a multi-year master model and derive a filtered working model from it (years, carriers, buses, …)"
-      >
-        Master…
-      </button>
+      {props.onOpenMasterModel && (
+        <>
+          <div className="view-toolbar-sep" />
+          <button
+            className="tb-btn"
+            onClick={props.onOpenMasterModel}
+            title="Import a multi-year master model and derive a filtered working model from it (years, carriers, buses, …)"
+          >
+            Master…
+          </button>
+        </>
+      )}
       <div className="view-toolbar-sep" />
       <details className="view-toolbar-more">
         <summary className="tb-btn tb-btn--muted">More formats…</summary>

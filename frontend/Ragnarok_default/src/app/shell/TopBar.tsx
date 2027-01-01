@@ -6,17 +6,15 @@ import { RagnarokLogo } from './RagnarokLogo';
 import type { ViewEntry } from './tabs/viewsOnOffer';
 import type { Views } from './useViews';
 
-/** Layout: [Brand] [groups]   …spacer…   [queue] [tutorial] [file] <status> [Training] [Plugins] [Settings] [Run]
+/** Layout: [Brand] [groups]   …spacer…   [pieces] [file] <status> [Training] [Plugins] [Settings] [Run]
  * The menus of the groups are the only way to switch views. Clear and Clear cache sit in the file menu;
  * the other file operations live in the Model view's toolbar. */
 export function TopBar({
-  views, tutorialButtons, runningMenu, filename, status, runMeta, validateResult, pluginCount, sendingModel, onClear, onClearCache, onAction, onRun,
+  views, pieces, filename, status, runMeta, validateResult, pluginCount, sendingModel, onClear, onClearCache, onAction, onRun,
 }: {
   views: Views;
-  /** Back to the open tutorial, and the tour. */
-  tutorialButtons: ReactNode;
-  /** The runs that wait or run, each with its Cancel; shows nothing when there is none. */
-  runningMenu: ReactNode;
+  /** What functions have in the bar: the runs that wait or run, back to the open tutorial, the tour. */
+  pieces: ReactNode;
   filename: string;
   status: string;
   runMeta: RunResults['runMeta'] | undefined;
@@ -54,8 +52,7 @@ export function TopBar({
         />
       </div>
       <div className="topbar-right">
-        {runningMenu}
-        {tutorialButtons}
+        {pieces}
         <FileMenu
           filename={filename}
           entries={[

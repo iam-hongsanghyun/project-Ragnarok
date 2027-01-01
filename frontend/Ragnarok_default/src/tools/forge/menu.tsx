@@ -1,6 +1,7 @@
 import React from 'react';
 import { lineIcon } from 'app/components/lineIcon';
 import type { FunctionMenu } from 'app/shell/tabs/types';
+import { ForgeView } from './ForgeView';
 
 export const menu: FunctionMenu = {
   id: 'tools/forge',
@@ -14,6 +15,10 @@ export const menu: FunctionMenu = {
     <circle cx="7" cy="14" r="1.8" />
   </>),
   items: [
-    { id: 'Forge', label: 'Forge', tab: 'Forge' },
+    { id: 'Forge', label: 'Forge', tab: 'Forge', view: (app) => (
+        <ForgeView
+          {...app.sections.forge}
+        />
+      ) },
   ],
 };

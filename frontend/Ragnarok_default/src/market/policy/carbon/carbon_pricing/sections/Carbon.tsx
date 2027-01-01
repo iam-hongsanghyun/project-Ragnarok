@@ -16,8 +16,10 @@ import { cloneSchedule, createCarbonProfileId } from 'market/policy/carbon/carbo
 import { useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { CarbonPreviewPanel } from 'market/policy/carbon/carbon_pricing/CarbonPreviewPanel';
-import { FuelCostsPreviewPanel } from 'market/market/fuel/FuelCostsPreviewPanel';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
+import { use } from 'app/register/register';
+
+const FuelCostsPreviewPanel = use('fuel.FuelCostsPreviewPanel');
 
 export interface CarbonSectionProps {
   carbonPrice: number | null;

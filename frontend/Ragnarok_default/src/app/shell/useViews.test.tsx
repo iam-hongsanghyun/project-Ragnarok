@@ -5,7 +5,9 @@ import { APP_STATE_LIVE_EVENT } from 'app/project_settings/logic/appState';
 import { click, mount, settle, stubFetch, type Mounted } from 'app/testing/dom';
 import { FunctionPage } from './FunctionPage';
 import { GroupMenus } from './MenuBar';
-import type { SectionProps } from './tabs/sectionProps';
+import type { AppParts } from './tabs/appParts';
+import { FUNCTIONS } from './tabs/registry';
+import { isView } from './tabs/types';
 import { useViews, type Views } from './useViews';
 
 jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
@@ -15,10 +17,11 @@ function Bar() {
   views = useViews();
   return <GroupMenus groups={views.viewGroups.groups} tab={views.tab} onOpen={views.openEntry} validateResult={null} pluginCount={0} />;
 }
-/** The page with a whole view in the place of what the app draws. */
+/** The page; a whole view says only which one it is. */
+FUNCTIONS.forEach((f) => f.items.forEach((i) => { if (isView(i)) i.view = () => <output>{i.tab}</output>; }));
 function Page() {
   views = useViews();
-  return <FunctionPage views={views} sections={{} as SectionProps}><output>{views.tab}</output></FunctionPage>;
+  return <FunctionPage app={{ views, sections: {} } as AppParts} />;
 }
 
 const host = {} as Window;

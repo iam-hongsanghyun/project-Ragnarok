@@ -4,7 +4,7 @@ import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { AppSettings } from 'app/project_settings/logic/types';
 import { countComponentRows } from 'app/workbook/modelRows';
-import type { RunSubmit } from 'run/queue/useRunSubmit';
+import type { RunSubmit } from 'app/register/taken';
 import type { Scenarios } from 'app/run_settings/useScenarios';
 import { API_BASE } from 'app/constants';
 import { BrowserFileHandle } from 'app/types';

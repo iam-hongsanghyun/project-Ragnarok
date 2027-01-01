@@ -1,8 +1,8 @@
-#!/usr/bin/env node
 /**
  * Writes the register of the screen from its folders (docs/screen-register.md).
  *
- * A folder with a `menu.tsx` is a function; its `offers.ts(x)`, when it has one, holds what other places may take or show of it. Nobody keeps a list:
+ * A folder with a `menu.tsx` is a function; its `offers.ts(x)`, when it has one, holds what other places may take or show of it,
+ * and its `_*.css` are part of the global sheet. Nobody keeps a list:
  * `vite.config.ts` calls this before each build and when the development server starts, and `register.test.ts` fails when the written files are old.
  *
  *     node scripts/generate-register.mjs [--check]
@@ -33,7 +33,15 @@ function unitNames(folders) {
   return new Map(folders.map((f) => [f, twice(last(f)) ? `${last(f)}_${f.split('/').at(-2)}` : last(f)]));
 }
 
-/** The two files as text, by their path below `src`. */
+/** The global style sheets of the function folders: every `_*.css` of them. */
+function styleSheets(src, folders) {
+  const top = folders.filter((f) => !folders.some((o) => f.startsWith(`${o}/`)));
+  return top.flatMap((f) => readdirSync(path.join(src, f), { recursive: true })
+    .map((file) => `${f}/${String(file).replaceAll('\\', '/')}`)
+    .filter((file) => /(^|\/)_[^/]+\.css$/.test(file))).sort();
+}
+
+/** The files as text, by their path below `src`. */
 export function registerFiles(src = SRC) {
   const folders = functionFolders(src);
   const units = unitNames(folders);
@@ -54,6 +62,7 @@ export function registerFiles(src = SRC) {
       `export const OFFERS = {\n${offering.map((f) => `  ${units.get(f)},\n`).join('')}};`,
       '',
     ].join('\n'),
+    'app/register/generated.css': [`/* ${NOTE} */`, ...styleSheets(src, folders).map((f) => `@import "../../${f}";`), ''].join('\n'),
     'app/register/folders.json': `${JSON.stringify(Object.fromEntries(offering.map((f) => [units.get(f), f])), null, 2)}\n`,
   };
 }

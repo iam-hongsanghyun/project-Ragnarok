@@ -23,7 +23,7 @@ function rank(fn: FunctionMenu): number[] {
 
 /** An item that draws with a function that is not installed goes, and so does a function that is left without one. */
 function installed(fn: FunctionMenu): FunctionMenu | null {
-  const items = fn.items.filter((i) => !i.needs || has(i.needs));
+  const items = fn.items.filter((i) => (i.needs ?? []).every(has));
   return items.length === fn.items.length ? fn : items.length > 0 ? { ...fn, items } : null;
 }
 

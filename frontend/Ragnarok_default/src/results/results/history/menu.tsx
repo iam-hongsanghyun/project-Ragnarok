@@ -1,6 +1,7 @@
 import React from 'react';
 import { lineIcon } from 'app/components/lineIcon';
 import type { FunctionMenu } from 'app/shell/tabs/types';
+import { HistoryTab } from './HistoryTab';
 
 export const menu: FunctionMenu = {
   id: 'results/history',
@@ -14,6 +15,12 @@ export const menu: FunctionMenu = {
     <path d="M10 6.5V10l2.5 1.6" />
   </>),
   items: [
-    { id: 'History', label: 'History', tab: 'History' },
+    { id: 'History', label: 'History', tab: 'History', view: (app) => (
+        <HistoryTab
+          storedRuns={app.storedRuns}
+          openRun={app.openRun}
+          onSessionChanged={app.modelLoad.reloadSessionModel}
+        />
+      ) },
   ],
 };

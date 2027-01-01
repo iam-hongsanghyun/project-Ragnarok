@@ -51,6 +51,14 @@ export function use<N extends Name>(name: N): Offered<N> {
   return call as Offered<N>;
 }
 
+type Hook<N extends Name> = Offered<N> extends (...args: infer A) => infer R ? (...args: A) => R extends object ? Partial<R> : R : never;
+const NOTHING = {};
+/** A hook of a function that the app can do without: without the function it gives an object with nothing in it. */
+export function optional<N extends Name>(name: N): Hook<N> {
+  const taken = use(name) as Call;
+  return ((...args: unknown[]) => (has(name) ? taken(...args) : NOTHING)) as Hook<N>;
+}
+
 /** Everything the functions state of one kind. Where the order is seen, the kind has a field for it. */
 export function allOf<K extends keyof Kinds>(kind: K): Kinds[K][] {
   return source.units().flatMap((unit) => (source.load(unit)?.[kind] as Kinds[K][] | undefined) ?? []);

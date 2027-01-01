@@ -1,7 +1,9 @@
 /** Second page of the run box for a Flow: its name and how much there is to solve. The boxes hold the conditions. */
 import React, { useEffect, useState } from 'react';
-import { fetchFlow } from 'run/flow/api/flowApi';
-import type { FlowPlan } from 'run/flow/logic/types';
+import { use, type Offered } from 'app/register/register';
+
+type FlowPlan = Awaited<ReturnType<Offered<'flow.fetchFlow'>>>['plan'];
+const fetchFlow = use('flow.fetchFlow');
 
 export function FlowConditions({ place, onOpen }: { place: string; onOpen: () => void }) {
   const [plan, setPlan] = useState<FlowPlan | null>(null);

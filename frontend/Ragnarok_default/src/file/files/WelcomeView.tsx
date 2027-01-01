@@ -13,7 +13,10 @@ import React, { useEffect, useState } from 'react';
 import { WorkspaceTab } from 'app/types';
 import { RagnarokLogo } from 'app/shell/RagnarokLogo';
 import { ExampleMeta, listExamples } from './project_file/api';
-import { StarterPack, listStarterPacks } from 'tools/data/api/starterPacks';
+import { use, type Offered } from 'app/register/register';
+
+type StarterPack = Awaited<ReturnType<Offered<'data.listStarterPacks'>>>[number];
+const listStarterPacks = use('data.listStarterPacks');
 
 interface Props {
   onNavigate: (tab: WorkspaceTab) => void;

@@ -11,7 +11,7 @@ import { expansionPlaces } from 'app/expansion/places';
 import { useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
 import { isExperimentalItem } from 'app/project_settings/logic/experimental';
 import { AppliedConstraint, CustomConstraint, GridRow, PathwayConfig, Primitive, WorkbookModel } from 'app/types';
-import { generatorCarriers } from 'market/policy/constraints/logic/custom';
+import { generatorCarriers } from 'app/run_settings/logic/constraints';
 import { GlobalConstraintsSection as CustomConstraintsEditor } from 'market/policy/constraints/GlobalConstraintsSection';
 import { GlobalConstraintsTableEditor } from './Constraints/GlobalConstraintsTableEditor';
 import { CustomDslSection } from 'market/policy/constraints/CustomDslSection';

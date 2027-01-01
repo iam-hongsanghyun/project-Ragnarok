@@ -2,13 +2,15 @@
  * Project defaults section — date format, currency, discount rate, load shedding.
  */
 import React, { useState } from 'react';
-import { fillDiscountRate } from 'model/check/repairsApi';
 import { DateFormat } from 'app/project_settings/logic/types';
 import { getExperimentalEntries } from 'app/project_settings/logic/experimental';
 import { CURRENCIES, SETTINGS_CONFIG, SETTINGS_DEFAULTS } from 'app/constants';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { SearchableSelect } from 'app/components/SearchableSelect';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
+import { use } from 'app/register/register';
+
+const fillDiscountRate = use('check.fillDiscountRate');
 
 interface Currency { code: string; symbol: string; name: string; }
 

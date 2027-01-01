@@ -959,7 +959,7 @@ or remote deployment must gate install behind auth/sandboxing.
 
 The menu bar is the folder tree of the screen: one menu for each of the eight groups (`src/<group>/`), in it the parts of the
 group, and one entry for each function folder. A function states its entry in the `menu.tsx` of its folder (name, hint, icon, items: whole views or sections);
-`src/app/shell/tabs/registry.ts` lists them, `parts.ts` holds the order of the groups and parts, and a test compares both with the folders. There is no
+the list is written from the folders ([screen-register.md](./screen-register.md)), `parts.ts` holds the order of the groups and parts, and a test compares both with the folders. There is no
 "core tab" and no "module tab": every function is always in its menu. The table of the parts and the files is in
 [module.md](./module.md#1-the-menu-bar).
 

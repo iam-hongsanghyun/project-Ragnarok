@@ -5,11 +5,12 @@ import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { AppSettings } from 'app/project_settings/logic/types';
 import { projectBaseName } from 'file/files/project_file/files';
 import { countComponentRows, withSessionSeries } from 'app/workbook/modelRows';
-import { dslToSpecs } from 'market/policy/constraints/logic/dsl';
+import { dslToSpecs } from 'app/run_settings/logic/modelSettings';
 import type { ShownRun } from 'app/runs/useShownRun';
 import type { RunControls } from 'app/run_settings/useRunControls';
 import type { Scenarios } from 'app/run_settings/useScenarios';
-import type { OpenRun } from 'results/results/history/useOpenRun';
+import { use } from 'app/register/register';
+import type { OpenRun } from 'app/register/taken';
 import type { StoredRuns } from 'app/runs/useStoredRuns';
 import { API_BASE } from 'app/constants';
 import { WorkbookModel, WorkspaceTab } from 'app/types';
@@ -167,7 +168,7 @@ export function usePypsaFiles({
   const handleExportCsvFolder = async () => {
     const archive = `${projectBaseName(filename)}_csv_folder`;
     try {
-      const { exportModelAsCsvFolderZip } = await import('model/editor/logic/csvFolder');
+      const { exportModelAsCsvFolderZip } = await use('editor.csvFolder')();
       // The CSV folder is assembled in the browser, and the browser's model has
       // no time-series — pull the FULL model (series included) from the session
       // first, or the zip ships component CSVs with no profile CSVs at all.
@@ -195,7 +196,7 @@ export function usePypsaFiles({
     event.target.value = '';
     if (!file) return;
     try {
-      const { importCsvFolderZip } = await import('model/editor/logic/csvFolder');
+      const { importCsvFolderZip } = await use('editor.csvFolder')();
       const { model: nextModel, unknownFiles, importedSheets } = await importCsvFolderZip(file);
       normalizeInputDatesToIso(nextModel, settings.dateFormat);
       // Refuse an import that produced no components — the same guard Open and

@@ -361,7 +361,7 @@ def test_one_part_imports_another_only_by_a_row_of_the_map() -> None:
 
 
 #: Files of ``app/`` that name parts because they join them. No other file may: the part registers, or its parent hands it over.
-JOINS_PARTS = (MAIN, f"{APP}/app/run_store.py", f"{SCREEN}/app/shell/tabs/registry.ts", f"{SCREEN}/app/shell/tabs/sectionProps.ts")
+JOINS_PARTS = (MAIN, f"{APP}/app/run_store.py", f"{SCREEN}/app/register/generated.ts")
 
 
 def _screen_imports(path: str) -> Iterator[tuple[str, ...]]:

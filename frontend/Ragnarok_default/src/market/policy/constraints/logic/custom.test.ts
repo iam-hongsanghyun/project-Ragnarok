@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { generatorCarriers, sameConstraintSet, unresolvedCarrierConstraints } from './custom';
+import { generatorCarriers, sameConstraintSet, unresolvedCarrierConstraints } from 'app/run_settings/logic/constraints';
 import { CustomConstraint, WorkbookModel } from 'app/types';
 
 /**

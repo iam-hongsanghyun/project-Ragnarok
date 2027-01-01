@@ -2,18 +2,20 @@ import { useCallback } from 'react';
 import { DEFAULT_SESSION_ID, putStaticModel } from 'app/session/api/session';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
-import type { ImportedFragments } from 'tools/data/useImportedFragments';
 import type { ShownRun } from 'app/runs/useShownRun';
 import type { RunControls } from 'app/run_settings/useRunControls';
 import { API_BASE } from 'app/constants';
 import { WorkbookModel } from 'app/types';
 import { useToast } from 'app/components/Toast';
 import { forgeQueryApply, forgeQueryPreview } from './api/forge';
-import { postSeasonalRating } from 'component/network/line_rating/api/seasonalRating';
-import { postTemporalCluster, TemporalOptions, TemporalResult } from 'model/time/api/temporal';
+import type { NetworkToolsProps, TemporalOptions, TemporalResult } from 'app/register/taken';
 import type { LogMode, QueryEditRequest } from './logic/queryEdit';
 import type { TurbineSetting } from './ForgeView';
-import type { ClusterResult } from 'component/network/reduction/api/cluster';
+import { use } from 'app/register/register';
+
+type ClusterResult = Awaited<ReturnType<NonNullable<NetworkToolsProps['onClusterPreview']>>>;
+const postSeasonalRating = use('line_rating.postSeasonalRating');
+const postTemporalCluster = use('time.postTemporalCluster');
 
 /** The Forge actions that change the working model on the server and bring the result back. */
 export function useForgeActions({
@@ -23,7 +25,6 @@ export function useForgeActions({
   runControls: RunControls;
   shownRun: ShownRun;
   modelLoad: ModelLoad;
-  importedFragments: ImportedFragments;
 }) {
   const { showToast } = useToast();
   const { model, prepareModelForBackend } = workingModel;
@@ -269,7 +270,7 @@ export function useForgeActions({
   // Forge → seasonal line ratings (the rule of PyPSA Lines.apply_seasonal_rating). The
   // backend writes `lines-s_max_pu` into the session through the log of the network.
   const handleApplySeasonalRating = useCallback(
-    async (opts: { ratings: Record<string, { summer: number; winter: number }>; summerMonths: number[]; compose: boolean; mode: LogMode }) => {
+    async (opts: Parameters<NonNullable<NetworkToolsProps['onApplySeasonalRating']>>[0]) => {
       await putStaticModel(prepareModelForBackend(model));
       const data = await postSeasonalRating(opts.ratings, opts.summerMonths, opts.compose, opts.mode);
       await refreshStaticFromSession();

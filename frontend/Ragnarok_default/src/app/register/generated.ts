@@ -62,13 +62,18 @@ import { menu as m58 } from 'tools/master/menu';
 import { menu as m59 } from 'training/menu';
 import * as ev from 'component/demand/ev/offers';
 import * as flexible from 'component/demand/flexible/offers';
+import * as p2x from 'component/demand/p2x/offers';
 import * as expansion_generation from 'component/generation/expansion/offers';
 import * as outages_generation from 'component/generation/outages/offers';
 import * as plants_generation from 'component/generation/plants/offers';
 import * as expansion_network from 'component/network/expansion/offers';
+import * as line_rating from 'component/network/line_rating/offers';
+import * as reduction from 'component/network/reduction/offers';
 import * as security from 'component/network/security/offers';
 import * as expansion_renewables from 'component/renewables/expansion/offers';
 import * as expansion_storage from 'component/storage/expansion/offers';
+import * as plants_storage from 'component/storage/plants/offers';
+import * as files from 'file/files/offers';
 import * as capacity from 'market/market/capacity/offers';
 import * as companies from 'market/market/companies/offers';
 import * as contracts_market from 'market/market/contracts/offers';
@@ -81,15 +86,26 @@ import * as constraints from 'market/policy/constraints/offers';
 import * as limits from 'market/policy/limits/offers';
 import * as support from 'market/policy/support/offers';
 import * as procurement from 'market/procurement/offers';
+import * as build from 'model/build/offers';
+import * as check from 'model/check/offers';
 import * as editor from 'model/editor/offers';
+import * as time from 'model/time/offers';
+import * as plugins from 'plugins/offers';
 import * as bidding from 'results/analysis/bidding/offers';
 import * as company from 'results/analysis/company/offers';
 import * as contracts_analysis from 'results/analysis/contracts/offers';
 import * as prices from 'results/analysis/prices/offers';
 import * as reliability from 'results/analysis/reliability/offers';
 import * as analytics from 'results/results/analytics/offers';
+import * as history from 'results/results/history/offers';
+import * as flow from 'run/flow/offers';
+import * as queue from 'run/queue/offers';
 import * as horizon from 'structure/horizon/offers';
 import * as stages from 'structure/stages/offers';
+import * as data from 'tools/data/offers';
+import * as forge from 'tools/forge/offers';
+import * as master from 'tools/master/offers';
+import * as training from 'training/offers';
 
 /** The menu entry of every function, by folder; `app/shell/tabs/registry.ts` puts them in the order of the menus. */
 export const MENUS: readonly FunctionMenu[] = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m45, m46, m47, m48, m49, m50, m51, m52, m53, m54, m55, m56, m57, m58, m59];
@@ -98,13 +114,18 @@ export const MENUS: readonly FunctionMenu[] = [m0, m1, m2, m3, m4, m5, m6, m7, m
 export const OFFERS = {
   ev,
   flexible,
+  p2x,
   expansion_generation,
   outages_generation,
   plants_generation,
   expansion_network,
+  line_rating,
+  reduction,
   security,
   expansion_renewables,
   expansion_storage,
+  plants_storage,
+  files,
   capacity,
   companies,
   contracts_market,
@@ -117,13 +138,24 @@ export const OFFERS = {
   limits,
   support,
   procurement,
+  build,
+  check,
   editor,
+  time,
+  plugins,
   bidding,
   company,
   contracts_analysis,
   prices,
   reliability,
   analytics,
+  history,
+  flow,
+  queue,
   horizon,
   stages,
+  data,
+  forge,
+  master,
+  training,
 };

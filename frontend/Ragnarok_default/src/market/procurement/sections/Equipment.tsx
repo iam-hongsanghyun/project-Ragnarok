@@ -5,9 +5,11 @@ import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { usePlace } from 'app/place/place';
 import type { WorkbookFragment } from 'app/workbook/mergeFragment';
-import { ConversionPicker } from 'model/build/ConversionPicker';
 import { busesOf, SHEETS, standingOn, yearsOf } from '../logic/tables';
 import { Header } from './Parts';
+import { use } from 'app/register/register';
+
+const ConversionPicker = use('build.ConversionPicker');
 
 export interface EquipmentSectionProps {
   model: WorkbookModel;

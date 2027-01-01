@@ -19,7 +19,6 @@ import {
   TsSheetName,
   WorkbookModel,
 } from 'app/types';
-import { TablesPane } from '../editor/grid/TablesPane';
 import { ModelIssue } from 'app/validation/issue';
 import { DateFormat } from 'app/project_settings/logic/types';
 import { stringValue } from 'app/utils/helpers';
@@ -30,13 +29,16 @@ import { BuildDetailPane } from './BuildDetailPane';
 import { BuildNetworkMap, BRANCH_SHEETS, isGeoSheet, LinkMode } from './BuildNetworkMap';
 import { BuildAttributeForm } from './BuildAttributeForm';
 import { ConversionPicker } from 'model/build/ConversionPicker';
-import { SnapshotBuilder } from '../time/SnapshotBuilder';
-import { TimeUnitsPanel } from 'model/time/TimeUnitsPanel';
 import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import { ResizablePanels } from 'app/shell/ResizablePanels';
 import { ViewPaneHeader } from 'app/components/primitives';
 import { useExperimentalSwitch } from 'app/project_settings/ExperimentalSwitch';
 import { useDialog } from 'app/components/Dialog';
+import { use } from 'app/register/register';
+
+const TablesPane = use('editor.TablesPane');
+const SnapshotBuilder = use('time.SnapshotBuilder');
+const TimeUnitsPanel = use('time.TimeUnitsPanel');
 
 export interface BuildViewProps {
   model: WorkbookModel;

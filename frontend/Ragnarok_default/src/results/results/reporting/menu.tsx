@@ -1,6 +1,7 @@
 import React from 'react';
 import { lineIcon } from 'app/components/lineIcon';
 import type { FunctionMenu } from 'app/shell/tabs/types';
+import { ReportingView } from './ReportingView';
 
 export const menu: FunctionMenu = {
   id: 'results/reporting',
@@ -16,6 +17,6 @@ export const menu: FunctionMenu = {
     <path d="M8 14.6h3" />
   </>),
   items: [
-    { id: 'Reporting', label: 'Reporting', tab: 'Reporting' },
+    { id: 'Reporting', label: 'Reporting', tab: 'Reporting', view: () => <ReportingView /> },
   ],
 };

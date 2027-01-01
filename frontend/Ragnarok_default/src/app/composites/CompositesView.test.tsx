@@ -6,12 +6,9 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { WorkbookModel } from 'app/types';
 import { fetchPlantTypes, type PlantType } from 'app/composites/api';
-import { CompositesTabs } from 'component/composites/CompositesTabs';
+import { CompositesTabs } from './CompositesTabs';
 import { CompositesView } from './CompositesView';
 import { COMPOSITES_TABS } from './menuItem';
-import { GenerationPlantsView } from 'component/generation/plants/GenerationPlantsView';
-import { StoragePlantsView } from 'component/storage/plants/StoragePlantsView';
-import { P2XPlantsView } from 'component/demand/p2x/P2XPlantsView';
 import { button, click, mount, settle, type Mounted } from 'app/testing/dom';
 
 jest.mock('app/composites/api');
@@ -40,13 +37,13 @@ afterEach(async () => { await mounted?.unmount(); mounted = null; jest.resetAllM
 const plants = (el: HTMLElement) => Array.from(el.querySelectorAll('tr[data-plant]')).map((r) => r.getAttribute('data-plant'));
 
 describe('CompositesView', () => {
-  const cases: Array<[string, typeof GenerationPlantsView, string, boolean, string[]]> = [
-    ['generation', GenerationPlantsView, 'gas_1', true, ['gas_template (template)', 'gas_1 (instance)']],
-    ['storage', StoragePlantsView, 'battery_1', false, ['battery_template (template)', 'battery_1 (instance)']],
-    ['demand', P2XPlantsView, 'fuel_1', true, ['fuel_1 (instance)']],
+  const cases: Array<[string, string, string, boolean, string[]]> = [
+    ['generation', 'generation/plants/composites', 'gas_1', true, ['gas_template (template)', 'gas_1 (instance)']],
+    ['storage', 'storage/plants/composites', 'battery_1', false, ['battery_template (template)', 'battery_1 (instance)']],
+    ['demand', 'demand/p2x/composites', 'fuel_1', true, ['fuel_1 (instance)']],
   ];
-  it.each(cases)('shows the plants, sources and rules of %s', async (part, View, own, hasRules, sources) => {
-    mounted = await mount(<View {...host} />);
+  it.each(cases)('shows the plants, sources and rules of %s', async (part, tab, own, hasRules, sources) => {
+    mounted = await mount(<CompositesTabs tab={tab} {...host} />);
     await settle();
     const el = mounted.container;
     expect(plants(el)).toEqual([own]);
@@ -58,7 +55,7 @@ describe('CompositesView', () => {
   });
 
   it('names the types to add when a part has no plant yet', async () => {
-    mounted = await mount(<StoragePlantsView {...host} model={{ buses: [] } as unknown as WorkbookModel} />);
+    mounted = await mount(<CompositesTabs tab="storage/plants/composites" {...host} model={{ buses: [] } as unknown as WorkbookModel} />);
     await settle();
     expect(mounted.container.textContent).toContain('create one: Label bess.');
   });

@@ -2,6 +2,7 @@
 import type React from 'react';
 import type { Name } from 'app/register/register';
 import type { WorkspaceTab } from 'app/types';
+import type { AppParts } from './appParts';
 import type { PartId, RightPartId } from './parts';
 import type { SectionProps } from './sectionProps';
 
@@ -13,10 +14,10 @@ interface ItemBase {
   id: string;
   label: string;
   /** What of another function it draws with. Without that function it is not in the menus. */
-  needs?: Name;
+  needs?: readonly Name[];
 }
-/** A whole view, drawn by `App` while `tab` is the open tab. */
-export interface ViewItem extends ItemBase { tab: WorkspaceTab }
+/** A whole view, drawn while `tab` is the open tab. */
+export interface ViewItem extends ItemBase { tab: WorkspaceTab; view: (app: AppParts) => React.ReactNode }
 /** A section, drawn on the page of its function. */
 export interface SectionItem extends ItemBase {
   render: (props: SectionProps) => React.ReactNode;
@@ -58,8 +59,8 @@ export interface FunctionMenu {
   icon: React.ReactNode;
   /** What the function shows. More than one: its page lets the user choose. Empty: `action` does the work. */
   items: readonly MenuItem[];
-  /** The entry opens a dialog over the open view. */
-  action?: 'masterModel';
+  /** The entry opens a dialog over the open view: the id of the dialog. */
+  action?: string;
   /** Where the open item is kept in the project; `ui:menu:<id>` when not stated. */
   storageKey?: string;
   /** Only of a module that a Flow can hold cases of. */

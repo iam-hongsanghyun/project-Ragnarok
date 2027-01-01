@@ -16,13 +16,9 @@
 
 @import "./app/styles/_tokens.css";
 @import "./app/styles/_validation.css";
-@import "./plugins/_plugin-tables.css";
 @import "./app/server/_log-pane.css";
-@import "./training/_training.css";
-@import "./results/results/reporting/_reporting.css";
-@import "./component/renewables/siting/_screening.css";
+@import "./app/register/generated.css";
 @import "./app/styles/_operations.css";
-@import "./tools/data/_data_io.css";
 
 
 .sidebar {

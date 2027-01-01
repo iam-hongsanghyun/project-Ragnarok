@@ -1,7 +1,9 @@
 /** The tools of the Forge: their names, and the function of the menu that shows each of them. */
-import type { NetworkTool } from 'component/network/reduction/NetworkToolsView';
 
-/** The tools this view shows itself; every other one is shown by `NetworkToolsView`. */
+/** The tools for the network: where things are, how many there are, and the time axis. */
+export type NetworkTool = 'snap' | 'cluster' | 'seasonalRating' | 'temporalCluster' | 'sliceNetwork' | 'mergeNetwork' | 'writeSample';
+
+/** The tools the Forge shows itself; every other one is shown by `NetworkToolsView`. */
 export const OWN_TOOLS = ['round', 'adjust', 'costcurve', 'capacityTarget', 'renewable', 'hydroInflow', 'retarget', 'forecast', 'driverForecast', 'evDemand', 'placeholderBounds'] as const;
 type OwnTool = (typeof OWN_TOOLS)[number];
 export type Operation = OwnTool | NetworkTool;

@@ -64,17 +64,17 @@ A function states its entry itself, in the `menu.tsx` of its folder: name, hint,
 
 | Item | Has | Drawn by |
 |---|---|---|
-| Whole view | `tab`, the id of the view (`Model`, `Siting`, `Chain`) | `App.tsx`, while that tab is open |
+| Whole view | `tab`, the id of the view (`Model`, `Siting`, `Chain`), and `view(app)` | `app/shell/FunctionPage.tsx`, while that tab is open |
 | Section | `render(props)`; `withNextRun` when the next run carries the study out | `app/shell/FunctionPage.tsx`, the page of the function |
 
 | File in `src/app/shell/tabs/` | What it holds |
 |---|---|
 | `parts.ts` | the order and the names of the groups and their parts, nothing else |
-| `registry.ts` | the list of the menus, and the look-ups: which function a tab or an item belongs to |
+| `registry.ts` | the menus in the order of use (the list is written from the folders), and the look-ups: which function a tab or an item belongs to |
 | `types.ts` | what a `menu.tsx` states |
 | `savedPlace.ts` | where an old tab or section opens today; the only file that knows them |
 | `movedTools.ts` | the tools that were in Forge and the function each is at now |
-| `sectionProps.ts` | what `App.tsx` hands to the sections; types only |
+| `sectionProps.ts`, `appParts.ts` | what `App.tsx` hands to the sections, and to the views and dialogs; types only |
 | `viewsOnOffer.tsx` | the bar as it is shown, with the external modules |
 | `external/` | external modules: list, host |
 
@@ -101,7 +101,7 @@ How some functions work in a run:
 | Capacity market | `market/capacity` | a requirement on all credited capacity with its price, or a stated payment per credited MW (`backend/market/market/capacity/`): `submit`, `guard`, `constraints` (after the row of the reliability target, before the reserves), `post_solve` (`capacityMarket` block, read by the company results) and `hint` hooks. MCP `set_run_settings`, `get_study_result` (`capacity-market`) |
 | Procurement | `market/procurement` | what one buyer should sign. A run with `procurementConfig.enabled` solves the site: `submit` takes its buses out of the model, `guard` names what is missing, `build_step` adds offers, tariff and export to the network, then `constraints`, `solve_loop`, `hint` (how much of a target can be reached), `post_solve`, `after_solve` (the least of the sizes that cost nothing), and `study` with the block `procurement`, which solves again for each level of risk where the table Risk has a row. Several years are the investment periods of the run. A run with `procurementGridConfig.enabled` solves the whole model with each site as one load (block `procurementGrid`); a loop of Flow solves it and the site in turns. `time_axis` keeps its series on the axis. Each table is there when it has rows. MCP `get_procurement`, `make_procurement_site`, `add_procurement_heat`, `set_procurement_rows`, `set_procurement_series`, `compare_procurement_cases`, `set_procurement_loop`, `get_procurement_loop` `flow_module` says what of it a Flow can hold cases of (its tables, the rows of its sites, `procurementConfig`). |
 | Chain | `structure/stages/chain` | plans that a rolling run follows: use of a yearly limit by date, or the level of a storage, with a price (sheet `RAGNAROK_ChainPaths`). The tab edits the plans, each plan's method and band, and the module settings (`ragnarok:chain:settings`) with their measured effect. *Make plans* queues an MT run (`options.chainStage`): the run window solved once on coarse steps, whose result becomes plans when applied (`stages.py`: a `submit` hook prepares the run's own copy of the model, a `post_solve` hook stores the plans as `chainPlan`). *Place maintenance* (`maintenance.py`, `backend/app/outages/pasa.py`) writes planned outages to `RAGNAROK_MaintenanceSchedule`, which `build_network` applies in every run, within the limits of `RAGNAROK_MaintenanceRules`. The user composes the chain from cards: stages, their order, each stage's own settings and the method of each link, or takes a template (`templates.py`); `GET /api/chain` gives the kinds, links and templates as data, and `definition.examine` names the card or link of every problem. *Run chain* (`options.chainRun`) first chooses extendable capacities with an LT run (`capacities.py`; a `post_solve` hook stores them as `chainCapacities`), places maintenance that has no dates (both in the run only), then solves MT and then ST on its plans as one queue item: a `submit` hook checks the chain definition (`ragnarok:chain:definition`, `definition.py`) and the solve worker calls `runner.solve`. With the setting `adequacyLoop` = `on`, LT and PASA repeat (`adequacy_loop.py`): PASA measures LOLE on LT's capacities and a `constraints` hook gives the next LT run a firm-capacity row, until `loleTarget` is met. With the setting `outages` = `samples`, units fail (`outages.py`, `backend/app/outages/samples.py`, sheet `RAGNAROK_OutageSamples`) and ST is solved once per outage sample; the sample with cost nearest the mean is stored, with the figures of all of them. *Results of Run chain* (`report.py`) compares the stored MT and ST runs, with the distance to each plan that the `post_solve` hook stores as `chainFollow`; *Run ST again* queues the stored ST run with the MT plans in `options.chainRun.plan`, and `runner.solve` then leaves MT out. A `submit` hook writes the settings into `options.chainSettings`; `guard`, `constraints` and `post_solve` hooks apply the plans (`backend/structure/stages/chain/`). MCP `get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`, `build_chain_paths`, `get_built_chain_paths`, `apply_chain_paths`, `get_chain_definition`, `set_chain_definition`, `preview_chain`, `submit_chain`, `list_chain_runs`, `get_chain_run`, `rerun_chain_st`, `apply_chain_capacities`, `get_maintenance_plan`, `place_maintenance`, `set_maintenance_schedule` |
-| Actor market | `structure/stages/market_clock` | a first tab (settings, check of the inputs, runs that stop and continue, one or several policy sets to compare, results of the whole run, runs side by side) and a tab for each stage that is not off (when it decides, its rules, its results). Market simulation in which companies decide by year, month and day, where each of LT, PASA, MT and ST is off, optimised for least cost or simulated, with its own interval, look-ahead and time step, and LT goes first for all years or in a loop with the others: the rules of the market and what each company decides by (cards *Market rules* and *Company rules*, which edit the `RAGNAROK_Sim*` sheets), policy sets (card *Policies*: make, copy, switch, choose target and region, leave single projects and plants out, and see what holds for each), the price expected without a daily market, prices, decisions with reasons, statements, and the offers of a day as a game (`backend/market/market/`, `backend/market/policy/support/`, `backend/structure/stages/`). A part of the market adds its card with one line in `structure/stages/market_clock/cards.ts`: `tabs` says on which stage tab it belongs, `home` names the function outside the stages that shows it (Market / Rules, Companies, Contracts, or Policy / Support), and a result card also names the `stages` whose results it shows |
+| Actor market | `structure/stages/market_clock` | a first tab (settings, check of the inputs, runs that stop and continue, one or several policy sets to compare, results of the whole run, runs side by side) and a tab for each stage that is not off (when it decides, its rules, its results). Market simulation in which companies decide by year, month and day, where each of LT, PASA, MT and ST is off, optimised for least cost or simulated, with its own interval, look-ahead and time step, and LT goes first for all years or in a loop with the others: the rules of the market and what each company decides by (cards *Market rules* and *Company rules*, which edit the `RAGNAROK_Sim*` sheets), policy sets (card *Policies*: make, copy, switch, choose target and region, leave single projects and plants out, and see what holds for each), the price expected without a daily market, prices, decisions with reasons, statements, and the offers of a day as a game (`backend/market/market/`, `backend/market/policy/support/`, `backend/structure/stages/`). A part of the market adds its card with one line `marketCards` in the `offers.ts` of its folder: `tabs` says on which stage tab it belongs, `home` names the function outside the stages that shows it (Market / Rules, Companies, Contracts, or Policy / Support), and a result card also names the `stages` whose results it shows |
 
 ## 2. Managing external modules (Plugins → External modules)
 
@@ -295,22 +295,22 @@ Its folder and name: [module-map.md](./module-map.md#where-does-a-new-feature-go
 
 1. Write `menu.tsx` in its folder, `src/<group>/<part>/<function>/` or `src/<group>/<function>/`, with `export const menu: FunctionMenu`
    (`id` = `<part>/<function>`, `folder` = the folder below `src`, `label`, `hint`, `icon` via
-   `lineIcon`, `items`).
-2. Import it in `src/app/shell/tabs/registry.ts` and put it into `FUNCTIONS`, at its place in the order of use.
+   `lineIcon`, `order`, its place among the functions of its part, `items`).
+2. Run `node scripts/generate-register.mjs`, or start the development server, which does it.
 3. A section needs nothing more: `FunctionPage` draws it. Its props are `SectionProps` (`sectionProps.ts`).
-4. A whole view is drawn in `App.tsx` on `tab === '<id>'`. Add its id to `KnownWorkspaceTab` in `src/app/types/index.ts`, and to
+4. A whole view draws itself: `view: (app) => <MyView model={app.workingModel.model} />`. Add its id to `KnownWorkspaceTab` in `src/app/types/index.ts`, and to
    `RESERVED_IDS` in `backend/plugins/tab_modules.py`, so that no external module takes it.
 
 `registry.menu.test.ts` fails when a folder has no entry or an entry has no folder. A new part also needs its line in `parts.ts`.
 
-Shared code in `app/` never imports the function: the function registers with it (server) or hands over what it needs as props and arguments (screen).
-`registry.ts` and `sectionProps.ts` are the two files of the screen that name functions.
+Shared code in `app/` never imports the function: the function registers with it. Functions do not import each other either: on the screen what one offers
+to others is in its `offers.ts` ([screen-register.md](./screen-register.md)).
 
 ## 10. Limits and roadmap
 
 Today:
 
-- The views of the app receive their data through `App.tsx` props, an external
+- The views of the app receive their data from `App.tsx` (`AppParts`), an external
   module through the backend HTTP API. A typed **ModuleContext** — one object giving
   model access, run submission, results and events to both — is not built.
 - External modules render into a plain DOM element. They may use any technique

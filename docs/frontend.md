@@ -82,7 +82,7 @@ frontend/Ragnarok_default/src/
     pointedView.ts           Lets a tour step point at a view inside a closed menu.
     ResizablePanels.tsx      Draggable split container, sizes persisted.
     FunctionPage.tsx         The page of a function: its items and the open one.
-    tabs/                    parts.ts (order of the groups and parts), registry.ts (list of the menu.tsx files), savedPlace.ts (old tabs),
+    tabs/                    parts.ts (order of the groups and parts), registry.ts (the menu.tsx files in order), savedPlace.ts (old tabs),
                              viewsOnOffer.tsx, types.ts, sectionProps.ts, external/ (installed tab modules).
   <group>/<part>/<function>/ One function, or <group>/<function>/: its screen, API client and pure logic.
                              The names are the same as in the backend: see module-map.md.
@@ -125,7 +125,8 @@ frontend/Ragnarok_default/src/
 `App.tsx` exports `App`: it wraps `AppInner` in the error boundary and the toast and dialog
 providers. The state and the handlers of a function are in a hook in its folder.
 `AppInner` calls these hooks in the order below, gives each one the results of the earlier
-hooks it needs, and passes the values to the views as props.
+hooks it needs, and hands all of them to the views as one object, `AppParts` (`app/shell/tabs/appParts.ts`). It takes the hooks of functions
+by name ([screen-register.md](./screen-register.md)).
 
 | Hook | What it does |
 |---|---|
@@ -140,11 +141,11 @@ hooks it needs, and passes the values to the views as props.
 | `app/session/useOutsideChanges` | Changes made by someone else (an agent over MCP, another client): model, settings, other sessions. |
 | `app/run_settings/useConfigSheets` | Writes the run's configuration into the RAGNAROK_* sheets of the model, so it travels with the workbook. |
 | `app/session/useSessionRestore` | Restores the last session when the app starts and saves the run controls as they change. |
-| `model/editor/useModelFacts` | What the screens read off the working model: map geometry and the values their pickers offer. |
+| `app/session/useModelFacts` | What the screens read off the working model: map geometry and the values their pickers offer. |
 | `model/check/useWorkingModelIssues` | The issues of the working model: its static sheets here, its series from the sheet list of the session. |
 | `tools/data/useImportedFragments` | Merges imported data into the working model and the session. |
 | `app/composites/useComposites` | Adds, edits and removes composites and conversions, and holds which one is open. |
-| `model/editor/useSheetEdits` | Edits of rows, columns and series sheets from the grids, each sent to the session. |
+| `app/session/useSheetEdits` | Edits of rows, columns and series sheets from the grids, each sent to the session. |
 | `app/runs/useStoredRuns` | The runs stored on the backend: list, rename, export, delete. |
 | `results/results/history/useOpenRun` | Opens a stored run, to look at its results or as the working project, and imports result files as runs. |
 | `run/queue/useRunQueue` | The queue on the backend: polling, notices when a run ends, and the actions on its rows. |
@@ -153,7 +154,7 @@ hooks it needs, and passes the values to the views as props.
 | `file/files/project_file/useProjectFiles` | Whole projects: import, export, the bundled examples, an empty start, and a model derived from the master. |
 | `file/files/pypsa_io/usePypsaFiles` | PyPSA's own file formats: netCDF, HDF5, the CSV folder and the PyPSA workbook. |
 | `tools/forge/useForgeActions` | The Forge actions that change the working model on the server and bring the result back. |
-| `model/time/useTimeAxisActions` | Visible changes to the workbook's time axis and storage flags that a run asks for. |
+| `app/session/useTimeAxisActions` | Visible changes to the workbook's time axis and storage flags that a run asks for. |
 | `app/session/useClearModel` | Clear drops the model; Clear cache also wipes every saved preference and reloads. |
 | `app/shell/useLeaveGuard` | Asks before the browser leaves the page while there is a model or a run to lose. |
 | `plugins/usePluginStorageNotice` | Tells the user when the browser refused to store a plugin. |
@@ -273,7 +274,7 @@ text input or textarea has focus.
 
 ### 2.5 Model Edit Handlers
 
-Code: `model/editor/useSheetEdits.ts`.
+Code: `app/session/useSheetEdits.ts`.
 
 All handlers call `pushHistory()` before mutating. All mutations produce a new
 immutable model via `setModel`.
@@ -466,9 +467,9 @@ The menu bar is the folder tree of `src`: one menu for each of the eight groups,
 names), and one entry for each function folder. File, Model, Structure, Tools and Run have no parts and open their functions directly; a part unfolds its functions
 in the same menu. Training, Plugins and Settings have an entry of their own at the right.
 
-- A function states its entry itself, in the `menu.tsx` of its folder: id, folder, name, hint, icon and its items. An item is a whole view (`tab`,
-  drawn by `App`) or a section (`render`). `tabs/registry.ts` lists the menus; `registry.menu.test.ts` compares it with the folders on all three levels.
-  A new function needs its folder, a `menu.tsx` and one line in the registry.
+- A function states its entry itself, in the `menu.tsx` of its folder: id, folder, name, hint, icon and its items. An item is a whole view (`tab` and
+  `view`) or a section (`render`). `tabs/registry.ts` puts the menus in order; `registry.menu.test.ts` compares it with the folders on all three levels.
+  A new function needs its folder and a `menu.tsx`; the list is written from the folders.
 - `FunctionPage` draws a function: its items beside the open one, or above it when one of them is a whole view. A function that is one
   whole view has no list. The open item is a project key, `ui:menu:<part>/<function>`: the id of the function, which names no group and stays when the folder moves.
 - `useViews`: `openItem(id)` opens a section or view wherever it is, `openFunction(id)` a menu entry. No caller needs to know the tab.
@@ -1252,7 +1253,7 @@ model update:
 
 ### 5.10 Settings Hook
 
-**File:** `settings/useSettings.ts`
+**File:** `app/project_settings/useSettings.ts`
 
 #### `useSettings() -> [AppSettings, (patch: Partial<AppSettings>) => void]`
 

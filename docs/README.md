@@ -27,6 +27,7 @@ New here? Start with [user-manual.md](./user-manual.md) (§1 launches the app in
 | [module-map.md](./module-map.md) | Where every file lives and where new features go (enforced by `test_module_map.py`) |
 | [structure-map.md](./structure-map.md) | Feature-order folder layout across the repository |
 | [hook-tree.md](./hook-tree.md) | Cross-unit import table (`backend/app/hook_registry/table.py`) and guards |
+| [screen-register.md](./screen-register.md) | How the functions of the screen connect: generated register, names, kinds |
 | [reference-model.md](./reference-model.md) | Reference model used for regression and bug tests |
 | [assets/README.md](./assets/README.md) | Recommended screenshots, GIFs, and dimensions for the README UI Preview section |
 

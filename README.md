@@ -94,6 +94,7 @@ Full index: **[docs/README.md](./docs/README.md)**
 | [docs/module-map.md](./docs/module-map.md) | File placement rules (enforced by tests) |
 | [docs/structure-map.md](./docs/structure-map.md) | Feature-order folder layout across the repository |
 | [docs/hook-tree.md](./docs/hook-tree.md) | Cross-unit import table and guards |
+| [docs/screen-register.md](./docs/screen-register.md) | How the functions of the screen connect |
 | [docs/reference-model.md](./docs/reference-model.md) | Reference model for regression and bug tests |
 | [docs/assets/README.md](./docs/assets/README.md) | Screenshot/GIF slots and capture guidelines |
 

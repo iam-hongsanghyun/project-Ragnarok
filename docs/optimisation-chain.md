@@ -878,7 +878,7 @@ button per period that shows its runs, and one capacity column per period. *Chec
 The whole design:
 
 A first-party module with the id `Chain` *(new)*, built like the Control Panel: `src/structure/stages/chain/ChainView.tsx`, an item in
-`src/structure/stages/menu.tsx`, a line in `App.tsx`, and the id in `backend/plugins/tab_modules.py`.
+`src/structure/stages/menu.tsx` that draws the view, and the id in `backend/plugins/tab_modules.py`.
 
 | Area | What it shows |
 |---|---|

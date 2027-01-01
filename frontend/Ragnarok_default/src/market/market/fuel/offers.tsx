@@ -3,6 +3,8 @@ import React from 'react';
 import { Missing, type ResultCard } from 'app/runs/resultCards';
 import { FuelContractsCard } from './cards/FuelContractsCard';
 
+export { FuelCostsPreviewPanel } from './FuelCostsPreviewPanel';
+
 export const resultCards: readonly ResultCard[] = [
   {
     kind: 'fuelContracts',

@@ -2,8 +2,8 @@
  * Settings of a function that the model carries in a sheet of its own, apart from the scenarios. Each function states them in its `offers.ts`
  * (`modelSettings`); opening a model reads them, a change writes the sheet.
  */
-import { allOf } from 'app/register/register';
-import type { CarbonScheduleProfile, WorkbookModel } from 'app/types';
+import { allOf, has, use } from 'app/register/register';
+import type { CarbonScheduleProfile, ConstraintSpec, WorkbookModel } from 'app/types';
 
 export interface ModelSettings {
   /** The text of the custom constraints. */
@@ -34,3 +34,7 @@ export function writeModelSettings(model: WorkbookModel, value: ModelSettings): 
     JSON.stringify(s.read(now)) === JSON.stringify(value[s.key]) ? now : s.write(now, value[s.key])
   ), model);
 }
+
+/** The custom constraints as the run takes them, and what stops a run because it cannot be read. */
+export const dslToSpecs = (text: string): ConstraintSpec[] => (has('constraints.dslToSpecs') ? use('constraints.dslToSpecs')(text) : []);
+export const dslRunProblem = (text: string): string | null => (has('constraints.dslRunProblem') ? use('constraints.dslRunProblem')(text) : null);

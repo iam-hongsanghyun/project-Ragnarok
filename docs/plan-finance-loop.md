@@ -216,7 +216,7 @@ year repays the account). This changes the ledger, so it is a step of its own (q
 
 **Screen.** Market → Market → Companies: input card "Borrowing rate of actors" with a small chart of the points, and a result card
 "Accounts and rate by year" beside Statements. Both are one line each in
-[`cards.ts`](../frontend/Ragnarok_default/src/structure/stages/market_clock/cards.ts).
+[`offers.ts`](../frontend/Ragnarok_default/src/market/market/companies/offers.ts).
 
 ### (b) The buyer's payment risk in a project's loan
 

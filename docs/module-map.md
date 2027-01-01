@@ -196,6 +196,10 @@ src/
   app/                       code that many functions use
     shell/                   app frame: menu bar, panels
       tabs/                  the menu bar: order of the parts, list of the functions, old tabs, external modules
+    register/                how functions reach each other, written from the folders
+    runs/                    the shown run, the stored runs, the cards with a result
+    run_settings/            the settings of a run, scenarios, the payload
+    market_cards/            the cards of the actor market
     place/                   where a page writes: the project, or a case of a Flow
     components/              UI parts
       primitives/            the smallest of them: buttons, fields, cards
@@ -272,7 +276,7 @@ Their files are directly in the folder of the part.
    | Screen | `frontend/Ragnarok_default/src/[<menu>/]<part>/<function>/`: `*View.tsx`, `use*.ts`, `menu.tsx`, `sections/`, `cards/`, `api.ts`, `logic/` | when it has a screen |
    | Tests | `backend/tests/[<menu>/]<part>/test_<name>.py`; a screen test is beside the file it tests | always |
 
-4. Add its router to the list in `main.py`, and its `menu.tsx` to `src/app/shell/tabs/registry.ts` ([module.md](module.md#9-adding-a-function-to-the-app)). `main.py` defines
+4. Add its router to the list in `main.py`, and run `node scripts/generate-register.mjs` for its `menu.tsx` ([module.md](module.md#9-adding-a-function-to-the-app)). `main.py` defines
    no route, and `App.tsx` makes no server call and has no effect: both only join the functions.
 5. If it imports a function of another part, add a row to [Imports between parts](#imports-between-parts) with the reason. `app` and `run/engine` can be
    imported from everywhere.
@@ -296,7 +300,7 @@ Their files are directly in the folder of the part.
 | `backend/pypsa/network/serialize.py` | `run/engine` | forwards: plugins import this address |
 | `backend/pypsa/results/__init__.py` | `run/engine` | forwards: plugins import this address |
 | `backend/mcp/tools/catalogue.py` | `app` | the `tool_catalogue` tool is about all tools |
-| `frontend/Ragnarok_default/src/App.tsx` | `app` | joins the views |
+| `frontend/Ragnarok_default/src/App.tsx` | `app` | calls the hooks and hands their values to the views |
 | `frontend/Ragnarok_default/src/ConfigBootstrap.tsx` | `app` | loads the config before the app |
 | `frontend/Ragnarok_default/src/index.tsx` | `app` | start of the screen, fixed by the build tool |
 | `frontend/Ragnarok_default/src/index.css` | `app` | the order of the style files |
@@ -346,8 +350,8 @@ None. A file that holds more than one function and has to wait for its cut gets 
 
 A part may import another one only by a row of this table; a row that nothing uses fails too. A name without `/` is the whole part.
 `app` and `run/engine` are not in the second column because every part may import them. `app` is not in the first either: it imports no part, on the server and on
-the screen. A part registers with it, or hands over what it needs. Four files join the parts and are left out: `backend/app/main.py`, `backend/app/run_store.py`,
-`src/app/shell/tabs/registry.ts` and `sectionProps.ts`.
+the screen. A part registers with it, or hands over what it needs. Three files join the parts and are left out: `backend/app/main.py`, `backend/app/run_store.py` and
+`src/app/register/generated.ts`, which a script writes ([screen-register.md](./screen-register.md)).
 
 | From | To | Reason |
 |---|---|---|

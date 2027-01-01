@@ -5,7 +5,7 @@ import path from 'path';
 import { COMPOSITES_TABS } from 'app/composites/menuItem';
 import { expansionPlaces } from 'app/expansion/places';
 import { marketCards } from 'app/market_cards/cards';
-import { OPERATIONS } from 'tools/forge/operations';
+import { OPERATIONS } from './forgeTools';
 import { MOVED_TOOLS } from './movedTools';
 import { TUTORIALS } from 'training/logic/catalog';
 import { pageOfTab } from '../FunctionPage';

@@ -1,7 +1,9 @@
 import React from 'react';
 import { lineIcon } from 'app/components/lineIcon';
 import type { FunctionMenu } from 'app/shell/tabs/types';
-import { forgeTool } from 'tools/forge/forgeTool';
+import { forgeTool } from 'app/shell/tabs/forgeTool';
+import { SitingView } from './SitingView';
+import { SETTINGS_DEFAULTS } from 'app/constants';
 
 export const menu: FunctionMenu = {
   id: 'renewables/siting',
@@ -14,7 +16,19 @@ export const menu: FunctionMenu = {
     <circle cx="10" cy="8.6" r="1.8" />
   </>),
   items: [
-    { id: 'Siting', label: 'Siting', tab: 'Siting' },
+    { id: 'Siting', label: 'Siting', tab: 'Siting', view: (app) => (
+        <SitingView
+          model={app.workingModel.model}
+          bounds={app.facts.bounds}
+          onSyncModel={app.workingModel.handleSessionSync}
+          onModelChanged={app.modelLoad.refreshStaticFromSession}
+          expansionResults={app.shownRun.displayResults?.expansionResults ?? null}
+          currencySymbol={app.settings.currencySymbol}
+          discountRate={app.settings.discountRate ?? SETTINGS_DEFAULTS.discountRate}
+          runName={app.shownRun.activeRunName}
+          period={app.shownRun.selectedPeriod}
+        />
+      ) },
     forgeTool('renewable'),
   ],
 };

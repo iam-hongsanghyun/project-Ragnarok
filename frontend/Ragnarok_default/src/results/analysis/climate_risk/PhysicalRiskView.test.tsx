@@ -41,15 +41,13 @@ test('a reopened session says why a saved run has no result, until it is run aga
     if (url.endsWith('/run')) return { json: { id: 'r', status: 'queued' } };
     return { json: PORTFOLIO };
   });
-  const view = (tab: PhysicalRiskSubTab) => (
-    <ToastProvider><PhysicalRiskView currencySymbol="$" subTab={tab} onSubTabChange={() => {}} /></ToastProvider>
-  );
-  const { container, rerender } = await mount(view('Forecast'));
+  localStorage.setItem('ui:physical-risk-subtab', JSON.stringify('Forecast'));
+  const { container } = await mount(<ToastProvider><PhysicalRiskView currencySymbol="$" /></ToastProvider>);
   await settle(); await settle();
   expect(container.textContent).toContain('Last saved run: saved run held placeholder numbers. Run it again.');
-  await rerender(view('SupplyChain'));
+  await click(button(container, 'Supply chain'));
   expect(container.textContent).not.toContain('placeholder');
-  await rerender(view('Forecast'));
+  await click(button(container, 'Forecast'));
   await click(button(container, 'Run forecast'));
   expect(container.textContent).not.toContain('placeholder');
 });

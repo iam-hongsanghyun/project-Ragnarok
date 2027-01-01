@@ -1,19 +1,19 @@
 import { JournalView } from 'app/journal/JournalView';
+import { usePersistedState } from 'app/hooks/usePersistedState';
 import { ViewPaneHeader } from 'app/components/primitives';
 import { HistoryView } from './HistoryView';
 import type { OpenRun } from './useOpenRun';
 import type { StoredRuns } from 'app/runs/useStoredRuns';
 
-export type HistorySubTab = 'History' | 'Edits';
+type HistorySubTab = 'History' | 'Edits';
 
 /** The History view: the stored runs and the journal of edits. The queue is in Run, Queue. */
-export function HistoryTab({ subTab: historySubTab, onSubTabChange: setHistorySubTab, storedRuns, openRun, onSessionChanged }: {
-  subTab: HistorySubTab;
-  onSubTabChange: (subTab: HistorySubTab) => void;
+export function HistoryTab({ storedRuns, openRun, onSessionChanged }: {
   storedRuns: StoredRuns;
   openRun: OpenRun;
   onSessionChanged: () => Promise<void>;
 }) {
+  const [historySubTab, setHistorySubTab] = usePersistedState<HistorySubTab>('ui:history-subtab', 'History');
   const {
     backendRuns, refreshBackendRuns, convertingImports, runActivity, handleRenameBackendRun, handleDownloadBackendXlsx, handleExportBackendProject,
     handleDeleteBackendRuns,

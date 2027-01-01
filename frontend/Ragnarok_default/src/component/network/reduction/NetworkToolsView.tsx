@@ -12,17 +12,19 @@ import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { busColumns, rowsOf } from 'app/workbook/modelRows';
 import type { ClusterResult } from 'component/network/reduction/api/cluster';
 import { buildTargets, sheetSnappable, type OutsideEntry } from 'app/map/snap';
-import { snapRows } from 'model/build/api/build';
-import { TemporalClusterPanel } from 'model/time/TemporalClusterPanel';
 import { HacOptions, DEFAULT_HAC, type HacOptionsValue } from './HacOptions';
-import type { TemporalOptions, TemporalResult } from 'model/time/api/temporal';
-import { SeasonalRatingPanel, type SeasonalRatingOptions, type SeasonalRatingResult } from '../line_rating/SeasonalRatingPanel';
 import { SliceNetworkPanel } from './SliceNetworkPanel';
-import { MergeNetworkPanel } from 'model/build/MergeNetworkPanel';
-import { WriteSamplePanel } from 'model/time/WriteSamplePanel';
 import { useNumberSetting } from 'app/hooks/useNumberSetting';
+import { use, type Offered } from 'app/register/register';
+import type { TemporalOptions, TemporalResult } from 'app/register/taken';
+import type { NetworkTool } from 'app/shell/tabs/forgeTools';
 
-export type NetworkTool = 'snap' | 'cluster' | 'seasonalRating' | 'temporalCluster' | 'sliceNetwork' | 'mergeNetwork' | 'writeSample';
+const snapRows = use('build.snapRows');
+const TemporalClusterPanel = use('time.TemporalClusterPanel');
+const SeasonalRatingPanel = use('line_rating.SeasonalRatingPanel');
+const MergeNetworkPanel = use('build.MergeNetworkPanel');
+const WriteSamplePanel = use('time.WriteSamplePanel');
+
 
 /** What the Forge passes on for these tools. */
 export interface NetworkToolProps {
@@ -57,7 +59,7 @@ export interface NetworkToolProps {
   /** The transforms read the session workbook: push the working model first. */
   onSessionSync?: () => Promise<void>;
   /** P18 — write `lines-s_max_pu` from summer/winter MVA ratings (PyPSA apply_seasonal_rating). */
-  onApplySeasonalRating?(opts: SeasonalRatingOptions): Promise<SeasonalRatingResult>;
+  onApplySeasonalRating?: React.ComponentProps<Offered<'line_rating.SeasonalRatingPanel'>>['onApplySeasonalRating'];
 }
 
 interface Props extends NetworkToolProps {

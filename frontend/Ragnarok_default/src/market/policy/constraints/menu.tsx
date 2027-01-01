@@ -2,6 +2,7 @@ import React from 'react';
 import { lineIcon } from 'app/components/lineIcon';
 import type { FunctionMenu } from 'app/shell/tabs/types';
 import { StandardConstraintsSection, AdvancedConstraintsSection } from './sections/Constraints';
+import { ControlPanelView } from './control_panel/ControlPanelView';
 
 export const menu: FunctionMenu = {
   id: 'policy/constraints',
@@ -19,6 +20,6 @@ export const menu: FunctionMenu = {
   items: [
     { id: 'constraints', label: 'Standard Constraints', render: (p) => <StandardConstraintsSection {...p} /> },
     { id: 'constraintsAdvanced', label: 'Advanced Constraints', render: (p) => <AdvancedConstraintsSection {...p} /> },
-    { id: 'ControlPanel', label: 'Control Panel', tab: 'ControlPanel' },
+    { id: 'ControlPanel', label: 'Control Panel', tab: 'ControlPanel', view: () => <ControlPanelView /> },
   ],
 };

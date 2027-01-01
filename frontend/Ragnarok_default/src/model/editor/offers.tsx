@@ -3,6 +3,11 @@ import React from 'react';
 import { Missing, type ResultCard } from 'app/runs/resultCards';
 import { PiecewiseCard } from './piecewise/cards/PiecewiseCard';
 
+export const csvFolder = () => import('./logic/csvFolder');
+export { fetchColumnStats } from './api';
+export { TablesPane } from './grid/TablesPane';
+export { CostCurvePanel } from './piecewise/CostCurvePanel';
+
 export const resultCards: readonly ResultCard[] = [
   {
     kind: 'piecewise',

@@ -3,7 +3,7 @@ import React from 'react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { afterEach, beforeEach, expect, it } from '@jest/globals';
-import { applyOps } from 'model/editor/sheetOps';
+import { applyOps } from 'app/session/sheetOps';
 import type { GridRow } from 'app/types';
 import { click, mount, setValue, settle, stubFetch, type Mounted } from 'app/testing/dom';
 import type { MarketRunDetail } from 'app/market_cards/api';

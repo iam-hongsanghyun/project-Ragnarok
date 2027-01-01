@@ -2,7 +2,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { ForgeView } from './ForgeView';
-import { type Operation } from './operations';
+import { type Operation } from 'app/shell/tabs/forgeTools';
 import { MOVED_TOOLS } from 'app/shell/tabs/movedTools';
 import { button, click, mount, type Mounted } from 'app/testing/dom';
 

@@ -8,8 +8,11 @@ import { useDialog } from 'app/components/Dialog';
 import { useToast } from 'app/components/Toast';
 import { useServerChange } from 'app/hooks/useServerChange';
 import { isActive, type MarketRun } from 'app/market_cards/api';
-import { listRuns, stopRun } from 'structure/stages/market_clock/api';
 import { solvedText } from 'app/utils/solved';
+import { use } from 'app/register/register';
+
+const listRuns = use('stages.listRuns');
+const stopRun = use('stages.stopRun');
 
 /** The simulations of companies that run now. */
 export function useCompanyRuns(pollMs: number): { runs: MarketRun[]; refresh: () => Promise<void> } {

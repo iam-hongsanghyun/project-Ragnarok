@@ -15,16 +15,13 @@ import type {
 } from 'app/types';
 import type { DateFormat, SolveAcceptance, SolverType } from 'app/project_settings/logic/types';
 import type { WorkbookFragment } from 'app/workbook/mergeFragment';
-import type { BatchMode } from 'run/scenarios/ScenarioDiffTable';
 import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 import type { Limits } from 'app/project_settings/logic/limits';
 import type { RunBlockProps } from 'app/run_settings/logic/blocks';
 import type { ModuleConfigKey, ModuleConfigs } from 'app/project_settings/logic/moduleConfigs';
 import type { Thresholds } from 'app/project_settings/logic/thresholds';
-import type { ForgeViewProps } from 'tools/forge/ForgeView';
+import type { FileToolbarProps, ForgeViewProps, QueueViewProps } from 'app/register/taken';
 import type { MarketHost } from 'app/market_cards/cards';
-import type { QueueViewProps } from 'run/queue/QueueView';
-import type { FileToolbarProps } from 'file/files/project_file/FileToolbar';
 import type { ExternalModulesApi } from './external/useExternalModules';
 
 /** Of every block of run settings also `<block>` and `on<Block>Change`. */
@@ -48,7 +45,7 @@ export interface SectionProps extends RunBlockProps {
   maxConcurrency: number;
   batchBusy?: boolean;
   onScenarioCatalogChange: (catalog: ScenarioCatalog) => void;
-  onRunBatch: (ids: string[], mode: BatchMode, concurrency: number) => void;
+  onRunBatch: (ids: string[], mode: 'sequential' | 'parallel', concurrency: number) => void;
   onGoToComparison: () => void;
 
   // Run setup

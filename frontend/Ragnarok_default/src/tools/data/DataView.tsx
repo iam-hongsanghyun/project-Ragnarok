@@ -16,9 +16,11 @@
  */
 import React from 'react';
 import { DataImportView } from './DataImportView';
-import { ModelCheckPanel } from 'model/check/ModelCheckPanel';
 import { WorkbookFragment } from 'app/workbook/mergeFragment';
 import type { WorkbookModel } from 'app/types';
+import { use } from 'app/register/register';
+
+const ModelCheckPanel = use('check.ModelCheckPanel');
 
 interface Props {
   onApplyFragment: (fragment: WorkbookFragment, databaseName: string, countryName: string) => void;

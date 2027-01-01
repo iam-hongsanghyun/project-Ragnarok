@@ -1,14 +1,13 @@
 import { ChangeEvent, useRef } from 'react';
 import { DEFAULT_SESSION_ID, getSessionMeta, isSeriesSheet, putSessionModel, seriesSheetCounts } from 'app/session/api/session';
+import { readModelSettings } from 'app/run_settings/logic/modelSettings';
 import type { CostBasisMigration } from 'app/session/api/session';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'app/project_settings/logic/appState';
 import type { AppSettings } from 'app/project_settings/logic/types';
-import { readCustomDslFromModel } from 'market/policy/constraints/logic/custom';
 import type { ShownRun } from 'app/runs/useShownRun';
 import { normalizeRollingConfig } from 'app/run_settings/logic/rolling';
-import { readCarbonLibraryFromModel } from 'market/policy/carbon/carbon_pricing/logic/carbonLibrary';
 import { readScenarioCatalogFromModel } from 'app/run_settings/logic/scenarios';
 import type { RunControls } from 'app/run_settings/useRunControls';
 import type { Scenarios } from 'app/run_settings/useScenarios';
@@ -38,7 +37,7 @@ export function useOpenRun({
   const { setModel, clearHistory, trackModelPush, userLoadedRef, setSessionSeriesCounts, refreshSeriesCounts } = workingModel;
   const {
     setMaxSnapshots, setSnapshotStart, setSnapshotEnd, setSnapshotWeight, setConstraints, setCarbonPrice, setPathwayConfig, setRollingConfig,
-    setCustomDsl, setCarbonPriceSchedule, setCarbonLibrary,
+    setModelSettings, setCarbonPriceSchedule,
   } = runControls;
   const { setScenarioCatalog, loadedScenarioLabelRef, setFilename, projectNameRef, applyProjectConfigFromModel } = scenarios;
   const { setAnalyticsSubTab, setResults, setResultsModel, setActiveRunName } = shownRun;
@@ -238,8 +237,7 @@ export function useOpenRun({
         const importedStatic = (light.modelStatic ?? {}) as WorkbookModel;
         setFilename(promoted.filename || name);
         projectNameRef.current = promoted.filename || name;
-        setCustomDsl(readCustomDslFromModel(importedStatic));
-        setCarbonLibrary(readCarbonLibraryFromModel(importedStatic));
+        setModelSettings(readModelSettings(importedStatic));
         const importedCatalog = readScenarioCatalogFromModel(importedStatic);
         if (importedCatalog.scenarios.length > 0) {
           loadedScenarioLabelRef.current = importedCatalog.scenarios.find((s) => s.id === importedCatalog.activeScenarioId)?.label?.trim() ?? null;

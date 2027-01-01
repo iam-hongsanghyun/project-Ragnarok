@@ -8,7 +8,10 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { WorkbookModel } from 'app/types';
-import { fetchColumnStats, NumericColumnStats } from 'model/editor/api';
+import { use, type Offered } from 'app/register/register';
+
+type NumericColumnStats = Extract<Awaited<ReturnType<Offered<'editor.fetchColumnStats'>>>['columns'][number], { kind: 'numeric' }>;
+const fetchColumnStats = use('editor.fetchColumnStats');
 
 const FLOOR_SHEET = 'RAGNAROK_CarrierOutputFloor';
 const CAP_SHEET = 'RAGNAROK_CarrierOutputCap';

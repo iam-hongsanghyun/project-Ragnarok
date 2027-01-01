@@ -1,6 +1,7 @@
 import React from 'react';
 import { lineIcon } from 'app/components/lineIcon';
 import type { FunctionMenu } from 'app/shell/tabs/types';
+import { PhysicalRiskView } from './PhysicalRiskView';
 
 export const menu: FunctionMenu = {
   id: 'analysis/climate_risk',
@@ -14,6 +15,10 @@ export const menu: FunctionMenu = {
     <circle cx="10" cy="14.2" r="0.6" fill="currentColor" stroke="none" />
   </>),
   items: [
-    { id: 'PhysicalRisk', label: 'Physical Risk', tab: 'PhysicalRisk' },
+    { id: 'PhysicalRisk', label: 'Physical Risk', tab: 'PhysicalRisk', view: (app) => (
+        <PhysicalRiskView
+          currencySymbol={app.settings.currencySymbol}
+        />
+      ) },
   ],
 };

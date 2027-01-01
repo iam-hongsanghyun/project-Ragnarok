@@ -21,12 +21,9 @@ import { forgeRound } from 'tools/forge/api/forge';
 import { rowsOf } from 'app/workbook/modelRows';
 import { cellsToRound, numericColumns, type RoundOp } from 'tools/forge/logic/transforms';
 import { nonEmptySheets, roundFindings, snapFindings, type ForgeFinding } from 'tools/forge/logic/validate';
-import { CostCurvePanel } from 'model/editor/piecewise/CostCurvePanel';
 import { CapacityTargetPanel, type ScaleCarrierCapacityResult } from './CapacityTargetPanel';
-import { PlaceholderBoundsPanel } from 'model/check/PlaceholderBoundsPanel';
-import { ModelCheckPanel } from 'model/check/ModelCheckPanel';
-import { NetworkToolsView, type NetworkToolProps } from 'component/network/reduction/NetworkToolsView';
-import { isNetworkTool, OP_GROUPS, OPERATIONS, type Operation } from './operations';
+import type { NetworkToolsProps } from 'app/register/taken';
+import { isNetworkTool, OP_GROUPS, OPERATIONS, type Operation } from 'app/shell/tabs/forgeTools';
 import { MOVED_TOOLS } from 'app/shell/tabs/movedTools';
 import { AdjustQueryPanel } from './AdjustQueryPanel';
 import { AppliedDemand } from './AppliedDemand';
@@ -35,8 +32,14 @@ import type { QueryApplyResult, QueryEditRequest, QueryPreview } from 'tools/for
 import { useNumberSetting } from 'app/hooks/useNumberSetting';
 import { CarrierPickField, type CarrierPick } from './CarrierPick';
 import { Missing, missingOf, useGivenNumber, NumberRow, useGivenNumbers } from './given';
+import { use } from 'app/register/register';
 
-export interface ForgeViewProps extends NetworkToolProps {
+const CostCurvePanel = use('editor.CostCurvePanel');
+const PlaceholderBoundsPanel = use('check.PlaceholderBoundsPanel');
+const ModelCheckPanel = use('check.ModelCheckPanel');
+const NetworkToolsView = use('reduction.NetworkToolsView');
+
+export interface ForgeViewProps extends Omit<NetworkToolsProps, 'operation' | 'model' | 'sheetsWithRows' | 'onStatus' | 'onApplySheets'> {
   /** Symbol of the project's currency. */
   currencySymbol: string;
   model: WorkbookModel;

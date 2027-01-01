@@ -2,7 +2,7 @@ import React from 'react';
 import { lineIcon } from 'app/components/lineIcon';
 import type { FunctionMenu } from 'app/shell/tabs/types';
 import { EvFleetsSection } from './sections/EvFleets';
-import { forgeTool } from 'tools/forge/forgeTool';
+import { forgeTool } from 'app/shell/tabs/forgeTool';
 
 export const menu: FunctionMenu = {
   id: 'demand/ev',
