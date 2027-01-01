@@ -62,6 +62,8 @@ CONSTRAINTS_SHEET = "RAGNAROK_Constraints"
 RUN_STATE_SHEET = "RAGNAROK_RunState"
 RUN_HISTORY_SHEET = "RAGNAROK_RunHistory"
 PROVENANCE_SHEET = "RAGNAROK_Provenance"
+#: Result block -> the sheet of its ``table``, a flat list of rows. To read only: the bundle carries the block itself.
+RESULT_TABLES = {"procurement": "RAGNAROK_ResultProcurement"}
 # ``{sheet, original}`` for every sheet whose name did not fit Excel's 31-char
 # limit. Six real PyPSA time-series sheets are longer than that
 # (``storage_units-state_of_charge_set``, ``storage_units-efficiency_dispatch``,
@@ -94,6 +96,7 @@ _META_SHEETS = {
     BUNDLE_SHEET,
     SUMMARY_SHEET,
     SHEET_NAMES_SHEET,
+    *RESULT_TABLES.values(),
 }
 
 # JSON metadata is chunked at this many chars/row (Excel cell limit is 32 767).
@@ -485,6 +488,10 @@ def bundle_to_workbook(
         # 4) Result meta + plugin analytics (Result part).
         if include_result:
             wrote_any |= _write_rows(writer, RESULT_META_SHEET, _result_meta_rows(result), used)
+            for key, sheet in RESULT_TABLES.items():
+                block = result.get(key) if isinstance(result, dict) else None
+                if isinstance(block, dict) and block.get("table"):
+                    _write_rows(writer, sheet, block["table"], used)
             plugin_rows = _plugin_analytics_rows(result.get("pluginAnalytics") if isinstance(result, dict) else None)
             _write_rows(writer, PLUGIN_ANALYTICS_SHEET, plugin_rows, used)
 

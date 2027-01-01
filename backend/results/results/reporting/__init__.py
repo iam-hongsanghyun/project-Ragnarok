@@ -28,6 +28,8 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 
+from . import purchase
+
 run_currency = use("utils.currency")
 run_store = use("history.run_store")
 
@@ -823,9 +825,10 @@ PERSPECTIVES: dict[str, dict[str, Any]] = {
     "procurement": {
         "label": "Procurement",
         "audience": "Utility or corporate procurement team",
-        "description": "What to buy and when: the supply picture, prices, the capacity the "
-                       "system adds, and the adequacy backdrop for contracting decisions.",
+        "description": "What to buy and when: the purchase plan of a site with its bill, cases and risk, "
+                       "and for a run of the whole model the supply picture, prices and adequacy.",
         "sections": [
+            *purchase.QUESTIONS,
             ("overview", "What supply picture is procurement buying into?"),
             ("balance", "Where does delivered energy actually come from?"),
             ("prices", "What price environment will contracts settle against?"),
@@ -850,7 +853,7 @@ def list_perspectives() -> list[dict[str, Any]]:
             "audience": spec["audience"],
             "description": spec["description"],
             "sections": [
-                {"id": sid, "title": _SECTION_TITLES[sid], "keyQuestion": question}
+                {"id": sid, "title": {**_SECTION_TITLES, **purchase.TITLES}[sid], "keyQuestion": question}
                 for sid, question in spec["sections"]
             ],
         }
@@ -897,18 +900,19 @@ def _build_caveats(ctx: dict[str, Any]) -> list[str]:
     return caveats
 
 
-def build_report(run_name: str, perspective: str) -> dict[str, Any] | None:
+def build_report(run_name: str, perspective: str, compare: list[str] | None = None) -> dict[str, Any] | None:
     """Assemble the report document for a stored run and a perspective.
 
     Args:
         run_name: Stored run name, or ``latest`` for the newest run.
         perspective: A key of :data:`PERSPECTIVES`.
+        compare: other stored runs of a site, shown beside this one in the perspective ``procurement``.
 
     Returns:
         The report document dict, or ``None`` when the run does not exist.
 
     Raises:
-        ValueError: If ``perspective`` is unknown.
+        ValueError: If ``perspective`` is unknown, or a run of ``compare`` cannot be compared.
     """
     spec = PERSPECTIVES.get(perspective)
     if spec is None:
@@ -929,15 +933,16 @@ def build_report(run_name: str, perspective: str) -> dict[str, Any] | None:
         "scenario": analytics.get("scenario") or {},
         "meta": analytics,
         "currency": run_currency.of_run(options),
+        "compare": compare or [],
     }
     sections = []
     for sid, key_question in spec["sections"]:
-        blocks = _SECTION_BUILDERS[sid](ctx)
+        blocks = {**_SECTION_BUILDERS, **purchase.BUILDERS}[sid](ctx)
         if not blocks:
             continue
         sections.append({
             "id": sid,
-            "title": _SECTION_TITLES[sid],
+            "title": {**_SECTION_TITLES, **purchase.TITLES}[sid],
             "keyQuestion": key_question,
             "blocks": blocks,
         })

@@ -138,7 +138,7 @@ _SCALARS: list[RunOption] = [
     RunOption("options.carbonPriceSchedule[].price", "number", "Carbon price in that year.", None, "currency/tCO2", reader="run/engine/emission_charges/price.py"),
     RunOption("options.modelOverrides[]", "object[]", "Per-run model cell patches applied to the run's model snapshot at submit time (never to the session). Each sets sheet[name].column = value on an EXISTING row; a sheet, name or column the model does not have refuses the run.", None, reader="backend/run/scenarios/overrides.py"),
     RunOption("options.modelOverrides[].sheet", "string", "Sheet name, e.g. generators.", None, reader="backend/run/scenarios/overrides.py"),
-    RunOption("options.modelOverrides[].name", "string", "Row 'name' to patch.", None, reader="backend/run/scenarios/overrides.py"),
+    RunOption("options.modelOverrides[].name", "string", "Row 'name' to patch; in a table whose rows have no name, column=value, e.g. offer=PPA with sheet RAGNAROK_BuyOffers, column active, value no.", None, reader="backend/run/scenarios/overrides.py"),
     RunOption("options.modelOverrides[].column", "string", "Column (PyPSA attribute) to set, e.g. p_nom.", None, reader="backend/run/scenarios/overrides.py"),
     RunOption("options.modelOverrides[].value", "number|string|boolean", "New cell value.", None, reader="backend/run/scenarios/overrides.py"),
     RunOption("options.scenarioLabel", "string", "Label the stored run is tagged with (drives the Comparison pivot).", None, reader="backend/results/results/history/run_store.py, backend/run/queue/queue.py (_queue_label)"),

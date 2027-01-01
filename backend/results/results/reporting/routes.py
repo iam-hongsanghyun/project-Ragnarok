@@ -30,10 +30,10 @@ def list_perspectives() -> dict[str, Any]:
 
 
 @router.get("/{run_name}/{perspective}")
-def get_report(run_name: str, perspective: str) -> dict[str, Any]:
-    """Assemble the report document for a stored run under a perspective."""
+def get_report(run_name: str, perspective: str, compare: str = "") -> dict[str, Any]:
+    """Assemble the report document for a stored run under a perspective. ``compare``: other runs of a site, separated by a comma, for the perspective procurement."""
     try:
-        document = reporting.build_report(run_name, perspective)
+        document = reporting.build_report(run_name, perspective, [n.strip() for n in compare.split(",") if n.strip()])
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if document is None:

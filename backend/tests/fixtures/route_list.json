@@ -232,6 +232,7 @@
   "POST /api/procurement/site",
   "POST /api/procurement/rows",
   "POST /api/procurement/series",
+  "GET /api/procurement/compare",
   "GET /api/time-units",
   "POST /api/time-units/set",
   "POST /api/time-units/preview",

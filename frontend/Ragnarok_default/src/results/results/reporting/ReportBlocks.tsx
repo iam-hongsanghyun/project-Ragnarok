@@ -114,7 +114,7 @@ export function ReportBlockView({ block }: { block: ReportBlock }) {
     return (
       <div className="report-narrative">
         {block.paragraphs.map((paragraph) => (
-          <p key={paragraph.slice(0, 48)}>{paragraph}</p>
+          <p key={paragraph}>{paragraph}</p>
         ))}
       </div>
     );

@@ -97,3 +97,12 @@ def test_validate_applies_overrides_from_options(_session_dir: Path) -> None:
     # The session's stored model is unchanged (override is per-run, not persisted).
     page = client.get("/api/session/sheet/generators", params={"limit": 10}).json()
     assert page["rows"][0]["p_nom"] == 100.0
+
+
+def test_a_table_whose_rows_have_no_name_is_changed_by_column_and_value() -> None:
+    model = {"RAGNAROK_BuyOffers": [{"offer": "PPA", "price": 40}, {"offer": "index"}]}
+    out = so.apply_model_overrides(model, [{"sheet": "RAGNAROK_BuyOffers", "name": "offer=PPA", "column": "active", "value": "no"}])
+    assert [r.get("active") for r in out["RAGNAROK_BuyOffers"]] == ["no", None]
+    (said,) = so.override_problems(model, [{"sheet": "RAGNAROK_BuyOffers", "name": "PPA", "column": "active", "value": "no"}])
+    assert "give column=value" in said
+    assert so.override_problems(model, [{"sheet": "RAGNAROK_BuyOffers", "name": "offer=PPA", "column": "price", "value": 30}]) == []
