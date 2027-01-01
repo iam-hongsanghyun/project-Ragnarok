@@ -69,8 +69,8 @@ experimental is **not in the list at all** while the switch of the project is of
 
 A run over MCP or the API that does not state a choice works as today. One that names two things to solve, or has two switched on, is refused, and the reason points to Flow.
 
-**Where a problem is said** (owner, 2027-01-02). A page shows the problems of its own settings and of no other. What would stop a run is said in the run box, for what is chosen there. A module that is not chosen, and an experimental one
-while the switch of the project is off, causes no warning.
+**Where a problem is said** (owner, 2027-01-02). No page has a standing warning. What is missing is said in the run box for what is chosen there, when a dry run or a run is started, and when the user presses a check
+button of a page: the input by name and where to enter it. A module that is not chosen, and an experimental one while the switch of the project is off, causes no warning.
 
 ## Steps
 

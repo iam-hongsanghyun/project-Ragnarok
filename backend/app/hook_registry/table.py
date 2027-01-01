@@ -767,7 +767,6 @@ TABLE: dict[str, str] = {
     "reserves.infeasible_hint": "backend.market.market.reserves:infeasible_hint",
     "reserves.parts_of": "backend.market.market.reserves.reserves:parts_of",
     "reserves.products": "backend.market.market.reserves.products",
-    "reserves.refuse_reserve": "backend.market.market.reserves.hooks:refuse_reserve",
     "reserves.regions": "backend.market.market.reserves.regions",
     "reserves.requirement_of_network": "backend.market.market.reserves.reserves:requirement_of_network",
     "reserves.reserves": "backend.market.market.reserves.reserves",

@@ -314,15 +314,11 @@ export function useRunSubmit({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, scenario, options }),
         });
-        if (!response.ok) {
-          const detail = await response.text().catch(() => '');
-          throw new Error(detail || `Validation failed (HTTP ${response.status})`);
-        }
+        if (!response.ok) throw new Error(await refusalText(response, `Validation failed (HTTP ${response.status})`));
         const result = await response.json();
         setValidateResult(result);
-        // Don't auto-switch tabs — the pass/fail is reported via the toast/status
-        // below; the user opens Analytics → Validation themselves for detail.
-        const vMsg = result.valid ? 'Validation passed.' : `Validation failed: ${result.errors.length} error(s).`;
+        // Don't auto-switch tabs: the toast and the status name what is missing; Analytics → Validation has the whole report.
+        const vMsg = result.valid ? 'Validation passed.' : `Validation failed: ${result.errors.join(' ')}`;
         setStatus(vMsg);
         showToast(vMsg, result.valid ? 'success' : 'error');
       } catch (error) {

@@ -34,7 +34,6 @@ function mockPart(path: string, names: string[]) {
 jest.mock('app/session/api/session', () => mockPart('app/session/api/session', ['getSessionFullModel', 'getSessionMeta', 'putSessionModel', 'putStaticModel']));
 jest.mock('app/session/logic/sessionStore', () => mockPart('app/session/logic/sessionStore', ['loadSessionControls', 'saveSessionControls']));
 jest.mock('app/project_settings/logic/appState', () => mockPart('app/project_settings/logic/appState', ['adoptProjectAppState', 'disarmAppStateCapture']));
-jest.mock('app/project_settings/logic/settingProblems');
 jest.mock('app/components/Dialog', () => ({ useDialog: () => ({ alert: async () => undefined, prompt: async () => null }) }));
 jest.mock('app/components/Toast', () => ({ useToast: () => mockToast }));
 const mockToast = { showToast: () => undefined };

@@ -9,7 +9,6 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import { LeftRail } from 'app/components/primitives';
 import { ExperimentalFunctionNotice } from 'app/project_settings/ExperimentalBanner';
 import { experimentalEntryForItem, isExperimentalItem } from 'app/project_settings/logic/experimental';
-import { SettingProblemsNote } from 'app/project_settings/SettingProblems';
 import { ResizablePanels } from './ResizablePanels';
 import { shownItems } from './tabs/hidden';
 import { functionLabel, functionOfTab, storageKeyOf } from './tabs/registry';
@@ -79,15 +78,13 @@ function Page({ fn, views, sections, children }: { fn: FunctionMenu; views: View
   const expEntry = experimentalEntryForItem(fn.id, open.id);
   const expNotice = expEntry ? <ExperimentalFunctionNotice entry={expEntry} /> : null;
 
-  const note = <SettingProblemsNote section={open.id} />;
   const content = isView(open) ? (
     <>{expNotice}{children}</>
   ) : open.plain ? (
-    <>{expNotice}{note}{open.render(sections)}</>
+    <>{expNotice}{open.render(sections)}</>
   ) : (
     <main className="settings-section-main">
       {expNotice}
-      {note}
       {open.withNextRun && <p className="sg-setting-hint">This study is carried out by the next run: state it here, then press Run. Its result is in Results → Results → Analytics.</p>}
       {open.render(sections)}
     </main>

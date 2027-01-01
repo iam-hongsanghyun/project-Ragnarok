@@ -228,6 +228,38 @@ def test_an_engine_that_is_gone_is_named_by_the_list_without_snapshots_too(agent
     assert not listed["ok"] and "mago" in listed["reasons"][0] and listed["reasons"] == listed["problems"]
 
 
+def _starts(agent: Agent) -> dict[str, str]:
+    """What the dry run of the screen, that of the queue and the run say to the project as it is."""
+    checked = agent.client.post("/api/validate", json={"sessionId": SID}).json()
+    out = {"screen": " ".join(checked.get("errors") or [checked.get("detail", "")])}
+    for name, dry in (("dry run", True), ("run", False)):
+        answer = agent.client.post("/api/queue", json={"sessionId": SID, "options": {"dryRun": dry}})
+        assert answer.status_code == 400, (name, answer.text)
+        out[name] = answer.json()["detail"]
+    return out
+
+
+def test_the_dry_run_and_the_run_name_everything_that_is_missing(agent: Agent) -> None:
+    curve = {"generators-marginal_cost-pw": [{"name": "g1", "p_pu": 0, "marginal_cost": 10}, {"name": "g1", "p_pu": 1, "marginal_cost": 20}]}
+    weights = [{"id": n, "name": n, "weight": 0.5, "overrides": []} for n in "ab"]
+    for model, on in (
+        (grid(), {"procurementConfig": {"enabled": True}}),
+        ({**grid(), **curve}, {"stochasticConfig": {"enabled": True, "scenarios": weights}}),  # was refused only in the worker
+        (grid(), {"capacityMarketConfig": {"enabled": True}, "reserveConfig": {"enabled": True}}),  # the first is refused before the other is read
+        (grid(), {"reserveConfig": {"enabled": True, "requirementType": "half"}, "rampConfig": {"enabled": True}}),  # a word that is no choice
+    ):
+        agent.open(model, loadShedding=False)
+        state = controls()
+        held = json.loads(state.get("ragnarok:session:controls") or "{}")
+        held["scenario"] = {**(held.get("scenario") or {}), **on}
+        model_store.set_app_state(SID, {**state, "ragnarok:session:controls": json.dumps(held)}, replace=True)
+        missing = [p["reason"] for p in agent.call("get_world_state")["settingProblems"]]
+        assert missing
+        for start, said in _starts(agent).items():
+            assert [r for r in missing if r not in said] == [], (start, on)
+    assert agent.sent == []
+
+
 def test_the_list_and_a_run_without_a_module(tmp_path: Path) -> None:
     shutil.copytree(REPO_ROOT / "backend", tmp_path / "backend", ignore=lambda at, names: [
         n for n in names if n in ("tests", "__pycache__") or (Path(at).name == "data" and Path(at).parent.name == "backend" and n not in ("config", "__init__.py"))])

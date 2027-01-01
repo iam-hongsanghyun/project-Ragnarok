@@ -1,7 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'app/project_settings/logic/appState';
 import { formatCostBasisMigration } from 'app/project_settings/logic/costBasisMigration';
-import { refreshSettingProblems } from 'app/project_settings/logic/settingProblems';
 import type { AppSettings } from 'app/project_settings/logic/types';
 import { WorkbookModel } from 'app/types';
 import { stripSeriesSheets } from 'app/workbook/sheets';
@@ -125,7 +124,6 @@ export function useModelLoad({
   const reloadSessionModel = useCallback(async () => {
     const [saved, meta] = await Promise.all([getSessionFullModel({ staticOnly: true }).catch(() => null), getSessionMeta().catch(() => null)]);
     if (saved) resetForNewModel(saved, meta?.filename ?? undefined, { pushToSession: false, keepRunModes: true });
-    void refreshSettingProblems();
     await refreshSeriesCounts();
   }, [resetForNewModel, refreshSeriesCounts]);
 
@@ -146,7 +144,6 @@ export function useModelLoad({
     clearHistory();
     userLoadedRef.current = true;
     refreshModel(saved);
-    void refreshSettingProblems();
     await refreshSeriesCounts();
   }, [
     settings.dateFormat, setModel, clearHistory, userLoadedRef, refreshModel, refreshSeriesCounts,

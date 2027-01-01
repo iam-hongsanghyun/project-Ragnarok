@@ -74,9 +74,6 @@ const LIVE_PREFIXES = ['ragnarok:chain:', 'ragnarok:market:', 'ragnarok:flow:', 
 /** Window event after such a change; `detail` = the changed keys. */
 export const APP_STATE_LIVE_EVENT = 'ragnarok-app-state-live';
 
-/** Window event after this browser stored settings in the project; `detail` = the keys. */
-export const APP_STATE_SAVED_EVENT = 'ragnarok-app-state-saved';
-
 function storage(): Storage | null {
   try {
     return window.localStorage;
@@ -273,7 +270,6 @@ async function push(leaving = false): Promise<void> {
     }
     lastPushed = state;
     tellSettingsKept('project');
-    window.dispatchEvent(new CustomEvent<string[]>(APP_STATE_SAVED_EVENT, { detail: Object.keys(changes) }));
   }).catch(unsent);
 }
 

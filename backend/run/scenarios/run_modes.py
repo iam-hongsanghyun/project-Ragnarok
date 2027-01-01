@@ -3,7 +3,7 @@
 A block is checked when it is written through ``PUT /api/session/run-settings`` (:mod:`.run_settings`), with what the
 run itself uses: the run-options reference for field names and types, the parsers and guards of the run for the rest.
 A project that is opened and a setting the screen saves are never refused or changed: :func:`problems` states what a run
-would refuse in them, and the screen, ``get_world_state`` and ``check_model`` show it.
+would refuse in them, for ``get_world_state`` and ``check_model``. The screen says it when a dry run or a run is started.
 """
 from __future__ import annotations
 
@@ -226,7 +226,7 @@ def model_errors(scenario: dict[str, Any], options: dict[str, Any], model: dict[
     return [*errors, *guards.run_input_problems(model, scenario, options, after=errors)]
 
 
-def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any] | None, *, stage: bool = False) -> list[str]:
+def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any] | None, *, stage: bool = False, checked: bool = False) -> list[str]:
     """Every reason a run of ``model`` with these settings would be refused for before it is solved.
 
     What the ``submit`` hooks refuse is asked first (hook kind ``submit_check``). A chain is then checked as the runs it is made of.
@@ -237,9 +237,9 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
         model: the session's model (:func:`session_model`), or None when it is not at hand; the checks that read it are
             then left to the run.
         stage: this is one run of a chain, whose submission is checked already.
+        checked: the caller made the checks of :func:`model_errors` itself.
     """
     module_hooks = use("hook_registry.module_hooks")
-    refuse_reserve = use("reserves.refuse_reserve")
     guards = use("options.guards")
     refuse_stochastic_piecewise = use("network_engine.refuse_stochastic_piecewise")
     parse_optimise_options = use("engine.parse_optimise_options")
@@ -261,7 +261,7 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
         # A chain that may not run has no stages yet: what else is on is then checked as one run over the whole window.
         off = {k: {**(options.get(k) or {}), "enabled": False} for k in ("rollingConfig", "dayAheadConfig", "pathwayConfig")}
         parts = parts or [{**options, **off, "chainRun": {"definition": {}}}]
-        return list(dict.fromkeys([*found, *(r for part in parts for r in refusals(scenario, part, model, stage=True))]))
+        return list(dict.fromkeys([*found, *(r for part in parts for r in refusals(scenario, part, model, stage=True, checked=checked))]))
 
     def attempt(step: Callable[..., Any], *args: Any) -> Any:
         try:
@@ -288,7 +288,6 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
     found += guards.option_name_problem(options, scenario)
     found += use("required_inputs.missing_inputs")(options, model)
     attempt(refuse_stochastic_constraints, modes.stochastic, scenario)
-    attempt(refuse_reserve, options.get("reserveConfig") or {}, modes.stochastic)
     attempt(lambda: parse_optimise_options(options, require_installed=False))
     context = module_hooks.RunContext(
         model=model or {}, scenario=scenario, options=options, pathway=modes.pathway, rolling=modes.rolling,
@@ -303,7 +302,7 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
                 attempt(_check_branches, options[key].get("branchOutages"), model)
         if modes.stochastic.enabled:
             attempt(refuse_stochastic_piecewise, model)
-        if model.get("snapshots"):
+        if model.get("snapshots") and not checked:
             found += attempt(model_errors, scenario, options, model) or []
     return list(dict.fromkeys(found))
 

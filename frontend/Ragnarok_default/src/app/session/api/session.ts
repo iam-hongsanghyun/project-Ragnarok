@@ -112,14 +112,6 @@ async function asJson<T>(resp: Response): Promise<T> {
   return (await resp.json()) as T;
 }
 
-/** Window event after this browser stored the model, or cells of it, in the session. */
-export const SESSION_MODEL_SAVED_EVENT = 'ragnarok-session-model-saved';
-
-function modelSaved<T>(answer: T): T {
-  window.dispatchEvent(new Event(SESSION_MODEL_SAVED_EVENT));
-  return answer;
-}
-
 /** Ingest a full model into the session; returns meta only (model stays server-side). */
 export async function putSessionModel(
   model: WorkbookModel,
@@ -146,7 +138,7 @@ export async function putSessionModel(
       discountRate: opts.discountRate ?? null,
     }),
   });
-  return modelSaved(await asJson<SessionMeta>(resp));
+  return asJson<SessionMeta>(resp);
 }
 
 /** The user has seen the cost-basis migration notice. */
@@ -166,7 +158,7 @@ export async function putStaticModel(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, sessionId: opts.sessionId ?? DEFAULT_SESSION_ID }),
   });
-  return modelSaved(await asJson<SessionMeta>(resp));
+  return asJson<SessionMeta>(resp);
 }
 
 /** Return the session meta ({} when nothing is loaded). */
@@ -296,7 +288,7 @@ export async function patchSheet(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ops, sessionId }),
   });
-  return modelSaved(await asJson(resp));
+  return asJson(resp);
 }
 
 export type SeriesTransformOp = 'scale' | 'offset' | 'shift' | 'interpolate' | 'clip' | 'grow';

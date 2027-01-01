@@ -11566,15 +11566,6 @@ section.data-import-filters__group {
 .forge-pw-mip { color: var(--warning, #b45309); }
 
 /* An agent changed the project's settings: the person reloads when it suits them. */
-/* Run modes a run would refuse, above the section that holds them. */
-.setting-problems {
-  margin-bottom: 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--danger, #dc2626);
-  border-radius: 6px;
-}
-.setting-problems p { margin: 0; }
-.setting-problems p + p { margin-top: 6px; }
 
 /* The messages over the page, one under the other. */
 .app-banners {

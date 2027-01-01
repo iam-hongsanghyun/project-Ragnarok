@@ -162,8 +162,18 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
     # queued snapshot carries exactly what it will solve with; /api/queue and /api/validate both call this.
     # The hooks read the options: with a word that is no choice they are left out, and the check below or /api/validate names it.
     if not unknown_choices(data.get("options"), data.get("scenario")):
-        data = module_hooks.run_submit(data)
+        try:
+            data = module_hooks.run_submit(data)
+        except HTTPException as exc:  # one module refuses: what else is missing is named with it
+            said = str(exc.detail)
+            raise HTTPException(status_code=exc.status_code, detail=" ".join([said, *mode_problems(data["model"], data.get("scenario"), data.get("options"), [said])])) from exc
     return RunPayload(**data)
+
+
+def mode_problems(model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None, known: list[str], *, checked: bool = False) -> list[str]:
+    """What the modes that are on are refused for, beside ``known``; ``checked`` when the caller made the checks of the model itself."""
+    run_modes = use("scenarios.run_modes")
+    return run_modes.new_reasons(run_modes.refusals(scenario or {}, options or {}, model, checked=checked), known)
 
 
 def _refuse_invalid_model(payload: RunPayload) -> None:
@@ -174,7 +184,7 @@ def _refuse_invalid_model(payload: RunPayload) -> None:
     results instead of stopping.
     """
     if unknown := unknown_choices(payload.options, payload.scenario, words_only=True):
-        raise HTTPException(status_code=400, detail="The run was not started: " + " ".join(unknown))
+        raise HTTPException(status_code=400, detail="The run was not started: " + " ".join([*unknown, *mode_problems(payload.model, payload.scenario, payload.options, unknown)]))
     if experimental := experimental_problem(payload.model, payload.options):
         raise HTTPException(status_code=400, detail="The run was not started: " + experimental)
     # With a number that cannot be read, the model alone is looked at; the checks below name the number with every other fault.
@@ -185,6 +195,7 @@ def _refuse_invalid_model(payload: RunPayload) -> None:
     # carrier constraint), so a run from MCP/a script is stopped for the same reasons.
     from .options import guards as run_guards
     problems = run_guards.run_input_problems(payload.model, payload.scenario, payload.options, after=errors)
+    problems += mode_problems(payload.model, payload.scenario, payload.options, [*errors, *problems], checked=True)
     if errors:
         raise HTTPException(
             status_code=400,
