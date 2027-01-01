@@ -226,7 +226,7 @@ REDUCTIONS: dict[str, tuple[str, dict[str, Any], dict[str, tuple[str, ...]], flo
     "resample": ("/api/transform/temporal", {"method": "resample", "offset": "2h"}, {"offset": ("offset", "Temporal clustering")}, COST * ENERGY),
     "downsample": ("/api/transform/temporal", {"method": "downsample", "stride": 3}, {"stride": ("stride", "Temporal clustering")}, COST * ENERGY),
     "segment": ("/api/transform/temporal", {"method": "segment", "numSegments": 2}, {"numSegments": ("numSegments", "Temporal clustering")}, COST * ENERGY),
-    "sample": ("/api/transform/sample", {"options": {"samplingConfig": {"enabled": True, "blockSize": 6, "blockCount": 2}}}, {}, COST * ENERGY),
+    "sample": ("/api/transform/sample", {"options": {"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 6, "blockCount": 2}}}, {}, COST * ENERGY),
 }
 
 
@@ -312,9 +312,10 @@ def test_4_a_change_of_a_series_gives_the_load_of_the_formula(desk: Desk, op: st
 
 
 @pytest.mark.parametrize("op", sorted(set(CHANGES) - {"set"}))
-def test_3_a_change_without_a_value_leaves_the_series_as_it_is(desk: Desk, op: str) -> None:
+def test_2_a_change_without_its_value_is_refused_and_the_series_stays(desk: Desk, op: str) -> None:
     desk.store(one_day())
-    assert desk.post("/api/session/series/loads-p_set/transform", op=op).status_code == 200
+    said = desk.post("/api/session/series/loads-p_set/transform", op=op)
+    assert said.status_code == 400 and "needs" in said.json()["detail"], said.text
     assert_allclose([r["l"] for r in desk.model()["loads-p_set"]], LOAD, rtol=1e-12)
 
 
@@ -421,7 +422,7 @@ def test_2_the_time_and_series_tools_name_what_they_cannot_use(desk: Desk) -> No
     series = "/api/session/series/loads-p_set/transform"
     for path, body, word in (
         ("/api/session/snapshots/retarget", {"start": "2030-06-03", "end": "2030-06-04", "stepHours": 0, "fill": "tile"}, "stepHours"),
-        ("/api/transform/sample", {"options": {"samplingConfig": {"enabled": True, "mode": "foo", "blockSize": 1, "blockCount": 2}}}, "samplingConfig.mode is 'foo'"),
+        ("/api/transform/sample", {"options": {"samplingConfig": {"enabled": True, "mode": "foo", "blockSize": 1, "blockCount": 2}}}, "mode is 'foo'"),
         (series, {"op": "scale", "factor": 2, "columns": ["zz"]}, "no column 'zz'"),
         (series, {"op": "clip", "minValue": 5, "maxValue": 1}, "above the upper bound"),
     ):
