@@ -584,27 +584,41 @@ def patch_sheet(session_id: str, sheet: str, ops: list[dict[str, Any]]) -> dict[
 
 
 def _apply_ops(rows: list[dict[str, Any]], ops: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Apply edit ops to a list of row dicts in order (pure; returns a new list)."""
+    """Apply edit ops to a list of row dicts in order (pure; returns a new list).
+
+    Raises:
+        ValueError: an edit that cannot be made as it is stated (unknown ``op``, a row that is not there, no column).
+    """
     out = [dict(r) for r in rows]
-    for op in ops:
-        if not isinstance(op, dict):
-            continue
-        kind = op.get("op")
+
+    def there(i: Any, last: int) -> bool:
+        return isinstance(i, int) and not isinstance(i, bool) and 0 <= i <= last
+
+    for n, op in enumerate(ops, start=1):
+        kind = op.get("op") if isinstance(op, dict) else None
+        rows_now = f"the sheet has {len(out)} row(s) at that point, counted from 0"
         if kind == "set":
-            i = op.get("row")
-            col = op.get("column")
-            if isinstance(i, int) and 0 <= i < len(out) and isinstance(col, str):
-                out[i][col] = op.get("value")
+            i, col = op.get("row"), op.get("column")
+            if not there(i, len(out) - 1):
+                raise ValueError(f"Edit {n} (set): there is no row {i!r}; {rows_now}. Nothing was changed.")
+            if not isinstance(col, str) or not col.strip():
+                raise ValueError(f"Edit {n} (set): give the column to write. Nothing was changed.")
+            out[i][col] = op.get("value")
         elif kind == "addRow":
-            values = op.get("values") if isinstance(op.get("values"), dict) else {}
-            at = op.get("index")
-            if isinstance(at, int) and 0 <= at <= len(out):
-                out.insert(at, dict(values))
-            else:
-                out.append(dict(values))
+            values, at = op.get("values"), op.get("index")
+            if values is not None and not isinstance(values, dict):
+                raise ValueError(f"Edit {n} (addRow): values is a {{column: value}} object. Nothing was changed.")
+            if at is not None and not there(at, len(out)):
+                raise ValueError(f"Edit {n} (addRow): a row cannot be put at {at!r}; {rows_now}. Nothing was changed.")
+            out.insert(len(out) if at is None else at, dict(values or {}))
         elif kind == "deleteRows":
-            drop = {i for i in (op.get("rows") or []) if isinstance(i, int)}
-            out = [r for idx, r in enumerate(out) if idx not in drop]
+            drop = op.get("rows") or []
+            gone = [i for i in drop if not there(i, len(out) - 1)] if isinstance(drop, list) else [drop]
+            if gone:
+                raise ValueError(f"Edit {n} (deleteRows): there is no row {gone[0]!r}; {rows_now}. Nothing was changed.")
+            out = [r for idx, r in enumerate(out) if idx not in set(drop)]
+        else:
+            raise ValueError(f"Edit {n}: unknown op {kind!r}. Use set, addRow or deleteRows. Nothing was changed.")
     return out
 
 

@@ -499,6 +499,8 @@ def _tracked(session_id: str, summary: str, sheets: list[str], write: Callable[[
 
 def _journaled_patch_sheet(session_id: str, sheet: str, ops: list[dict[str, Any]]):
     with _lock(session_id):
+        if not model_store.has_model(session_id):
+            return None
         try:
             before = _sheet_rows(session_id, sheet)
         except Exception:  # noqa: BLE001
