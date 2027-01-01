@@ -275,7 +275,7 @@ export const MODULE_13_DEMAND: TutorialStep[] = [
       + 'result as a cost.',
     ],
     run: {
-      label: 'Run → Run model',
+      label: 'Run → Next → Run model',
       detail: ['The solve fails in seconds; an infeasible LP is usually faster than a feasible one.'],
       expect: 'INFEASIBLE, with a diagnostic naming uncovered load and the window it falls in.',
     },
@@ -335,7 +335,7 @@ export const MODULE_13_DEMAND: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model (extendable fleet, projected demand)',
+      label: 'Run → Next → Run model (extendable fleet, projected demand)',
       detail: ['Capacity expansion over 8,760 hours. Allow a minute or two.'],
       expect: 'An objective near 31,848,292, with wind built to 202.8 MW and solar to 50.0 MW.',
     },
@@ -542,7 +542,7 @@ export const MODULE_13_DEMAND: TutorialStep[] = [
       + 'finding here is the DIRECTION and the mechanism, not the 169,000.',
     ],
     run: {
-      label: 'Run → Run model (extendable fleet, driver-projected demand)',
+      label: 'Run → Next → Run model (extendable fleet, driver-projected demand)',
       detail: ['Capacity expansion over 8,760 hours again. A minute or two.'],
       expect: 'An objective near 31,679,393, with wind at 208.3 MW and solar at 20.2 MW.',
     },

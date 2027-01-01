@@ -64,8 +64,8 @@ export const MODULE_18_P2X: TutorialStep[] = [
       + 'Step 7 comes back to this.',
     ],
     explain: [
-      'Load the prebuilt model. Structure → Horizon → Simulation window should cover all 168 snapshots at 1 h. Press Run '
-      + 'and Run model; one week of a one-bus LP solves in about a second.',
+      'Load the prebuilt model. Structure → Horizon → Simulation window should cover all 168 snapshots at 1 h. Press Run, '
+      + 'Next and Run model; one week of a one-bus LP solves in about a second.',
 
       'Read it. Total cost 1,163,072. The KPI strip\'s Min · Max price reads 70 · 70, peak load 200 MW, and '
       + 'renewables supply 39.9% of the energy. The 11,036 MWh the wind and solar could make over the week are '
@@ -92,7 +92,7 @@ export const MODULE_18_P2X: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model',
+      label: 'Run → Next → Run model',
       detail: ['168 snapshots, one bus, no P2X yet — about a second.'],
       expect: 'Total cost 1,163,072; Min · Max 70 · 70; renewables 39.9%; 6,646.1 tCO2.',
     },
@@ -343,7 +343,7 @@ export const MODULE_18_P2X: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: ['The same week with the chain in it — still about a second.'],
       expect: 'Total cost 1,819,359; LCOH 4.34 per kg; electrolyser 51.3 MW at 94%; no tank.',
     },
@@ -423,7 +423,7 @@ export const MODULE_18_P2X: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: ['One extra constraint row; the solve time does not change.'],
       expect: 'Total cost 1,819,359, the same as with no matching; LCOH 4.34.',
     },
@@ -497,7 +497,7 @@ export const MODULE_18_P2X: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: ['168 matching rows instead of one — still about a second.'],
       expect: 'Total cost 1,898,786; electrolyser 66.43 MW at 72.6%; tank 651.5 MWh; LCOH 4.87.',
     },
@@ -654,7 +654,7 @@ export const MODULE_18_P2X: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (twice)',
+      label: 'Run dialog → Next → Run model (twice)',
       detail: ['Hourly matching on, then off. Three more buses and two Processes — still about a second each.'],
       expect: '2,206,577 with LCOA 1,070.4 per t under hourly matching; 2,128,063 and 989.9 per t without.',
     },

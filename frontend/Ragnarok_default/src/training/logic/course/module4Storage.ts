@@ -418,7 +418,7 @@ export const MODULE_4_STORAGE: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Validate, then Run model',
+      label: 'Run dialog → Next → Validate, then Run model',
       detail: [
         'Validation checks the new storage row and its bus reference — a second or two.',
         'The solve now couples the three snapshots through the battery, so it is a slightly bigger problem. Still instant.',
@@ -613,7 +613,7 @@ export const MODULE_4_STORAGE: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: [
         'One solve. Validation is optional here — you changed two numbers, not a reference.',
       ],

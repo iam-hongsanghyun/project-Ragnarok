@@ -877,7 +877,7 @@ export const MODULE_7_INVESTMENT: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Validate, then Run model',
+      label: 'Run dialog → Next → Validate, then Run model',
       detail: [
         'Four capacity variables and 8,760 snapshots of dispatch. About a minute — the cost of an honest investment question.',
         'If the run is refused for a missing discount rate, step 4 is where that is set.',

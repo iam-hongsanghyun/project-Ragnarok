@@ -8,6 +8,7 @@ import type { WorkspaceTab } from 'app/types';
 import { LOG_PART_KEY, LOG_PARTS } from 'app/log/parts';
 import { MOVED_TOOLS } from './movedTools';
 import { FUNCTIONS, functionOfTab, placeOf, storageKeyOf, tabOf, tabsOf } from './registry';
+import { isView } from './types';
 
 export interface Place {
   tab: WorkspaceTab;
@@ -87,6 +88,15 @@ export function placeOfFunction(id: string): Place | null {
   if (!fn || fn.items.length === 0) return null;
   const last = stored(storageKeyOf(fn));
   return { tab: tabOf(fn, fn.items.find((i) => i.id === last) ?? fn.items[0]), set: [] };
+}
+
+/** The function and the item that a tab shows now. */
+export function openPageOf(tab: WorkspaceTab): { fn: string; item: string } | null {
+  const fn = functionOfTab(tab);
+  if (!fn || fn.items.length === 0) return null;
+  const last = stored(storageKeyOf(fn));
+  const item = fn.items.find((i) => isView(i) && i.tab === tab) ?? fn.items.find((i) => i.id === last) ?? fn.items[0];
+  return { fn: fn.id, item: item.id };
 }
 
 export const isKnownTab = (tab: WorkspaceTab): boolean => tab === 'Welcome' || functionOfTab(tab) !== undefined;

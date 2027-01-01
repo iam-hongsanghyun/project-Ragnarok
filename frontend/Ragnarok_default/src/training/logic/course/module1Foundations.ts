@@ -725,15 +725,16 @@ export const MODULE_1_FOUNDATIONS: TutorialStep[] = [
       + 'something you entered — it fell out of the constraint.',
     ],
     explain: [
-      'Press Run in the top bar to open the Run dialog. Turn Dry run on — the action button relabels to '
+      'Press Run in the top bar to open the Run dialog. Its first page is the choice of what to solve: leave it on Grid '
+      + 'optimisation and press Next. On the second page turn Dry run on — the action button relabels to '
       + 'Validate — and press it. Then open Analytics → Validation and clear any errors before going on.',
 
-      'Read the planning summary at the top of the dialog before every run. It states what is actually '
+      'Read the planning summary at the top of that page before every run. It states what is actually '
       + 'about to be solved: scenario, single-period or pathway, snapshot range, resolution, active '
       + 'constraint count. Most surprising results are a run that used a different window than you '
       + 'assumed.',
 
-      'Then press Run with Dry run off and Run model. The run does not block the screen — it is queued on '
+      'Then press Run again, Next, and Run model with Dry run off. The run does not block the screen — it is queued on '
       + 'the server, and the status line says so. Three snapshots solve in about a second.',
 
       'A finished run does not open itself. Go to History → History, tick the run at the top of the list, '
@@ -751,8 +752,8 @@ export const MODULE_1_FOUNDATIONS: TutorialStep[] = [
         selector: '.run-button',
         title: 'The Run button',
         runDialog: 'closed',
-        note: 'Everything you solve starts here. It opens the Run dialog — the next stop opens it for you '
-          + 'so you can see inside.',
+        note: 'Everything you solve starts here. It opens the Run dialog: first what to solve, then, with Next, its '
+          + 'conditions. The next stop opens the second page for you.',
       },
       {
         selector: '.sg-scenario-summary',
@@ -816,7 +817,7 @@ export const MODULE_1_FOUNDATIONS: TutorialStep[] = [
       { field: 'Run dialog → Force LP', value: 'off', why: 'Default. Unit commitment is not in play with one always-available generator.' },
     ],
     run: {
-      label: 'Run dialog → Validate, then Run model',
+      label: 'Run dialog → Next → Validate, then Run model',
       detail: [
         'Validation builds the network and stops — a second or two, and no history entry.',
         'The solve optimises 3 snapshots. Effectively instant.',

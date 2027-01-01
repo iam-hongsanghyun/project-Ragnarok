@@ -256,6 +256,19 @@ def _block_means(model: dict[str, Any], run: pd.DatetimeIndex, fine: dict[str, A
     return out
 
 
+def run_window(options: dict[str, Any], snapshots: int) -> tuple[int, int]:
+    """First and last (exclusive) of the ``snapshots`` rows that the run covers. A 400 when a coarse stage has fewer than two to work with."""
+    if periods.of(options):  # a pathway run always covers all its snapshots
+        first, last = 0, snapshots
+    else:
+        first = int(options.get("snapshotStart") or 0)
+        last = int(options.get("snapshotEnd") or (first + int(options["snapshotCount"]) if options.get("snapshotCount") else snapshots))
+        last = min(last, snapshots)
+    if last - first < 2:
+        raise _bad("the run window needs at least two snapshots.")
+    return first, last
+
+
 def prepare(data: dict[str, Any]) -> dict[str, Any]:
     """Submit hook: turn the run into the LT or MT stage when ``options.chainStage`` asks for it."""
     options = dict(data.get("options") or {})
@@ -295,13 +308,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     check(model, options, sizes=lt)
     step_hours, commitment = (s.lt_step_hours, s.lt_commitment) if lt else (s.step_hours, s.commitment)
 
-    first = int(options.get("snapshotStart") or 0)
-    last = int(options.get("snapshotEnd") or (first + int(options["snapshotCount"]) if options.get("snapshotCount") else len(times)))
-    last = min(last, len(times))
-    if years:  # a pathway run always covers all its snapshots
-        first, last = 0, len(times)
-    if last - first < 2:
-        raise _bad("the run window needs at least two snapshots.")
+    first, last = run_window(options, len(times))
     if first > 0 or last < len(times):
         model = _own_columns(slice_model(model, start=first, end=last)["model"], model)
     run = times[first:last]

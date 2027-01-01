@@ -22,6 +22,8 @@ export interface TourContext {
   hasModel: boolean;
   /** The Run configuration dialog is open. */
   runDialogOpen: boolean;
+  /** It shows its second page, the conditions of the run. */
+  runConditionsOpen: boolean;
   /** Queued or running solves. */
   activeJobs: number;
   /** Finished runs stored in History. */

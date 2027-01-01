@@ -71,7 +71,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
     ],
     explain: [
       'Load the prebuilt model. Structure → Horizon → Simulation window should cover all 72 snapshots, and the '
-      + 'resolution stays 1 h. Open Run and press Run model; one solve of a three-day LP is instant.',
+      + 'resolution stays 1 h. Open Run, press Next and Run model; one solve of a three-day LP is instant.',
 
       'Read it before changing anything. Total cost 997,894. The KPI strip\'s Min · Max price reads 0 · '
       + '140 and the load-weighted average 71.4. Renewables supply 36.4% of the energy served.',
@@ -109,7 +109,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: ['72 snapshots, one bus, no storage — an instant solve.'],
       expect: 'Total cost 997,894; prices 0 · 140; 4,463 MWh of solar curtailed; the peaker runs 831 MWh.',
     },
@@ -222,7 +222,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: ['The same 72 snapshots with a state-of-charge coupling across all of them — still instant.'],
       expect: 'Total cost 872,718; Min · Max 0 · 80; discharged 941.2 MWh against 1,042.9 drawn.',
     },
@@ -325,7 +325,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (five runs)',
+      label: 'Run dialog → Next → Run model (five runs)',
       detail: ['Hours 1, 2, 8 at 100 MW; then 50 MW at 8 hours; then restore. Seconds each.'],
       expect: 'Total cost 957,994 / 918,876 / 818,989 at 1 / 2 / 8 hours; 890,040 at 50 MW and 8 h; 872,718 restored.',
     },
@@ -423,7 +423,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (three runs)',
+      label: 'Run dialog → Next → Run model (three runs)',
       detail: ['Lossless, double-counted, then restored. Seconds each.'],
       expect: 'Total cost 867,952 lossless; 877,713 with 0.9025 on both legs; 872,718 at 0.95 each.',
     },
@@ -514,7 +514,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (two runs)',
+      label: 'Run dialog → Next → Run model (two runs)',
       detail: ['0.01, then back to 0.'],
       expect: 'Total cost 876,704 at 0.01 with a price range of 0 · 93.2; 872,718 restored.',
     },
@@ -619,7 +619,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (several runs)',
+      label: 'Run dialog → Next → Run model (several runs)',
       detail: ['Non-cyclic with 200 MWh; the three one-day windows; then restore. Seconds each.'],
       expect: '857,518 with 200 MWh free; 271,976 / 326,985 / 274,586 for the three days; 872,718 restored.',
     },
@@ -730,7 +730,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (twice)',
+      label: 'Run dialog → Next → Run model (twice)',
       detail: ['Initial charge 200, then 0. A rolling run is three small solves; seconds in total.'],
       expect: '875,602 ending at 200 MWh with an initial charge of 200; 873,547 with 0.',
     },
@@ -862,7 +862,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (ESS sweep), then again with the battery in',
+      label: 'Run dialog → Next → Run model (ESS sweep), then again with the battery in',
       detail: ['The sweep is four small LPs after the base solve — seconds.'],
       expect: 'At 100 MW: window revenue 159,379, spread 140, 346.3 cycles a year, NPV 138,994,900. With the battery inside: Total cost 872,718.',
     },
@@ -975,7 +975,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (three runs)',
+      label: 'Run dialog → Next → Run model (three runs)',
       detail: ['The Monte Carlo behind the ELCC samples 200 synthetic years — a couple of seconds each.'],
       expect: 'Battery ELCC 24.2% at four hours, 20.0% at one, 93.0% at eight.',
     },
@@ -1101,7 +1101,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (four runs, then the Store checkpoint)',
+      label: 'Run dialog → Next → Run model (four runs, then the Store checkpoint)',
       detail: ['Extendable at 4, 2 and 8 hours, then training_m17_store. Seconds each.'],
       expect: 'Total cost 950,780 (93.0 MW); 997,308 at 2 h; 882,154 at 8 h; 948,727 for the Store + Links.',
     },

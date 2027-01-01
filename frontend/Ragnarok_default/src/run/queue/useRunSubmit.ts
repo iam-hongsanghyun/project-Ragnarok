@@ -14,11 +14,13 @@ import { API_BASE } from 'app/constants';
 import { ScenarioPreset } from 'app/types';
 import { useToast } from 'app/components/Toast';
 import { refusalText } from 'app/utils/postJson';
+import { startStoredRun } from 'structure/stages/market_clock/api';
+import type { RunStart } from './logic/runChoice';
 import type { RunQueue } from './useRunQueue';
 
 /** Starts work from the live settings: a run, a batch of scenarios, a validation, an LP file. */
 export function useRunSubmit({
-  workingModel, runControls, scenarios, shownRun, runQueue, settings, setStatus, setRunDialogOpen,
+  workingModel, runControls, scenarios, shownRun, runQueue, settings, setStatus, closeRunBox, onCompaniesStarted,
 }: {
   workingModel: WorkingModel;
   runControls: RunControls;
@@ -27,11 +29,13 @@ export function useRunSubmit({
   runQueue: RunQueue;
   settings: AppSettings;
   setStatus: (status: string) => void;
-  setRunDialogOpen: (open: boolean) => void;
+  closeRunBox: () => void;
+  /** A simulation of companies was started: it runs beside the queue. */
+  onCompaniesStarted: () => void;
 }) {
   const { showToast } = useToast();
   const { model, setModel, modelPushRef, prepareModelForBackend } = workingModel;
-  const { snapshotStart, snapshotEnd, constraints, dryRun, customDsl, captureCurrentScenario } = runControls;
+  const { snapshotStart, snapshotEnd, constraints, customDsl, captureCurrentScenario, captureChoice, applyChoice } = runControls;
   const { scenarioCatalog, activeScenario, filename } = scenarios;
   const { setValidateResult } = shownRun;
   const { queueCpuCount, refreshQueue, handleSetQueueConcurrency } = runQueue;
@@ -170,13 +174,52 @@ export function useRunSubmit({
     settings.backend, settings.enableLoadShedding, settings.loadSheddingCost, queueCpuCount, filename, refreshQueue, setStatus,
   ]);
 
-  const handleRunModel = async (staged = false) => {
+  /** The body of a run of the run box: the live settings with its choice over them. */
+  const bodyOf = (start: RunStart) => {
+    const { preset, advancedSolve } = captureChoice(start);
+    const body = buildRunPayload(
+      preset,
+      {
+        scenarioLabel: activeScenario?.label ?? null,
+        filename,
+        dateFormat: settings.dateFormat,
+        solverThreads: settings.solverThreads,
+        solverType: settings.solverType,
+        solveAcceptance: settings.solveAcceptance,
+        objectiveAutoScale: settings.objectiveAutoScale,
+        advancedSolve,
+        backend: settings.backend,
+      },
+      dslToSpecs(customDsl),
+    );
+    return start.way === 'chain' ? { ...body, options: { ...body.options, chainRun: true } } : body; // the stages of the project
+  };
+
+  /** The simulation of companies has its own way and its own settings; nothing of the run settings is stored for it. */
+  const startCompanies = async () => {
+    try {
+      if (!(await modelPushRef.current)) throw new Error('The model has not reached the backend session. Reload the model and retry.');
+      await Promise.all([putStaticModel(prepareModelForBackend(model)), flushAppState()]);
+      const run = await startStoredRun();
+      closeRunBox();
+      setStatus(`Simulation of companies started: ${run.title || run.run}.`);
+      showToast('Simulation of companies started', 'info');
+      onCompaniesStarted();
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'The simulation could not be started.';
+      setStatus(msg);
+      showToast(msg, 'error');
+    }
+  };
+
+  const handleRunModel = async (start: RunStart, staged = false) => {
+    if (start.way === 'companies') { await startCompanies(); return; }
     const snapshotCount = snapshotEnd - snapshotStart;
     // An empty / inverted window would solve nothing (or, server-side, fall back to
     // a single snapshot) and still look like a run: refuse it up front.
     if (!Number.isFinite(snapshotCount) || snapshotCount <= 0) {
       const msg = `Run blocked - the snapshot window ${snapshotStart} to ${snapshotEnd} is empty. `
-        + 'Set the end after the start in the Run dialog.';
+        + 'Set the end after the start in Structure → Horizon → Simulation window.';
       setStatus(msg);
       showToast(msg, 'error');
       return;
@@ -216,27 +259,10 @@ export function useRunSubmit({
       );
       return;
     }
-    // Build the run body from a preset snapshot of the LIVE controls, via the
-    // same pure builder the batch runner uses (so single + batch runs are
-    // identical). captureCurrentScenario() is the inverse of applyScenarioPreset.
-    const constraintSpecs = dslToSpecs(customDsl);
-    const { scenario, options } = buildRunPayload(
-      captureCurrentScenario(),
-      {
-        scenarioLabel: activeScenario?.label ?? null,
-        filename,
-        dateFormat: settings.dateFormat,
-        solverThreads: settings.solverThreads,
-        solverType: settings.solverType,
-        solveAcceptance: settings.solveAcceptance,
-        objectiveAutoScale: settings.objectiveAutoScale,
-        advancedSolve: settings.advancedSolve,
-        backend: settings.backend,
-      },
-      constraintSpecs,
-    );
-
-    setRunDialogOpen(false);
+    // The same pure builder the batch runner uses, so single and batch runs are identical.
+    const { scenario, options } = bodyOf(start);
+    applyChoice(start);
+    closeRunBox();
 
     // Same ISO normalization as import/open so the backend always receives
     // canonical snapshot timestamps (and the grid stays in sync).
@@ -255,7 +281,7 @@ export function useRunSubmit({
       return;
     }
 
-    if (dryRun) {
+    if (start.dryRun) {
       setStatus('Validating model structure...');
       try {
         const response = await fetch(`${API_BASE}/api/validate`, {
@@ -315,24 +341,15 @@ export function useRunSubmit({
     }
   };
 
-  // "Export LP" in the Run dialog: the same run body as a run, written to an LP file on the server and downloaded; nothing is solved.
+  // "Export LP" in the Run dialog: the same run body as a run, written to an LP file on the server and downloaded; nothing is solved or stored.
   const [exportLpBusy, setExportLpBusy] = useState(false);
-  const handleExportLp = async () => {
+  const handleExportLp = async (start: RunStart) => {
     setExportLpBusy(true);
     try {
       if (!(await modelPushRef.current)) throw new Error('The model has not reached the backend session. Reload the model and retry.');
       const dslProblem = dslRunProblem(customDsl);
       if (dslProblem) throw new Error(dslProblem);
-      const constraintSpecs = dslToSpecs(customDsl);
-      const { scenario, options } = buildRunPayload(
-        captureCurrentScenario(),
-        {
-          scenarioLabel: activeScenario?.label ?? null, filename, dateFormat: settings.dateFormat,
-          solverThreads: settings.solverThreads, solverType: settings.solverType, solveAcceptance: settings.solveAcceptance,
-          objectiveAutoScale: settings.objectiveAutoScale, advancedSolve: settings.advancedSolve, backend: settings.backend,
-        },
-        constraintSpecs,
-      );
+      const { scenario, options } = bodyOf(start);
       await Promise.all([putStaticModel(prepareModelForBackend(model)), flushAppState()]);
       const info = await exportAndDownloadLp({ scenario, options }, `${(activeScenario?.label ?? 'model').replace(/[^A-Za-z0-9_.-]+/g, '_')}.lp`);
       showToast(`LP exported: ${info.variables} variables, ${info.constraints} constraints, ${Math.round(info.bytes / 1024)} KB`, 'success');

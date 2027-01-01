@@ -142,7 +142,9 @@ def into_options(state: dict[str, str] | None, stated: dict[str, Any] | None, op
 def solved(options: dict[str, Any] | None) -> dict[str, Any]:
     """What a run with these options solves, for the queue, History and the result: ``{id, label, with: [label]}``."""
     options, rows = options or {}, registered()
-    stage = options.get("chainStage")
+    stage, chain = options.get("chainStage"), options.get("chainRun")
+    if isinstance(chain, dict) and "rolling" in chain:  # the chain switched the windows of ST on; this is what the user had
+        options = {**options, "rollingConfig": chain["rolling"] or {}}
     names = {r.choice_id: r for r in rows}
     solve, chosen = _chosen(rows, options)
     if isinstance(stage, dict) and "stages" in names:

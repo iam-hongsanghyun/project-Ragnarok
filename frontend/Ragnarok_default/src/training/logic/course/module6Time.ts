@@ -512,7 +512,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Validate, then Run model',
+      label: 'Run dialog → Next → Validate, then Run model',
       detail: [
         'Validation checks the two rebuilt profiles line up with the 24-row axis — the failure mode step 2 walked you into.',
         'Twenty-four snapshots with storage coupling them. Still effectively instant.',

@@ -5,7 +5,7 @@ import { TOUR_STEPS } from './steps';
 import { parsePersisted, serializePersisted, UNSEEN } from './store';
 
 const ctx0: TourContext = {
-  tab: 'Welcome', hasModel: false, runDialogOpen: false, activeJobs: 0, runCount: 0, hasResults: false,
+  tab: 'Welcome', hasModel: false, runDialogOpen: false, runConditionsOpen: false, activeJobs: 0, runCount: 0, hasResults: false,
 };
 const c = (over: Partial<TourContext>): TourContext => ({ ...ctx0, ...over });
 
@@ -102,8 +102,10 @@ describe('tour script', () => {
     manual(); manual(); manual();                // build, model-table, model-add-row
     expect(TOUR_STEPS[run.index].id).toBe('run-open');
     advance({ runDialogOpen: true });
+    expect(TOUR_STEPS[run.index].id).toBe('run-choice');
+    advance({ runConditionsOpen: true });
     expect(TOUR_STEPS[run.index].id).toBe('run-submit');
-    advance({ runDialogOpen: false, activeJobs: 1 });
+    advance({ runDialogOpen: false, runConditionsOpen: false, activeJobs: 1 });
     expect(TOUR_STEPS[run.index].id).toBe('run-wait');
     advance({ activeJobs: 0, runCount: 1 });
     expect(TOUR_STEPS[run.index].id).toBe('history-open');

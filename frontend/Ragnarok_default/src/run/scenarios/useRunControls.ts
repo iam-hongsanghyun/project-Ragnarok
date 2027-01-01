@@ -48,6 +48,8 @@ import {
   defaultMarketSimConfig,
 } from './logic/scenarios';
 import { defaultRetirementConfig } from 'app/retirement/logic/config';
+import { DEFAULT_ITERATIVE_EXPANSION } from 'run/queue/options/logic/advancedSolve';
+import { advancedWithBlocks, withBlocks, type RunStart } from 'run/queue/logic/runChoice';
 
 /** The live settings of the next run: read as a scenario, and set from one. */
 export function useRunControls({ settings, updateSettings }: { settings: AppSettings; updateSettings: (patch: Partial<AppSettings>) => void }) {
@@ -186,6 +188,50 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     constraints,
   ]);
 
+  /** The settings of the next run with the choice of the run box over them. Nothing is stored. */
+  const captureChoice = useCallback((start: RunStart, overrides: Partial<ScenarioPreset> = {}): { preset: ScenarioPreset; advancedSolve: AppSettings['advancedSolve'] } => ({
+    preset: { ...withBlocks(captureCurrentScenario(overrides), start.blocks), forceLp: start.forceLp },
+    advancedSolve: advancedWithBlocks(settings.advancedSolve ?? {}, start.blocks, () => ({ ...DEFAULT_ITERATIVE_EXPANSION })),
+  }), [captureCurrentScenario, settings.advancedSolve]);
+
+  /** Store the choice in the settings of the pages: what is started and what the pages show are the same. Only the blocks it changes are written. */
+  const applyChoice = useCallback((start: RunStart) => {
+    const { preset, advancedSolve } = captureChoice(start);
+    const write: Record<string, () => void> = {
+      pathwayConfig: () => setPathwayConfig(preset.pathwayConfig),
+      rollingConfig: () => setRollingConfig(preset.rollingConfig),
+      samplingConfig: () => setSamplingConfig(preset.samplingConfig),
+      stochasticConfig: () => setStochasticConfig(preset.stochasticConfig),
+      securityConstrainedConfig: () => setSclopfConfig(preset.securityConstrainedConfig),
+      reserveConfig: () => setReserveConfig(preset.reserveConfig),
+      dayAheadConfig: () => setDayAheadConfig(preset.dayAheadConfig),
+      retirementConfig: () => setRetirementConfig(preset.retirementConfig),
+      capacityMarketConfig: () => setCapacityMarketConfig(preset.capacityMarketConfig),
+      procurementConfig: () => setProcurementConfig(preset.procurementConfig),
+      outageMcConfig: () => setOutageMcConfig(preset.outageMcConfig),
+      correlatedSamplingConfig: () => setCorrelatedSamplingConfig(preset.correlatedSamplingConfig),
+      rampConfig: () => setRampConfig(preset.rampConfig),
+      elccConfig: () => setElccConfig(preset.elccConfig),
+      convergenceConfig: () => setConvergenceConfig(preset.convergenceConfig),
+      lmpDecompositionConfig: () => setLmpDecompositionConfig(preset.lmpDecompositionConfig),
+      powerFlowConfig: () => setPowerFlowConfig(preset.powerFlowConfig),
+      marketSimConfig: () => setMarketSimConfig((now) => preset.marketSimConfig ?? now),
+      contingencyConfig: () => setContingencyConfig(preset.contingencyConfig),
+      mgaConfig: () => setMgaConfig(preset.mgaConfig),
+      merchantConfig: () => setMerchantConfig(preset.merchantConfig),
+      bidStrategyConfig: () => setBidStrategyConfig(preset.bidStrategyConfig),
+      assetSwapConfig: () => setAssetSwapConfig(preset.assetSwapConfig),
+      essConfig: () => setEssConfig(preset.essConfig),
+      ppaConfig: () => setPpaConfig(preset.ppaConfig),
+      demandResponseConfig: () => setDemandResponseConfig(preset.demandResponseConfig),
+      twoStage: () => updateSettings({ advancedSolve }),
+      iterativeExpansion: () => updateSettings({ advancedSolve }),
+    };
+    Object.keys(start.blocks).forEach((key) => write[key]?.());
+    setForceLp(start.forceLp);
+    setDryRun(start.dryRun);
+  }, [captureChoice, setDryRun, updateSettings]);
+
   // Apply EVERY run-mode config a scenario carries - run window, weights, carbon,
   // constraints, discount rate, pathway / rolling / sampling and all the mode
   // configs (stochastic, SCLOPF, reserve, ramp, MGA, ESS, ...). The one place a
@@ -258,7 +304,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     powerFlowConfig, setPowerFlowConfig, marketSimConfig, setMarketSimConfig, contingencyConfig, setContingencyConfig, mgaConfig, setMgaConfig,
     merchantConfig, setMerchantConfig, ownerColumn, setOwnerColumn, financeConfig, setFinanceConfig, bidStrategyConfig, setBidStrategyConfig,
     assetSwapConfig, setAssetSwapConfig, essConfig, setEssConfig, ppaConfig, setPpaConfig, demandResponseConfig, setDemandResponseConfig,
-    carbonPriceSchedule, setCarbonPriceSchedule, carbonLibrary, setCarbonLibrary, captureCurrentScenario, applyScenarioConfigs,
+    carbonPriceSchedule, setCarbonPriceSchedule, carbonLibrary, setCarbonLibrary, captureCurrentScenario, captureChoice, applyChoice, applyScenarioConfigs,
   };
 }
 

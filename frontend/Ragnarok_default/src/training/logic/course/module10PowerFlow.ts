@@ -237,7 +237,7 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
       + 'loading card.',
     ],
     explain: [
-      'Run the model — Run → Dry run off → Run model — then open it from History with View result, as '
+      'Run the model — Run → Next → Dry run off → Run model — then open it from History with View result, as '
       + 'you have since module 1.',
 
       'Read the objective first: 5,400, and a single price of 20 at all three buses. With no line '
@@ -286,7 +286,7 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model',
+      label: 'Run → Next → Run model',
       detail: [
         'Three snapshots, three buses, two generators. Effectively instant.',
       ],
@@ -357,7 +357,7 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model',
+      label: 'Run → Next → Run model',
       detail: ['Still three snapshots. Instant.'],
       expect: 'An objective of 8,100 — coal down to 180 MWh and gas up to 90 MWh over the three hours.',
     },
@@ -575,7 +575,7 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model (with power flow on)',
+      label: 'Run → What to solve: Grid check: power flow → Next → Run model',
       detail: ['A direct linear solve. Faster than the optimisation it replaces.'],
       expect: 'Method "Linear (DC)", no cost or price cards at all, and line loadings of 30% / 15% / 15%.',
     },
@@ -587,8 +587,8 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
     ],
     pitfalls: [
       'Expecting a cost. There is not one, and its absence is the point: physics does not price.',
-      'Leaving power flow on for the next optimisation. Every later run in this module and elsewhere '
-      + 'will silently be a physics study until you set Mode back to Off (optimise).',
+      'Not reading what the run solves. The first page of Run preselects the function of the page you are on, so from '
+      + 'Power flow it is a physics study. For the next optimisation choose Grid optimisation there.',
     ],
   },
 
@@ -656,7 +656,7 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model (AC method)',
+      label: 'Run → What to solve: Grid check: power flow → Next → Run model (AC method)',
       detail: [
         'Newton-Raphson on three buses. Converges in about three iterations, effectively instantly.',
       ],
@@ -762,7 +762,7 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model (contingency on)',
+      label: 'Run → What to solve: Grid check: N-1 contingency → Next → Run model',
       detail: ['Three linear solves, one per outage. Instant on this network.'],
       expect: 'Insecure: 2 of 3 outages overload something, with a worst case of 180% on line_13.',
     },
@@ -775,8 +775,8 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
     pitfalls: [
       'Reading the contingency result as a verdict on your optimised dispatch. It is a verdict on the '
       + 'injection pattern in the network as entered — check which that is before quoting the numbers.',
-      'Leaving a study mode on. Both power flow and contingency replace the optimisation, and a run '
-      + 'that comes back with no costs is almost always one of them still switched on.',
+      'Taking a study for an optimisation. Both power flow and contingency replace the optimisation, and a run '
+      + 'that comes back with no costs is one of them: History and the result name what the run solved.',
     ],
   },
 

@@ -361,7 +361,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       + '2050 — the 2050 figure low only because coal_new retires and cheap wind and solar have arrived.',
     ],
     explain: [
-      'Run dialog → Validate, then Run model. Validation should report no errors; a pathway run checks '
+      'Run dialog → Next → Validate, then Run model. Validation should report no errors; a pathway run checks '
       + 'that every period you configured appears on the snapshots sheet.',
 
       'The run is queued: when it finishes, History → tick the run → View result opens Analytics → Result. '
@@ -408,7 +408,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Validate, then Run model',
+      label: 'Run dialog → Next → Validate, then Run model',
       detail: [
         'A pathway run solves three periods of 24 snapshots jointly — about a second.',
         'Nothing outside the pathway settings has changed since the checkpoint.',
@@ -591,7 +591,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (twice: lifetime 60, then 50)',
+      label: 'Run dialog → Next → Run model (twice: lifetime 60, then 50)',
       detail: [
         'Each run is about a second. Use Analytics → Comparison to put the two side by side.',
       ],
@@ -777,7 +777,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: ['One pathway solve. The schedule is read at build time, so no validation is needed beyond Apply to model.'],
       expect: 'Emissions 5,709 / 1,235 kt / 0 t by period; run total 872,790,016 (it includes carbon payments).',
     },
@@ -906,7 +906,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: ['One pathway solve with three extra constraints — about a second.'],
       expect: 'Run total 626,611,134; period emissions exactly 10,000 / 4,000 / 300 kt; shadow price about 12.05.',
     },
@@ -1015,7 +1015,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (three runs)',
+      label: 'Run dialog → Next → Run model (three runs)',
       detail: ['Years 1 with the module caps; Years 10 with annual caps; then restore everything.'],
       expect: 'Years 1: run total 589,565,227 (cap slack). Annual caps at Years 10: 907,496,654.',
     },
@@ -1114,7 +1114,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (three runs)',
+      label: 'Run dialog → Next → Run model (three runs)',
       detail: ['Weights 1 / 1 / 1, then 10 / 10 / 10, then restore.'],
       expect: '128,682,062 at 1 / 1 / 1; 1,286,820,624 at 10 / 10 / 10 with the same builds; 626,611,134 restored.',
     },
@@ -1208,7 +1208,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: ['One pathway solve with only the 2050 cap binding.'],
       expect: 'Run total 591,142,245; batt_2040 about 98 MW (was 40); 2040 emissions 10,043 kt (was 9,673).',
     },

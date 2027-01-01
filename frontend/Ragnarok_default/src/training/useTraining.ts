@@ -6,8 +6,8 @@ import { clearGuideStop, emptyProgress, guideStopFor, resolveCurrentStepId, setG
 import type { Spotlight, TutorialProgress } from './logic/types';
 
 /** The open tutorial, the progress and the running walkthrough. Called by the app, not by the Training view, because a walkthrough goes on in other views. */
-export function useTraining({ setTab, openItem, setRunDialogOpen }: {
-  setTab: (tab: WorkspaceTab) => void; openItem: (id: string) => void; setRunDialogOpen: (open: boolean) => void;
+export function useTraining({ setTab, openItem, openRunConditions, closeRunBox }: {
+  setTab: (tab: WorkspaceTab) => void; openItem: (id: string) => void; openRunConditions: () => void; closeRunBox: () => void;
 }) {
   // Training walkthrough. Lives here, not in TrainingView, so a walkthrough can
   // switch views and keep running — TrainingView unmounts the moment it does.
@@ -29,9 +29,9 @@ export function useTraining({ setTab, openItem, setRunDialogOpen }: {
     if (!stop) return;
     if (stop.item) open.current(stop.item);
     else if (stop.tab) setTab(stop.tab);
-    if (stop.runDialog === 'open') setRunDialogOpen(true);
-    else if (stop.runDialog === 'closed') setRunDialogOpen(false);
-  }, [guide, setRunDialogOpen, setTab]);
+    if (stop.runDialog === 'open') openRunConditions();
+    else if (stop.runDialog === 'closed') closeRunBox();
+  }, [guide, openRunConditions, closeRunBox, setTab]);
   // Training state lives here, not in TrainingView: a learner spends most of a
   // tutorial in OTHER views doing the work, and the top bar has to offer a way
   // back the whole time. TrainingView is unmounted for most of that.

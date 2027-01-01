@@ -165,7 +165,7 @@ export const MODULE_15_MARKET_DESIGN: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model (market simulation on, Uniform price)',
+      label: 'Run → What to solve: Market clearing → Next → Run model (Uniform price)',
       detail: ['A rule-based sweep through 8,760 hours. Faster than the LP it replaces.'],
       expect: 'Average price 24.50, consumer bill 25,394,711, no unserved energy.',
     },
@@ -269,7 +269,7 @@ export const MODULE_15_MARKET_DESIGN: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model (Pay as bid)',
+      label: 'Run → What to solve: Market clearing → Next → Run model (Pay as bid)',
       detail: ['Same sweep, different settlement. Same runtime.'],
       expect: 'Identical dispatch, consumer bill 15,622,897, every generator at zero profit.',
     },
@@ -478,7 +478,7 @@ export const MODULE_15_MARKET_DESIGN: TutorialStep[] = [
       + 'are a policy fight rather than a calculation.',
     ],
     run: {
-      label: 'Run → Run model (gas throttled to 40 MW)',
+      label: 'Run → What to solve: Market clearing → Next → Run model (gas throttled to 40 MW)',
       detail: ['Same sweep. The scarcity hours are what change.'],
       expect: '471 unserved hours, 2,782.2 MWh unserved, average price 210.32, bill 215,094,657.',
     },

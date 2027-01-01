@@ -204,7 +204,7 @@ class RunChoice:
     entry: str = ""  # its entry in the experimental register; empty = the one that holds ``option``
     #: What a run can refuse only after the network is built or solved, or what it leaves out without a refusal.
     notes: tuple[str, ...] = ()
-    #: What the way of this choice does not have (``dryRun``, ``exportLp``, ``queueNext``, ``scenario``) and why.
+    #: What the way of this choice does not have (``dryRun``, ``forceLp``, ``exportLp``, ``queueNext``, ``scenario``) and why.
     without: dict[str, str] = field(default_factory=dict)
     #: Why it takes none of the choices of ``how`` and ``add``; empty = it takes them where the checks let it.
     alone: str = ""

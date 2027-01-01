@@ -14,6 +14,7 @@ import { estimateText } from 'app/utils/runProgress';
 import { RunProgressStatus } from 'run/queue/RunProgressStatus';
 import { RunTiming } from 'app/components/RunTiming';
 import { formatInstant } from 'app/utils/helpers';
+import { solvedText } from 'app/utils/solved';
 
 export interface QueueViewProps {
   jobs: QueueJob[];
@@ -426,6 +427,7 @@ function QueueRow({
             {job.cores} core{job.cores === 1 ? '' : 's'}
           </span>
         )}
+        {job.solved && <span className="history-row-chip" title={`Solves: ${solvedText(job.solved)}`}>{job.solved.label}</span>}
         {job.snapshots != null && <span className="history-row-chip">{job.snapshots} snaps</span>}
         {job.snapshotWeight != null && <span className="history-row-chip">{job.snapshotWeight}h</span>}
         {showScenarioChip && <span className="history-row-chip">{job.scenarioLabel}</span>}

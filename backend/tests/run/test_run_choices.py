@@ -16,11 +16,12 @@ from backend import experimental
 from backend.app.session import model_store
 from backend.paths import REPO_ROOT
 from backend.run.queue import queue as run_queue
+from backend.run.scenarios import run_choices
 from backend.structure.stages.market_clock import jobs
 from backend.tests._function_checks import SID
 from backend.tests.market.procurement.test_procurement_run import H, one_hour
 from backend.tests.mcp.test_mcp_results_function_checks import Agent
-from backend.tests.run.test_queue_dry_run import grid
+from backend.tests.run.test_queue_dry_run import HOURS, grid
 
 OFFER = {"offer": "A", "price": 40, "max_mw": 20}
 
@@ -117,7 +118,11 @@ def test_the_stages_and_the_companies_start_their_own_way(agent: Agent, monkeypa
     queued: list[Any] = []
     monkeypatch.setattr(run_queue, "_enqueue_payload", lambda payload: agent._queued(queued.append(payload) or payload))
     agent.call("submit_solve", run_choice={"solve": "stages", "with": []}, wait=False, confirm=True)
+    assert run_choices.solved(queued[0].options)["with"] == []  # the windows of ST are the chain's, not a choice
     assert len(queued) == 1 and (queued[0].options.get("chainStage") or queued[0].options.get("chainRun"))
+    agent.call("set_run_settings", values={"windowEnd": HOURS[0]}, confirm=True)
+    assert any("at least two snapshots" in r for r in row(choices(agent), "stages")["reasons"])
+    agent.call("set_run_settings", reset=["windowEnd"], confirm=True)
     assert "nothing" not in refused(agent, "stages", "mga") and "MGA" in refused(agent, "stages", "mga")
     monkeypatch.setattr(jobs, "start", lambda *_a, **_k: pytest.fail("started without its inputs"))
     said = refused(agent, "companies")

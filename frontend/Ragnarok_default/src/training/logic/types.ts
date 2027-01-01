@@ -57,7 +57,7 @@ export interface FileEntry {
 
 /** A solve the USER starts. Ragnarok never submits a run on their behalf. */
 export interface RunAction {
-  /** The control to press, e.g. "Run → Run model". */
+  /** The control to press, e.g. "Run → Next → Run model". */
   label: string;
   /** Paragraphs describing what the run does and how long it takes. */
   detail: string[];

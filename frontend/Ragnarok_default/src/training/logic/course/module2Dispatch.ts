@@ -211,7 +211,7 @@ export const MODULE_2_DISPATCH: TutorialStep[] = [
       + 'which units meet it. Every saving in this module comes from substitution.',
     ],
     explain: [
-      'Validate first, as always — Run → Dry run on → Validate. A second generator is exactly the kind of '
+      'Validate first, as always — Run → Next → Dry run on → Validate. A second generator is exactly the kind of '
       + 'change that introduces a dangling `bus` or `carrier` reference, and validation catches both in seconds.',
 
       'Then run for real: Dry run off, Run model. Three snapshots and two generators solve instantly. As '
@@ -286,7 +286,7 @@ export const MODULE_2_DISPATCH: TutorialStep[] = [
       { field: 'Run dialog → Dry run', value: 'off (second pass)', why: 'The real solve. This is the run whose objective you reconcile against 7,500.' },
     ],
     run: {
-      label: 'Run dialog → Validate, then Run model',
+      label: 'Run dialog → Next → Validate, then Run model',
       detail: [
         'Validation builds the network and stops. A second or two, and no history entry.',
         'The solve optimises 2 generators over 3 snapshots. Effectively instant.',
@@ -728,7 +728,7 @@ export const MODULE_2_DISPATCH: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Validate, then Run model',
+      label: 'Run dialog → Next → Validate, then Run model',
       detail: [
         'Validation checks the profile lines up with the snapshots — a mismatched index is reported here.',
         'The solve optimises 3 generators over 3 snapshots. Instant.',
@@ -1109,7 +1109,7 @@ export const MODULE_2_DISPATCH: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Validate, then Run model',
+      label: 'Run dialog → Next → Validate, then Run model',
       detail: [
         'Validation checks the availability profile lines up with the snapshots and matches a real generator name.',
         'The solve optimises 4 generators over 3 snapshots. Instant.',

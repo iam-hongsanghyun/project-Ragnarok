@@ -61,10 +61,19 @@ export const TOUR_STEPS: readonly TourStep[] = [
     done: (ctx) => ctx.runDialogOpen,
   },
   {
+    id: 'run-choice',
+    target: 'run-next',
+    title: 'Choose what to solve',
+    body: 'First the choice: what the run solves, how, and what is added. What cannot be chosen is grey and says why. '
+      + 'The grid optimisation is the one for an example.',
+    action: 'Press Next.',
+    done: (ctx) => ctx.runConditionsOpen,
+  },
+  {
     id: 'run-submit',
     target: 'run-submit',
     title: 'Start the solve',
-    body: 'The dialog summarises the study window and the active constraints. The defaults are fine for an example.',
+    body: 'The second page summarises the study window and the active constraints. The defaults are fine for an example.',
     action: 'Press Run model.',
     done: (ctx, anchor) => ctx.activeJobs + ctx.runCount > anchor.activeJobs + anchor.runCount,
   },

@@ -18,6 +18,7 @@ mh.register("run_choice", "market-clock", lambda: [
                  alone="The simulation of companies reads none of the options of a run: its years, stages and market rules are settings of its own (Structure > Stages > Actor market).",
                  without={
                      "dryRun": "It is checked here and on its own page (Structure > Stages > Actor market), not built as a dry run.",
+                     "forceLp": "How each stage is solved is a setting of its own page.",
                      "exportLp": "It solves many problems in turn, so there is no single LP file.",
                      "queueNext": "It runs beside the queue and starts at once.",
                      "scenario": "A scenario holds the settings of one run, and this has settings of its own.",

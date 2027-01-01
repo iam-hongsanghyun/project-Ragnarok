@@ -10,15 +10,13 @@ import type { Views } from './useViews';
  * The menus of the groups are the only way to switch views. Clear and Clear cache sit in the file menu;
  * the other file operations live in the Model view's toolbar. */
 export function TopBar({
-  views, tutorialButtons, activeJobs, jobRunning, filename, status, runMeta, validateResult, pluginCount, sendingModel, onClear, onClearCache, onOpenQueue, onAction, onRun,
+  views, tutorialButtons, runningMenu, filename, status, runMeta, validateResult, pluginCount, sendingModel, onClear, onClearCache, onAction, onRun,
 }: {
   views: Views;
   /** Back to the open tutorial, and the tour. */
   tutorialButtons: ReactNode;
-  /** Runs that wait or run. */
-  activeJobs: number;
-  /** One of them runs now. */
-  jobRunning: boolean;
+  /** The runs that wait or run, each with its Cancel; shows nothing when there is none. */
+  runningMenu: ReactNode;
   filename: string;
   status: string;
   runMeta: RunResults['runMeta'] | undefined;
@@ -28,7 +26,6 @@ export function TopBar({
   sendingModel: boolean;
   onClear: () => void;
   onClearCache: () => void;
-  onOpenQueue: () => void;
   /** A menu entry that opens a dialog. */
   onAction: (action: NonNullable<ViewEntry['action']>) => void;
   onRun: () => void;
@@ -57,16 +54,7 @@ export function TopBar({
         />
       </div>
       <div className="topbar-right">
-        {activeJobs > 0 && (
-          <button
-            className="tb-btn topbar-queue"
-            onClick={onOpenQueue}
-            title="Open the run queue"
-          >
-            <span className="topbar-spinner" />
-            {jobRunning ? 'Running' : 'Queued'} ({activeJobs})
-          </button>
-        )}
+        {runningMenu}
         {tutorialButtons}
         <FileMenu
           filename={filename}

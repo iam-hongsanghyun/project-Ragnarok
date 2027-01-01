@@ -65,7 +65,7 @@ export const MODULE_19_COFIRING: TutorialStep[] = [
       + 'pipeline: up to 50 MW of hydrogen at 100 per MWh. Nothing can burn it yet.',
     ],
     explain: [
-      'Load the prebuilt model, press Run and Run model: 72 snapshots, an instant solve.',
+      'Load the prebuilt model, press Run, Next and Run model: 72 snapshots, an instant solve.',
 
       'Total cost 1,747,786. Prices take two values: 0 in the 6 hours when solar is in surplus, 160 in the other 66. '
       + 'The load-weighted average is 148.4; peak load 297 MW; renewables supply 27.5% of the energy; the system '
@@ -81,7 +81,7 @@ export const MODULE_19_COFIRING: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model',
+      label: 'Run → Next → Run model',
       detail: ['72 snapshots, one bus, no turbine — instant.'],
       expect: 'Total cost 1,747,786; prices 0 (6 h) and 160 (66 h); 8,426.8 tCO2.',
     },
@@ -162,7 +162,7 @@ export const MODULE_19_COFIRING: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: ['One gas bus, one supplier, one Link more — instant.'],
       expect: 'Total cost 720,242; 4,234.15 tCO2; ccgt 9,749.3 MWh at a capacity factor of 0.677.',
     },
@@ -244,7 +244,7 @@ export const MODULE_19_COFIRING: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: ['Two fuel buses and three Links instead of one — instant.'],
       expect: 'Total cost 720,242, the gas-only answer; no hydrogen burned.',
     },
@@ -316,7 +316,7 @@ export const MODULE_19_COFIRING: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: ['Two blend rows per snapshot — instant.'],
       expect: 'Total cost 857,775; 11.43% of the energy is hydrogen; 380.41 t avoided.',
     },
@@ -368,7 +368,7 @@ export const MODULE_19_COFIRING: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (twice)',
+      label: 'Run dialog → Next → Run model (twice)',
       detail: ['Energy basis, then vol again.'],
       expect: '1,367,673 on the energy basis; 857,775 restored.',
     },
@@ -448,7 +448,7 @@ export const MODULE_19_COFIRING: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (three runs)',
+      label: 'Run dialog → Next → Run model (three runs)',
       detail: ['Hourly at 25 MW, period at 25 MW, then restored.'],
       expect: '1,108,100 hourly and 932,632 period at 25 MW; 857,775 restored.',
     },
@@ -547,7 +547,7 @@ export const MODULE_19_COFIRING: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model (twice)',
+      label: 'Run dialog → Next → Run model (twice)',
       detail: ['A MILP of 72 snapshots — under a second each.'],
       expect: 'Total cost 904,948 with 2 starts; 908,725 with a 6-hour minimum down time.',
     },
@@ -617,7 +617,7 @@ export const MODULE_19_COFIRING: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: ['The piecewise curve adds a few rows per snapshot — still under a second.'],
       expect: 'Total cost 917,524; two starts, as before.',
     },
@@ -691,7 +691,7 @@ export const MODULE_19_COFIRING: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model',
+      label: 'Run dialog → Next → Run model',
       detail: ['One extra variable per snapshot for the tier — under a second.'],
       expect: 'Total cost 926,779; 2 hot starts, no warm start; 64 hours online.',
     },

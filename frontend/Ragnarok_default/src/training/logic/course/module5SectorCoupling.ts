@@ -553,7 +553,7 @@ export const MODULE_5_SECTOR_COUPLING: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Validate, then Run model',
+      label: 'Run dialog → Next → Validate, then Run model',
       detail: [
         'Validation checks the Link\'s two bus references and the import\'s bus — the three places this rewire could be wrong.',
         'The solve now carries three buses, a Link and a Line. Still instant.',

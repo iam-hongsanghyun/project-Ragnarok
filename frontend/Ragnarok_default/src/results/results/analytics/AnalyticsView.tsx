@@ -29,6 +29,7 @@ import { ValidationPane } from 'model/check/ValidationPane';
 import { AnalyticsPane, EmptyAnalytics } from './dashboard/AnalyticsPane';
 import { ComparisonPane } from './comparison/ComparisonPane';
 import { AnalyticsSubnav } from './AnalyticsSubnav';
+import { solvedText } from 'app/utils/solved';
 import { LogPane } from 'app/server/LogPane';
 import { ViewPaneHeader } from 'app/components/primitives';
 
@@ -84,6 +85,7 @@ export interface AnalyticsViewProps {
 
 export function AnalyticsView(props: AnalyticsViewProps) {
   const { analyticsSubTab, displayResults, filename } = props;
+  const solved = props.backendRuns.find((run) => run.name === props.activeRunName)?.solved;
 
   return (
     <div className="analytics-view">
@@ -98,6 +100,7 @@ export function AnalyticsView(props: AnalyticsViewProps) {
         {displayResults && analyticsSubTab !== 'Validation' && analyticsSubTab !== 'Log' && (
           <div className="inline-stats">
             <span>{filename}</span>
+            {solved && <span title="What this run solved">{solvedText(solved)}</span>}
             <span>{displayResults.runMeta.snapshotCount} snapshots</span>
             <span>{Number(displayResults.runMeta.snapshotWeight.toFixed(2))}h weight</span>
             {displayResults.runMeta.sampling?.enabled && (

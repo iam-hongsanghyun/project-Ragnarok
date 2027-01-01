@@ -2910,7 +2910,12 @@ export interface BackendRunMeta {
    *  solved PyPSA network). Absent on legacy entries → treat
    *  as `'solve'`. Drives the History "imported" chip. */
   origin?: string;
+  /** What the run solved (Run, first page). Absent on imports and on runs from before it was recorded. */
+  solved?: Solved | null;
 }
+
+/** What a run solved: the choice of the run box, by name. */
+export interface Solved { id: string; label: string; with: string[] }
 
 /** A run on the backend's serial queue (GET /api/queue). */
 export interface QueueJob {
@@ -2943,6 +2948,8 @@ export interface QueueJob {
   progress?: RunProgress | null;
   /** How long comparable stored runs took; null when there are none. */
   estimate?: RunEstimate | null;
+  /** What it solves. Absent on items from before it was recorded. */
+  solved?: Solved | null;
 }
 
 /** Where a running solve is (backend/run/queue/progress/solve_progress.py). */

@@ -14,6 +14,7 @@ import { formatRelTime } from 'app/utils/formatRelTime';
 import { RunTiming } from 'app/components/RunTiming';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { formatInstant } from 'app/utils/helpers';
+import { solvedText } from 'app/utils/solved';
 
 /** localStorage key for the user's manual drag-and-drop ordering of runs (by name). */
 const ORDER_KEY = 'ragnarok.history.manualOrder';
@@ -506,6 +507,7 @@ function BackendHistoryRow({
           imported
         </span>
       )}
+      {meta.solved && <span className="history-row-chip" title={`Solved: ${solvedText(meta.solved)}`}>{meta.solved.label}</span>}
       {meta.scenarioYear != null && <span className="history-row-chip">{meta.scenarioYear}</span>}
       {meta.chain?.period != null && <span className="history-row-chip">period {meta.chain.period}</span>}
       {meta.resolutionHours != null && <span className="history-row-chip">{meta.resolutionHours}h res</span>}

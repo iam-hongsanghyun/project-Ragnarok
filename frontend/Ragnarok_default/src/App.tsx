@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import 'react-calendar/dist/Calendar.css';
 import { useFrontendPlugins } from 'plugins/frontendPlugins';
@@ -46,6 +46,9 @@ import { normalizeRollingConfig } from 'structure/horizon/logic/rolling';
 import { normalizeSamplingConfig } from 'structure/horizon/logic/sampling';
 import { useTimeAxisActions } from 'model/time/useTimeAxisActions';
 import { RunDialog } from 'run/queue/RunDialog';
+import { withBlocks } from 'run/queue/logic/runChoice';
+import { RunningMenu, useCompanyRuns } from 'run/queue/RunningMenu';
+import { useRunBox } from 'run/queue/useRunBox';
 import { FlowView } from 'run/flow/FlowView';
 import { useFlowFile } from 'run/flow/useFlowFile';
 import { useRunQueue } from 'run/queue/useRunQueue';
@@ -76,6 +79,9 @@ import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { TopBar } from 'app/shell/TopBar';
 import { useLeaveGuard } from 'app/shell/useLeaveGuard';
 import { useViews } from 'app/shell/useViews';
+import { placeOf } from 'app/shell/tabs/registry';
+import { openPageOf } from 'app/shell/tabs/savedPlace';
+import { flushAppState } from 'app/project_settings/logic/appState';
 import type { WorkspaceTab } from 'app/types';
 import { getNewRowDefaults, SETTINGS_DEFAULTS } from 'app/constants';
 
@@ -85,15 +91,9 @@ function AppInner() {
   const { showToast } = useToast();
   const [settings, updateSettings] = useSettings();
   const [status, setStatus] = useState('Ready. Open a workbook or import a project.');
-  const [runDialogOpen, setRunDialogOpen] = useState(false);
   const views = useViews(settings.showExperimental);
   useTellServer(settings.showExperimental);
   const { tab, setTab, externalModules, activeExternalModule, openItem, openFunction } = views;
-  const training = useTraining({ setTab, openItem, setRunDialogOpen });
-  const {
-    guide, setGuide, startGuide, completeGuide, trainingActiveId, setTrainingActiveId, trainingProgress, setTrainingProgress, trainingSection,
-    setTrainingSection,
-  } = training;
   const workingModel = useWorkingModel({ settings, tab });
   const {
     model, setModel, requestStaticResync, modelPushesInFlight, sessionBootChecked, sessionSeriesCounts, refreshSeriesCounts, handleSessionSync,
@@ -111,6 +111,22 @@ function AppInner() {
     setAssetSwapConfig, essConfig, setEssConfig, ppaConfig, setPpaConfig, demandResponseConfig, setDemandResponseConfig, carbonPriceSchedule,
     setCarbonPriceSchedule, carbonLibrary, setCarbonLibrary,
   } = runControls;
+  const runBox = useRunBox({
+    sync: async () => {
+      if (!(await workingModel.modelPushRef.current)) throw new Error('The model has not reached the backend session. Reload the model and retry.');
+      await Promise.all([handleSessionSync(), flushAppState()]);
+    },
+    openPage: () => openPageOf(tab),
+    functionOfItem: (item) => placeOf(item)?.fn.id,
+    saved: { forceLp, dryRun },
+  });
+  const { openBox: openRunBox, close: closeRunBox } = runBox;
+  const openRunConditions = useCallback(() => openRunBox({ at: 'conditions' }), [openRunBox]);
+  const training = useTraining({ setTab, openItem, openRunConditions, closeRunBox });
+  const {
+    guide, setGuide, startGuide, completeGuide, trainingActiveId, setTrainingActiveId, trainingProgress, setTrainingProgress, trainingSection,
+    setTrainingSection,
+  } = training;
   const scenarios = useScenarios({ settings, runControls, setStatus });
   const {
     scenarioCatalog, setScenarioCatalog, activeScenario, scenarioDirty, filename, handleSelectScenario, handleDuplicateScenario,
@@ -146,7 +162,10 @@ function AppInner() {
     queueJobs, activeQueueJobs, queueConcurrency, queueCpuCount, refreshQueue, handleSetQueueConcurrency, handleCancelQueueItem, handleRerunQueueItem,
     handleImportQueueItem, handleDeleteQueueItem,
   } = runQueue;
-  const runSubmit = useRunSubmit({ settings, workingModel, runControls, scenarios, shownRun, runQueue, setStatus, setRunDialogOpen });
+  const companyRuns = useCompanyRuns(Math.max(500, (settings.queuePollSeconds ?? SETTINGS_DEFAULTS.queuePollSeconds) * 1000));
+  const runSubmit = useRunSubmit({
+    settings, workingModel, runControls, scenarios, shownRun, runQueue, setStatus, closeRunBox, onCompaniesStarted: () => void companyRuns.refresh(),
+  });
   const { buildExportBody, batchBusy, handleRunBatch, handleRunModel, exportLpBusy, handleExportLp } = runSubmit;
   const workbookFile = useWorkbookFile({ settings, workingModel, scenarios, modelLoad, runSubmit, setStatus });
   const { fileInputRef, handleImport, handleOpenWorkbook, saveWorkbook, saveAsWorkbook } = workbookFile;
@@ -470,8 +489,15 @@ function AppInner() {
       <TopBar
         views={views}
         tutorialButtons={<><ResumeTutorialButton training={training} tab={tab} setTab={setTab} /><TourButton /></>}
-        activeJobs={activeQueueJobs.length}
-        jobRunning={activeQueueJobs.some((j) => j.status === 'running')}
+        runningMenu={(
+          <RunningMenu
+            jobs={activeQueueJobs}
+            companies={companyRuns.runs}
+            onCancel={handleCancelQueueItem}
+            onCompaniesChanged={() => void companyRuns.refresh()}
+            onOpenQueue={() => openItem('queue')}
+          />
+        )}
         filename={filename}
         status={status}
         runMeta={displayResults?.runMeta}
@@ -480,9 +506,8 @@ function AppInner() {
         sendingModel={modelPushesInFlight > 0}
         onClear={() => void handleClearModel()}
         onClearCache={() => void handleClearCache()}
-        onOpenQueue={() => openItem('queue')}
         onAction={(action) => { if (action === 'masterModel') setMasterDialogOpen(true); }}
-        onRun={() => setRunDialogOpen(true)}
+        onRun={() => openRunBox()}
       />
 
       <div className="workspace-body">
@@ -505,7 +530,7 @@ function AppInner() {
               modelIssues={modelIssues}
               currencySymbol={settings.currencySymbol}
               dateFormat={settings.dateFormat}
-              onOpenRunSetup={() => { setDryRun(false); setRunDialogOpen(true); }}
+              onOpenRunSetup={() => openRunBox({ dryRun: false })}
               onOpenConstraintsWorkspace={() => openItem('constraints')}
               onSessionSync={handleSessionSync}
               onSessionReload={refreshStaticFromSession}
@@ -576,8 +601,8 @@ function AppInner() {
               onAnalyticsSubTabChange={setAnalyticsSubTab}
               validateResult={validateResult}
               modelIssues={modelIssues}
-              onValidate={() => { setDryRun(true); setRunDialogOpen(true); }}
-              onRun={() => { setDryRun(false); setRunDialogOpen(true); }}
+              onValidate={() => openRunBox({ dryRun: true })}
+              onRun={() => openRunBox({ dryRun: false })}
               onSessionSync={handleSessionSync}
               onNavigateToTable={(sheet, rowIndex) => {
                 setTab('Model');
@@ -731,25 +756,21 @@ function AppInner() {
 
       {/* ── Run dialog ── */}
       <RunDialog
-        open={runDialogOpen}
-        onClose={() => setRunDialogOpen(false)}
-        forceLp={forceLp}
-        dryRun={dryRun}
-        activeScenarioLabel={activeScenario?.label ?? null}
-        activeConstraintCount={constraints.filter((row) => row.enabled).length}
-        snapshotStart={snapshotStart}
-        snapshotEnd={snapshotEnd}
-        pathwayConfig={pathwayConfig}
-        rollingConfig={rollingConfig}
-        samplingConfig={samplingConfig}
+        box={runBox}
+        conditions={{
+          activeScenarioLabel: activeScenario?.label ?? null,
+          activeConstraintCount: constraints.filter((row) => row.enabled).length,
+          snapshotStart,
+          snapshotEnd,
+          ...withBlocks({ pathwayConfig, rollingConfig, samplingConfig }, runBox.list?.options ?? {}),
+        }}
         resolution={workbookResolution(model.snapshots)}
         onApplyResolution={handleApplyResolution}
-        onForceLpChange={setForceLp}
-        onDryRunChange={setDryRun}
-        onRun={() => void handleRunModel(false)}
-        onQueueNext={() => void handleRunModel(true)}
-        onAddScenario={() => void handleAddScenarioFromConsole()}
-        onExportLp={() => void handleExportLp()}
+        onOpenItem={openItem}
+        onRun={(start) => void handleRunModel(start)}
+        onQueueNext={(start) => void handleRunModel(start, true)}
+        onAddScenario={(start) => void handleAddScenarioFromConsole(start).then((added) => { if (added) closeRunBox(); })}
+        onExportLp={(start) => void handleExportLp(start)}
         exportLpBusy={exportLpBusy}
       />
 
@@ -769,7 +790,7 @@ function AppInner() {
       {/* Guided tour: offers itself on first run, driven by training/tour/steps.ts. */}
       <TourHost
         ctx={{
-          tab, hasModel: hasNetwork(model), runDialogOpen,
+          tab, hasModel: hasNetwork(model), runDialogOpen: runBox.open, runConditionsOpen: runBox.open && runBox.page === 'conditions',
           activeJobs: activeQueueJobs.length, runCount: backendRuns.length, hasResults: !!displayResults,
         }}
         ready={sessionBootChecked}

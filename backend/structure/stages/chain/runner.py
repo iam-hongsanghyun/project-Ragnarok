@@ -99,6 +99,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         pathway.check(model, data.get("scenario") or {}, options)
     single = {**options, "pathwayConfig": {"enabled": False}}  # LT, or the division by years, takes the periods apart
     stages.check(model, single, places_maintenance=pasa, sizes=sizes)
+    stages.run_window(options, len(model.get("snapshots") or []))  # MT, which is in every chain, would stop on it
     _check_choices(model, options, sizes=sizes, target=settings["adequacyLoop"] == "on")
     if pasa and maintenance.needs(model):
         maintenance.rule_rows(model)  # a limit that cannot be read stops here, not in the queue

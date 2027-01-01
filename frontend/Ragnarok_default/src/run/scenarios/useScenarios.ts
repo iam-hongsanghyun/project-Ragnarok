@@ -20,6 +20,7 @@ import {
 } from './logic/scenarios';
 import { defaultRetirementConfig } from 'app/retirement/logic/config';
 import type { RunControls } from './useRunControls';
+import type { RunStart } from 'run/queue/logic/runChoice';
 
 /** The saved scenarios, which one is active, and the file name that follows it. */
 export function useScenarios({
@@ -31,7 +32,7 @@ export function useScenarios({
 }) {
   const { showToast } = useToast();
   const { prompt: promptDialog } = useDialog();
-  const { maxSnapshots, setCustomDsl, setCarbonLibrary, captureCurrentScenario, applyScenarioConfigs } = runControls;
+  const { maxSnapshots, setCustomDsl, setCarbonLibrary, captureCurrentScenario, captureChoice, applyChoice, applyScenarioConfigs } = runControls;
 
   const [scenarioCatalog, setScenarioCatalog] = useState<ScenarioCatalog>(() => defaultScenarioCatalog({
     snapshotStart: RUN_WINDOW.initialSnapshotStart,
@@ -207,18 +208,21 @@ export function useScenarios({
     }));
   };
 
-  // Add the current run configuration as a named scenario, from the Run console.
-  const handleAddScenarioFromConsole = useCallback(async () => {
+  // Add the current run configuration as a named scenario. From the run box (`start`) it is that of its choice, which is stored in the settings
+  // of the pages like that of a started run. False when no name was given.
+  const handleAddScenarioFromConsole = useCallback(async (start?: RunStart): Promise<boolean> => {
     const nextIndex = scenarioCatalog.scenarios.length + 1;
     const label = (await promptDialog('Name this scenario', {
       title: 'Add as scenario', defaultValue: `Scenario ${nextIndex}`, confirmText: 'Add',
     }))?.trim();
-    if (!label) return;
-    const scenario = captureCurrentScenario({ label, notes: '' });
+    if (!label) return false;
+    const scenario = start ? captureChoice(start, { label, notes: '' }).preset : captureCurrentScenario({ label, notes: '' });
+    if (start) applyChoice(start);
     setScenarioCatalog((current) => ({ activeScenarioId: scenario.id, scenarios: [...current.scenarios, scenario] }));
     setStatus(`Added scenario: ${scenario.label}`);
     showToast(`Scenario added: ${scenario.label}`, 'success');
-  }, [scenarioCatalog.scenarios.length, promptDialog, captureCurrentScenario, setStatus, showToast]);
+    return true;
+  }, [scenarioCatalog.scenarios.length, promptDialog, captureCurrentScenario, captureChoice, applyChoice, setStatus, showToast]);
 
   return {
     scenarioCatalog, setScenarioCatalog, activeScenario, scenarioDirty, loadedScenarioLabelRef, filename, setFilename, projectNameRef, applyProjectConfigFromModel,

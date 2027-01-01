@@ -236,7 +236,7 @@ export const MODULE_11_COMMITMENT: TutorialStep[] = [
       + 'and the run segments. On this run it should read zero starts and 100% online.',
     ],
     explain: [
-      'Run — Run → Dry run off → Run model — and open it from History with View result.',
+      'Run — Run → Next → Dry run off → Run model — and open it from History with View result.',
 
       'Read the objective first: 8,800, as predicted. Then the dispatch chart: coal at 90 in the four '
       + 'busy hours and a flat shelf at 40 through the dip. That shelf is `p_min_pu` made visible.',
@@ -274,7 +274,7 @@ export const MODULE_11_COMMITMENT: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model',
+      label: 'Run → Next → Run model',
       detail: [
         'Six snapshots and one binary variable per snapshot. HiGHS solves it at the root node — '
         + 'instant, though the log now mentions a branch-and-bound tree where it used to say simplex.',
@@ -339,7 +339,7 @@ export const MODULE_11_COMMITMENT: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model',
+      label: 'Run → Next → Run model',
       detail: ['Same six snapshots. Instant.'],
       expect: 'An objective of 8,200 — 7,200 of fuel and 1,000 of start-up — with one start and the '
         + 'unit offline through the dip.',
@@ -459,7 +459,7 @@ export const MODULE_11_COMMITMENT: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model',
+      label: 'Run → Next → Run model',
       detail: ['Instant, as before.'],
       expect: 'An objective of 8,800 with zero starts — the shutdown from step 4 has become impossible.',
     },
@@ -531,7 +531,7 @@ export const MODULE_11_COMMITMENT: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model',
+      label: 'Run → Next → Run model',
       detail: ['Six snapshots with ramp constraints linking them. Still instant.'],
       expect: 'An objective of 9,800, coal walking 90 / 80 / 50 / 50 / 80 / 90, and gas running 10 MW '
         + 'in two hours where nothing else looks unusual.',
@@ -651,7 +651,7 @@ export const MODULE_11_COMMITMENT: TutorialStep[] = [
       + 'whether the commitment detail is worth waiting for.',
     ],
     explain: [
-      'With the shipped model restored, open the Run dialog and turn Force LP on, then run.',
+      'With the shipped model restored, open the Run dialog, press Next and turn Force LP on, then run.',
 
       'The objective is 8,640, with no integer variables in the solver log and no commitment view: a '
       + 'fraction of a unit being on is not a schedule. It is the same fleet answering "what if '
@@ -694,7 +694,7 @@ export const MODULE_11_COMMITMENT: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Force LP on → Run model',
+      label: 'Run → Next → Force LP on → Run model',
       detail: ['A plain LP again — no branch-and-bound tree in the solver log.'],
       expect: 'An objective of 8,640 with prices of 20 / 20 / 0 / 0 / 36 / 20 and no integer variables in the log.',
     },
@@ -737,7 +737,7 @@ export const MODULE_11_COMMITMENT: TutorialStep[] = [
     ],
     explain: [
       'See the trap once, deliberately. Clear `committable` on coal_1 but leave `p_min_pu` at 0.4, then '
-      + 'open the Run dialog with Dry run on and press Validate. Analytics → Validation reports it: '
+      + 'open the Run dialog, press Next, turn Dry run on and press Validate. Analytics → Validation reports it: '
       + 'p_min_pu without committable=True is an unconditional floor, and it tells you the two ways out.',
 
       'Then decide when commitment is worth turning on at all. It earns its cost when the question is '

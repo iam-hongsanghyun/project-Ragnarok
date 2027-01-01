@@ -578,7 +578,7 @@ export const MODULE_3_NETWORKS: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Validate, then Run model',
+      label: 'Run dialog → Next → Validate, then Run model',
       detail: [
         'Validation checks the new bus, the moved references and the line — a second or two.',
         'The solve optimises 4 generators and 1 line over 3 snapshots. Instant.',
@@ -937,7 +937,7 @@ export const MODULE_3_NETWORKS: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run dialog → Run model, twice',
+      label: 'Run dialog → Next → Run model, twice',
       detail: [
         'Once with s_nom at 100 to measure the uprate, then once more at 60 to restore the model.',
         'Both solve instantly; both land in History so you can compare them.',

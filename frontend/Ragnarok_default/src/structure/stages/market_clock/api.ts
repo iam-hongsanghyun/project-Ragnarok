@@ -145,6 +145,8 @@ export type ChainSettingsUsed = Partial<Record<Stage, ChainSetting[]>>;
 export const getStored = () => getMarket<{ connected: Connected; chainSettings?: ChainSettingsUsed }>('/settings', { session_id: DEFAULT_SESSION_ID });
 export const checkInputs = (settings: MarketSettings) => post<InputCheck>('/check', { sessionId: DEFAULT_SESSION_ID, settings: whole(settings) });
 export const startRun = (title: string, settings: MarketSettings) => post<MarketRun>('/runs', { sessionId: DEFAULT_SESSION_ID, title, settings: whole(settings) });
+/** Start with the settings that the project has stored, as the run box does. */
+export const startStoredRun = () => post<MarketRun>('/runs', { sessionId: DEFAULT_SESSION_ID, title: '', settings: {} });
 export const listRuns = () => getMarket<{ runs: MarketRun[] }>('/runs').then((r) => r.runs);
 export const getRun = (run: string) => getMarket<MarketRunDetail>(runPath(run));
 export const stopRun = (run: string) => post<MarketRun>(`${runPath(run)}/stop`);

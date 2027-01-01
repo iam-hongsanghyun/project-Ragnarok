@@ -1,22 +1,19 @@
 /**
- * RunDialog — minimal modal for kicking off a solve. Uses the same visual
- * language as the Validation pane: eyebrow + h2 header, bordered sections
- * with uppercase section titles, tb-btn pills for choices.
- *
- * Two sections only — a planning summary and optimisation toggles.
- * Editable scenario, pathway, and rolling-horizon controls live in the sidebar.
+ * The run box. First page: what the run solves (`ChoicePage`). Second page: the conditions of that choice, and the buttons that start it.
+ * Both have Cancel, which starts nothing and changes no setting: what is set here is a draft (`useRunBox`) until a run is started, queued
+ * or stored as a scenario. The values of the ways and studies are entered on their own pages.
  */
 import React from 'react';
-import { PathwayConfig, RollingHorizonConfig, SamplingConfig } from 'app/types';
+import type { PathwayConfig, RollingHorizonConfig, SamplingConfig } from 'app/types';
 import { computeSamplingPreview } from 'structure/horizon/logic/sampling';
 import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'model/time/logic/resolution';
+import { ChoicePage } from './ChoicePage';
+import { solvedText } from 'app/utils/solved';
+import type { RunAction, RunStart } from './logic/runChoice';
+import type { RunBox } from './useRunBox';
 
-export interface RunDialogProps {
-  open: boolean;
-  onClose: () => void;
-
-  forceLp: boolean;
-  dryRun: boolean;
+/** The settings of the project that the second page sums up, with the choice over them. */
+export interface RunConditions {
   activeScenarioLabel: string | null;
   activeConstraintCount: number;
   snapshotStart: number;
@@ -24,23 +21,25 @@ export interface RunDialogProps {
   pathwayConfig: PathwayConfig;
   rollingConfig: RollingHorizonConfig;
   samplingConfig: SamplingConfig;
+}
+
+export interface RunDialogProps {
+  box: RunBox;
+  conditions: RunConditions;
   /** The workbook's resolution (weighting of its snapshots); changed only by the visible Resample transform. */
   resolution?: WorkbookResolution;
   /** Resample the working workbook to `hours` (writes snapshots, weightings and series; Model → Time → Temporal clustering). */
   onApplyResolution?: (hours: number) => Promise<void> | void;
-
-  onForceLpChange: (v: boolean) => void;
-  onDryRunChange: (v: boolean) => void;
-
-  /** "Run model" — runs now if the queue is idle, else next in line. */
-  onRun: () => void;
-  /** "Queue next Run" — parks the job as staged; the user activates it later. */
-  onQueueNext: () => void;
-  /** "Add as Scenario" — save the current run configuration as a named scenario
-   *  (compare + batch-run them from Run → Scenarios → Scenarios). */
-  onAddScenario: () => void;
-  /** "Export LP" - write the problem this run would hand the solver to an LP file and download it, without solving. */
-  onExportLp?: () => void;
+  /** Open the page that holds an item. */
+  onOpenItem: (item: string) => void;
+  /** Start the run by the way its choice has. */
+  onRun: (start: RunStart) => void;
+  /** Park the run as staged; the user activates it later. */
+  onQueueNext: (start: RunStart) => void;
+  /** Save the run as a named scenario (compare and batch-run them from Run → Scenarios → Scenarios). */
+  onAddScenario: (start: RunStart) => void;
+  /** Write the problem this run would hand the solver to an LP file and download it, without solving. */
+  onExportLp: (start: RunStart) => void;
   /** An export is in progress (the button is disabled). */
   exportLpBusy?: boolean;
 }
@@ -52,54 +51,70 @@ function rollingLabel(config: RollingHorizonConfig): string {
   return config.horizonHours != null ? `Rolling ${config.horizonHours}h / ${config.overlapHours ?? 0}h overlap` : `Rolling ${config.horizonSnapshots}/${config.overlapSnapshots} snapshots`;
 }
 
-export function RunDialog({
-  open,
-  onClose,
-  forceLp,
-  dryRun,
-  activeScenarioLabel,
-  activeConstraintCount,
-  snapshotStart,
-  snapshotEnd,
-  pathwayConfig,
-  rollingConfig,
-  samplingConfig,
-  resolution,
-  onApplyResolution,
-  onForceLpChange,
-  onDryRunChange,
-  onRun,
-  onQueueNext,
-  onAddScenario,
-  onExportLp,
-  exportLpBusy,
-}: RunDialogProps) {
-  if (!open) return null;
+const ACTION_NAMES: Record<RunAction, string> = {
+  dryRun: 'Dry run', forceLp: 'Force LP', exportLp: 'Export LP', queueNext: 'Queue next Run', scenario: 'Add as Scenario',
+};
 
-  const pathwayEnabled = pathwayConfig.enabled;
-  const rollingEnabled = rollingConfig.enabled;
-  const samplingEnabled = samplingConfig.enabled && !pathwayEnabled && !rollingEnabled;
-  const samplingPreview = samplingEnabled
-    ? computeSamplingPreview(Math.max(0, snapshotEnd - snapshotStart), samplingConfig)
-    : null;
-
+export function RunDialog(props: RunDialogProps) {
+  const { box, onOpenItem } = props;
+  if (!box.open) return null;
+  const choice = box.list && box.row
+    ? solvedText({ id: box.row.id, label: box.row.label, with: [...box.list.how, ...box.list.add].filter((r) => box.shown?.with.includes(r.id)).map((r) => r.label) })
+    : 'Run configuration';
+  /** A page of the app is opened instead; the draft is dropped as with Cancel. */
+  const openItem = (item: string) => { box.close(); onOpenItem(item); };
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card run-config" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop" onClick={box.close}>
+      <div className="modal-card run-config" role="dialog" aria-label={box.page === 'choice' ? 'What to run' : choice} onClick={(e) => e.stopPropagation()}>
         <div className="validation-report">
           <div className="validation-report-header">
             <div>
-              <p className="eyebrow">Run</p>
-              <h2>Run configuration</h2>
+              <p className="eyebrow">{box.page === 'choice' ? 'Run: 1 of 2' : 'Run: 2 of 2'}</p>
+              <h2>{box.page === 'choice' ? 'What to run' : choice}</h2>
             </div>
           </div>
+          {box.page === 'choice' ? <ChoicePage box={box} onOpenItem={openItem} /> : <Conditions {...props} onOpenItem={openItem} />}
+        </div>
+        {box.page === 'choice' ? (
+          <div className="modal-actions">
+            <button className="secondary-button" onClick={box.close}>Cancel</button>
+            <button className="run-button" data-tour="run-next" disabled={!box.start} onClick={() => box.setPage('conditions')}>Next</button>
+          </div>
+        ) : <Actions {...props} />}
+      </div>
+    </div>
+  );
+}
 
+function Conditions({ box, conditions, resolution, onApplyResolution, onOpenItem }: RunDialogProps) {
+  const { activeScenarioLabel, activeConstraintCount, snapshotStart, snapshotEnd, pathwayConfig, rollingConfig, samplingConfig } = conditions;
+  const without = box.row?.without ?? {};
+  const pathwayEnabled = pathwayConfig.enabled;
+  const rollingEnabled = rollingConfig.enabled;
+  const samplingPreview = samplingConfig.enabled && !pathwayEnabled && !rollingEnabled
+    ? computeSamplingPreview(Math.max(0, snapshotEnd - snapshotStart), samplingConfig)
+    : null;
+  const absent = (Object.entries(without) as [RunAction, string][]);
+  const problem = box.error ?? (box.list && !box.pending && !box.list.ok ? box.list.reasons.join(' ') : null);
+  return (
+    <>
+      {problem && <p className="run-choice-problem" role="alert">{problem}</p>}
+      {box.row?.way === 'companies' ? (
+        <div className="validation-section">
+          <p className="validation-section-title">Planning</p>
+          <p className="run-config-hint">
+            Its years, days, stages and rules are set on its own page.{' '}
+            <button type="button" className="link-button" onClick={() => onOpenItem(box.row!.item)}>Open {box.row.place}</button>
+          </p>
+        </div>
+      ) : (
+        <>
           <div className="validation-section">
             <p className="validation-section-title">Planning</p>
             <div className="sg-scenario-summary">
               <span>{activeScenarioLabel ? `Scenario: ${activeScenarioLabel}` : 'Scenario: ad hoc'}</span>
               <span>{pathwayEnabled ? `${pathwayConfig.periods.length} pathway periods` : 'Single-period solve'}</span>
-              <span>{rollingEnabled ? rollingLabel(rollingConfig) : 'Full-horizon solve'}</span>
+              {box.row?.way !== 'chain' && <span>{rollingEnabled ? rollingLabel(rollingConfig) : 'Full-horizon solve'}</span>}
               <span>{pathwayEnabled ? 'Window comes from sidebar pathway settings' : `Window ${snapshotStart} → ${snapshotEnd}`}</span>
               <span>{resolution ? `${resolution.weightingHours}h resolution (workbook)` : 'Workbook resolution'}</span>
               {samplingPreview && samplingConfig.mode === 'average' && (
@@ -117,7 +132,6 @@ export function RunDialog({
               <span>{activeConstraintCount} active constraints</span>
             </div>
           </div>
-
           <div className="validation-section">
             <p className="validation-section-title">Resolution</p>
             <div className="sg-btn-row">
@@ -127,69 +141,81 @@ export function RunDialog({
                   data-tour="resolution"
                   disabled={!onApplyResolution}
                   className={`tb-btn${resolution && resolution.weightingHours === n ? '' : ' tb-btn--muted'}`}
-                  title={`Resample the workbook to ${n}h (block means; weights ${n})`}
-                  onClick={() => void onApplyResolution?.(n)}
+                  title={`Resample the workbook to ${n}h now (block means; weights ${n})`}
+                  onClick={async () => { await onApplyResolution?.(n); box.refresh(); }}
                 >
                   {n}h
                 </button>
               ))}
             </div>
             <p className="run-config-hint">
-              Resolution is written into the workbook by a visible Resample transform (Model → Time → Temporal clustering): reduced snapshots,
-              their weightings and block-mean series. The run does not stride the snapshots itself.
+              This changes the workbook at once, not only this run, and Cancel does not undo it: a visible Resample transform (Model → Time →
+              Temporal clustering) writes reduced snapshots, their weightings and block-mean series. The run does not stride the snapshots itself.
             </p>
           </div>
-
-          <div className="validation-section">
-            <p className="validation-section-title">Optimisation settings</p>
-            <div className="sg-btn-row">
-              {/* `data-tour` is the stable hook the Training walkthrough rings. */}
-              <button
-                data-tour="force-lp"
-                className={`tb-btn${forceLp ? '' : ' tb-btn--muted'}`}
-                onClick={() => onForceLpChange(!forceLp)}
-              >
+        </>
+      )}
+      {(!without.forceLp || !without.dryRun) && (
+        <div className="validation-section">
+          <p className="validation-section-title">Optimisation settings</p>
+          <div className="sg-btn-row">
+            {/* `data-tour` is the stable hook the Training walkthrough rings. */}
+            {!without.forceLp && (
+              <button data-tour="force-lp" aria-pressed={box.forceLp} className={`tb-btn${box.forceLp ? '' : ' tb-btn--muted'}`} onClick={() => box.setForceLp(!box.forceLp)}>
                 Force LP
               </button>
-              <button
-                data-tour="dry-run"
-                className={`tb-btn${dryRun ? '' : ' tb-btn--muted'}`}
-                onClick={() => onDryRunChange(!dryRun)}
-              >
+            )}
+            {!without.dryRun && (
+              <button data-tour="dry-run" aria-pressed={box.dryRun} className={`tb-btn${box.dryRun ? '' : ' tb-btn--muted'}`} onClick={() => box.setDryRun(!box.dryRun)}>
                 Dry run
               </button>
-            </div>
-            <p className="run-config-hint">
-              Every run is saved automatically on the server — reopen it from History without re-running.
-            </p>
+            )}
           </div>
+          <p className="run-config-hint">
+            Every run is saved automatically on the server — reopen it from History without re-running.
+          </p>
         </div>
+      )}
+      {absent.length > 0 && (
+        <div className="validation-section">
+          <p className="validation-section-title">Not with this choice</p>
+          {absent.map(([action, why]) => <p key={action} className="run-config-hint"><b>{ACTION_NAMES[action]}</b>: {why}</p>)}
+        </div>
+      )}
+    </>
+  );
+}
 
-        <div className="modal-actions">
-          <button className="secondary-button" onClick={onClose}>Cancel</button>
-          {onExportLp && (
-            <button
-              className="secondary-button" data-tour="export-lp" disabled={exportLpBusy} onClick={onExportLp}
-              title="Build the model exactly as a run would and download its LP file, without solving"
-            >
-              Export LP
-            </button>
-          )}
-          {!dryRun && (
-            <button className="secondary-button" onClick={onAddScenario} title="Save this run configuration as a named scenario — compare and batch-run them in Run → Scenarios → Scenarios">
-              Add as Scenario
-            </button>
-          )}
-          {!dryRun && (
-            <button className="secondary-button" onClick={onQueueNext} title="Stage this run; activate it later from Run → Queue">
-              Queue next Run
-            </button>
-          )}
-          <button className="run-button" data-tour="run-submit" onClick={onRun}>
-            {dryRun ? 'Validate' : 'Run model'}
-          </button>
-        </div>
-      </div>
+function Actions({ box, onRun, onQueueNext, onAddScenario, onExportLp, exportLpBusy }: RunDialogProps) {
+  const without = box.row?.without ?? {};
+  const { start } = box;
+  const dry = box.dryRun && !without.dryRun;
+  const press = (act: (s: RunStart) => void) => () => { if (start) act(start); };
+  return (
+    <div className="modal-actions">
+      <button className="secondary-button" onClick={box.close}>Cancel</button>
+      <button className="secondary-button" onClick={() => box.setPage('choice')}>Back</button>
+      {!without.exportLp && (
+        <button
+          className="secondary-button" data-tour="export-lp" disabled={exportLpBusy || !start} onClick={press(onExportLp)}
+          title="Build the model exactly as a run would and download its LP file, without solving"
+        >
+          Export LP
+        </button>
+      )}
+      {!dry && !without.scenario && (
+        <button className="secondary-button" disabled={!start} onClick={press(onAddScenario)} title="Save this run configuration as a named scenario — compare and batch-run them in Run → Scenarios → Scenarios">
+          Add as Scenario
+        </button>
+      )}
+      {!dry && !without.queueNext && (
+        <button className="secondary-button" disabled={!start} onClick={press(onQueueNext)} title="Stage this run; activate it later from Run → Queue">
+          Queue next Run
+        </button>
+      )}
+      <button className="run-button" data-tour="run-submit" disabled={!start} onClick={press(onRun)}>
+        {dry ? 'Validate' : 'Run model'}
+      </button>
     </div>
   );
 }

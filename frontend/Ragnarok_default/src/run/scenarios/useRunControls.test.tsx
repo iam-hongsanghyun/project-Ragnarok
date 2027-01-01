@@ -29,4 +29,24 @@ describe('useRunControls', () => {
       expect([name, taken[name === 'sclopfConfig' ? 'securityConstrainedConfig' : name].enabled]).toEqual([name, !before]);
     }
   });
+
+  it('a choice of the run box is taken over only when it is applied, and then for every block', async () => {
+    let controls = {} as ReturnType<typeof useRunControls>;
+    const updateSettings = jest.fn();
+    function Host() { controls = useRunControls({ settings: SETTINGS, updateSettings }); return null; }
+    mounted = await mount(<Host />);
+    const before = controls.captureCurrentScenario({ id: 's' }) as unknown as Record<string, { enabled: boolean }>;
+    const names = Object.keys(before).filter((k) => /Config$/.test(k) && typeof before[k]?.enabled === 'boolean');
+    const blocks = { ...Object.fromEntries(names.map((k) => [k, { enabled: !before[k].enabled }])), twoStage: { enabled: true } };
+    const start = { solve: 'grid', with: [], way: 'queue' as const, blocks, forceLp: true, dryRun: false };
+    const taken = controls.captureChoice(start);
+    expect(taken.advancedSolve?.twoStage).toBe(true);
+    expect(controls.captureCurrentScenario({ id: 's' })).toEqual(before); // a draft until it is applied
+    expect(updateSettings).not.toHaveBeenCalled();
+    await act(async () => { controls.applyChoice(start); });
+    const after = controls.captureCurrentScenario() as unknown as Record<string, { enabled: boolean }>;
+    expect(names.filter((k) => after[k].enabled === before[k].enabled)).toEqual([]);
+    expect(controls.forceLp).toBe(true);
+    expect(updateSettings).toHaveBeenCalledWith({ advancedSolve: taken.advancedSolve });
+  });
 });

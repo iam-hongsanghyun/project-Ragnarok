@@ -264,7 +264,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model (outage Monte Carlo on)',
+      label: 'Run → Next → Run model (outage Monte Carlo on)',
       detail: [
         'The optimisation is unchanged — about a minute for the year. The sampling is a post-process '
         + 'over 200 members and adds seconds, not minutes.',
@@ -423,7 +423,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       + 'afterwards and hoping.',
     ],
     run: {
-      label: 'Run → Run model (on the expanded system)',
+      label: 'Run → Next → Run model (on the expanded system)',
       detail: [
         'The expansion year is a bigger solve — allow a minute or two — and the sampling is seconds.',
       ],
@@ -518,7 +518,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model (ELCC on, Monte Carlo off)',
+      label: 'Run → Next → Run model (ELCC on, Monte Carlo off)',
       detail: ['The bisection runs several LOLE evaluations per carrier — still seconds on this model.'],
       expect: 'Wind at about 53% of nameplate, solar about 17%, the battery about 11%, and a baseline LOLE of 3.60 h/yr.',
     },
@@ -624,7 +624,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Run → Run model (convergence sampling on)',
+      label: 'Run → Next → Run model (convergence sampling on)',
       detail: ['Up to 1,000 members drawn in batches of 50. Tens of seconds on this model.'],
       expect: 'An EUE estimate near 1,642 MWh/yr with a 95% CI of about [1,538, 1,746], reported as NOT '
         + 'converged at the 2% tolerance.',
