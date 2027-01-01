@@ -9,6 +9,7 @@ from backend.app.hook_registry.table import use
 
 from .choices import unknown_choices, unknown_in
 from .message import is_given, missing, required
+from .numbers import wrong_numbers
 
 number = use("utils.number")
 weather_driven = use("utils.weather_driven")
@@ -195,11 +196,15 @@ INPUTS: tuple[Input, ...] = (
     Input("correlatedSamplingConfig", ("loadSensitivity", "renewableSensitivity", "inflowSensitivity", "loadStd", "renewableStd", "inflowStd"),
           "Any sensitivity or spread of demand, renewables or inflow (share)", "Results > Reliability > Correlated sampling"),
     Input("lmpDecompositionConfig", ("referenceBus",), "The reference bus", "Results > Prices > LMP decomposition", lambda c, _: str(c.get("referenceMode") or "").lower() == "bus"),
+    Input("merchantConfig", ("owner",), "The owner whose assets are analysed", "Results > Bidding > Merchant (price-taker)"),
     Input("merchantConfig", ("priceSource",), "Where the price comes from (lmp = the prices of the run, series = a price of your own)",
           "Results > Bidding > Merchant (price-taker)"),
     Input("merchantConfig", ("flatPrice", "priceSeries"), "The price the assets sell at (currency/MWh)", "Results > Bidding > Merchant (price-taker)", _is("priceSource", "series")),
+    Input("bidStrategyConfig", ("owner",), "The owner whose offers are marked up", _BID),
     Input("bidStrategyConfig", ("markup",), "The markup", _BID, lambda c, _: c.get("mode") != "optimal"),
     Input("bidStrategyConfig", ("maxMarkup",), "The highest markup to try", _BID, _is("mode", "optimal")),
+    Input("assetSwapConfig", ("removeFilters", "removeCarrier"), "What is to be retired (a column of the generators sheet and its values)", _SWAP),
+    Input("assetSwapConfig", ("addCarrier",), "The carrier of the replacement", _SWAP),
     Input("assetSwapConfig", ("addCapitalCost",), "The capital cost of the replacement (currency/MW per year)", _SWAP, _entered_costs),
     Input("assetSwapConfig", ("addMarginalCost",), "The marginal cost of the replacement (currency/MWh)", _SWAP, _entered_costs),
     Input("assetSwapConfig", ("addStorageHours",), "The duration of the paired storage (h)", _SWAP, _above_zero("addStorageMW")),
@@ -211,6 +216,7 @@ INPUTS: tuple[Input, ...] = (
     # A cap pays above capPrice only: the strike is no part of it.
     Input("ppaConfig", ("strikePrice",), "The strike price (currency/MWh)", _PPA, lambda c, _: c.get("structure") != "cap"),
     Input("ppaConfig", ("capPrice",), "The cap price (currency/MWh)", _PPA, _is("structure", "cap", "collar")),
+    Input("ppaConfig", ("owner",), "The owner whose generation backs the contract", _PPA, _is("volumeType", "generation", blank="generation")),
     Input("ppaConfig", ("settlementBus",), "The bus the contract is settled at", _PPA, _is("settlement", "bus")),
     Input("ppaConfig", ("flatMW",), "The block of the contract (MW)", _PPA, _is("volumeType", "flat")),
     Input("financeConfig", ("interestRate",), "The interest rate of the loan (share per year)", _COMPANY, _above_zero("gearing"), switch=""),
@@ -272,14 +278,14 @@ def _in_use(options: dict[str, Any], block: str, switch: str) -> Block | None:
 
 
 def missing_inputs(options: dict[str, Any], model: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None) -> list[str]:
-    """One sentence for each input that a run with these options needs and does not have, or that holds an unknown choice (empty = nothing to say).
+    """One sentence for each input that a run with these options needs and does not have, or that holds an unknown choice or a value that is no number it can use (empty = nothing to say).
 
     Args:
         options: a run's options.
         model: the workbook rows; without them what depends on the model is not asked for.
         scenario: the scenario of the run, for the choices of its constraints.
     """
-    out = unknown_choices(options, scenario)
+    out = [*unknown_choices(options, scenario), *wrong_numbers(options, scenario)]
     for block, switch in dict.fromkeys((i.block, i.switch) for i in INPUTS):
         if (cfg := _in_use(options, block, switch)) is not None:
             out += [str(fault) for fault in _faults(block, cfg, model)]

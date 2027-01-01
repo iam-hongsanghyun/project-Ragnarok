@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
+from .asset_swap import matches_all, normal_filters
 from .cashflow import finance_terms
 from .company import _owner_map
 from .options import OPTIONS
@@ -19,6 +20,9 @@ refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
 number = use("utils.number")
 
 MODULE = "company"
+UNIT_SHEETS = ("generators", "storage_units", "stores", "processes", "links")
+ESS_PLACE = required_inputs.input_of("essConfig", "maxHours").place
+SWAP_PLACE = required_inputs.input_of("assetSwapConfig", "addCarrier").place
 mh.register("option_choices", "company", lambda: OPTIONS, module=MODULE)
 
 
@@ -38,12 +42,28 @@ def _stated_number(cfg: dict[str, Any], key: str) -> float | None:
     return number(cfg[key]) if is_given(cfg.get(key)) else None
 
 
+def _refuse_unknown_names(block: str, cfg: dict[str, Any], model: dict[str, Any]) -> None:
+    """Raise ``ValueError`` for a bus that the model has not got, or a swap that would retire nothing."""
+    if block == "essConfig":
+        bus = str(cfg.get("bus") or "").strip()
+        if bus and bus not in {str(r.get("name")) for r in model.get("buses") or []}:
+            raise ValueError(f"The bus {bus!r} of the ESS business case is not a bus of the model. Correct it in {ESS_PLACE} (essConfig.bus); blank = the electricity bus with the most volatile price.")
+        return
+    filters, rows = normal_filters(cfg.get("removeFilters"), str(cfg.get("removeCarrier") or "")), model.get("generators") or []
+    if absent := [f["field"] for f in filters if not any(f["field"] in r for r in rows)]:
+        raise ValueError(f"The generators sheet has no column {', '.join(absent)} to choose what is retired. Correct it in {SWAP_PLACE} (assetSwapConfig.removeFilters).")
+    if not any(matches_all(r, filters) for r in rows):
+        asked = " and ".join(f"{f['field']} = {' or '.join(f['values'])}" for f in filters) or "nothing"
+        raise ValueError(f"No generator matches what the asset swap is to retire ({asked}). Correct it in {SWAP_PLACE} (assetSwapConfig.removeFilters).")
+
+
 def _guard_inputs(ctx: mh.RunContext) -> None:
     """A study that is switched on and lacks a value only the user can give is refused before the solve."""
     try:
         for block in ("essConfig", "assetSwapConfig"):
             if (cfg := ctx.options.get(block) or {}).get("enabled"):
                 required_inputs.check(block, cfg, ctx.model)
+                _refuse_unknown_names(block, cfg, ctx.model or {})
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -51,7 +71,10 @@ def _guard_inputs(ctx: mh.RunContext) -> None:
 def _guard_finance(ctx: mh.RunContext) -> None:
     # A word no method stands for, and a loan without its rate or tenor, are refused before the solve.
     try:
-        finance_terms(ctx.options.get("financeConfig"))
+        terms = finance_terms(ctx.options.get("financeConfig"))
+        for column, field, sheets in ((terms.price_column, "priceColumn", ("generators",)), (terms.income_column, "incomeColumn", UNIT_SHEETS)):
+            if column and not any(column in r for sheet in sheets for r in (ctx.model or {}).get(sheet) or []):
+                raise ValueError(f"No row of {', '.join(sheets)} has the column {column!r}. Correct it in Results > Company > Company / ownership (financeConfig.{field}).")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -163,6 +186,9 @@ def _company_breakdown(ctx: mh.RunContext) -> dict[str, Any]:
     """Per-company KPIs whenever assets carry an owner tag (F1); reads only solved dataframes."""
     from .company import build_company_breakdown
 
+    column = str(ctx.options.get("ownerColumn") or "owner").strip()
+    if column != "owner" and not any(column in r for sheet in UNIT_SHEETS for r in (ctx.model or {}).get(sheet) or []):
+        ctx.notes.append(f"No results per company: no sheet of units has the owner column {column!r} (ownerColumn).")
     return {"companies": build_company_breakdown(
         ctx.network, ctx.model,
         owner_column=ctx.owner_column, currency=ctx.currency, emissions_factors=ctx.emissions_factors, capacity=_capacity(ctx, "incomeRun"),

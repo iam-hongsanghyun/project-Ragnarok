@@ -39,7 +39,7 @@ FUNCTIONS: dict[str, tuple[dict[str, Any], dict[str, Any], tuple[str, ...]]] = {
     "mgaConfig": ({}, {"slack": 0.05}, ("slack",)),
     "merchantConfig": ({"owner": "me", "priceSource": "series"}, {"flatPrice": 50}, ("Merchant", "flatPrice")),
     "bidStrategyConfig": ({"owner": "me"}, {"markup": 0.1}, ("Bid strategy", "markup")),
-    "assetSwapConfig": ({"retireNames": ["g"], "addCarrier": "new", "addMW": 100}, {"addCapitalCost": 1, "addMarginalCost": 5}, ("Asset swap", "addCapitalCost")),
+    "assetSwapConfig": ({"removeFilters": [{"field": "name", "values": ["g"]}], "addCarrier": "new"}, {"addCapitalCost": 1, "addMarginalCost": 5}, ("Asset swap", "addCapitalCost")),
     "essConfig": ({"bus": "b", "steps": 1}, {"maxHours": 1, "capitalCostPerMW": 100, "minSizeMW": 1, "maxSizeMW": 1}, ("ESS business case", "capitalCostPerMW")),
     "ppaConfig": ({"owner": "me"}, {"strikePrice": 40}, ("PPA contract", "strikePrice")),
     "dayAheadConfig": ({"loadErrorPct": 5}, {"errorPersistence": 0, "errorCorrelation": 0}, ("errorPersistence", "errorCorrelation")),

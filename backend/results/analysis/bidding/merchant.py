@@ -64,6 +64,15 @@ def owner_assets_from_model(
     return out
 
 
+def refuse_unknown_owner(model: dict[str, list[dict[str, Any]]], owner: Any, column: str, sheets: tuple[str, ...], where: str) -> None:
+    """Raise ``ValueError`` when no row of ``sheets`` has ``owner`` in ``column``; a blank owner is left to the check of the required inputs."""
+    column, want = (column or "owner").strip() or "owner", str(owner or "").strip()
+    known = {str(r.get(column) or "").strip() for sheet in sheets for r in model.get(sheet) or []} - {""}
+    if want and want not in known:
+        has = f"It has: {', '.join(sorted(known))}" if known else "It is empty or not there"
+        raise ValueError(f"The owner {want!r} is in no row of the column {column} ({', '.join(sheets)}). {has}. Correct the owner in {where}, or the column in ownerColumn.")
+
+
 def _market_mw(work: pypsa.Network) -> float:
     """More power than the owner's assets can ever trade together (MW), so the market node is no limit."""
     total = 1.0
@@ -83,6 +92,7 @@ def _price_by_bus(
     price_source: str,
     flat_price: float | None,
     price_series: list[float] | None,
+    owner: str,
 ) -> dict[str, list[float]] | None:
     """π(t) per owner bus. ``None`` if LMPs were requested but unavailable.
 
@@ -91,7 +101,7 @@ def _price_by_bus(
             series has another length than the run.
     """
     n_snap = len(network.snapshots)
-    required_inputs.check("merchantConfig", {"priceSource": price_source, "flatPrice": flat_price, "priceSeries": price_series})
+    required_inputs.check("merchantConfig", {"owner": owner, "priceSource": price_source, "flatPrice": flat_price, "priceSeries": price_series})
     if price_source == "series":
         if price_series and len(price_series) != n_snap:
             raise ValueError(f"the price series has {len(price_series)} values and the run {n_snap} snapshots. Correct it in {required_inputs.input_of('merchantConfig', 'priceSeries').where}.")
@@ -190,7 +200,7 @@ def build_merchant(
     try:
         price = _price_by_bus(
             network, buses,
-            price_source=price_source, flat_price=flat_price, price_series=price_series,
+            price_source=price_source, flat_price=flat_price, price_series=price_series, owner=owner,
         )
     except ValueError as exc:
         if run_notes is not None:

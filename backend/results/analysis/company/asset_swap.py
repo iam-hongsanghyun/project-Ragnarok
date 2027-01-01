@@ -108,7 +108,7 @@ def _profile_ref(model: dict[str, list[dict[str, Any]]], carrier: str) -> str | 
     return None
 
 
-def _norm_filters(remove_filters: list[dict[str, Any]] | None, remove_carrier: str) -> list[dict[str, Any]]:
+def normal_filters(remove_filters: list[dict[str, Any]] | None, remove_carrier: str) -> list[dict[str, Any]]:
     """Normalise retire filters; fall back to a single carrier filter.
 
     ``assetSwapConfig.removeCarrier`` is a kept back-compat alias for API clients
@@ -124,6 +124,11 @@ def _norm_filters(remove_filters: list[dict[str, Any]] | None, remove_carrier: s
     if not out and remove_carrier.strip():
         out.append({"field": "carrier", "values": [remove_carrier.strip()]})
     return out
+
+
+def matches_all(row: dict[str, Any], filters: list[dict[str, Any]]) -> bool:
+    """AND across the filters, OR within the values of one."""
+    return all(str(row.get(f["field"], "")).strip() in set(f["values"]) for f in filters)
 
 
 def build_asset_swap(
@@ -175,16 +180,9 @@ def build_asset_swap(
     if not getattr(base_network, "is_solved", False):
         return None
     add_carrier = (add_carrier or "").strip()
-    filters = _norm_filters(remove_filters, remove_carrier)
-    if not add_carrier or not filters:
-        return None
-
-    def _matches(r: dict[str, Any]) -> bool:
-        # AND across filters; OR within a filter's values.
-        return all(str(r.get(f["field"], "")).strip() in set(f["values"]) for f in filters)
-
+    filters = normal_filters(remove_filters, remove_carrier)
     gens = model.get("generators") or []
-    removed = [r for r in gens if _matches(r)]
+    removed = [r for r in gens if matches_all(r, filters)]
     if not removed:
         return nothing("no generator matches the filters")
     removed_names = {str(r.get("name", "")) for r in removed}
@@ -197,7 +195,7 @@ def build_asset_swap(
     if existing_add:
         notes.append(f"Costs of the replacement are those of {existing_add.get('name')}, the first {add_carrier} unit of the model.")
     try:
-        required_inputs.check("assetSwapConfig", {"addCarrier": add_carrier, "useEnteredCosts": use_entered_costs, "addCapitalCost": add_capital_cost, "addMarginalCost": add_marginal_cost,
+        required_inputs.check("assetSwapConfig", {"removeFilters": filters, "addCarrier": add_carrier, "useEnteredCosts": use_entered_costs, "addCapitalCost": add_capital_cost, "addMarginalCost": add_marginal_cost,
                            "addStorageMW": add_storage_mw, "addStorageHours": add_storage_hours, "addStorageCapexPerMW": add_storage_capex_per_mw}, model)
     except ValueError as exc:
         return nothing(str(exc).rstrip("."))

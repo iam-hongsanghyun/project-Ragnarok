@@ -100,9 +100,10 @@ def test_merchant_absent_when_disabled() -> None:
     assert run_pypsa(_model(), SCENARIO, {})["merchant"] is None
 
 
-def test_merchant_unknown_owner_returns_none() -> None:
-    res = run_pypsa(_model(), SCENARIO, {"merchantConfig": {"enabled": True, "owner": "Nobody", "priceSource": "lmp"}})
-    assert res["merchant"] is None
+def test_merchant_unknown_owner_is_refused() -> None:
+    with pytest.raises(HTTPException) as stop:
+        run_pypsa(_model(), SCENARIO, {"merchantConfig": {"enabled": True, "owner": "Nobody", "priceSource": "lmp"}})
+    assert "The owner 'Nobody' is in no row of the column owner" in str(stop.value.detail)
 
 
 def test_merchant_rejects_incompatible_mode() -> None:

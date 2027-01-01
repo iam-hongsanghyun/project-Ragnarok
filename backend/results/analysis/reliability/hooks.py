@@ -9,6 +9,8 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
+from .options import OPTIONS
+
 required_inputs = use("required_inputs.package")
 _guard_partial_outages = use("outages_app.guard")
 limits = use("project_settings.limits")
@@ -69,16 +71,27 @@ def _optional_mc(config_key: str, payload_key: str, builder_name: str, module_na
     return run
 
 
+def refuse_unknown_carriers(model: dict[str, Any], options: dict[str, Any]) -> None:
+    """Raise ``ValueError`` for a carrier that a study is to look at and that no unit of the model has."""
+    held = {str(r.get("carrier") or "") for sheet in ("generators", "storage_units", "stores", "links") for r in model.get(sheet) or []} - {""}
+    for block, key in (("elccConfig", "carriers"), ("convergenceConfig", "maintenanceCarriers"), ("correlatedSamplingConfig", "inflowCarriers")):
+        cfg = options.get(block) or {}
+        if cfg.get("enabled") and (absent := [str(c) for c in cfg.get(key) or [] if str(c) not in held]):
+            raise ValueError(f"No unit of the model has the carrier {', '.join(absent)} ({block}.{key}). It has: {', '.join(sorted(held)) or 'none'}.")
+
+
 def _guard_study_inputs(ctx: mh.RunContext) -> None:
     """A study that is switched on and lacks a value only the user can give is refused before the solve."""
     try:
         for block in ("outageMcConfig", "convergenceConfig", "correlatedSamplingConfig"):
             if (cfg := ctx.options.get(block) or {}).get("enabled"):
                 required_inputs.check(block, cfg)
+        refuse_unknown_carriers(ctx.model or {}, ctx.options)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+mh.register("option_choices", "reliability", lambda: OPTIONS, module=MODULE)  # the worker, which has no queue, knows the fields too
 mh.register("guard", "reliability-inputs", _guard_study_inputs, module=MODULE, order=34)
 mh.register("guard", "partial-outages", _guard_partial_outages, module=MODULE, order=33)
 mh.register("study", "adequacy", _adequacy, module=MODULE, order=180, payload_keys=("adequacy",))

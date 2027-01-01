@@ -48,7 +48,7 @@ def _stated(at: Any, path: list[str], label: str, inside: bool) -> Iterator[tupl
             yield from _stated(row, rest, f"{label}{name}[{i}].", False)
 
 
-def _rows() -> list[dict[str, Any]]:
+def documented() -> list[dict[str, Any]]:
     """The documented options, each once."""
     return list({row["path"]: row for hook in module_hooks.hooks("option_choices") for row in hook.fn()}.values())
 
@@ -62,24 +62,32 @@ def choice_refusal(field: str, label: str, value: Any, allowed: list[Any]) -> st
     return f"{what} is {value!r}, which is not one of {', '.join(map(str, allowed))}. Choose one{where}."
 
 
-def _problems(root: str, at: dict[str, Any], below: str = "") -> list[str]:
-    """The unknown words in ``at``, which is ``root`` (``options`` or ``scenario``) or, with ``below``, that block of it."""
-    start, out = f"{root}.{below}." if below else f"{root}.", []
-    rows = [r for r in _rows() if r["path"].startswith(start)]
+def stated(root: str, at: dict[str, Any], below: str = "", rows: list[dict[str, Any]] | None = None) -> Iterator[tuple[dict[str, Any], str, Any]]:
+    """``(documented option, label, value)`` of every cell in ``at`` that holds a value and is read. ``at`` is ``root`` (``options`` or ``scenario``) or, with
+    ``below``, that block of it."""
+    start = f"{root}.{below}." if below else f"{root}."
+    rows = [r for r in (documented() if rows is None else rows) if r["path"].startswith(start)]
     off = set() if below else {r["path"][len(start):] for r in rows if isinstance(r.get("default"), dict) and r["default"].get("enabled") is False}
     for row in rows:
-        field, allowed = row["path"], row.get("allowed")
-        if not allowed or row.get("source") == "unread" or field in ELSEWHERE:
+        if row.get("source") == "unread":
             continue
-        path = field[len(start):].split(".")
+        path = row["path"][len(start):].split(".")
         block = at.get(path[0])
         if len(path) > 1 and path[0] in off and isinstance(block, dict) and "enabled" not in block:
             continue
-        known = [*allowed, *ALSO.get(field, ())]
         for label, value in _stated(at, path, f"{below}." if below else "", bool(below)):
-            word = str(value).strip().lower() if field in ANY_CASE else str(value)
-            if word in known:
-                continue
+            yield row, label, value
+
+
+def _problems(root: str, at: dict[str, Any], below: str = "") -> list[str]:
+    """The unknown words in ``at`` (see :func:`stated`)."""
+    out = []
+    for row, label, value in stated(root, at, below):
+        field, allowed = row["path"], row.get("allowed")
+        if not allowed or field in ELSEWHERE:
+            continue
+        word = str(value).strip().lower() if field in ANY_CASE else str(value)
+        if word not in (*allowed, *ALSO.get(field, ())):
             out.append(choice_refusal(field, label, value, allowed))
     return out
 

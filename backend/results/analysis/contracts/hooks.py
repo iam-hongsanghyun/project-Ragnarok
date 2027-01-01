@@ -13,6 +13,8 @@ from .ppa import build_ppa, check_ppa_inputs, ppa_terms
 from .ppa_explorer import build_ppa_explorer
 
 number = use("utils.number")
+required_inputs = use("required_inputs.package")
+refuse_unknown_owner = use("bidding.refuse_unknown_owner")
 
 MODULE = "market-studies"
 mh.register("option_choices", "contracts", lambda: OPTIONS, module=MODULE)
@@ -25,6 +27,12 @@ def _guard_ppa(ctx: mh.RunContext) -> None:
         try:
             ppa_terms(cfg)
             check_ppa_inputs(cfg)
+            model = ctx.model or {}
+            if str(cfg.get("volumeType") or "generation") == "generation":
+                sheets = ("generators", "storage_units") if cfg.get("includeStorage") else ("generators",)
+                refuse_unknown_owner(model, cfg.get("owner"), ctx.owner_column, sheets, required_inputs.input_of("ppaConfig", "owner").where)
+            if cfg.get("settlement") == "bus" and str(cfg["settlementBus"]).strip() not in {str(r.get("name")) for r in model.get("buses") or []}:
+                raise ValueError(f"The settlement bus {cfg['settlementBus']!r} is not a bus of the model. Choose another in {required_inputs.input_of('ppaConfig', 'settlementBus').where}.")
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

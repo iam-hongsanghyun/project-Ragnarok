@@ -202,7 +202,7 @@ def run_input_problems(
     """
     problems: list[str] = []
     checks: tuple[Callable[[], str | list[str] | None], ...] = (
-        lambda: use("engines.engine_problem")(options), lambda: window_problem(options), lambda: dsl_problem(scenario),
+        lambda: use("options.validate_options_patch")(options), lambda: use("engines.engine_problem")(options), lambda: window_problem(options), lambda: dsl_problem(scenario),
         lambda: carrier_problem(model, scenario), lambda: value_problem(scenario), lambda: ramp_problem(model, options),
         lambda: missing_problems(model, scenario, options), lambda: outage_problem(model, options), lambda: start_problems(model, scenario, options),
     )

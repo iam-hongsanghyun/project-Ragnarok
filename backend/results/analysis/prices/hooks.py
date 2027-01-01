@@ -12,6 +12,8 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
+from .options import OPTIONS
+
 number = use("utils.number")
 
 _log = logging.getLogger(__name__)
@@ -56,6 +58,7 @@ def _guard_reference_bus(ctx: mh.RunContext) -> None:
         raise HTTPException(status_code=400, detail=f"The reference bus {bus!r} is not a bus of the model. Choose another in {REFERENCE_BUS.where}.")
 
 
+mh.register("option_choices", "prices", lambda: OPTIONS, module=MODULE)  # the worker, which has no queue, knows the fields too
 mh.register("guard", "reference-bus", _guard_reference_bus, module=MODULE, order=35)
 mh.register("study", "price-formation", _price_formation, module=MODULE, order=150, payload_keys=("priceFormation",))
 mh.register("study", "lmp-decomposition", _lmp_decomposition, module=MODULE, order=185,

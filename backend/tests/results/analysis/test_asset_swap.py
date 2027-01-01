@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+from fastapi import HTTPException
+
 from backend.run.engine.results import run_pypsa
 
 SCENARIO = {"discountRate": 0.05, "carbonPrice": 50.0}
@@ -178,9 +181,10 @@ def test_asset_swap_absent_when_disabled() -> None:
     assert run_pypsa(_model(), SCENARIO, {})["assetSwap"] is None
 
 
-def test_asset_swap_no_match_returns_none() -> None:
-    res = run_pypsa(_model(), SCENARIO, {"assetSwapConfig": {"enabled": True, "removeFilters": [{"field": "carrier", "values": ["nuclear"]}], "addCarrier": "solar"}})
-    assert res["assetSwap"] is None
+def test_asset_swap_that_matches_no_unit_is_refused() -> None:
+    with pytest.raises(HTTPException) as stop:
+        run_pypsa(_model(), SCENARIO, {"assetSwapConfig": {"enabled": True, "removeFilters": [{"field": "carrier", "values": ["nuclear"]}], "addCarrier": "solar"}})
+    assert "No generator matches what the asset swap is to retire (carrier = nuclear)" in str(stop.value.detail)
 
 
 def test_a_replacement_ratio_of_zero_adds_nothing_and_an_empty_one_is_one_to_one() -> None:

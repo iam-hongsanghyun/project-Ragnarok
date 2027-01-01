@@ -53,9 +53,10 @@ def test_bid_strategy_absent_when_disabled() -> None:
     assert run_pypsa(_model(), SCENARIO, {})["bidStrategy"] is None
 
 
-def test_bid_strategy_unknown_owner_returns_none() -> None:
-    res = run_pypsa(_model(), SCENARIO, {"bidStrategyConfig": {"enabled": True, "owner": "Nobody", "markup": 0.5}})
-    assert res["bidStrategy"] is None
+def test_bid_strategy_unknown_owner_is_refused() -> None:
+    with pytest.raises(HTTPException) as stop:
+        run_pypsa(_model(), SCENARIO, {"bidStrategyConfig": {"enabled": True, "owner": "Nobody", "markup": 0.5}})
+    assert "The owner 'Nobody' is in no row of the column owner" in str(stop.value.detail)
 
 
 def test_bid_strategy_rejects_incompatible_mode() -> None:

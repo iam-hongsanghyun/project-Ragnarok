@@ -11,6 +11,9 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
+from .merchant import refuse_unknown_owner
+from .options import OPTIONS
+
 required_inputs = use("required_inputs.package")
 is_given = use("required_inputs.is_given")
 refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
@@ -26,6 +29,8 @@ def _guard_inputs(ctx: mh.RunContext) -> None:
         for block in ("merchantConfig", "bidStrategyConfig"):
             if (cfg := ctx.options.get(block) or {}).get("enabled"):
                 required_inputs.check(block, cfg)
+                sheets = ("generators", "storage_units", "stores") if block == "merchantConfig" else ("generators",)
+                refuse_unknown_owner(ctx.model or {}, cfg.get("owner"), ctx.owner_column, sheets, required_inputs.input_of(block, "owner").where)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -56,6 +61,32 @@ def _bid_with_carbon_curve(ctx: mh.RunContext) -> None:
             detail="A carbon price (or another charge on emissions) with a piecewise marginal_cost curve cannot be combined with MGA or strategic "
                    "bidding: those studies re-solve a copy with the price in marginal_cost, which a curve ignores.",
         )
+
+
+def _refuse_price_series(options: dict[str, Any], count: int) -> None:
+    """A price of the user's own has one value for each of the ``count`` snapshots of the run (``ValueError``)."""
+    cfg = options.get("merchantConfig") or {}
+    given = cfg.get("priceSeries") if cfg.get("enabled") and cfg.get("priceSource") == "series" else None
+    if given and len(given) != count:
+        where = required_inputs.input_of("merchantConfig", "priceSeries").where
+        raise ValueError(f"The price series of the merchant study has {len(given)} values and the run {count} snapshots. Correct it in {where}.")
+
+
+def _price_series_of_the_window(ctx: mh.RunContext) -> None:
+    """Before the run is built, where the rows and the window of the run say how many snapshots it has."""
+    if ctx.pathway.enabled or ctx.sampling.enabled or not (ctx.model or {}).get("snapshots"):
+        return
+    rows, start = len(ctx.model["snapshots"]), int(number(ctx.options.get("snapshotStart")))
+    stated = [ctx.options.get(k) for k in ("snapshotCount", "snapshotEnd")]
+    end = start + int(number(stated[0])) if is_given(stated[0]) else int(number(stated[1])) if is_given(stated[1]) else rows
+    _refuse_price_series(ctx.options, min(rows, end) - start)
+
+
+def _price_series_as_built(ctx: mh.RunContext) -> None:
+    try:
+        _refuse_price_series(ctx.options, len(ctx.network.snapshots))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _merchant(ctx: mh.RunContext) -> dict[str, Any]:
@@ -125,10 +156,13 @@ def _optimal_bid(ctx: mh.RunContext) -> dict[str, Any]:
     )}
 
 
+mh.register("option_choices", "bidding", lambda: OPTIONS, module=MODULE)  # the worker, which has no queue, knows the fields too
 mh.register("guard", "merchant", _guard_merchant, module=MODULE, order=10)
 mh.register("guard", "bid-strategy", _guard_bid, module=MODULE, order=20)
 mh.register("guard", "bidding-inputs", _guard_inputs, module=MODULE, order=21)
 mh.register("build_step", "bid-carbon-curve", _bid_with_carbon_curve, module=MODULE, order=100)
+mh.register("guard", "merchant-price-series", _price_series_of_the_window, module=MODULE, order=22)
+mh.register("build_step", "merchant-price-series", _price_series_as_built, module=MODULE, order=101)
 mh.register("study", "merchant", _merchant, module=MODULE, order=100, payload_keys=("merchant",))
 mh.register("study", "bid-strategy", _bid_strategy, module=MODULE, order=110, payload_keys=("bidStrategy",))
 mh.register("study", "optimal-bid", _optimal_bid, module=MODULE, order=111, payload_keys=("optimalBid",))
