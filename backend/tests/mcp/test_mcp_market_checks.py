@@ -236,7 +236,7 @@ def test_get_study_result_says_why_a_company_has_no_finance(client: RagnarokClie
 
 
 def test_an_argument_a_tool_does_not_have_is_refused() -> None:
-    with pytest.raises(Exception, match="(?s)withPlan.*not permitted"):
+    with pytest.raises(Exception, match=r"(?s)withPlan.*not permitted"):
         asyncio.run(server.mcp.call_tool("check_market_inputs", {"withPlan": True}))
 
 

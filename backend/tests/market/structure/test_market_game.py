@@ -313,3 +313,16 @@ def test_a_run_of_an_earlier_version_says_why_it_cannot_go_back(client: TestClie
     model_store.save_model(SID, tables)
     answer = client.post("/api/market/games/check", json={"sessionId": SID, "run": "r", "day": DAY})
     assert answer.status_code == 409 and "before the state of each day was kept" in answer.json()["detail"]
+
+
+def test_the_check_refuses_what_the_game_would_stop_at(client: TestClient) -> None:
+    model_store.save_model(SID, market())
+
+    def said(**settings: Any) -> str:
+        answer = client.post("/api/market/games/check", json={"sessionId": SID, "day": DAY, "runSettings": RUN, "settings": settings})
+        assert answer.status_code == 422, answer.json()
+        return answer.json()["detail"]
+
+    assert said(order="A, Nobody") == "order: 'A, Nobody' must name each company that plays once (A, B), or be random"
+    assert said(starts=[{"start": 1, "player": "A", "move": 77}]) == "starts: start 1 gives A the markup 77, which is not in its list: 0, 10, 20"
+    assert said(starts=[{"start": 1, "player": "A", "move": 20}]) == "starts: start 1 has no markup of B"

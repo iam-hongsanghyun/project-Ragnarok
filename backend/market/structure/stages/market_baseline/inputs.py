@@ -6,11 +6,12 @@ import calendar
 from dataclasses import dataclass
 
 from backend.app.exchange import Tables
-from backend.app.exchange.lookups import Cells
+from backend.app.exchange.lookups import ASSET_SHEETS, Cells
 from backend.app.hook_registry.table import use
 
 ExchangeError = use("exchange.ExchangeError")
 check = use("exchange.check")
+is_blank = use("exchange.is_blank")
 rows_of = use("exchange.rows_of")
 entry = use("exchange.entry")
 limits = use("exchange.limits")
@@ -79,7 +80,19 @@ def settings_of(tables: Tables) -> Settings:
         if name not in NAMES:
             raise c.stop(f"{name!r} is no setting; there are {', '.join(NAMES)}")
         rows[name] = c
-    return Settings(rows)
+    settings = Settings(rows)
+    there = _carriers(tables)
+    for name in ("curtailed_carriers", "peak_less_carriers"):
+        if lost := [c for c in settings.names(name) if c not in there]:
+            raise rows[name].stop(f"{name} names {lost[0]!r}, which no plant, project or carrier of the model has; it has {', '.join(sorted(there)) or 'none'}")
+    return settings
+
+
+def _carriers(tables: Tables) -> set[str]:
+    """Every carrier the model names."""
+    rows = [(r, "carrier") for sheet in (*ASSET_SHEETS, "RAGNAROK_SimProjects") for r in tables.get(sheet) or []]
+    rows += [(r, "name") for r in tables.get("carriers") or []]
+    return {str(r[key]) for r, key in rows if not is_blank(r.get(key))}
 
 
 def in_force(tables: Tables, name: str, year: int) -> Cells | None:

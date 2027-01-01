@@ -114,9 +114,9 @@ def check(name: str, rows: list[Row]) -> None:
 @lru_cache(maxsize=1)
 def _components() -> frozenset[str]:
     """The names of the PyPSA component sheets."""
-    import pypsa
+    from pypsa.components import types  # a network lists only the components that have rows
 
-    return frozenset(c.list_name for c in pypsa.Network().components)
+    return frozenset(types.get(name).list_name for name in types.all_components)
 
 
 def refuse_unknown_tables(given: Tables, model: Tables) -> None:
@@ -125,7 +125,7 @@ def refuse_unknown_tables(given: Tables, model: Tables) -> None:
     Raises:
         ExchangeError: A name is not known.
     """
-    known = {*definitions(), *model, "network", *_components()}
+    known = {*definitions(), *model, "network", "snapshots", *_components()}
     odd = [n for n in given if n.split("-", 1)[0] not in known and n.removeprefix("RAGNAROK_Sim_") not in known and (n.startswith("RAGNAROK_Sim") or not n.startswith("RAGNAROK_"))]
     if odd:
         raise ExchangeError(f"tables: there is no sheet {', '.join(map(repr, odd))}; give a sheet of the model or of the market by its name")

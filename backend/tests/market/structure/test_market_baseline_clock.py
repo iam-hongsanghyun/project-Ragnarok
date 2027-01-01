@@ -10,8 +10,9 @@ pytest.importorskip("backend.market.structure.stages.market_clock.store", reason
 if not hasattr(pytest.importorskip("backend.market.structure.stages.market_dispatch"), "run"):
     pytest.skip("the daily dispatch is not merged", allow_module_level=True)
 
-from backend.app.exchange import Tables
+from backend.app.exchange import ExchangeError, Tables
 from backend.market.structure.stages.market_baseline import Stored, compare
+from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.parts import resolve
 from backend.market.structure.stages.market_clock.runner import Simulation
 from backend.market.structure.stages.market_clock.store import RunStore
@@ -71,6 +72,16 @@ def test_the_three_ways_through_the_real_clock() -> None:
         assert out["ways"][way]["expected"][2032]["running_cost"]["difference"] == pytest.approx(0, abs=10)
         assert out["ways"][way]["years"][2030]["consumer_payments"] == pytest.approx(100 * 100 * FULL)
         assert out["ways"][way]["years"][2032]["demand_mwh"] == pytest.approx(100 * 8784)
+    with pytest.raises(ExchangeError, match=r"yearly is given as whole .* its decisions are those of yearly"):
+        compare({"whole": runs["yearly"], "yearly": runs["whole"]})
+
+
+def test_the_check_asks_for_the_settings_of_the_baseline_that_decides() -> None:
+    chosen = {"fromYear": 2030, "toYear": 2036, "days": "all", "seriesYear": 2030, "seed": 1, "actors": "whole"}
+    sheets = full(system())
+    assert "RAGNAROK_SimBaseline: last_year is 2034, and LT decides for 2036. All years are solved together, so last_year must reach the last of them" in check_inputs(sheets, chosen)["problems"]
+    del sheets["RAGNAROK_SimBaseline"]
+    assert "RAGNAROK_SimBaseline: no row with name 'last_year'" in check_inputs(sheets, chosen | {"actors": "yearly"})["problems"]
 
 
 def test_a_wider_line_carries_more_in_the_real_dispatch() -> None:

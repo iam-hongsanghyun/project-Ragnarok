@@ -12,13 +12,14 @@ from backend.app.exchange import Tables
 from backend.app.hook_registry.table import use
 
 from .compare import compare
-from .inputs import SETTINGS
+from .inputs import SETTINGS, settings_of
 from .results import Stored
 from .side_by_side import compare_runs
 from .solve import Task, check_hours
 from .ways import decide_all, decide_year, decisions
 
 model_store = use("session.model_store")
+ExchangeError = use("exchange.ExchangeError")
 refuse_unknown_tables = use("exchange.refuse_unknown_tables")
 refuse_unknown_set = use("support.refuse_unknown_set")
 
@@ -63,6 +64,8 @@ def decide(req: DecideRequest) -> dict[str, Any]:
 
     def work() -> dict[str, Any]:
         step = {"step": "1", "stage": "LT", "start": f"{req.year}-01-01", "end": f"{req.year}-12-31", "run": "", "policy": req.policy, "seed": 0}
+        if (last := settings_of(tables).whole("last_year", 1)) < req.year:
+            raise ExchangeError(f"year: {req.year} is after last_year of {SETTINGS}, which is {last}, so nothing is decided")
         if req.way == "whole":
             answer = decide_all(tables, req.year, req.policy)
             answers, rows = {req.year: answer}, []
