@@ -1447,8 +1447,8 @@ load needs it. With a fixed cost of 5,000 in the run 50 MW stay, with 10,000 non
 
 ## Procurement of a site
 
-Code: `backend/market/procurement/` (`terms.py` prices, `tariff.py` and `months.py` the tariff, `solve.py` the problem, `choice.py` the choice of a tariff, `bill.py` the result). Run option: `procurementConfig.enabled`. Tables: `RAGNAROK_BuySites`, `RAGNAROK_BuyOffers`,
-`RAGNAROK_BuyTariffs`, `RAGNAROK_BuySeries`. Tests: `backend/tests/market/procurement/`. The run takes the buses of the site out of the model and solves them alone; the rest of the model is not in it.
+Code: `backend/market/procurement/` (`terms.py` prices, `tariff.py` and `months.py` the tariff, `solve.py` the problem, `choice.py` the choice of a tariff, `target.py` the renewable target, `programs.py` the programs, `bill.py` the result). Run option: `procurementConfig.enabled`. Tables: `RAGNAROK_BuySites`, `RAGNAROK_BuyOffers`,
+`RAGNAROK_BuyTariffs`, `RAGNAROK_BuyTargets`, `RAGNAROK_BuyPrograms`, `RAGNAROK_BuySeries`. Tests: `backend/tests/market/procurement/`. The run takes the buses of the site out of the model and solves them alone; the rest of the model is not in it.
 
 **Price of an offer**, by its structure:
 
@@ -1487,7 +1487,7 @@ A variable exists only where a value asks for it: $s$ with `excess_share`, $u$ w
 
 **One offer of a group** $G$ (`choose_one`): $\sum_{k \in G} z_k \le 1$, and 0 when one of them is in force already. ASCII: `sum of z over the group <= 1`.
 
-**Demand charge.** $M_m$ is the highest power bought under the tariff in month $m$, in the hours of the line; $P_m$ the power that is paid:
+**Demand charge.** $M_m$ is the highest power in month $m$, in the hours of the line: $i_t$ bought under the tariff, or with `demand_of` = `meter` all power through the meter, $i_t + \sum_k q_{k,t}$ (ASCII: `i + sum of q`); $P_m$ the power that is paid:
 
 $$ M_m \ge i_t \;\; \forall t \in m, \qquad P_m = \begin{cases} M_m & \text{month} \\ \max\big(M_m,\, \rho \max_{m-n \le m' < m} M_{m'}\big) & \text{last months} \\ \max_{m'} M_{m'} & \text{contracted} \end{cases},
    \qquad C = \kappa \sum_m s_m P_m $$
@@ -1520,6 +1520,43 @@ differs under each; the same use billed under another tariff would overstate tha
 
 A demand charge needs every hour: sampled, averaged or left out hours are refused.
 
+**Renewable target** of share $\sigma$ over a period $T$ (the run, or each month), or matched in each hour:
+
+$$ \sum_{t \in T} w_t R_t + N_T + s_T \ge \sigma \sum_{t \in T} w_t D_t, \qquad m_t \le R_t,\; m_t \le D_t,\; \sum_t w_t m_t + s \ge \sigma \sum_t w_t D_t $$
+
+```
+sum(w*R) + N + s >= sigma*sum(w*D);   by hour: m <= R, m <= D, sum(w*m) + s >= sigma*sum(w*D)
+```
+
+| Symbol | Meaning |
+|---|---|
+| $D$ | power used: loads, net charging of storage, and power into another carrier such as heat [MW] |
+| $R$ | renewable power taken from offers and own equipment, less what is sold or given to a program (unless `counts` has `sold`) [MW] |
+| $N$, $s$ | certificates, and what is missing (0 without `shortfall_price`) [MWh] |
+
+When the problem has no solution, the target is solved for the largest $\sigma$ that has one, and the message names both.
+
+**Gas and heat.** Gas is bought like power: offers and a tariff with their own generators on the gas bus. A boiler gives $\eta$ MWh of heat for each MWh of gas, a heat pump $COP$ for each MWh of power, so a heat pump pays when
+
+$$ \frac{\tau^{gas}}{\eta} > \frac{\tau^{power}}{COP} + \frac{K}{\sum_t w_t h_t} $$
+
+```
+p_gas/eta > p_power/COP + K/sum(w*h)
+```
+
+with $K$ its yearly cost for the part of the run and $h$ its heat [MW]. This is not entered anywhere: it follows from the one objective. The change against today is the plan less the same problem with the chosen sizes held at what stands.
+
+**Program** $k$ that pays own equipment, with $x$ promised [MW], $a$ the share called [-] (an input), $r$ kept ready, $v$ delivered and $u$ missed [MW]:
+
+$$ \max\; A x + \sum_t w_t (\beta v_t - \gamma u_t), \qquad v_t + u_t = a_t x, \qquad \sum_i r_{i,t} \ge (1 - a_t)\, x, \qquad p_{i,t} + \sum_k r_{i,k,t} \le \overline p_{i,t} P_i, \qquad \sum_k v_{i,k,t} \le p_{i,t}, \qquad \sum_k L_k r_{i,k,t} / \eta_i \le e_{i,t} $$
+
+```
+income = A*x + sum w*(b*v - g*u);  v + u = a*x;  sum_i r >= (1 - a)*x while it can be called;  p + sum_k r <= pmax*P;  sum_k v <= p;  sum_k L*r/eta <= e
+```
+
+$A$: payment for 1 MW over the run; $\beta$, $\gamma$: `delivered_price`, `penalty`; $p$, $P$: output and size of equipment $i$; $e$: energy in its store [MWh]; $L$: `call_hours` [h]. The sums over $k$ keep 1 MW from being sold twice.
+$v$ leaves the site at the meter, so it lowers neither what is bought nor the demand.
+
 **The price at which an offer that is not taken would be.** One MW of it is worth, at a price changed by $d$ [currency/MWh]:
 
 $$ d^* = \max_{Y} \frac{\sum_{t \le Y} w_t g_t m_t - (\theta G - Y)^+ \bar P - n f}{\max(Y, \theta G)}, \qquad m_t = \max(\lambda_t - P_t - c,\; \epsilon \pi_t - P_t) $$
@@ -1535,7 +1572,7 @@ It holds for the first MW: a larger size changes $\lambda$. With whole numbers t
 result says so.
 
 Checked by hand (one day, one bus; `test_solar_battery_two_offers_and_a_tariff`): an offer of 3 MW at 45 in force, one at 80 to choose, a tariff of 30 at night and 70 by day, solar and a battery. The offer at 80 is
-not taken and would be at 70; the bill equals the sum by line. Demand charge, tiers, levies and groups: `test_procurement_tariff.py`.
+not taken and would be at 70; the bill equals the sum by line. Demand charge, tiers, levies and groups: `test_procurement_tariff.py`. Targets: `test_procurement_target.py`. Heat and gas (10 MW of gas at 40, boiler 0.9, heat pump of COP 3, power at 50: it pays below 83.33 an hour for 1 MW): `test_procurement_heat.py`. Programs: `test_procurement_programs.py`.
 
 ## Day-ahead and real time
 

@@ -1,6 +1,6 @@
 # Plan: procurement, one module for the buyer of energy
 
-Status: **steps 0, 1 and 2 done** (2027-01-01). Steps 3 to 7 are designed, not started. What the steps have, and where they differ from the design: [6.1](#61-step-1-as-built), [6.2](#62-step-2-as-built).
+Status: **steps 0 to 3 done** (2027-01-02). Steps 4 to 7 are designed, not started. What the steps have, and where they differ from the design: [6.1](#61-step-1-as-built), [6.2](#62-step-2-as-built), [6.3](#63-step-3-as-built).
 
 The module answers one question for a company, a plant, a campus or a public body that buys energy:
 
@@ -189,6 +189,7 @@ One row is one line of a price table. Rows with the same `tariff` belong togethe
 | `months`, `days`, `hours` | when the line holds; blank = always |
 | `from_mwh`, `to_mwh` | tier of the monthly quantity |
 | `price` | in the unit of the part |
+| `demand_of` | for `demand`: power bought under the `tariff`, or all power through the `meter`; blank = `tariff` |
 | `demand_basis` | for `demand`: `month`, `last_months`, `contracted` |
 | `look_back_months`, `floor_share` | for `last_months`: how far back, and which share of that peak counts |
 | `earlier_peaks` | for `last_months`: the peaks of these months before the run [MW], the oldest first, or one number for all |
@@ -333,7 +334,7 @@ Each step is usable on its own, with screen, MCP, manual and tests. Tests: one b
 | 0 (done 2027-01-01) | correct the scenarios of today's function | the example in part 1 gives 20 in every scenario |
 | 1 (done 2027-01-01) | site, DER (solar, battery, and what the existing builders make on a site bus), offers for one year, market price, energy and fixed part of a tariff, experimental entry | each of these parts runs alone, without the tables of the others; the cheaper of two offers is taken up to its most; the bill equals the sum by hand |
 | 2 (done 2027-01-01) | demand charge, tiers, choice between tariffs and between terms | a battery lowers the peak only if the charge is above its cost; one row of a group is signed |
-| 3 | renewable target, certificates, heat and gas, programs that pay DER | a target by the hour costs at least as much as by the year; a heat pump is chosen on the right side of the break-even price |
+| 3 (done 2027-01-02) | renewable target, certificates, heat and gas, programs that pay DER | a target by the hour costs at least as much as by the year; a heat pump is chosen on the right side of the break-even price |
 | 4 | several years: start, term, indexation, investment | a 10-year contract ends after 10 years; the present value equals the sum by hand |
 | 5 | risk, comparison, report; the removals of 2.4 | the old examples give the same mix through the new tables |
 | 6 | link with the grid model: a large buyer changes the price (Flow loop) | the loop stops, or says that it did not |
@@ -361,7 +362,7 @@ Equations: [ALGORITHM.md](./ALGORITHM.md#procurement-of-a-site). Code: `tariff.p
 
 - **Part of a month.** A demand charge is taken for the hours of the run in a month over the hours of that month, the rule of the yearly amounts. Limits of tiers have the same part. So a run of one day pays 1/31 of
   the charge of a January, and the sum of 31 such days is the month.
-- **What counts as demand**: the power bought under the tariff. Power from an offer does not count, and the result says so. A network operator that bills all power through the meter is not covered yet.
+- **What counts as demand** is a choice for each demand line, `demand_of` (added with step 3): the power bought under the tariff (blank), or all power through the meter, offers included. The result says which was applied.
 - **Tiers** belong together when their months, days and hours are the same. They start at 0, without gap or overlap, and the last has no end.
 - **Tariffs of a group are each solved again**, not only billed on the same use: a battery runs and is sized differently under each. This takes one solve more for each tariff, and keeps the prices by hour that a binary would
   take away. With several sites, the tariffs of one are compared while the others are on their first.
@@ -369,13 +370,41 @@ Equations: [ALGORITHM.md](./ALGORITHM.md#procurement-of-a-site). Code: `tariff.p
 - **Hours that cannot show a peak are refused** with a demand charge: sampled blocks, hours left out, hours that were averaged (Model > Time marks the site with `resampled`), and one snapshot for a year.
 - Tariffs to choose from are refused together with iterative line expansion and a stochastic run in two stages.
 
+### 6.3 Step 3 as built
+
+Equations: [ALGORITHM.md](./ALGORITHM.md#procurement-of-a-site). Code: `target.py`, `programs.py`, `flows.py` (what both read from the network), `site.add_heat`. Tables `RAGNAROK_BuyTargets` and `RAGNAROK_BuyPrograms`; pages Target
+and Programs, *Site → Heat and gas*, *DER → Heat and CHP*.
+
+**Target**
+- What is used: the loads, the net charging of storage, and power that goes into another carrier (a heat pump, an electrolyser). So electrification raises the amount to cover.
+- Own output counts when the column `renewable` of its row says so, or else that of its carrier. A generator for which neither says it is not counted, and the result names it. A name is never read.
+- Energy that is sold, or delivered to a program, is taken off the renewable energy, unless `counts` has `sold`. Output that is not used is not energy and does not count.
+- Certificates are offers of the kind `certificate`: a price and, if entered, a most for a year. They count by year and month.
+- `year` in the table is taken only when it is the year of the run.
+- A target that cannot be met ends the run with its name and the share that can be reached. This takes one more solve, after the failed one.
+- Without certificates, storage or sold output that counts, a target by year can only ask for as much as the hours hold: own output above the use is sold or lost, and neither counts.
+
+**Heat and gas**
+- `gas_bus` and `gas_market_price` in the table of the site; `energy` = `gas` in offers and tariffs. All lines of a tariff have the same energy, and a site is under one tariff for each energy. With several of both, each pair is solved.
+- The form makes the heat bus, its demand, the gas bus and the boiler as ordinary rows. Heat pump, electric boiler and CHP come from the conversions; the builder can now leave out the fuel supply (`fuelSupply` false), for the gas is bought here.
+- The result compares the plan with the equipment of today: the same site is solved once more with the sizes to choose held at what stands now, and without targets that must be met. CO2 is shown when `co2_emissions` is stated for each carrier that matters.
+- A carbon price of the run is charged on bought gas and is a line of the bill.
+
+**Programs**
+- `call_hours` is an addition to the design: without it nobody can say how much energy a battery must hold.
+- A call is an input: the series `calls`, the share of the promised power that is called in each hour. Blank = the power is only kept ready and nothing is delivered. No pattern is assumed.
+- Power kept ready is not running and lowers no peak; power delivered leaves the site, so the tariff, the demand charge and the target see the site as if it had not run.
+- `penalty` blank = every call must be met; with a penalty the run may miss and pay.
+- Load that is cut is not a provider yet. Own generators, batteries and links that give power are.
+
 ## 7. Limits
 
 - **The site takes prices as given.** A very large buyer changes them; before step 6 the results say so.
 - **Perfect foresight** within a run, so a battery saves more peak than in reality.
 - **Metering.** Demand is often billed on 15 minutes. An hourly load understates the peak; the run states the step it used.
 - **Averaged or sampled hours** lose the peak. With a demand charge they are refused. Hours that were averaged before the site was made, or in another program, cannot be recognised when they have no gap.
-- **Demand charge on the power of the tariff only.** Power from an offer is not counted (6.2).
+- **Calls of a program are known from the start.** They are a series the user enters. A call that is not entered is only held ready for, so wear and energy of real calls are not in the plan.
+- **CO2** of bought power is one factor of its carrier, the same in every hour.
 - **Peaks after the run.** A peak near the end also raises what is paid later; that is not in the run, and the result says so. Rolling windows cannot see a yearly quantity or a contract of several years and are refused too.
 - **Size [to check].** 8,760 hours times several years with binaries can be slow. Representative days that keep the peak day are a later option.
 - **Stochastic and several years together [to check].** PyPSA 1.4.0 shows no message that refuses it; it has not been tried. Ragnarok refuses custom constraints in stochastic runs today, so the demand charge and the target need the
