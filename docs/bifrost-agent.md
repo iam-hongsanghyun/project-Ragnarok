@@ -398,7 +398,7 @@ Recipes:
 | `export_workbook` | W | Save / export the CURRENT working model to an Excel workbook (.xlsx), input-only  |
 | `get_master_meta` | R | Metadata for the multi-year MASTER model stored in this session (its sheets and the calendar 'years' it spans), or {} if none is stored |
 | `get_project_template` | W | Write the Ragnarok project TEMPLATE to disk: every input sheet a person or agent fills in, with its columns and without values - the model… |
-| `import_master` | W+confirm | Store a multi-year project (.zip/.xlsx on disk) as the MASTER model  |
+| `import_master` | W+confirm | Store a multi-year project (.db/.zip/.xlsx on disk) as the MASTER model  |
 | `import_network` | W+confirm | Import a PyPSA-native netCDF (.nc) or HDF5 (.h5) file from disk INTO the working model (format inferred from the extension) |
 | `import_project` | W+confirm | Import a Ragnarok project from disk: a project file .db (model + every app setting |
 | `import_pypsa_native` | W+confirm | Import a PyPSA-native or grid-model file INTO the working model through PyPSA's own importers |

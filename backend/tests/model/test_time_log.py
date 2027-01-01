@@ -148,7 +148,8 @@ def test_the_answers_keep_their_keys(api: TestClient, by: Apply) -> None:
     units = [{"sheet": "generators", "name": n} for n in ("coal", "breeze")]
     assert ok(api.post(STEPS["maintenance"][0], json={"sessionId": S, "apply": False})) == {"changed": units, "sheetsWritten": [], "applied": False}
     assert all_entries(api, "maintenance") == []
-    assert by("maintenance") == {"changed": units, "sheetsWritten": ["generators"], "applied": True}
+    done = by("maintenance")  # over MCP with the note that the tool is experimental
+    assert {k: done[k] for k in ("changed", "sheetsWritten", "applied")} == {"changed": units, "sheetsWritten": ["generators"], "applied": True}
 
 
 def test_only_the_rows_that_change_are_in_the_entries(api: TestClient, by: Apply) -> None:

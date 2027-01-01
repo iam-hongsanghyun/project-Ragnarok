@@ -275,13 +275,16 @@ def test_the_route_and_the_tool_write_the_same_setting(app: App) -> None:
 
 def test_a_file_replaces_the_settings_and_leaves_no_old_key(app: App) -> None:
     s, n = app.new(), app.new()
+    def checks() -> dict[str, str]:  # without the switch of the experimental functions, which the helper turns on
+        return {k: v for k, v in app.tool(n, "get_app_state")["state"].items() if k.startswith("ui:check:")}
+
     app.tool(s, "set_app_state", state={"ui:check:mine": "2"})
     app.tool(s, "export_project_file", dest="mine.db")
     app.tool(n, "set_app_state", state={"ui:check:stale": "9"})
     app.tool(n, "import_project", path="mine.db")
-    assert app.tool(n, "get_app_state")["state"] == {"ui:check:mine": "2"}
+    assert checks() == {"ui:check:mine": "2"}
     undo(app, n)
-    assert app.tool(n, "get_app_state")["state"] == {"ui:check:stale": "9"}  # the import is one edit: its undo brings the settings before it back
+    assert checks() == {"ui:check:stale": "9"}  # the import is one edit: its undo brings the settings before it back
 
 
 def test_rolling_without_a_length_takes_the_default_of_the_table(app: App) -> None:
