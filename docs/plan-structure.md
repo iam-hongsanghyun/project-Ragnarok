@@ -280,7 +280,7 @@ Everything that can be done on the screen can be done by MCP, with the same rule
 | On the screen | By MCP |
 |---|---|
 | the selector: base or scenario | list them, say which is open, open one; make, copy and delete a scenario |
-| type values and Apply | **one call of a tool is one Apply**: one entry of the log, also for many cells |
+| type values and Apply | **one call of a tool is one Apply**: one entry of the log, also for many cells; only a draft when *MCP applies by itself* is off |
 | look before Apply | the same call as a preview: which rows, values before and after, nothing written |
 | Revert | take back the last Apply |
 | the log of a function, and File > Log | read the log: all, of one function, of one entry with its values |
@@ -296,11 +296,15 @@ Everything that can be done on the screen can be done by MCP, with the same rule
 - **Where a call writes**: a tool takes *base* or the name of a scenario. Without one it writes to what is open. The answer always says where it was applied, and the number of the entry.
 - **Screen and MCP at the same time**: both write to the same log, in the order in which their changes arrive. The screen shows at once what came by MCP. Values typed on the screen and not applied stay as they are. The log says for each entry whether it came from the screen or by MCP.
 - **Revert by MCP** is given the number of the entry it means. When something else was applied since, it refuses and names it, so that it never takes back what the user did in between.
-- **Nothing is left unapplied by MCP**: a call either applies or only previews.
+- **Apply by itself**: a setting of the project, *MCP applies by itself*, **on at first**.
+  - On: a call is applied at once, as one entry of the log.
+  - Off: a call leaves its values as a draft on the page of the function, as if they had been typed there. Apply becomes active, the page says that the values came by MCP, and the user applies them or not. The answer of the tool says that nothing is applied yet, and MCP cannot apply them itself.
+  - A preview writes nothing in either case, not even a draft.
+  - It takes the place of the `confirm` that some tools ask for today.
 - Errors are the same sentences as on the screen. A name or a word that does not exist is an error and lists what there is.
 - Experimental functions follow the same switch as on the screen.
 
-What is there: reading the log and its tree, going to a point, taking an entry out, undoing an entry of the journal, scenarios, runs, dry run of a Flow, cases by address. What is missing: base or scenario as the target of every tool, one Apply for one call everywhere, Revert, the differences of a scenario, results as the source of an input, and what a function writes.
+What is there: reading the log and its tree, going to a point, taking an entry out, undoing an entry of the journal, scenarios, runs, dry run of a Flow, cases by address. What is missing: the setting *MCP applies by itself*, base or scenario as the target of every tool, one Apply for one call everywhere, Revert, the differences of a scenario, results as the source of an input, and what a function writes.
 
 ## 12. Where the code is now
 
