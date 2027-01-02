@@ -180,6 +180,10 @@ def _case_change(where: str, raw: Any) -> dict[str, Any]:
     return copy.deepcopy(raw)
 
 
+#: How a module was called in a Flow before the modules came from the register -> its id there.
+EARLIER_MODULES = {"procurement": "market/procurement"}
+
+
 def _cases(gid: str, raw: Any) -> list[dict[str, Any]]:
     """The cases of a module box."""
     if not isinstance(raw, list):
@@ -199,7 +203,7 @@ def _cases(gid: str, raw: Any) -> list[dict[str, Any]]:
             "id": cid, "name": str(c.get("name") or cid),
             "changes": [_case_change(where, x) for x in c.get("changes") or []],
             "settings": copy.deepcopy(c.get("settings") or {}),
-            "kept": copy.deepcopy(kept) if kept is None else {"at": str(kept.get("at") or ""), **{k: copy.deepcopy(kept[k]) for k in ("sheets", "rows", "series", "settings")}},
+            "kept": None if kept is None else {"at": str(kept.get("at") or ""), **{k: copy.deepcopy(kept[k]) for k in ("sheets", "columns", "rows", "series", "settings") if k in kept}},
         })
     return out
 
@@ -269,7 +273,7 @@ def normalize_flow(raw: dict[str, Any]) -> dict[str, Any]:
             "collapsed": bool(g.get("collapsed", False)),
             "parentLoopId": str(g["parentLoopId"]).strip() if g.get("parentLoopId") else None,
             "loop": loop_cfg,
-            **({"module": str(g["module"]), "cases": _cases(gid, g.get("cases") or [])} if g.get("module") else {}),
+            **({"module": EARLIER_MODULES.get(str(g["module"]), str(g["module"])), "cases": _cases(gid, g.get("cases") or [])} if g.get("module") else {}),
         })
 
     for g in groups:

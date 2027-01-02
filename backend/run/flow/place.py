@@ -12,7 +12,7 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 
-from . import boxes
+from . import boxes, modules
 from . import cases as case_of
 from .schema import FlowValidationError
 
@@ -57,10 +57,10 @@ def open_case(session_id: str, flow: dict[str, Any], box_id: str | None, case_id
     _remove_old()
     box = boxes.module_box(flow, box_id)
     case = boxes.case_in(box, case_id)
-    module = boxes.registered().get(box["module"])
     project, state = _read(session_id)
     if not project:
         raise FlowValidationError("No model is loaded in this session.")
+    module = modules.named(box["module"], state)
     place = f"{PREFIX}{uuid.uuid4().hex[:12]}"
     done = case_of.on(module, project, case)
     try:
@@ -78,11 +78,11 @@ def open_case(session_id: str, flow: dict[str, Any], box_id: str | None, case_id
         close(place)
         raise
     base = case_of.based(module, project, case)
-    own = {*(module.sheets if module else ()), *(module.rows(project) if module and module.rows else {}), *changed}
+    own = {*module.sheets, *module.columns, *module.row_words, *changed}
     now = boxes.settings_now(after, timeseries.snapshot_labels(project))
     return {
         "place": place, "base": {s: base.get(s) or [] for s in sorted(own) if not case_of.is_series(s)},
-        "settings": {k: now.get(k) for k in (module.settings if module else ())}, "problems": done.problems, "notes": done.notes,
+        "settings": {k: now.get(k) for k in module.settings}, "problems": done.problems, "notes": done.notes,
     }
 
 
@@ -93,8 +93,11 @@ def collect(session_id: str, flow: dict[str, Any], box_id: str | None, case_id: 
     case = boxes.case_in(box, case_id)
     start, end = _read(_start_of(place)), _read(place)
     model = {s: start[0][s] if rows == start[0].get(s) else rows for s, rows in end[0].items()}
+    out = boxes.folded(session_id, flow, box, case, start, (model, end[1]))
     after = boxes.put_settings(end[1], [(settings or {}, [])], model, who=case["name"])
-    out = boxes.folded(session_id, flow, box, case, start, (model, after))
+    if settings:
+        box = boxes.module_box(out, box["id"])
+        out = boxes.folded(session_id, out, box, boxes.case_in(box, case["id"]), (model, end[1]), (model, after), list(settings))
     if after != end[1]:
         model_store.set_app_state(place, after)
     model_store.copy_session(place, _start_of(place))

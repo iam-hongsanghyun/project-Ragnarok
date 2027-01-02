@@ -1399,7 +1399,7 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
                 flow={flow}
                 node={selectedNode}
                 assumptions={assumptions}
-                modules={cases.modules}
+                solveChoices={cases.solveChoices}
                 onClose={() => setSelectedNodeId(null)}
                 onRename={(name) => commitFlow(renameNode(flow, selectedNode.id, name))}
                 onChangeKind={(kind) => commitFlow(updateNodeKind(flow, selectedNode.id, kind))}

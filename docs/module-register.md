@@ -107,4 +107,4 @@ Run it also after a change of a `menu.tsx`, of `experimental.json` or of a `run_
 
 `backend/tests/app/test_module_register.py` fails when the file is out of date, when a function folder is missing, when something is stated for a page that is not there, and when a sheet, a run setting or a run choice belongs to no page.
 
-**Not stated yet:** `RAGNAROK_Assumptions`, which the Flow writes.
+`RAGNAROK_Assumptions` is stated by the Flow. Nothing is left without an owner.

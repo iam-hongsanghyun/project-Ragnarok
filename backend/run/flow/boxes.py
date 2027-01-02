@@ -12,61 +12,31 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend import experimental
+from backend import module_register
 from backend.app.hook_registry.table import use
 
+from . import addresses, modules
 from . import cases as case_of
 from .schema import FlowValidationError, default_flow, normalize_flow
 
-mh = use("hook_registry.module_hooks")
 model_store = use("session.model_store")
-run_settings = use("scenarios.run_settings")
 timeseries = use("session.timeseries")
 
 Flow = dict[str, Any]
 #: Boxes that a case can hang under: those that change what is solved, and no result.
 ABOVE = ("base", "edit", "policy", "case")
-#: The currency is one for the whole project, so no case has its own.
-NOT_IN_A_CASE = ("currencyCode", "currencySymbol")
 ALL = "all"
 
 
 # ── modules ──────────────────────────────────────────────────────────────────
 
-def registered() -> dict[str, Any]:
-    """Every module that offers something to Flow, by its id."""
-    return {m.module_id: m for hook in mh.hooks("flow_module") for m in [hook.fn()]}
-
-
-def _choice_label(module: Any) -> str:
-    """What is solved below it, in the words of the list of run choices where the modules register one, else by its own name."""
-    found = [c for hook in (mh.hooks("run_choice") if "run_choice" in mh.KINDS else []) for c in hook.fn() if c.choice_id == module.solves]
-    return found[0].label if found else module.label
-
-
-def solve_choices() -> dict[str, tuple[str, str]]:
-    """What a solve box can name: choice -> (the block of options that ``enabled`` switches on, its name)."""
-    return {m.solves: (m.option, _choice_label(m)) for m in registered().values() if m.solves}
-
-
 def listing(state: dict[str, str] | None) -> list[dict[str, Any]]:
-    """The modules that the project can use, without the experimental ones while their switch is off."""
-    shown = experimental.switch_is_on(state)
-    return [{"id": m.module_id, "label": m.label, "sheets": list(m.sheets), "keys": {s: list(k) for s, k in m.keys.items()}, "settings": list(m.settings),
-             "experimental": bool(m.entry), "solves": m.solves or None, "solvesLabel": _choice_label(m) if m.solves else None}
-            for m in registered().values() if shown or not m.entry]
-
-
-def module_named(module_id: str, state: dict[str, str] | None) -> Any:
-    """Raises:
-        FlowValidationError: there is no such module, or it is experimental and the switch of the project is off.
-    """
-    known = registered()
-    if module_id not in known:
-        raise FlowValidationError(f"There is no module {module_id!r} that Flow can use. Those that are there: {', '.join(known) or 'none'}.")
-    if known[module_id].entry and not experimental.switch_is_on(state):
-        raise FlowValidationError(experimental.function_refusal(known[module_id].entry))
-    return known[module_id]
+    """The modules that the project can use, in the order of the menus."""
+    register = module_register.load()["sheets"]
+    return [{"id": m.module_id, "label": m.label, "place": list(m.place), "experimental": m.experimental, "sheets": list(m.sheets), "columns": {s: list(c) for s, c in m.columns.items()},
+             "series": list(m.series), "rows": m.row_words, "settings": list(m.settings), "solves": modules.default_solve(m),
+             "keys": {s: register[s]["key"] for s in (*m.sheets, *m.columns, *m.row_words)}}
+            for m in modules.visible(state).values()]
 
 
 # ── finding ──────────────────────────────────────────────────────────────────
@@ -158,20 +128,22 @@ def _solve_group(flow: Flow, after: str) -> str:
     return flow["groups"][at + 1]["id"]
 
 
-def _hang(flow: Flow, box: dict[str, Any], case: dict[str, Any], parent: str, module: Any | None) -> None:
-    """Hang a case under a box, with what is solved below it: the solve box that stood there, where it solves the same and no other case has it, else one of its own."""
+def _hang(flow: Flow, box: dict[str, Any], case: dict[str, Any], parent: str, solves: str = "") -> None:
+    """Hang a case under a box, with what is solved below it: the solve box that stood there, where it solves the same and no other case has it, else one of its own.
+
+    ``solves``: what the user picked, or what the pages of the module solve. Empty: any solve box that is there will do, and a new one solves the grid.
+    """
     known = placed(flow, box)
     first = not any(n["parentId"] == parent for n in known)
     node = _box(case["name"], "case", box["id"], parent, {"caseId": case["id"]}, flow)
     flow["nodes"].append(node)
-    solves = module.solves if module else ""
     if first and (moved := [s for s in _solves_below(flow, parent) if not solves or s["params"].get("solves") == solves]):
         for solve in moved:
             solve["parentId"] = node["id"]
         return
     alike = sorted((n for n in known if n["id"] != node["id"]), key=lambda n: n["parentId"] != parent)
     models = next((found for n in alike if (found := _solves_below(flow, n["id"]))), [])
-    params = [(s["groupId"], s["params"]) for s in models] or [(_solve_group(flow, box["id"]), {"solves": solves} if solves else {})]
+    params = [(s["groupId"], s["params"]) for s in models] or [(_solve_group(flow, box["id"]), {"solves": solves or modules.GRID})]
     for group, own in params:
         flow["nodes"].append(_box(f"Solve {case['name']}", "solve", group, node["id"], copy.deepcopy(own), flow))
 
@@ -200,8 +172,9 @@ def _blank_case(name: str) -> dict[str, Any]:
     return {"id": _new_id("case"), "name": name, "changes": [], "settings": {}, "kept": None}
 
 
-def add_module(flow: Flow, module: Any, *, under: list[str] | str | None = None, name: str | None = None) -> tuple[Flow, dict[str, Any], dict[str, Any]]:
-    """``(Flow, module box, its first case)``. The case follows the project. The Flow that a project begins with gives way: of it only the base box stays."""
+def add_module(flow: Flow, module: Any, *, under: list[str] | str | None = None, name: str | None = None,
+               solves: str | None = None) -> tuple[Flow, dict[str, Any], dict[str, Any]]:
+    """``(Flow, module box, its first case)``. The case follows the project. ``solves``: what the solve box below it solves. The Flow that a project begins with gives way: of it only the base box stays."""
     flow = copy.deepcopy(flow)
     base = next((n for n in flow["nodes"] if n["kind"] == "base"), None)
     if _is_starter(flow) and under in (None, ALL, base["id"], [base["id"]]):  # a user who names another of its boxes wants to keep it
@@ -211,11 +184,15 @@ def add_module(flow: Flow, module: Any, *, under: list[str] | str | None = None,
     above = {node_of(flow, i)["groupId"] for i in parents}
     at = max(i for i, g in enumerate(flow["groups"]) if g["id"] in above)
     case = _blank_case(name or "Case 1")
-    box = {"id": _new_id("mod"), "name": module.label, "kind": "group", "collapsed": False, "parentLoopId": None, "loop": None, "module": module.module_id, "cases": [case]}
+    box = {"id": _new_id("mod"), "name": module.title, "kind": "group", "collapsed": False, "parentLoopId": None, "loop": None, "module": module.module_id, "cases": [case]}
     flow["groups"].insert(at + 1, box)
     for parent in parents:
-        _hang(flow, box, case, parent, module)
+        _hang(flow, box, case, parent, solves or _own_solve(module))
     return normalize_flow(flow), box, case
+
+
+def _own_solve(module: Any | None) -> str:
+    return module.solves[0] if module and len(module.solves) == 1 else ""
 
 
 def add_case(flow: Flow, box_id: str | None, *, name: str | None = None, copy_of: str | None = None, under: list[str] | str | None = None) -> tuple[Flow, dict[str, Any], dict[str, Any]]:
@@ -239,9 +216,9 @@ def add_case(flow: Flow, box_id: str | None, *, name: str | None = None, copy_of
         parents = there
     else:
         parents = _under(flow, under, _above(flow, box))
-    module = registered().get(box["module"])
+    solves = _own_solve(modules.registered().get(box["module"]))
     for parent in parents:
-        _hang(flow, box, case, parent, module)
+        _hang(flow, box, case, parent, solves)
     return normalize_flow(flow), box, case
 
 
@@ -261,7 +238,7 @@ def hang_under(flow: Flow, box_id: str | None, case_id: str, under: list[str] | 
         if parent in {i for n in placed(flow, box, case["id"]) for i in _path(flow, parent) if i == n["id"]}:
             raise FlowValidationError(f"{case['name']} cannot hang under itself.")
         if parent not in there:
-            _hang(flow, box, case, parent, registered().get(box["module"]))
+            _hang(flow, box, case, parent, _own_solve(modules.registered().get(box["module"])))
     return normalize_flow(flow)
 
 
@@ -295,12 +272,15 @@ def without(flow: Flow, gone: set[str], cases: set[str] | None = None) -> Flow:
 # ── what a case holds ────────────────────────────────────────────────────────
 
 def settings_now(state: dict[str, str] | None, labels: list[str]) -> dict[str, Any]:
-    """Every run setting, as a saved app state holds it."""
-    return run_settings.read(state, labels)
+    """Every setting, as a saved app state holds it."""
+    return modules.read_settings(state, labels)
 
 
-def put_settings(state: dict[str, str] | None, steps: list[tuple[dict[str, Any], list[str]]], model: dict[str, Any], *, who: str) -> dict[str, str]:
-    """The settings of the project with those of a case written into them, in memory.
+def put_settings(state: dict[str, str] | None, steps: list[tuple[dict[str, Any], list[str]]], model: dict[str, Any], *, who: str, check: str = "none") -> dict[str, str]:
+    """The settings of the project with those of a case written into them, in memory. What a case holds may be unfinished: a run says what is missing.
+
+    Args:
+        check: ``values`` refuses a name or a value that a setting does not take, for an edit that an agent or the compare table states.
 
     Raises:
         FlowValidationError: a value that the setting does not take.
@@ -308,7 +288,7 @@ def put_settings(state: dict[str, str] | None, steps: list[tuple[dict[str, Any],
     out = dict(state or {})
     for values, reset in steps:
         try:
-            out = run_settings.apply(out, values, labels=timeseries.snapshot_labels(model), step_hours=timeseries.step_hours_of(model), reset=reset)
+            out = modules.write_settings(out, values, reset, labels=timeseries.snapshot_labels(model), step_hours=timeseries.step_hours_of(model), check=check)
         except HTTPException as exc:
             raise FlowValidationError(f"{who}: {exc.detail}") from exc
     return out
@@ -330,37 +310,47 @@ def folded(session_id: str, flow: Flow, box: dict[str, Any], case: dict[str, Any
            keys: list[str] | None = None) -> Flow:
     """The Flow with what was edited in a case: ``start`` is the case on the project and ``end`` the same after the edit, each ``(model, app state)``.
 
-    ``keys``: the settings that were edited; without them those of the module. Others can move with them and are no edit.
+    ``keys``: the settings that were edited, where the edit named them: others can move with them and are no edit. Without them every setting that differs, whichever
+    function it is of.
     """
-    module = registered().get(box["module"])
+    module = modules.registered().get(box["module"])
     project, state = _project(session_id)
     labels = timeseries.snapshot_labels(project)
     kept = [s for s in case_of.setting_steps({**case, "settings": {}})]
     base = settings_now(put_settings(state, kept, project, who=case["name"]), labels)
-    keys = list(module.settings if module else ()) if keys is None else keys
-    before, after = ({k: v for k, v in settings_now(s[1], labels).items() if k in keys} for s in (start, end))
+    before, after = ({k: v for k, v in settings_now(s[1], labels).items() if (keys is None or k in keys) and k not in modules.NOT_IN_A_CASE} for s in (start, end))
     settings = case_of.fold_settings(case, base, before, after)
     return _replaced(flow, box, {**case, "changes": case_of.fold(module, case, project, start[0], end[0]), "settings": settings})
 
 
 def change_case(
     session_id: str, flow: Flow, box_id: str | None, case_id: str, *, name: str | None = None, changes: list[dict[str, Any]] | None = None,
-    settings: dict[str, Any] | None = None, reset: list[str] | None = None, take_back: list[dict[str, Any]] | str | None = None, keep: bool | None = None,
+    settings: dict[str, Any] | None = None, reset: list[str] | None = None, take_back: list[dict[str, Any] | str] | str | None = None, keep: bool | None = None,
+    values: dict[str, Any] | None = None,
 ) -> tuple[Flow, str, str]:
     """``(Flow, module box, case)`` after a change of what the case holds. What is stated is done in this order: name, take back, keep or release, changes, settings.
+
+    ``values``: ``{address: value}`` (:mod:`.addresses`), the same as changes and settings; an entry of ``take_back`` may be an address too.
 
     Raises:
         FlowValidationError: a part that cannot be done, and then none of it is.
     """
     box = module_box(flow, box_id)
     case = copy.deepcopy(case_in(box, case_id))
-    module = registered().get(box["module"])
+    if values:
+        found, set_, blank_, named = addresses.edits_of(values)
+        if named and named not in (case["id"], case["name"]):
+            raise FlowValidationError(f"These addresses are of the case {named!r}, and the one to change is {case['name']!r}.")
+        changes, settings, reset = [*(changes or []), *found], {**(settings or {}), **set_}, [*(reset or []), *blank_]
+    if isinstance(take_back, list):
+        take_back = [addresses.ref_of(ref) if isinstance(ref, str) else ref for ref in take_back]
+    module = modules.registered().get(box["module"])
     if name is not None:
         if not name.strip() or any(c["name"] == name.strip() and c["id"] != case["id"] for c in box["cases"]):
             raise FlowValidationError(f"{box['name']} has a case {name!r} already. Give another name." if name.strip() else "Give the case a name.")
         case["name"] = name.strip()
     if take_back:
-        case = case_of.taken_back(module, case, take_back)
+        case = case_of.taken_back(case, take_back)
     if keep is None and not changes and not settings and not reset:
         return _replaced(flow, box, case), box["id"], case["id"]
     project, state = _project(session_id)
@@ -372,53 +362,57 @@ def change_case(
     flow = _replaced(flow, box, case)
     if not changes and not settings and not reset:
         return flow, box["id"], case["id"]
-    if said := [k for k in [*(settings or {}), *(reset or [])] if k in NOT_IN_A_CASE]:
+    if said := [k for k in [*(settings or {}), *(reset or [])] if k in modules.NOT_IN_A_CASE]:
         raise FlowValidationError(f"{', '.join(said)}: a project has one currency, so a case has none of its own.")
+    modules.named(box["module"], state)
+    modules.refuse_hidden({str(c.get("sheet")) for c in changes or []}, {*(settings or {}), *(reset or [])}, state)
+    if unknown := sorted({*(settings or {}), *(reset or [])} - modules.known_settings()):
+        raise FlowValidationError(f"The project keeps no setting {', '.join(unknown)}. An option that only a single run has is stated in the solve box (options).")
     start = case_of.on(module, project, case).model
-    end = case_of.edited(module, start, changes or [])
-    _check(module, project, start, end, changes or [])
+    _check(project, start, changes or [])
+    end = case_of.edited(start, changes or [])
     before = put_settings(state, case_of.setting_steps(case), project, who=case["name"])
-    after = put_settings(before, [(settings or {}, reset or [])], project, who=case["name"])
+    after = put_settings(before, [(settings or {}, reset or [])], project, who=case["name"], check="values")
     return folded(session_id, flow, box, case, (start, before), (end, after), [*(settings or {}), *(reset or [])]), box["id"], case["id"]
 
 
-def _check(module: Any | None, project: dict[str, Any], start: dict[str, Any], end: dict[str, Any], changes: list[dict[str, Any]]) -> None:
-    """Refuse a sheet and a column that nothing reads, and what the module calls wrong."""
+def _check(project: dict[str, Any], start: dict[str, Any], changes: list[dict[str, Any]]) -> None:
+    """Refuse a sheet and a column that nothing reads. What is wrong or missing in a value is said by the dry run and the run."""
     from .checks import component_sheets, refuse_column
 
-    own = module.sheets if module else ()
+    known = module_register.load()["sheets"]
     for change in changes:
-        sheet = change["sheet"]
-        if sheet not in project and sheet not in own and sheet not in component_sheets() and not case_of.is_series(sheet):
-            raise FlowValidationError(f"The project has no sheet {sheet!r}, and no component of PyPSA is called so. Check the name.")
-        if sheet in own or sheet.startswith("RAGNAROK_") or not isinstance(change.get("values"), dict):
+        sheet = str(change.get("sheet") or "")
+        if sheet and sheet not in project and sheet not in known and sheet not in component_sheets() and not case_of.is_series(sheet):
+            raise FlowValidationError(f"The project has no sheet {sheet!r}, and no function of Ragnarok has one of that name. Check the name.")
+        if sheet.startswith("RAGNAROK_") or case_of.is_series(sheet) or not isinstance(change.get("values"), dict):
             continue
         for column, value in change["values"].items():
             if said := refuse_column(sheet, column, start.get(sheet) or [], value):
                 raise FlowValidationError(said)
-    if module and module.check and (wrong := module.check(start, end)):
-        raise FlowValidationError(" ".join(wrong))
 
 
 def compare(session_id: str, flow: Flow, box_id: str | None, *, everything: bool = False) -> dict[str, Any]:
-    """The project and every case of a module beside each other (:func:`.cases.compare`)."""
+    """The project and every case of a module beside each other (:func:`.cases.compare`), and the address of each value that a case states (``values``)."""
     box = module_box(flow, box_id)
     project, state = _project(session_id)
     labels = timeseries.snapshot_labels(project)
     settings = {c["id"]: settings_now(put_settings(state, case_of.setting_steps(c), project, who=c["name"]), labels) for c in box["cases"]}
-    found = case_of.compare(registered().get(box["module"]), project, settings_now(state, labels), box["cases"], settings, everything=everything)
-    return {"groupId": box["id"], "module": box["module"], "name": box["name"], **found}
+    found = case_of.compare(modules.registered().get(box["module"]), project, settings_now(state, labels), box["cases"], settings, everything=everything)
+    values = [{"address": str(at.in_case(c["name"])), "case": c["name"]} for c in box["cases"] for at in addresses.of_case(c)]
+    return {"groupId": box["id"], "module": box["module"], "name": box["name"], "values": values, **found}
 
 
 def states(session_id: str, flow: Flow) -> list[dict[str, Any]]:
     """For each place a case hangs that has something to report: its ``problems`` (they keep a run from starting) and ``notes``, with the cases above it in place."""
     nodes = [n for n in flow["nodes"] if n["kind"] == "case"]
-    if not any(c["changes"] or c["kept"] for g in flow["groups"] if g.get("module") for c in g["cases"]):
-        return _gone_modules(flow, nodes)
+    out = _gone_modules(flow, nodes)
+    if not any(c["changes"] or c["kept"] or c["settings"] for g in flow["groups"] if g.get("module") for c in g["cases"]):
+        return out
     project = model_store.load_full_model(session_id) or {}
-    known, out = registered(), _gone_modules(flow, nodes)
+    known = modules.registered()
     for node in nodes:
-        model = project
+        model, above = project, []
         for i in _path(flow, node["id"]):
             step = node_of(flow, i)
             if step["kind"] != "case":
@@ -426,13 +420,27 @@ def states(session_id: str, flow: Flow) -> list[dict[str, Any]]:
             box, case = case_of_node(flow, step)
             done = case_of.on(known.get(box["module"]), model, case)
             model = done.model
-            if i == node["id"] and (done.problems or done.notes):
-                out.append({"nodeId": i, "groupId": box["id"], "caseId": case["id"], "name": case["name"], "problems": done.problems, "notes": done.notes})
+            if i != node["id"]:
+                above.append(case)
+                continue
+            notes = [*done.notes, *_over(above, case)]
+            if done.problems or notes:
+                out.append({"nodeId": i, "groupId": box["id"], "caseId": case["id"], "name": case["name"], "problems": done.problems, "notes": notes})
+    return out
+
+
+def _over(above: list[dict[str, Any]], case: dict[str, Any]) -> list[str]:
+    """What a case changes that a case above it changes too: the lower box wins."""
+    own = list(addresses.of_case(case))
+    out = []
+    for upper in above:
+        if both := [str(a) for a in own if any(addresses.over(b, a) for b in addresses.of_case(upper))]:
+            out.append(f"{case['name']} and {upper['name']} above it both change {', '.join(both)}. The value of {case['name']} is used, as it is the lower box.")
     return out
 
 
 def _gone_modules(flow: Flow, nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    out, known = [], registered()
+    out, known = [], modules.registered()
     for node in nodes:
         box, case = case_of_node(flow, node)
         if box["module"] not in known:
@@ -461,10 +469,11 @@ def apply_to_project(session_id: str, flow: Flow, box_id: str | None, case_id: s
     project, state = _project(session_id)
     if not project:
         raise FlowValidationError("No model is loaded in this session.")
-    done = case_of.on(registered().get(box["module"]), project, case)
+    modules.named(box["module"], state)
+    done = case_of.on(modules.registered().get(box["module"]), project, case)
     if done.problems:
         raise FlowValidationError(f"{case['name']} was not applied. " + " ".join(p["text"] for p in done.problems))
-    sheets = {s: rows for s, rows in done.model.items() if rows is not project.get(s) and case_of.diff(registered().get(box["module"]), project, done.model, [s])}
+    sheets = {s: rows for s, rows in done.model.items() if rows is not project.get(s) and case_of.diff(project, done.model, [s])}
     steps = case_of.setting_steps(case)
     after = put_settings(state, steps, project, who=case["name"])
     keys = [k for k in state.keys() | after.keys() if state.get(k) != after.get(k)]

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from backend.app.hook_registry.table import use
 
+Inputs = use("hook_registry.Inputs")
 mh = use("hook_registry.module_hooks")
 
 MODULE = "flow"
@@ -39,3 +40,6 @@ mh.register("run_choice", "flow", lambda: [
                      "scenario": "A scenario holds the settings of one run, and a Flow has several.",
                  }),
 ], module=MODULE, order=90)
+mh.register("inputs", "flow", lambda: [
+    Inputs("Flow", sheets={"RAGNAROK_Assumptions": ("key",)}),
+], module=MODULE)

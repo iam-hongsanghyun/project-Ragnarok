@@ -4,7 +4,7 @@ import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import type { FunctionMenu } from 'app/shell/tabs/types';
 import { addCase, addModule, applyCase, changeCase, fetchFlowModules, type ChangedFlow, type Under } from '../api/flowApi';
 import { boxesAbove, caseOf, moduleBox, mustChoose, placesOf, runsOfCases, savedFromWindow, withoutBranches } from '../logic/cases';
-import type { FlowDefinition, FlowGroup, FlowModule, FlowNode, FlowPlan } from '../logic/types';
+import type { FlowDefinition, FlowGroup, FlowModule, FlowNode, FlowPlan, SolveChoice } from '../logic/types';
 import { CaseWindow } from './CaseWindow';
 import { CaseResults, MODULE_DRAG, UnderDialog } from './FlowDialogs';
 
@@ -25,6 +25,7 @@ type Window = { flow: FlowDefinition; groupId: string; caseId: string; view: 'in
 
 export function useFlowCases({ flow, plan, menus, sections, commit, say, show }: Options) {
   const [modules, setModules] = useState<FlowModule[]>([]);
+  const [solveChoices, setSolveChoices] = useState<SolveChoice[]>([]);
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [open, setOpen] = useState<Window | null>(null);
@@ -34,7 +35,7 @@ export function useFlowCases({ flow, plan, menus, sections, commit, say, show }:
 
   useEffect(() => {
     let live = true;
-    fetchFlowModules().then((found) => { if (live) setModules(found); }).catch((e) => { if (live) say(`The modules could not be read: ${e instanceof Error ? e.message : String(e)}`); });
+    fetchFlowModules().then((found) => { if (live) { setModules(found.modules ?? []); setSolveChoices(found.solveChoices ?? []); } }).catch((e) => { if (live) say(`The modules could not be read: ${e instanceof Error ? e.message : String(e)}`); });
     return () => { live = false; };
   }, [say]);
 
@@ -52,7 +53,7 @@ export function useFlowCases({ flow, plan, menus, sections, commit, say, show }:
     say(done(answer));
   }), [commit, job, say, show]);
 
-  const menuOf = (group?: FlowGroup) => menus.find((m) => m.flow?.module === group?.module);
+  const menuOf = (group?: FlowGroup) => menus.find((m) => m.id === group?.module);
   const labelOf = (id: string) => modules.find((m) => m.id === id)?.label ?? id;
 
   const placeModule = (id: string, under?: Under) => change((f) => addModule(f, id, under), () => `${labelOf(id)} was added with a case that follows the project. Open the case to change it.`);
@@ -126,5 +127,5 @@ export function useFlowCases({ flow, plan, menus, sections, commit, say, show }:
       if (under) void placeModule(id, under); else hangModule(id);
     },
   });
-  return { modules, busy, windows, dropOn, hangModule, newCase, copyCase, hangUnder, keep, apply, remove, openCase, openResults: setResults };
+  return { modules, solveChoices, busy, windows, dropOn, hangModule, newCase, copyCase, hangUnder, keep, apply, remove, openCase, openResults: setResults };
 }

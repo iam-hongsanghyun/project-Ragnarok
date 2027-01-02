@@ -110,12 +110,13 @@ def model_to_export(model: dict[str, list[dict[str, Any]]]) -> dict[str, list[di
     return model
 
 
-def resolve_payload_model(payload: RunPayload) -> RunPayload:
-    """Public entry point for cross-unit callers (e.g. ``run/flow``) to materialise a RunPayload."""
-    return _resolve_payload_model(payload)
+def resolve_payload_model(payload: RunPayload, state: dict[str, str] | None = None) -> RunPayload:
+    """Public entry point for cross-unit callers (e.g. ``run/flow``) to materialise a RunPayload. ``state``: the settings of the project as a case has them, in place of
+    those that are stored."""
+    return _resolve_payload_model(payload, state)
 
 
-def _resolve_payload_model(payload: RunPayload) -> RunPayload:
+def _resolve_payload_model(payload: RunPayload, in_case: dict[str, str] | None = None) -> RunPayload:
     """Materialise the model a run will solve.
 
     A thin client submits only ``{sessionId, scenario, options}`` — the working
@@ -127,7 +128,7 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
     if payload.model is not None:
         model = payload.model
         if payload.sessionId:  # the settings are those of the project, whatever the request says they are
-            state = model_store.get_app_state(payload.sessionId)
+            state = model_store.get_app_state(payload.sessionId) if in_case is None else in_case
             model = {**{k: v for k, v in model.items() if k != app_state.SHEET}, **({app_state.SHEET: app_state.to_rows(state)} if state else {})}
     elif payload.sessionId:
         model = model_store.load_full_model(payload.sessionId)

@@ -31,8 +31,6 @@ export const isView = (item: MenuItem): item is ViewItem => 'tab' in item;
 
 /** What the window of a case shows of a module (`run/flow/cases`). Its pages read and write through `usePlace` (`app/place/place.ts`). */
 export interface FlowPages {
-  /** The module in the list of the server (hook kind `flow_module`). */
-  module: string;
   /** The pages of the function that edit inputs, in their order; the others are not shown in a case. */
   items: readonly string[];
   /** Names of its sheets for *Compare*; another sheet is called as it is. */

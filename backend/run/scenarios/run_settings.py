@@ -283,6 +283,16 @@ def coerce(key: str, value: Any) -> Any:
     return str(value).strip()
 
 
+def _as_entered(key: str, value: Any) -> Any:
+    """The value in the type of the setting, and what does not fit it as it is: a run says what is wrong with it."""
+    try:
+        return coerce(key, value)
+    except HTTPException:
+        if by_key().get(key) is None:
+            raise
+        return value
+
+
 #: Number settings that may be below 0: a price paid for emitting, a rate that values the future above the present.
 _MAY_BE_NEGATIVE = frozenset({"carbonPrice", "discountRate"})
 
@@ -402,17 +412,20 @@ def apply(
     filename: str | None = None,
     model: dict[str, Any] | None = None,
     reset: list[str] | None = None,
+    check: str = "run",
 ) -> dict[str, str]:
     """``state`` with ``values`` written into it (a ``None`` value leaves that setting as it is). Validates first.
 
     ``reset`` names settings to put back to blank or their default; a value stated for the same setting wins.
     ``model`` (:func:`.run_modes.session_model`) lets a run mode, or rolling horizon, be checked against it as a run does;
     without it (a workbook being opened) only what the settings alone show is refused, and an engine that is gone is kept as
-    the workbook names it: the project opens, and a run of it is refused."""
+    the workbook names it: the project opens, and a run of it is refused.
+    ``check``: ``run`` = also refuse what a run would; ``values`` = only names and values that the setting does not take, so a setting may be unfinished;
+    ``none`` = keep everything as it was entered on a page."""
     is_removed = use("engines.is_removed")
 
     opened_as_is = {"backend"} if model is None and is_removed(values.get("backend")) else set()
-    clean = {k: str(v).strip().lower() if k in opened_as_is else coerce(k, v) for k, v in values.items()}
+    clean = {k: str(v).strip().lower() if k in opened_as_is else _as_entered(k, v) if check == "none" else coerce(k, v) for k, v in values.items()}
     stated = {k for k, v in clean.items() if v is not None}
     defaults, blanks = _reset([n for n in reset or [] if n not in stated], labels or [])
     clean = {**clean, **defaults}
@@ -493,7 +506,7 @@ def apply(
             else:
                 rolling[hours] = float(rolling[hours])
                 rolling[count] = math.ceil(rolling[hours] / step)
-        if "horizonHours" in rolling and "overlapHours" in rolling and rolling["overlapHours"] >= rolling["horizonHours"]:
+        if "horizonHours" in rolling and "overlapHours" in rolling and rolling["overlapHours"] >= rolling["horizonHours"] and check == "run":
             raise HTTPException(status_code=400, detail="Run setting rollingOverlapHours must be shorter than rollingWindowHours.")
         rolling.setdefault("enabled", False)
         rolling = presets.normalize_rolling_config(rolling)
@@ -523,7 +536,7 @@ def apply(
         out[SETTINGS_KEY] = json.dumps(settings)
     if model is not None and rolling.get("enabled") and any(k.startswith("rolling") and v is not None for k, v in clean.items()):
         modes["rollingConfig"] = rolling
-    if modes:
+    if modes and check == "run":
         run_modes.check(modes, *payload_defaults(out), model)
     return out
 

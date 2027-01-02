@@ -182,6 +182,16 @@ def address_of(sheet: str, row: Mapping[str, Any], column: str, *, case: str = "
     return Address(sheet, tuple(cell_text(row.get(name)) for name in _sheet(load(), sheet)["key"]), column, case)
 
 
+@lru_cache(maxsize=1)
+def _keys(written: int) -> dict[str, tuple[str, ...]]:
+    return {name: tuple(sheet["key"]) for name, sheet in _read(written)["sheets"].items() if not sheet.get("series")}
+
+
+def key_of(sheet: str) -> tuple[str, ...] | None:
+    """The columns that name a row of a sheet; empty for one that is addressed whole, ``None`` for a series and for a sheet that is not in the register."""
+    return _keys(PATH.stat().st_mtime_ns).get(sheet)
+
+
 def row_at(address: Address, rows: Iterable[Mapping[str, Any]]) -> int | None:
     """The position of the row that an address names, in the rows of its sheet; ``None`` when it is not there.
 

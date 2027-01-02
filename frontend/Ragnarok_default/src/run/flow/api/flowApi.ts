@@ -2,7 +2,7 @@
 import { API_BASE } from 'app/constants';
 import type { GridRow } from 'app/types';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
-import type { AssumptionRow, FlowAssumptionsSummary, FlowDefinition, FlowLoopState, FlowModule, FlowPackage, FlowPlan, FlowWaiting } from '../logic/types';
+import type { AssumptionRow, FlowAssumptionsSummary, FlowDefinition, FlowLoopState, FlowModule, SolveChoice, FlowPackage, FlowPlan, FlowWaiting } from '../logic/types';
 
 export const ASSUMPTIONS_SHEET = 'RAGNAROK_Assumptions';
 
@@ -174,8 +174,9 @@ export type Under = string[] | 'all' | undefined;
 export interface CaseRef { sheet?: string; row?: Record<string, unknown>; column?: string; series?: string; setting?: string; field?: string }
 export interface CaseChange { sheet: string; row?: Record<string, unknown>; series?: string; values?: Record<string, unknown> | number[]; remove?: boolean }
 
-export const fetchFlowModules = async (): Promise<FlowModule[]> =>
-  (await jsonOrThrow<{ modules?: FlowModule[] }>(await fetch(`${API_BASE}/api/flow/modules?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`))).modules ?? [];
+export interface FlowModules { modules: FlowModule[]; solveChoices: SolveChoice[] }
+export const fetchFlowModules = async (): Promise<FlowModules> =>
+  jsonOrThrow<FlowModules>(await fetch(`${API_BASE}/api/flow/modules?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`));
 export const addModule = (flow: FlowDefinition, module: string, under?: Under) => post<ChangedFlow>('modules', { flow, module, under });
 export const addCase = (flow: FlowDefinition, groupId: string, opts: { copyOf?: string; under?: Under } = {}) => post<ChangedFlow>('cases/add', { flow, groupId, ...opts });
 export const changeCase = (flow: FlowDefinition, groupId: string, caseId: string, change: {

@@ -20,8 +20,8 @@ from backend.run.scenarios import run_settings
 
 SCREEN = REPO_ROOT / "frontend" / "Ragnarok_default" / "src"
 needs_frontend = pytest.mark.skipif(not SCREEN.is_dir(), reason="the sources of the screen are not in this installation")
-#: Written by the Flow, which another change gives its statement.
-NOT_STATED = {"RAGNAROK_Assumptions"}
+#: What no function states yet.
+NOT_STATED: set[str] = set()
 
 
 @pytest.fixture(scope="module")

@@ -21,7 +21,6 @@ export const menu: FunctionMenu = {
   hint: 'What one buyer should sign: its site, own equipment, offers, tariff, renewable target, programs, bill and risk',
   icon: lineIcon(<path d="M4 8h12l-1 8.5H5ZM7.5 8V5.5a2.5 2.5 0 0 1 5 0V8M8 12h4" />),
   flow: {
-    module: 'procurement',
     items: ['procurementSite', 'procurementEquipment', 'procurementOffers', 'procurementTariffs', 'procurementTarget', 'procurementPrograms', 'procurementRisk'],
     sheets: {
       [SHEETS.sites]: 'Sites', [SHEETS.offers]: 'Offers', [SHEETS.tariffs]: 'Tariffs', [SHEETS.targets]: 'Targets', [SHEETS.programs]: 'Programs', [SHEETS.risk]: 'Risk', [SHEETS.scenarios]: 'Scenarios of risk',

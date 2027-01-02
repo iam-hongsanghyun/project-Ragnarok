@@ -11,13 +11,13 @@ from fastapi import APIRouter, Query
 
 from backend.app.hook_registry.table import use
 
-from . import boxes, engine, place, schema, store
+from . import boxes, engine, modules, place, schema, store
 from .bodies import Body, said
 
 model_store = use("session.model_store")
 
 router = APIRouter()
-Refs = list[dict[str, Any]] | Literal["all"]
+Refs = list[dict[str, Any] | str] | Literal["all"]
 
 
 class DraftBody(Body):
@@ -29,6 +29,7 @@ class AddModuleBody(DraftBody):
     module: str
     under: list[str] | Literal["all"] | None = None
     name: str | None = None
+    solves: str | None = None
 
 
 class CaseBody(DraftBody):
@@ -51,6 +52,7 @@ class ChangeCaseBody(OneCaseBody):
     takeBack: Refs | None = None
     keep: bool | None = None
     changes: list[dict[str, Any]] | None = None
+    values: dict[str, Any] | None = None
     settings: dict[str, Any] | None = None
     reset: list[str] | None = None
 
@@ -81,16 +83,19 @@ def _answer(body: DraftBody, flow: dict[str, Any], **more: Any) -> dict[str, Any
 
 @router.get("/modules")
 def get_modules(session_id: str = Query("default")) -> dict[str, Any]:
-    """The modules whose inputs a Flow can hold cases of, without the experimental ones while their switch is off."""
-    return {"modules": boxes.listing(model_store.get_app_state(session_id))}
+    """Every function that takes something in, from the register of the modules, and what a solve box can solve. Without the experimental ones while their switch is off."""
+    state = model_store.get_app_state(session_id)
+    return {"modules": boxes.listing(state), "solveChoices": modules.solve_choices(state)}
 
 
 @router.post("/modules")
 @said()
 def add_module(body: AddModuleBody) -> dict[str, Any]:
-    """Put a module into the Flow as a box with one case that follows the project, and what is solved below it."""
-    module = boxes.module_named(body.module, model_store.get_app_state(body.sessionId))
-    flow, box, case = boxes.add_module(_flow(body), module, under=body.under, name=body.name)
+    """Put a module into the Flow as a box with one case that follows the project, and a solve box below it (``solves``: what it solves)."""
+    state = model_store.get_app_state(body.sessionId)
+    module = modules.named(body.module, state)
+    solves = modules.solve_named(body.solves, state) if body.solves else None
+    flow, box, case = boxes.add_module(_flow(body), module, under=body.under, name=body.name, solves=solves)
     return _answer(body, flow, groupId=box["id"], caseId=case["id"])
 
 
@@ -106,7 +111,7 @@ def add_case(body: AddCaseBody) -> dict[str, Any]:
 @said()
 def change_case(body: ChangeCaseBody) -> dict[str, Any]:
     """Change what a case holds, take differences back, keep the values of now or release them, or hang it under more boxes."""
-    flow, box, case = boxes.change_case(body.sessionId, _flow(body), body.groupId, body.caseId, name=body.name, changes=body.changes, settings=body.settings,
+    flow, box, case = boxes.change_case(body.sessionId, _flow(body), body.groupId, body.caseId, name=body.name, changes=body.changes, values=body.values, settings=body.settings,
                                         reset=body.reset, take_back=body.takeBack, keep=body.keep)
     if body.under:
         flow = boxes.hang_under(flow, box, case, body.under)

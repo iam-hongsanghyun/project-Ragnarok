@@ -7,17 +7,33 @@ import type { FlowModule, FlowNode } from '../logic/types';
 /** What a dragged module is called in the clipboard of the drag. */
 export const MODULE_DRAG = 'application/x-ragnarok-module';
 
+/** The modules under the group and the part of the menus that they stand in, in the order of the menus. */
+export function byPlace(modules: FlowModule[]): { place: string; modules: FlowModule[] }[] {
+  const out: { place: string; modules: FlowModule[] }[] = [];
+  for (const m of modules) {
+    const place = m.place.slice(0, -1).join(' > ') || m.label;
+    const found = out.find((g) => g.place === place);
+    if (found) found.modules.push(m); else out.push({ place, modules: [m] });
+  }
+  return out;
+}
+
 export function ModuleList({ modules, busy, onAdd }: { modules: FlowModule[]; busy: boolean; onAdd: (id: string) => void }) {
   if (modules.length === 0) return null;
   return (
     <section className="flow-modules" aria-label="Modules">
       <span className="flow-pane-title">Modules</span>
       <p className="sg-setting-hint">Drag one onto the Flow, or press Add. It gets a case that follows the project.</p>
-      {modules.map((m) => (
-        <div key={m.id} className="flow-module" draggable data-flow-module={m.id} onDragStart={(e) => { e.dataTransfer.setData(MODULE_DRAG, m.id); e.dataTransfer.effectAllowed = 'copy'; }}>
-          <span>{m.label}</span>
-          {m.experimental && <span className="experimental-badge">Experimental</span>}
-          <button type="button" className="flow-tiny-btn" aria-label={`Add ${m.label}`} disabled={busy} onClick={() => onAdd(m.id)}>Add</button>
+      {byPlace(modules).map((g) => (
+        <div key={g.place} role="group" aria-label={g.place}>
+          <span className="sg-setting-hint">{g.place}</span>
+          {g.modules.map((m) => (
+            <div key={m.id} className="flow-module" draggable data-flow-module={m.id} onDragStart={(e) => { e.dataTransfer.setData(MODULE_DRAG, m.id); e.dataTransfer.effectAllowed = 'copy'; }}>
+              <span>{m.label}</span>
+              {m.experimental && <span className="experimental-badge">Experimental</span>}
+              <button type="button" className="flow-tiny-btn" aria-label={`Add ${m.place.join(' > ')}`} disabled={busy} onClick={() => onAdd(m.id)}>Add</button>
+            </div>
+          ))}
         </div>
       ))}
     </section>

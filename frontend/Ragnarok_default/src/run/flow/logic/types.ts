@@ -46,12 +46,17 @@ export interface FlowCaseState {
 
 /** A module that a Flow can hold cases of (`GET /api/flow/modules`). */
 export interface FlowModule {
+  /** The function: its id in the menus. */
   id: string;
   label: string;
+  /** Group, part and name in the menus. */
+  place: string[];
   experimental: boolean;
-  solves: string | null;
-  solvesLabel: string | null;
+  /** What a new solve box below it solves. */
+  solves: string;
 }
+/** What a solve box can solve, as in the Run box. */
+export interface SolveChoice { id: string; label: string; hint: string }
 
 export interface FlowGroup {
   id: string;

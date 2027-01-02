@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
-from . import chains
+from . import chains, config_store
 from .plant_type import P2X
 
 Inputs = use("hook_registry.Inputs")
@@ -50,8 +50,6 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
 
 def _session_rfnbo(data: dict[str, Any]) -> dict[str, Any]:
     """The RFNBO matching settings chosen in the P2X tab ride with a run that sets none itself."""
-    from . import config_store
-
     data["options"] = config_store.apply_session_rfnbo(data.get("sessionId"), data.get("options"))
     return data
 
@@ -62,7 +60,7 @@ mh.register("submit", "p2x-session-rfnbo", _session_rfnbo, module=MODULE, order=
 
 types.register(P2X)
 mh.register("inputs", "p2x", lambda: [
-    Inputs("demand/p2x/composites", sheets={chains.REGISTRY_SHEET: ("name",)}, settings=("rfnboConfig",)),
+    Inputs("demand/p2x/composites", sheets={chains.REGISTRY_SHEET: ("name",)}, settings=("rfnboConfig",), kept_at={"rfnboConfig": config_store.APP_STATE_KEY}),
 ], module=MODULE)
 
 

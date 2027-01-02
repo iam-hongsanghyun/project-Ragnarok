@@ -16,7 +16,7 @@ const held = (id: string, name: string, price?: number): FlowCase => ({ id, name
 const group = (id: string, more = {}) => ({ id, name: id, kind: 'group' as const, collapsed: false, parentLoopId: null, loop: null, ...more });
 const flowOf = (cases: FlowCase[]): FlowDefinition => ({
   version: 1, id: 'f', name: 'F', description: '',
-  groups: [group('base'), group('mod', { name: 'Procurement', module: 'procurement', cases }), group('solve')],
+  groups: [group('base'), group('mod', { name: 'Procurement', module: 'market/procurement', cases }), group('solve')],
   nodes: [node('b', 'base', 'base', null), ...cases.flatMap((c) => [node(`n-${c.id}`, 'case', 'mod', 'b', { caseId: c.id }, c.name), node(`s-${c.id}`, 'solve', 'solve', `n-${c.id}`, { solves: 'procurement' })])],
 });
 const PLAN = { flowId: 'f', flowName: 'F', totalSteps: 1, cachedCount: 0, staleCount: 1, variables: {}, steps: [], solves: { total: 2, toRun: 2 }, cases: [] };
@@ -60,22 +60,22 @@ describe('the Flow with cases', () => {
 
 describe('the module list', () => {
   const answer = (url: string) => ({
-    json: url.includes('/flow/modules?') ? { modules: [{ id: 'procurement', label: 'Procurement', experimental: false, solves: 'procurement', solvesLabel: 'Procurement' }] }
+    json: url.includes('/flow/modules?') ? { modules: [{ id: 'market/procurement', label: 'Procurement', place: ['Market', 'Procurement'], experimental: false, solves: 'procurement' }], solveChoices: [] }
       : url.endsWith('/flow/modules') ? { flow: flowOf([held('a', 'Case 1')]), plan: PLAN } : { saved: true, flow: flowOf([]), plan: PLAN, assumptions: [] },
   });
   it('adds a module with the button, and where one is dropped', async () => {
     const calls = stubFetch(answer);
     m = await mount(<FlowView />);
+    await waitFor(() => m!.container.querySelector('[data-flow-module="market/procurement"] button'));
+    await click(m.container.querySelector('[data-flow-module="market/procurement"] button'));
     await settle();
-    await click(m.container.querySelector('[aria-label="Add Procurement"]'));
-    await settle();
-    expect(calls.filter((c) => c.url.endsWith('/flow/modules')).map((c) => [c.body.module, c.body.under])).toEqual([['procurement', undefined]]);
+    expect(calls.filter((c) => c.url.endsWith('/flow/modules')).map((c) => [c.body.module, c.body.under])).toEqual([['market/procurement', undefined]]);
     expect(m.container.querySelector('[data-flow-group="mod"]')).not.toBeNull();
     await click(m.container.querySelector('[data-flow-group="mod"]'));
     const box = m.container.querySelector('[data-flow-node="n-a"]')!;
     expect(box.textContent).toContain('As the project');
     const drop = new Event('drop', { bubbles: true, cancelable: true });
-    Object.defineProperty(drop, 'dataTransfer', { value: { types: ['application/x-ragnarok-module'], getData: () => 'procurement' } });
+    Object.defineProperty(drop, 'dataTransfer', { value: { types: ['application/x-ragnarok-module'], getData: () => 'market/procurement' } });
     await act(async () => { box.dispatchEvent(drop); });
     await settle();
     expect(calls.filter((c) => c.url.endsWith('/flow/modules')).slice(-1)[0].body.under).toEqual(['n-a']);
