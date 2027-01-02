@@ -1,6 +1,6 @@
 # Plan: the structure of the program
 
-Agreed with the owner in talk, 2027-01-02. Status: **a plan. No code has been changed for it.** It replaces the earlier rule of that day (one `interface.py` per module and a register), which was wrong: modules do not call each other. Points marked *(proposed)* are not decided.
+Agreed with the owner in talk, 2027-01-02. Status: **a plan. No code has been changed for it.** It replaces the earlier rule of that day (one `interface.py` per module and a register), which was wrong: modules do not call each other. Points marked are not decided.
 
 ## 1. The idea
 
@@ -97,12 +97,12 @@ project (one file)
 - Scenarios and cases are stored and applied by the same code. A scenario covers the whole project and is run from Run. A case covers one box and belongs to its Flow.
 - Between the two only on the user's word: a scenario copied into a Flow becomes cases; a path through a Flow can be saved as a scenario.
 - Base and scenario both changed the same value: the scenario's holds. The base lost a row that a scenario changes: Build says so.
-- An operation that rebuilds the model as a whole (clustering buses) makes a new project *(proposed)*.
+- An operation that rebuilds the model as a whole (clustering buses) makes a new project.
 - **Results never overwrite inputs.** An input states its source: typed, or the result of a module.
 
 ## 6. Build and Run
 
-- **Build** (a button, at any time): applies the log in the order of the stages below, puts the conditions in and assembles the problem up to just before the solve. It names the entry that is wrong: "change 17: there is no generator Gas 1". It works sheet by sheet, so base and built model are never both in memory. It takes the place of the dry run *(proposed)*.
+- **Build** (a button, at any time): applies the log in the order of the list below, puts the conditions in and assembles the problem up to just before the solve. It names the entry that is wrong: "change 17: there is no generator Gas 1". It works sheet by sheet, so base and built model are never both in memory. It takes the place of the dry run.
 - **Run**: one choice. Builds first when the log has changed since. What it needs of other modules follows from *reads* and *writes*; a step whose inputs have not changed is not solved again. The order is shown before the start.
 - **One module alone**: a button on its page.
 - **Flow**: the user's own order, cases and loops. Two modules that need each other's result have no first one; Run says so, and the loop is made in Flow.
@@ -110,22 +110,22 @@ project (one file)
 - A run keeps the inputs it started with. A result whose inputs have changed since is marked as such.
 - Build cannot find what only a solve shows: no solution, a wrong figure, a later year of the actor market. What needs a result that is not there yet is checked by name, unit and time step, and reported as not checked further.
 
-### The order of Build
+### The order of the steps
 
-The time of an entry says when it was made, not when it is applied. Stating the market first and a plant afterwards gives the same model as the other way round. Build goes by stage *(the stages are proposed)*:
+One rule: **a project has one list of steps, and a step sees only what the steps before it have made.** The solve is a step of this list like any other.
 
-1. time axis and network: snapshots, buses, lines;
-2. assets: plants, storage, demand, expansion, retirement, outages;
-3. values: fuel prices, costs, load and weather series;
-4. policy and market: carbon price, support, contracts, market rules;
-5. conditions: reserves, limits, constraints.
+```
+network > assets > values > policy and market > conditions > SOLVE > settlement > company finance
+```
 
-Then the solve, then what calculates from results.
+1. **The list at first** follows from what the modules read and write: what makes a value comes before what reads it. Where that leaves it open: time axis and network, assets, values, policy and market, conditions, solve, calculations from results.
+2. **The user can move a step**, also to the other side of the solve. A settlement price worked out before the solve is an input of it; worked out after, it follows from its prices. Same module, another place in the list. The list is saved with the project, and a scenario can have its own.
+3. **A step that reads what is not there yet is an error** that names the step and the value. Nothing is taken from an older run or filled in instead.
+4. **The time of the log is not the order.** It decides only between changes of the same value within one step: times 1.1 and then set to 50 is 50. Between two steps the later one in the list holds.
+5. **A change acts on the rows that were there when it was made.** A plant added later is not multiplied by it, unless the change says that it holds for later rows too.
+6. **Each step stands in the list once.** What has to come twice, or goes round until it settles, is a Flow. A Flow is the same kind of list, drawn by the user, with cases.
 
-- Each operation states its stage in `hooks.py`. Within a stage, what a module reads comes before it.
-- The time of the log decides only between entries of the same stage that change the same value: times 1.1 and then set to 50 is 50.
-- An entry acts on the rows it was made for. A plant that is added later is not multiplied by an earlier "all gas plants times 1.1"; whether an entry is to hold for later rows too is a choice at the entry.
-- The user can change the order, for the project or for one entry. It is saved in the project, and Build shows the order it used. An order that cannot work, such as a value for a plant before the plant is there, is an error that names both.
+Build carries out the steps up to the first solve and checks the others by name, unit and time step. Run carries out all of them. Both show the list as it was used.
 
 ## 7. Where the code is now
 
@@ -139,8 +139,8 @@ Then the solve, then what calculates from results.
 | `market/`, `component/`, `structure/`, `results/analysis`, `tools/` | `modules/<name>` |
 | seven `structure/stages/market_*` folders | one module `actor_market` |
 | `structure/horizon` | removed; `stochastic` to `engines/pypsa` |
-| outages, retirement, expansion: a folder in each part and one calculation in `app` | one module each; its pages appear under each part of the menu *(proposed)* |
-| `market/policy/carbon` (price, emissions) | `carbon_price`, `emissions` *(proposed)* |
+| outages, retirement, expansion: a folder in each part and one calculation in `app` | one module each; its pages appear under each part of the menu |
+| `market/policy/carbon` (price, emissions) | `carbon_price`, `emissions` |
 | model tables overwritten, log and first values beside them | base kept, model built from it |
 | a scenario holds its run settings whole and some model values as differences | differences only |
 | one Flow per project, among the settings | several, in a place of their own |
@@ -168,7 +168,7 @@ Every step includes the screen and MCP, and leaves the same results.
 - Names, units and time steps must be stated with care; this is where such a structure goes wrong.
 - A rolling run keeps the results of all its windows in one network until the end. It has to write each window and empty it, as the actor market does already.
 - The memory of a whole year solved at once is mostly the solver's; this structure does not reduce it (19.2 GB measured, 10.7 GB with `fixedLimitsAsBounds`).
-- Clustering and the like change everything after them: they make a new base *(proposed)*.
+- Clustering and the like change everything after them: they make a new base.
 - Scenarios and results add up, so the project needs a way to clear them.
 
 ## 10. Checked by tests
