@@ -111,7 +111,7 @@ One button beside Apply. It takes back **the last Apply, and only that one**.
 - It names what it takes back: *Revert: generators, carrier gas, times 1.5*.
 - After a Revert the button is grey until something is applied again. Going further back is done in the log.
 - To put another value in the place of one just applied: Revert, change, Apply.
-- A Revert is recorded in the log; the entry it took back stays readable there.
+- The entry it took back stays readable in the log, and becomes a side branch with the next Apply (section 6).
 
 ### Two kinds of input
 
@@ -141,6 +141,8 @@ Each entry holds:
 | values before and after | 100 to 150, 200 to 300 |
 
 - **Going back** to any earlier point is done in the log. What came after is kept as a branch, as it is today. The last Apply alone is taken back by Revert (section 5).
+- **The main branch is the one that acts now.** After a Revert, or after going back, nothing branches yet. With the next Apply the line goes on from there as the main branch, and what was taken back becomes a side branch at that point. Nothing is lost: choosing the side branch makes it the main one again, and the other goes to the side.
+- In the drawing the main branch is always the straight line at the left, and the side branches stand to its right. (Today a new branch is drawn at the side although it is the one that acts.) A run uses the main branch only.
 - A row has a number of its own that never changes, so a new name does not cut it off from its entries.
 - A series is stored as the operation, not as 8760 new values, unless the values themselves were given.
 
