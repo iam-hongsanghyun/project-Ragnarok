@@ -2,7 +2,7 @@
 
 State of the talk with the owner, 2027-01-02. **A plan: no code has been changed for it.** Sections 1 to 11 are agreed, or follow directly from what is. Sections 12 and 13 are the work itself, laid out so that it can be done in one go. Section 14 has the basic rules for what was still open, confirmed by the owner.
 
-Earlier ideas of the same day that no longer hold: an `interface.py` for each module, a register of functions, a Build button, one list of steps per project that the user reorders, and a Flow made from the log.
+Earlier ideas of the same day that no longer hold: an `interface.py` for each module, a register of what modules offer each other, a Build button, one list of steps per project that the user reorders, and a Flow made from the log.
 
 ## 1. The idea in short
 
@@ -227,6 +227,7 @@ That also settles whether a settlement price comes before or after a solve: type
 
 ```
 backend/
+  registry.py   the one door to app, calc and engines
   app/          the program and the shared code: database, log, runs, Flow, units, checks
   engines/      links to the programs that solve; those are installed outside
     pypsa/
@@ -251,7 +252,8 @@ backend/
 |---|---|---|
 | module | another module | never; through the database |
 | file of a module | file of the same module | direct import |
-| module, engine | `app/`, `calc/` | direct import |
+| module | `app/`, `calc/`, `engines/` | only by the registry: `from backend import registry` |
+| engine | `app/`, `calc/` | direct import |
 | calculation | another calculation | direct import, never in a circle |
 | calculation | module, engine, database | never; it gets values and returns values |
 | shared code | module | never by name, only through what its `hooks.py` states |
@@ -259,13 +261,34 @@ backend/
 
 `app/` holds only the program itself. `calc/` holds only **calculations that take values and return values**, divided by subject. A function that reads the tables of one module belongs to that module. Otherwise these two would only be a new place for the same tangle.
 
-**A calculation needs no register.** It is always there, it is called by the address of its folder, and the calls go one way only: module to calculation. A register was needed while modules called each other in both directions. What `calc/<name>/__init__.py` offers is what others may use; the other files of the folder are its own.
+### The registry of the core
+
+`backend/registry.py` has the core in it, and only the core: `app`, `calc` and `engines`. **Modules are never in it**, so no module can reach another one by it.
+
+```python
+from backend import registry
+
+registry.calc.project_finance.wacc(...)
+registry.app.database.read(...)
+registry.app.run.solve(...)
+```
+
+- A module imports the registry and its own files, nothing else of the program.
+- **One line for each folder, not for each function.** What a folder offers stands in its own `__init__.py`; its other files are its own. So the registry stays short, and a new function in `calc/` needs no entry.
+- They are ordinary names, not words in quotes: a wrong name is found by the editor and by the tests, and one can go from the call to the code.
+- A folder is loaded when it is used for the first time, so a long registry costs nothing at the start.
+- When a folder of the core is moved or an engine exchanged, the registry changes and no module does.
+- A module asks for a solve by `registry.app.run`; which engine does it is the choice of the run.
+- Inside the core (calculation to calculation, app to calculation) the import is direct, as the registry would otherwise load itself.
+- The screen has the same: `src/registry.ts` for its shared code.
+
+The old register was something else: 975 single functions, mostly of modules that called each other.
 
 A calculation and a module may have the same name: `calc/project_finance` is the formula, `modules/project_finance` is the function with its page, inputs, results and log.
 
 ## 10. `hooks.py`: what a module states about itself
 
-One in each module. The program finds them by going through the folders at the start, as it does today. The list of modules for the menu, Flow and MCP is made from them at that moment, so **no register is needed**. Only the web app gets a list when it is built, because a browser cannot look into folders.
+One in each module. The program finds them by going through the folders at the start, as it does today. The list of modules for the menu, Flow and MCP is made from them at that moment, so **modules stand in no list and in no registry**. Only the web app gets a list when it is built, because a browser cannot look into folders.
 
 It states:
 
@@ -516,7 +539,7 @@ Today 113 pairs of folders, 335 names. For each of them one of three: read the v
 
 **Part 2. Log and links** (at the same time)
 - 2a. Complete the log: rules and settings, clustering and the like, fuel, plants, power-to-X, siting, plans of the chain, plugins; conditions of a choice; a number for each row; every Apply on top of the one before.
-- 2b. Calculations that several modules use to `calc/`, one folder for each subject.
+- 2b. Calculations that several modules use to `calc/`, one folder for each subject; `registry.py` for the core, and modules changed to it.
 - 2c. Each `hooks.py` states reads and writes with units and time step; reading what is not stated is reported.
 - Done when: every function leaves an entry; neither `app/` nor `calc/` imports a module.
 
@@ -550,7 +573,7 @@ Today 113 pairs of folders, 335 names. For each of them one of three: read the v
 - Done when: a Flow with grid, procurement and two cases solves and the project is as it was.
 
 **Part 8. Clearing up**
-- Register, `use()`, old folders and the list of modules removed. Documents, user manual, training and tour in step with the new screen.
+- The old register (`table.py`, `use()`), old folders and the list of modules removed. Documents, user manual, training and tour in step with the new screen.
 - Once, at the very end: all tests, the browser test, and a real project opened as a copy.
 - Plans that this one replaces are closed: [plan-module-needs.md](./plan-module-needs.md), [plan-confirm.md](./plan-confirm.md), [module-register.md](./module-register.md).
 
@@ -565,7 +588,7 @@ PPA from a place found in Siting (step 7 of [plan-procurement.md](./plan-procure
 
 ### Checked by tests
 
-- no module imports another one; neither `app/` nor `calc/` imports a module; `calc/` reads no database and has no circle;
+- a module imports only the registry and its own files; the registry has no module in it, and a line for each folder of the core; neither `app/` nor `calc/` imports a module; `calc/` reads no database and has no circle;
 - each folder in `modules/` and `engines/` has a `hooks.py`, and no other code lies beside them;
 - a module reads and writes only what it states;
 - each module runs with all others removed and its inputs typed in;
