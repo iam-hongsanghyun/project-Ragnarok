@@ -22,7 +22,7 @@ from collections.abc import Callable
 from typing import Any
 
 import numpy as np
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
@@ -102,3 +102,13 @@ mh.register("inputs", "siting", lambda: [
     }),
     Inputs("forge:renewable", shared_series=("generators-p_max_pu",)),
 ], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+    from .screening import routes as screening
+
+    return [routes.router, screening.router]
+
+
+mh.register("routes", "siting", _routes, module=MODULE)

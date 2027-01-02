@@ -9,6 +9,7 @@ from . import presets, run_settings
 from .overrides import apply_model_overrides, override_problems
 from .run_setting import SETTINGS
 
+Study = use("hook_registry.Study")
 Inputs = use("hook_registry.Inputs")
 mh = use("hook_registry.module_hooks")
 core_run_settings = use("project_settings.run_settings")
@@ -50,3 +51,11 @@ mh.register("inputs", "scenarios", lambda: [
                      "rollingMonthStartDay", "rollingWindowAnchor")),
     Inputs("sampling", sheets={"RAGNAROK_Sampling": ()}, made_by_screen=("RAGNAROK_Sampling",)),
 ], module="scenarios")
+mh.register("study_index", "near-optimal", lambda: [
+    Study("near-optimal", "Near-optimal alternatives (modelling to generate alternatives)", ("nearOptimal",), option="mgaConfig", hook=None,
+          enable="options.mgaConfig={enabled: true, slack, carriers}. Two solves per carrier; the run setting limitMgaCarriers limits how many (droppedCarriers names the rest)."),
+    Study("pathway", "Multi-year investment pathway", ("pathway", "expansionResults",), option="pathwayConfig", hook=None,
+          enable="options.pathwayConfig={enabled: true, periods, ...}; one period's results with get_period_results."),
+    Study("rolling", "Rolling horizon: windows solved", ("rolling",), option="rollingConfig", hook=None,
+          enable="options.rollingConfig or set_run_settings({rolling: true, ...})."),
+], module="scenario-overrides")

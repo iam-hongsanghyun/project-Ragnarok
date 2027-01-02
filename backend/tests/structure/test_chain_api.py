@@ -13,8 +13,9 @@ from fastapi.testclient import TestClient
 from backend.app.main import app
 from backend.app.project_settings import app_state
 from backend.app.session import model_store, session_store
+from backend.run.engine import plan_paths as paths
 from backend.run.scenarios import run_settings
-from backend.structure.stages.chain import paths, plans, settings
+from backend.structure.stages.chain import plans, settings
 from backend.tests._chain_small import END, MID, _cost, _limit_plan, _model, _run
 
 client = TestClient(app)

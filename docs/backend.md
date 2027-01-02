@@ -939,7 +939,7 @@ The core `run_pypsa` is **build, optimise, store**. What PyPSA lacks is a module
 constraint or reads the solved network back as a study. A module declares what it contributes in `<module>/hooks.py` through
 `backend/app/hook_registry/module_hooks.py`; the core discovers those files by scanning the folders of `PART_FOLDERS` (`backend/paths.py`) at any depth and never imports a
 module by name. A module that fails to import is listed in `module_hooks.diagnostics()`, and while that list is not empty `run_guards` refuses every run (HTTP 500 with the module and its
-error): its constraints would be missing without a word. With **zero** modules a run still builds, solves and stores (no constraints, no study blocks; `test_module_hooks.py`).
+error): its constraints would be missing without a word. A module that needs another function whose folder is not there is no fault: it is left out with it (`module_hooks.left_out()`), and runs go on. With **zero** modules a run still builds, solves and stores (no constraints, no study blocks; `test_module_hooks.py`).
 
 **A constraint that cannot be added stops the run.** What the user turned on is either in the solve or the run fails with the reason; a run note is not enough. The reason is the exception's
 text (`HTTPException` detail), which the worker writes to `outcome.json`: the Queue card, the Chain view, and MCP `get_queue` show it. So: a reserve that cannot be built,
@@ -966,6 +966,11 @@ a custom constraint with an unknown metric, an unreadable `RAGNAROK_PLANTS` or `
 | `submit_check` | `fn(data) -> [options] \| None` | the list of run choices, before the other checks | `structure/stages/chain` (`runner.run_check`): what the chain refuses, and the options its stages are solved with |
 | `run_choice` | `fn() -> [RunChoice]` | the list of run choices (`run/scenarios/run_choices.py`) | every part with something a run can solve, a condition of such a solve (way of solving, addition), or a part of the model that is in every run |
 | `health` | `fn() -> (name, block, is_problem)` | `GET /api/health`, no step of a run | `results/history` (`runs`, order 10), `run/queue` (`queue`, order 20), `plugins` (order 30) |
+| `routes` | `fn() -> [APIRouter]` | once, when the app starts (`module_hooks.routers()` in `main.py`) | every module with `/api` addresses; `main.py` names only the routers of the core |
+| `shutdown` | `fn()` | when the app stops | `analysis/climate_risk` (its worker) |
+| `run_setting`, `inputs` | `fn() -> RunSetting`, `fn() -> [Inputs]` | the settings, their reference and limits, the sheets, and the [register of the modules](./module-register.md) | every module with something to enter |
+| `study_index` | `fn() -> [Study]` | the same register; MCP `describe_studies` and `get_study_result` | every module that writes a block of the result |
+| `option_choices` | `fn() -> rows` | `describe_run_options` | options that are not a `RunSetting` |
 
 The engine imports no part (`test_engine_imports_no_part.py`); the kinds from `workbook_upgrade` to `stored_results` are where it asks instead, and `app/hook_registry/engine_hooks.py` runs them.
 
@@ -973,7 +978,7 @@ Rules (kept in the module docstring of `module_hooks.py`): order comes from the 
 result key is an error at declaration; every declared `payload_keys` entry is present in the payload (`None` when the study did not run); a module sees only
 `RunContext`. `module_hooks.registered()` returns the declared surface as data; `test_module_hooks.py` pins its hash (a change is a deliberate edit), enforces the
 core-to-module import allowlist in both directions (a stale row fails), and fails any production import of a compatibility shim (none are left in `backend/run/engine`; two are kept in `backend/app` for code outside this repository, §1).
-A module is also an MCP surface: `test_mcp_coverage.py` fails when a `hooks.py` of a part has no `MODULES` entry (the tools that write its inputs and read its preview / results), when a `study` hook's payload key is not in `backend/mcp/tools/results/results.py` (`describe_studies` / `get_study_result`), when a registered run option is missing from `describe_run_options`, or when a new `/api` route is reached by no tool.
+A module is also an MCP surface: `test_mcp_coverage.py` fails when a `hooks.py` of a part has no `MODULES` entry (the tools that write its inputs and read its preview / results), when a `study` hook's payload key is stated by no `study_index` hook (`describe_studies` / `get_study_result`), when a registered run option is missing from `describe_run_options`, or when a new `/api` route is reached by no tool.
 
 | Module package | Contents | Note |
 |---|---|---|
@@ -1585,10 +1590,10 @@ rule are in the module docstring; [project-file.md](./project-file.md) §3 lists
   (`period_budgets.track_energy_totals`, called by `market/policy/limits/hooks.py`). Lines of the constraint language (DSL, `constraintSpecs`) keep a flat share per
   window without carry-over, so the same limit can end lower there: 1150 MWh of coal in three windows gave 1150 as `carrier_max_gen` and 1110 as
   `gen(coal) <= 1150` (`test_limits_over_a_period.py`).
-* **Shared rules** (`market/policy/limits/shares.py`): `annual_to_run` (yearly amount x hours / 8760), `window_share` (share of what is left) and `use_on` (use so far),
+* **Shared rules** (`backend/app/utils/shares.py`): `annual_to_run` (yearly amount x hours / 8760), `window_share` (share of what is left) and `use_on` (use so far),
   taken by the period budgets, the annual budgets (their `year_hours` column states the hours of a year: a number, or `calendar`; blank = 8760), the pollutant limits, the fuel contracts and the market simulation.
 * **With a plan** (`RAGNAROK_ChainPaths`): the window follows the plan instead of the hour share
-  ([optimisation-chain.md](./optimisation-chain.md) §1.6, `backend/structure/stages/chain/paths.py`). Storage plans are added by
+  ([optimisation-chain.md](./optimisation-chain.md) §1.6, `backend/run/engine/plan_paths.py`). Storage plans are added by
   `backend/structure/stages/chain/hooks.py`.
 * **Chain over investment periods**: LT applies the rows, and each single year gets its part (`market/policy/limits/investment_periods.py`, [optimisation-chain.md](./optimisation-chain.md) step d).
 * **Investment periods and scenarios**: in a pathway run a row holds in each investment period whose hours it covers; in a stochastic run it holds in every scenario.

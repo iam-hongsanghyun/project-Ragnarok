@@ -12,6 +12,7 @@ from backend.app.hook_registry.table import use
 from .options import OPTIONS
 from .run_setting import SETTINGS
 
+Study = use("hook_registry.Study")
 required_inputs = use("required_inputs.package")
 _guard_partial_outages = use("outages_app.guard")
 limits = use("project_settings.limits")
@@ -130,3 +131,19 @@ mh.register("run_choice", "reliability", lambda: [
                  place="Results > Reliability > Convergence sampling", item="convergence", option="convergenceConfig"),
 ], module=MODULE, order=150)
 mh.register("run_setting", "reliability", lambda: SETTINGS, module=MODULE)
+mh.register("study_index", "adequacy", lambda: [
+    Study("adequacy", "Loss of load (LOLE / EENS) readout", ("adequacy",), option="adequacyReadout",
+          enable="On by default on every solve of a model with a generator that has an hourly availability (generators-p_max_pu): without one there is nothing to draw, and the result is "
+                 "null. options.adequacyReadout=false switches it off."),
+    Study("outage-mc", "Forced-outage Monte Carlo (LOLE / EUE distribution)", ("outageMc",), option="outageMcConfig",
+          enable="options.outageMcConfig={enabled: true, nMembers, seed, forcedOutageRate, mttrHours}. The rate and the repair time are used for units without their own; a unit with "
+                 "neither stops the run by name."),
+    Study("elcc", "Effective load-carrying capability (capacity credit)", ("elcc",), option="elccConfig",
+          enable="options.elccConfig={enabled: true, ...}."),
+    Study("correlated-sampling", "Correlated weather / demand sampling", ("correlatedSampling",), option="correlatedSamplingConfig",
+          enable="options.correlatedSamplingConfig={enabled: true, ...}."),
+    Study("convergence", "Monte-Carlo convergence of the sampled indicators", ("convergenceSampling",), option="convergenceConfig",
+          enable="options.convergenceConfig={enabled: true, targetMetric: eue | lole, tolerance, batchSize, maxMembers, seed, forcedOutageRate, mttrHours}. converged is false when "
+                 "maxMembers came first, when no member had a shortfall (noShortfall) or when nothing was drawn (notSampled says why). Without a unit that can fail there is no result, and "
+                 "the notes of the run say it."),
+], module=MODULE)

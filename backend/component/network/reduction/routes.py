@@ -12,11 +12,11 @@ from backend.app.hook_registry.table import use
 from backend.app.session.loaded import TransformBody
 
 from .cluster_model import cluster_model
-from .slice_model import slice_model
 
 model_store = use("session.model_store")
 loaded_model = use("session.loaded_model")
 module_configs = use("project_settings.module_configs")
+slice_model = use("time.slice_model")
 
 router = APIRouter(prefix="/api/transform", tags=["transform"])
 slice_router = APIRouter(tags=["optimise"])

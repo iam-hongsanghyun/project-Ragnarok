@@ -4,21 +4,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.hook_registry.table import use
-from backend.run.queue.options.reference import RunOption
-
 from . import cofiring
-
-register_options = use("options.register_options")
 
 _CF = "backend/component/generation/plants/cofiring.py"
 
 
-def _o(path: str, type_: str, meaning: str, default: Any = None, *, allowed: list[Any] | None = None, unit: str | None = None) -> RunOption:
-    return RunOption(path, type_, meaning, default, unit, allowed, _CF, "api", "plants")
+def _o(path: str, type_: str, meaning: str, default: Any = None, *, allowed: list[Any] | None = None, unit: str | None = None) -> dict[str, Any]:
+    """One row of the reference of the run options."""
+    return {"path": path, "type": type_, "meaning": meaning, "default": default, "unit": unit, "allowed": allowed, "reader": _CF, "source": "api", "group": "plants"}
 
 
-register_options([
+ROWS: list[dict[str, Any]] = [
     _o("options.cofiringConfig", "object",
        "Gas + H2 co-firing blend-share limits for the fuel-network plants (Composites -> Add a composite -> 'Gas + H2 co-firing (fuel network)'). The H2 share of the fuel "
        "burned, h/(h+g) on an LHV basis, is held within [minShare, maxShare] in every snapshot (hourly) or over the run (period, snapshot-weighted). "
@@ -33,4 +29,4 @@ register_options([
     _o("options.cofiringConfig.scope", "string", "hourly = every snapshot; period = snapshot-weighted total over the run (looser than hourly; with rolling horizon, each window). Required with a limit.",
        None, allowed=list(cofiring.SCOPES)),
     _o("options.cofiringConfig.perPlant", "object", "{plantId: {minShare, maxShare, unit, scope}} overriding the values above for one plant.", {}),
-])
+]

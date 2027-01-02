@@ -6,11 +6,14 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 
 from . import units
 from .config import COMPONENTS, OPTION_KEY, chooses, is_on, parse, settled
 from .fixed_cost import replaced_note, unused_note
 from .run_setting import settings
+
+Study = use("hook_registry.Study")
 
 MODULE = "retirement"
 PAYLOAD_KEY = "retirement"
@@ -105,3 +108,11 @@ mh.register("run_choice", "retirement", lambda: [
                  notes=("Which units may retire, and whether whole units go with a relaxed unit commitment, is known only when the network is built; a run where none may stops and says so.",)),
 ], module=MODULE, order=120)
 mh.register("run_setting", "retirement", settings, module=MODULE)
+mh.register("study_index", "retirement", lambda: [
+    Study("retirement", "Economic retirement: MW kept and retired per unit, fixed cost saved", ("retirement",), option="retirementConfig",
+          enable="options.retirementConfig={enabled: true, units: selected | all, rules: [{component, column, values}], wholeUnits, parts: {generation | renewables | storage: the same "
+                 "fields for one part}} in a single run or a chain with LT. Each unit needs its yearly fixed cost in the column fom_cost (currency per MW and year); the older "
+                 "retirement_fixed_cost is read where that is blank or 0, and list_retirement_units shows which one counts. closings: one entry per closing with year, MW, rule (economics, "
+                 "or age in a run with investment periods) and fixedCostEnds (currency per year). The answer is for the modelled period, not a year of closure. left lists units that could "
+                 "not retire, with the reason."),
+], module=MODULE)

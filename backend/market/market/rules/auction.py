@@ -22,10 +22,13 @@ from . import settings as shared
 from .auction_engine import AuctionError
 from .simulation import _as_series, _time_mean, storage_rule
 
+mh = use("hook_registry.module_hooks")
 emission_charges = use("emission_charges.package")
-LINK_PREFIX = use("flexible.LINK_PREFIX")
 _snapshot_label = use("results_engine._snapshot_label")
 coerce_number = use("utils.number")
+LINK_PREFIX = None
+with mh.part_may_be_absent():
+    LINK_PREFIX = use("flexible.LINK_PREFIX")
 
 _log = logging.getLogger("pypsa.solver")
 _EPS = 1e-6
@@ -400,7 +403,7 @@ def _clear_all(whole: engine.Auction, parts: list[np.ndarray], blocks: list[shee
 
 
 def _refuse_moving_demand(network: pypsa.Network) -> None:
-    if moved := [str(x)[len(LINK_PREFIX):] for x in network.links.index if str(x).startswith(LINK_PREFIX)]:
+    if LINK_PREFIX is not None and (moved := [str(x)[len(LINK_PREFIX):] for x in network.links.index if str(x).startswith(LINK_PREFIX)]):
         raise AuctionError(f"Demand that can be moved in time ({', '.join(moved)}) is not in the auction: it would be cleared in the hour it is stated for, "
                            "as if it could not move. Remove the demand response rows, or set the option flexDemandFixed to clear it as fixed demand")
 

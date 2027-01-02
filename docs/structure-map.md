@@ -349,7 +349,7 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
   `network_ops.py`; `optimise_extras.py` (done with 2); `market_studies/hooks.py`; `constraints/hooks.py`; `procurement/routes.py`; `demand_forecast/routes.py`; `temporal/routes.py`;
   `routes_project.py`; `market_rules/*`; the ten MCP files. The exact cuts are in the table. *Beside: 1 and 2, but `network_ops.py` belongs to one of them only.*
   Cut on 2026-12-24, each piece beside its old file with a `move` row; `constraints/hooks.py` was cut with 9. `backend/pypsa/network_ops.py` was cut last:
-  `temporal_cluster` is in `model/time/temporal_cluster.py`, `slice_model` in `network/reduction/slice_model.py`, `merge_models` in `model/build/merge_models.py`, `network_analysis` in
+  `temporal_cluster` is in `model/time/temporal_cluster.py`, `slice_model` in `model/time/slice_model.py`, `merge_models` in `model/build/merge_models.py`, `network_analysis` in
   `model/check/network_analysis.py`. What they share (`build_plain`, `to_workbook`, `counts`) is in `run/engine/network/network_ops.py`: one folder deeper than the table says, or it closes an import cycle.
   For the same reason the run options of rolling and sampling moved from `model/time/routes.py` to `run/queue/options/stepping.py`. For the move:
   - `market_studies/hooks.py` imports `hooks_bidding.py`, `hooks_prices.py` and `hooks_contracts.py`, because the registry loads only `hooks.py` of a folder. Drop
@@ -497,7 +497,7 @@ Done on 2026-12-24. The calculation stands once in `backend/app/outages` and imp
 | `market/fuel/contracts.py`, `contract_solve.py` | not a budget: own variables and a price for fuel not taken |
 | `structure/stages/market_dispatch/limits.py` | the base rule with day weights and use kept outside the network |
 
-- **Once, in `policy/limits/shares.py`**: `annual_to_run`, `window_share`, `use_on` (used so far). `refused_modes` is in `period_budgets.py`.
+- **Once, in `app/utils/shares.py`**: `annual_to_run`, `window_share`, `use_on` (used so far). `refused_modes` is in `period_budgets.py`.
 - **Not united**: a share with carry-over (`window_share`) and a flat share without it, which holds for lines of the constraint language
   (`ModelContext.window_fraction`). The older hook of the annual budgets (`annual_budgets.extra_functionality`) has it too. It is still called in
   every solve but adds nothing: it needs a rolling step and a budget that is not `tracked`, and every rolling run marks all of them.

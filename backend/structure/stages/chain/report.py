@@ -22,7 +22,7 @@ With outage samples, :math:`C_{ST}` is the mean over them. LT has the average lo
 :math:`I_{LT}`: investment and fixed cost of the assets LT sized, part of :math:`C_{LT}` and not of :math:`C_{ST}` (currency, run window).
 
 In a pathway every investment period has its own MT and ST run, and :math:`C_{LT}` is the weighted cost of all of them. The distance is then that of the
-weighted total :math:`\sum_p \omega_p (I_p + C_{ST,p})` (:mod:`backend.structure.stages.chain.periods`); one year alone has none.
+weighted total :math:`\sum_p \omega_p (I_p + C_{ST,p})` (:mod:`backend.run.engine.plan_periods`); one year alone has none.
 """
 from __future__ import annotations
 
@@ -33,9 +33,8 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
+from backend.run.engine import plan_paths as paths
 from backend.structure.stages.chain import (
-    paths,
-    periods,
     water_cuts,
     water_values,
 )
@@ -43,10 +42,14 @@ from backend.structure.stages.chain import (
 from . import definition as chain_definition
 from . import figures, mt_update, pathway, runner, stages
 
+periods = use("engine.plan_periods")
+mh = use("hook_registry.module_hooks")
 run_currency = use("utils.currency")
-reserve_hint = use("reserves.infeasible_hint")
 run_store = use("history.run_store")
 total_cost = use("results_engine.total_cost")
+reserve_hint = None
+with mh.part_may_be_absent():
+    reserve_hint = use("reserves.infeasible_hint")
 
 
 def _link(meta: dict[str, Any]) -> dict[str, Any] | None:
@@ -183,7 +186,7 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
     cost, shed = (spread["cost"] and spread["cost"]["mean"], spread["shedMwh"]["mean"]) if spread else (st["cost"], st["shedMwh"])
     gap = _percent(cost - mt["cost"], mt["cost"]) if mt and not failed and None not in (cost, mt["cost"]) else None
     sized = _sized(chain, None if failed else cost)
-    hint = reserve_hint((bundle.get("options") or {}).get("reserveConfig"))
+    hint = reserve_hint((bundle.get("options") or {}).get("reserveConfig")) if reserve_hint is not None else None
     warnings = []
     if drawn and drawn["failed"]:
         warnings.append(_no_solution(drawn, bool((bundle.get("options") or {}).get("enableLoadShedding"))) + (f" {hint}" if hint else ""))

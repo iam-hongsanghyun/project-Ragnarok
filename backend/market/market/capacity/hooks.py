@@ -13,6 +13,7 @@ from . import market
 from .config import CREDIT_COLUMN, FIXED, OPTION_KEY, PEAK, PEAK_KEY, Config, is_on, parse, settled
 from .run_setting import SETTINGS
 
+Study = use("hook_registry.Study")
 Inputs = use("hook_registry.Inputs")
 stated_labels = use("hook_registry.labels")
 
@@ -164,4 +165,10 @@ mh.register("run_choice", "capacity-market", lambda: [
 mh.register("run_setting", "capacity", lambda: SETTINGS, module=MODULE)
 mh.register("inputs", "capacity", lambda: [
     Inputs("capacityMarket", columns={sheet: (CREDIT_COLUMN,) for sheet in market.COMPONENTS}),
+], module=MODULE)
+mh.register("study_index", "capacity-market", lambda: [
+    Study("capacity-market", "Capacity market: price, requirement, credited MW and income per unit, total payment", ("capacityMarket",), option="capacityMarketConfig",
+          enable="options.capacityMarketConfig={enabled: true, mode: clearing | fixed, requirement: peak | mw | target, marginPct, requirementMw, shortfallPrice, payment, credits: "
+                 "[{carrier, credit}]} in a run that chooses capacity (new units or retirementConfig). price is in currency per credited MW and year; null = none, priceReason says why. The"
+                 " payment is a transfer and not in the system cost. capacityIncome of each company is in the company results."),
 ], module=MODULE)

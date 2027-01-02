@@ -5,7 +5,7 @@ Algorithm:
     ASCII: P = pi + h(pi) + b;  index: P = pi + m;  tau = sum of the prices of the lines that hold in the hour
 
     P: price of the energy taken [currency/MWh]; pi: market price; h: payment to the seller of the structure, the formula of a power purchase agreement
-    (``results/analysis/contracts/ppa.py``): fixed K - pi, floor max(K - pi, 0), cap -max(pi - C, 0), collar both; so fixed gives K, floor max(pi, K), cap
+    (``app/utils/settlement.py``): fixed K - pi, floor max(K - pi, 0), cap -max(pi - C, 0), collar both; so fixed gives K, floor max(pi, K), cap
     min(pi, C). b: premium, m: margin; K: ``price``, C: ``cap_price``; tau: energy price of the tariff.
 
     A settled offer delivers nothing: the buyer pays h(pi) + b for each MWh of its profile, and is paid where that is below 0. With ``side`` = sell the site is paid h(pi) + b.
@@ -21,14 +21,13 @@ from backend.app.hook_registry.table import use
 
 from .tables import ENERGY_PART, FIXED, FOLLOWS, Line, Offer, Program, year_spans
 
-PpaTerms = use("contracts.PpaTerms")
-seller_payment = use("contracts.seller_payment")
+seller_payment = use("utils.seller_payment")
 
 
 def payment(offer: Offer, market: np.ndarray) -> np.ndarray:
     """What the buyer pays on top of the market price for 1 MWh [currency/MWh]."""
     structure = "cfd" if offer.structure == FIXED else offer.structure
-    return seller_payment(market, offer.price, PpaTerms(structure=structure, cap_price=offer.cap_price)) + offer.premium
+    return seller_payment(market, offer.price, structure, offer.cap_price) + offer.premium
 
 
 def energy_price(offer: Offer, market: np.ndarray | None, count: int) -> np.ndarray:

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
@@ -62,3 +62,12 @@ mh.register("build_step", "control-panel-notes", _notes, module=MODULE, order=90
 mh.register("inputs", "control-panel", lambda: [
     Inputs("ControlPanel", settings=("controlSwitches",)),
 ], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+
+    return [routes.router]
+
+
+mh.register("routes", "control-panel", _routes, module=MODULE)

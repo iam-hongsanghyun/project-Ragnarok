@@ -32,11 +32,11 @@ from backend.app.exchange import Row, Tables
 from backend.app.hook_registry.table import use
 from backend.structure.stages.chain import pasa_network
 from backend.structure.stages.chain.adequacy_loop import System
-from backend.structure.stages.chain.paths import Settings
 from backend.structure.stages.market_dispatch import settings as day_rules
 from backend.structure.stages.market_dispatch.supply import sheets_of
 from backend.structure.stages.market_dispatch.window import Window, of_step
 
+Settings = use("engine.Settings")
 ExchangeError = use("exchange.ExchangeError")
 is_blank = use("exchange.is_blank")
 decided_demand = use("exchange.decided_demand")

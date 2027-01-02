@@ -21,13 +21,16 @@ from backend.app.log.book import Book, Entry, Row
 
 from . import drivers, growth
 
+mh = use("hook_registry.module_hooks")
 kinds = use("log_app.kinds")
 store = use("log_app.store")
 number = use("log_app.number")
 tidy = use("log_app.tidy")
 model_store = use("session.model_store")
 timeseries = use("session.timeseries")
-flex = use("flexible.flex")
+flex = None
+with mh.part_may_be_absent():
+    flex = use("flexible.flex")
 
 FUNCTION, KIND, SOURCE = "demand", "forecast", "Demand forecast"
 DRIVERS = "drivers"
@@ -85,7 +88,7 @@ def _move(book: Book, years: int, leap: dict[int, str]) -> None:
             book.put(sheet, moved(rows, timeseries.series_index_col(list(rows[0]))))
         elif rows and sheet == "snapshots":
             book.put(sheet, moved(rows, "snapshot"))
-        elif rows and sheet == flex.SHEET:
+        elif rows and flex is not None and sheet == flex.SHEET:
             book.put(sheet, [{k: _moved(v, years) if k in ("start", "end") and not flex.blank(v) else v for k, v in r.items()} for r in rows])
     book.whole = True
 

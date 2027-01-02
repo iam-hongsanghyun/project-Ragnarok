@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
@@ -14,6 +14,7 @@ from .company import _owner_map
 from .options import OPTIONS
 from .run_setting import SETTINGS
 
+Study = use("hook_registry.Study")
 Inputs = use("hook_registry.Inputs")
 required_inputs = use("required_inputs.package")
 is_given = use("required_inputs.is_given")
@@ -254,4 +255,30 @@ mh.register("inputs", "company", lambda: [
     Inputs("ess", limits={
         "limitEssSteps": ("ESS sweep steps", "steps", "Most battery sizes the ESS business case solves; a longer sweep is cut to this and the result says so."),
     }),
+], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+
+    return [routes.router]
+
+
+mh.register("routes", "company", _routes, module=MODULE)
+mh.register("study_index", "asset-swap", lambda: [
+    Study("asset-swap", "Asset swap between owners", ("assetSwap",), option="assetSwapConfig",
+          enable="options.assetSwapConfig={enabled: true, removeFilters: [{field, values}], addCarrier, addCapitalCost, addMarginalCost, ...}; what is retired (a column of the generators "
+                 "and its values) and the carrier of the replacement are required, and the two costs for a carrier that is not in the model. options.financeConfig.hoursPerYear: the year "
+                 "its amounts are of."),
+    Study("ess", "Energy-storage business case", ("essBusinessCase",), option="essConfig",
+          enable="options.essConfig={enabled: true, maxHours, minSizeMW, maxSizeMW, capitalCostPerMW, capitalCostPerMWh, lifetimeYears, ...}; the first three and a capital cost are "
+                 "required, a blank lifetime has no end. options.financeConfig.hoursPerYear: the year its amounts are of."),
+    Study("company-breakdown", "Per-owner capacity, energy, revenue and emissions", ("companies",), option="ownerColumn",
+          enable="Assets tagged with an owner (options.ownerColumn names the column, default 'owner')."),
+    Study("company-finance", "Company project finance (NPV, IRR, payback, DSCR)", ("companyFinance",), option="financeConfig",
+          enable="Owner-tagged assets with a lifetime (an owner with an asset without one is left out and named in notes of the result; companies is empty when that is every owner) and "
+                 "scenario.discountRate; options.financeConfig adds debt terms: gearing with interestRate and tenorYears; financeConfig.hoursPerYear is the year that margin and capital "
+                 "charge are both of (blank 8760; the hours of the window for a window that is the whole period)."),
+    Study("company-statement", "Company annual P&L (revenue to net income)", ("companyStatement",), option="financeConfig",
+          enable="Owner-tagged assets on an LP run; options.financeConfig adds debt terms; financeConfig.hoursPerYear is the year that every amount is of, as in company-finance."),
 ], module=MODULE)

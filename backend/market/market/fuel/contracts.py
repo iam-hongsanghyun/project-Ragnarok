@@ -37,7 +37,7 @@ from backend.app.hook_registry.table import use
 
 from .plan import ROLE_GENERATOR, ROLE_LINK_DIRECT, ROLE_SUPPLIER, FuelPlan
 
-annual_to_run = use("limits.annual_to_run")
+annual_to_run = use("utils.annual_to_run")
 
 SHEET = "RAGNAROK_FuelContracts"
 #: What identifies a row, and its number columns.

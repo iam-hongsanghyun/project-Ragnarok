@@ -30,10 +30,11 @@ from backend.app.hook_registry.table import use
 
 required_inputs = use("required_inputs.package")
 is_given = use("required_inputs.is_given")
-_owner_generators = use("bidding._owner_generators")
+_owner_generators = use("utils.owner_generators")
 electricity_bus_scope = use("results_engine.electricity_bus_scope")
 system_price_series = use("results_engine.system_price_series")
 number = use("utils.number")
+payment_of = use("utils.seller_payment")
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -88,8 +89,7 @@ def check_ppa_inputs(cfg: dict[str, Any]) -> float:
 
 def seller_payment(price: np.ndarray, strike: float, terms: PpaTerms) -> np.ndarray:
     """Payment to the seller for 1 MWh at each settlement price (formula in the module docstring)."""
-    floor, cap = np.maximum(strike - price, 0.0), np.maximum(price - (terms.cap_price or 0.0), 0.0)
-    return {"cfd": strike - price, "floor": floor, "cap": -cap, "collar": floor - cap}[terms.structure]
+    return payment_of(price, strike, terms.structure, terms.cap_price)
 
 
 def settlement_price(network: pypsa.Network, terms: PpaTerms) -> np.ndarray | None:

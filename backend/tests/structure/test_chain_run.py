@@ -17,13 +17,14 @@ from backend.app.outages import maintenance_schedule
 from backend.app.session import model_store, session_store
 from backend.app.session.payloads import RunPayload
 from backend.results.results.history import run_store
+from backend.run.engine import plan_paths as paths
 from backend.run.engine.results import run_pypsa
 from backend.run.queue import files as queue_files
 from backend.run.queue import queue as run_queue
 from backend.run.queue import worker
 from backend.run.queue.progress import solve_progress
 from backend.run.queue.submit import _resolve_payload_model
-from backend.structure.stages.chain import definition, paths, plans, report, settings
+from backend.structure.stages.chain import definition, plans, report, settings
 from backend.tests.structure.test_chain_paths import SCENARIO, _cost, _limit_plan, _model, _run
 from backend.tests.structure.test_chain_stages import ROLLING, STEP4, _mt
 

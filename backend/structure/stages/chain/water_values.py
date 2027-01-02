@@ -30,7 +30,9 @@ from typing import Any
 
 import numpy as np
 
-from .paths import STORAGE
+from backend.app.hook_registry.table import use
+
+STORAGE = use("engine.plan_paths_STORAGE")
 
 Rows = list[dict[str, Any]]
 Key = tuple[str, str]

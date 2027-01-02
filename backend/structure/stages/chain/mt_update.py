@@ -62,7 +62,8 @@ import pandas as pd
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use as from_table
 from backend.app.outages import maintenance_schedule, samples
-from backend.structure.stages.chain import paths, water_cuts
+from backend.run.engine import plan_paths as paths
+from backend.structure.stages.chain import water_cuts
 
 from . import stages
 

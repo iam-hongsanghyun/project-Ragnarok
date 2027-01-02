@@ -15,31 +15,10 @@ from backend.app.log.book import Book
 from . import on_log
 
 store = use("log_app.store")
+row_hours = use("utils.row_hours")
+electric_columns = use("utils.electric_columns")
 
 router = APIRouter(prefix="/api/session", tags=["session"])
-
-
-def row_hours(model: dict, requested: float) -> float:
-    """Hours one snapshot row represents: the workbook's own weighting (the snapshots sheet), else 1 h.
-
-    The request's ``snapshotWeight`` was the run-time stride; there is none any more, so it is only used when the sheet
-    carries no weighting and the request asks for more than the default (an old client).
-    """
-    median_weighting_hours = use("utils.median_weighting_hours")
-
-    authored = median_weighting_hours(model.get("snapshots"))
-    if authored:
-        return authored
-    return requested if requested and requested > 0 else 1.0
-
-
-def electric_columns(model: dict[str, Any], rows: list[dict[str, Any]]) -> list[str]:
-    """The columns of a demand series that are electricity: not a load on a bus of another carrier (hydrogen, heat)."""
-    electric_names = use("utils.electric_names")
-
-    electric = electric_names({str(b.get("name")): str(b.get("carrier") or "") for b in model.get("buses") or []})
-    other = {str(r.get("name")) for r in model.get("loads") or [] if r.get("bus") not in (None, "") and str(r.get("bus")) not in electric}
-    return [c for c in (rows[0] if rows else {}) if c not in other]
 
 
 class DriverForecast(BaseModel):

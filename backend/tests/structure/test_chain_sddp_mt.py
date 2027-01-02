@@ -29,11 +29,11 @@ from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.structure import chain as chain_tools
 from backend.results.results.history import run_store
+from backend.run.engine import plan_paths as paths
 from backend.run.engine.results import run_pypsa
 from backend.structure.stages.chain import (
     inflow_scenarios,
     mt_update,
-    paths,
     plans,
     report,
     sddp,

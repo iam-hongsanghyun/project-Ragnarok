@@ -754,7 +754,7 @@ Recipes:
 | `compare_project_policies` | R | Compare policies (subsidy, public connection cost, interest support, policy loan, guarantee and its fee, foreign capital, long contract, RE… |
 | `decide_market_baseline` | R | What a capacity optimisation would decide in the place of the actors of the market simulation (baseline optimisation, of the whole period o… |
 | `describe_analytics` | R | Reliability and adequacy (loss of load, LOLE, EENS) and market analytics: the seven solve-mode reliability/market analytics (reserves, forc… |
-| `describe_studies` | R | Index of the studies a solve can carry (supply adequacy LOLE / EENS, reserves, forced-outage Monte Carlo, ELCC, LMP decomposition, price fo… |
+| `describe_studies` | R | Index of the studies a solve can carry: per study its id, the options.* key that enables it, the result key(s) it writes into the run paylo… |
 | `get_auction_inputs` | R | Inputs of the auction clearing (day-ahead auction, block bids, zonal prices): the rows of the sheets RAGNAROK_AuctionOffers, RAGNAROK_Aucti… |
 | `get_finance_formulas` | R | Formulas of project finance and their references: for each the formula, its meaning in one line, its kind (definition, practice, assumption… |
 | `get_price_outlook` | R | Price that yearly investment decisions can expect where no simulated day and no price stated in RAGNAROK_SimOutlookValues serves them (LT a… |

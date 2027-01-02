@@ -5,7 +5,7 @@ import functools
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
@@ -28,6 +28,7 @@ from .shift import (
     refuse_incomplete,
 )
 
+Study = use("hook_registry.Study")
 Inputs = use("hook_registry.Inputs")
 STATE_PROVIDERS = use("engine.STATE_PROVIDERS")
 STATE_HAND_OVER = use("engine.STATE_HAND_OVER")
@@ -248,4 +249,19 @@ mh.register("run_choice", "demand-response", lambda: [
 mh.register("run_setting", "flexible", lambda: SETTINGS, module=MODULE)
 mh.register("inputs", "flexible", lambda: [
     Inputs("demandResponse", sheets={flex.SHEET: ("name",)}, series=(flex.SHEET_MIN, flex.SHEET_MAX)),
+], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes, routes_flex, routes_value
+
+    return [routes_value.router, routes.router, routes_flex.router]
+
+
+mh.register("routes", "flexible", _routes, module=MODULE)
+mh.register("study_index", "demand-response", lambda: [
+    Study("demand-response", "Demand response and price-elastic demand outcome", ("demandResponse", "priceElastic",), option="demandResponseConfig",
+          enable="options.demandResponseConfig plus dr_* rows (apply_demand_response writes them)."),
+    Study("flex-demand", "Flexible demand resources: energy moved, reduced or served, what stayed unserved, and its cost", ("flexDemand",),
+          enable="Flexible demand resources in the project (set_flex_demand); every run then builds them."),
 ], module=MODULE)

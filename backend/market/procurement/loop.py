@@ -12,9 +12,12 @@ from backend.app.hook_registry.table import use
 from . import grid
 from .tables import OPTION
 
-flow_store = use("flow.store")
-flow_engine = use("flow.engine")
+mh = use("hook_registry.module_hooks")
 run_store = use("history.run_store")
+flow_store = None
+with mh.part_may_be_absent():
+    flow_store = use("flow.store")
+    flow_engine = use("flow.engine")
 
 METRIC = "procurement.market.change"
 GROUPS = ("procurement-loop-base", "procurement-loop")
@@ -65,6 +68,8 @@ def set_up(session_id: str, *, tolerance: float | None, most: int | None, dampin
         faults.append(str(exc))
     if faults:
         raise ValueError(" ".join(faults))
+    if flow_store is None:
+        raise ValueError("The price loop is a Flow, and the module of Flow (run/flow) is not here.")
     flow = flow_store.load_flow(session_id) if flow_store.has_saved_flow(session_id) else {"id": "flow-default", "name": "Price loop", "groups": [], "nodes": []}
     there, groups = {n["id"]: n for n in flow["nodes"]}, {g["id"]: g for g in flow["groups"]}
     base, loop = GROUPS
@@ -134,6 +139,8 @@ def read(session_id: str) -> dict[str, Any]:
     ``state``: none (not set up), ready (no pass yet), running, next (the next step waits to be run), settled, not settled, error, changed (the model, the
     settings or the loop changed since the passes were solved).
     """
+    if flow_store is None:
+        raise ValueError("The price loop is a Flow, and the module of Flow (run/flow) is not here.")
     flow = flow_engine.refresh_results(flow_store.load_flow(session_id))
     boxes, groups = {n["id"]: n for n in flow["nodes"]}, {g["id"]: g for g in flow["groups"]}
     lost = [name for name in (MODEL, GRID, PRICE, SITE, DRAW, BEFORE) if name not in boxes]

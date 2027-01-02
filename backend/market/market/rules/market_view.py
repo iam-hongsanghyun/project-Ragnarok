@@ -8,9 +8,12 @@ from typing import Any
 from backend.app.exchange import Row, Tables
 from backend.app.hook_registry.table import use
 
+mh = use("hook_registry.module_hooks")
 is_blank = use("exchange.is_blank")
 names = use("exchange.market_names")
-reserve_items = use("market_dispatch.reserve_items")
+reserve_items = None
+with mh.part_may_be_absent():
+    reserve_items = use("market_dispatch.reserve_items")
 
 #: The sheet of the actors, which the market names an actor of and the rules of companies are stated for.
 ACTORS = "RAGNAROK_SimActors"
@@ -28,7 +31,7 @@ def is_on(row: Row) -> bool:
 
 def listed() -> dict[str, dict[str, Any]]:
     """The names a user can state: the list without what the reserves module of this version does not take and what no cell can hold."""
-    items = reserve_items()
+    items = reserve_items() if reserve_items is not None else set()
     return {n: e for n, e in names.entries().items()
             if e["kind"] != names.ROWS and (not n.startswith(names.RESERVE) or n[len(names.RESERVE):] in items)}
 

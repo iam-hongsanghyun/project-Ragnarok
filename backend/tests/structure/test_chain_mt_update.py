@@ -22,9 +22,10 @@ from backend.app.outages import samples as outages
 from backend.app.outages.maintenance_schedule import Outage
 from backend.market.policy.limits import period_budgets
 from backend.results.results.history import run_store
+from backend.run.engine import plan_paths as paths
 from backend.run.engine.results import run_pypsa
 from backend.run.queue.progress import solve_progress
-from backend.structure.stages.chain import mt_update, paths, report, settings
+from backend.structure.stages.chain import mt_update, report, settings
 from backend.tests.app.test_chain_outages import ON, _system
 from backend.tests.structure.test_chain_paths import SCENARIO, _model, _run, _storage_plan
 from backend.tests.structure.test_chain_report import _solve_again

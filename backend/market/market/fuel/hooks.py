@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
@@ -31,10 +31,11 @@ from . import (
 from .inputs import VomTable, read_vom
 from .plan import PLAN_ATTR
 
+Study = use("hook_registry.Study")
 Inputs = use("hook_registry.Inputs")
 stated_labels = use("hook_registry.labels")
 limits = use("project_settings.limits")
-paths = use("chain.paths")
+handed_over = use("engine.handed_over")
 
 MODULE = "fuel-costs"
 PLANS_ATTR = "_ragnarok_fuel_plans"          # stochastic: {scenario: FuelPlan}
@@ -109,7 +110,7 @@ def _guard_contracts(ctx: mh.RunContext) -> None:
 
 def _build_contracts(ctx: mh.RunContext, plan: Any) -> None:
     try:
-        found = contract_solve.go_on(contracts.terms(ctx.network, plan, contracts.read(ctx.model)), paths.handed_over(ctx.options, contract_solve.HAND_OVER))
+        found = contract_solve.go_on(contracts.terms(ctx.network, plan, contracts.read(ctx.model)), handed_over(ctx.options, contract_solve.HAND_OVER))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     if found:
@@ -265,4 +266,19 @@ mh.register("inputs", "fuel", lambda: [
     Inputs("fuelContracts", settings=("fuelCosts",), series=(inputs.SHEET_PRICES,),
            sheets={contracts.SHEET: contracts.KEY, inputs.SHEET_VOM: ("component", "name", "carrier"), inputs.SHEET_PRICE_SCENARIOS: ("scenario", "carrier")},
            columns={"carriers": (inputs.FLAT_COLUMN, inputs.ELECTRIC_COLUMN, inputs.UNIT_COLUMN, inputs.UNIT_MWH_COLUMN)}),
+], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+
+    return [routes.router]
+
+
+mh.register("routes", "fuel", _routes, module=MODULE)
+mh.register("study_index", "fuel-costs", lambda: [
+    Study("fuel-costs", "Fuel / VOM / carbon split of each unit's marginal cost, ex-post LCOE", ("fuelCosts",), option="fuelCosts",
+          enable="On when the model has fuel prices, VOM rows or carriers.fuel_cost_thermal (set_fuel_price, set_vom); options.fuelCosts.enabled=false switches it off."),
+    Study("fuel-contracts", "Fuel contracts: taken, unused take-or-pay and its payment, cost, shadow price; contract and spot fuel per carrier", ("fuelContracts",),
+          enable="Contract rows on the model (set_fuel_contracts)."),
 ], module=MODULE)

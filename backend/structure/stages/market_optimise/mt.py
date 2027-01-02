@@ -24,8 +24,9 @@ from fastapi import HTTPException
 
 from backend.app.exchange import Row, Tables
 from backend.app.hook_registry.table import use
-from backend.structure.stages.chain import paths, stages
+from backend.run.engine import plan_paths as paths
 from backend.structure.stages.chain import settings as chain_settings
+from backend.structure.stages.chain import stages
 from backend.structure.stages.market_dispatch import limits
 from backend.structure.stages.market_dispatch import settings as day_rules
 from backend.structure.stages.market_dispatch.supply import (

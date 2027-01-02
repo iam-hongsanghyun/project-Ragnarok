@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
@@ -64,3 +64,12 @@ types.register(P2X)
 mh.register("inputs", "p2x", lambda: [
     Inputs("demand/p2x/composites", sheets={chains.REGISTRY_SHEET: ("name",)}, settings=("rfnboConfig",)),
 ], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+
+    return [routes.router]
+
+
+mh.register("routes", "p2x", _routes, module=MODULE)

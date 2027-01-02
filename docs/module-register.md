@@ -23,6 +23,8 @@ One file says what every function of the program is and what it takes in: `backe
 | `items[].inputs` | what the page takes in; `null` = nothing (a result, an action) | hooks `inputs` and `run_setting` |
 | `sheets` | every sheet that a page names: `key` = the columns that together name a row, `series` = one row for each snapshot, `of` = the component sheet whose names its columns are, `record` = written by the program, no input | hooks `inputs` |
 | `withoutMenu` | folders of the server that no page belongs to | the folders |
+| `scenarioBlocks` | the run settings that the project keeps with its run controls | hooks `run_setting` |
+| `studies` | every block that a run can add to its result: `{backend, title, optionKey, resultKeys, hook, enable}`, `enable` in words | hooks `study_index` |
 
 `inputs` has up to five parts:
 
@@ -82,6 +84,16 @@ mh.register("inputs", "fuel", lambda: [
 ```
 
 A setting with defaults, fields and rules of its own is a `RunSetting`, hook kind `run_setting` (by custom in a file `run_setting.py` of the folder). Both classes, with every field: `backend/app/hook_registry/statements.py`.
+
+A study states what it writes, so an agent finds it (`describe_studies`) without a list in the MCP server:
+
+```python
+Study = use("hook_registry.Study")
+
+mh.register("study_index", "day-ahead", lambda: [
+    Study("day-ahead", "Day-ahead and real time", ("dayAhead",), option="dayAheadConfig", enable="enabled=true"),
+], module=MODULE)
+```
 
 The server reads the same statements, so these are no lists any more that somebody keeps by hand: which sheets are series, which rows belong to a component, which sheets the screen makes, which settings exist with their defaults and their reference, the limits of Settings > Limits, and the numbers of Settings > Calculation. A module whose folder is gone leaves nothing behind in any of them.
 

@@ -9,6 +9,7 @@ from backend.app.hook_registry.table import use
 from . import queue
 from .options import reference
 
+Study = use("hook_registry.Study")
 Inputs = use("hook_registry.Inputs")
 mh = use("hook_registry.module_hooks")
 
@@ -38,3 +39,7 @@ mh.register("inputs", "queue", lambda: [
         "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod", "computeInfeasibilities", "piecewiseOptions", "queuePollSeconds",
     )),
 ], module="queue")
+mh.register("study_index", "piecewise", lambda: [
+    Study("piecewise", "Piecewise-linear cost / efficiency curves as solved", ("piecewise",), option="piecewiseOptions", hook=None,
+          enable="Curves on the model (set_piecewise_curve)."),
+], module="run-queue")

@@ -11,12 +11,18 @@ from backend.app.hook_registry.table import use
 from . import results
 from .run_setting import SETTINGS
 
+Study = use("hook_registry.Study")
 Inputs = use("hook_registry.Inputs")
-STATE_SOLVED = use("reserves.STATE_SOLVED")
-chain_settings = use("chain.settings")
 solve_progress = use("progress.solve_progress")
 day_ahead = use("engine.day_ahead")
 outages = use("outages_app.samples")
+PRICE_CAP_SHARE = use("engine.PRICE_CAP_SHARE")
+chain_settings = None
+with mh.part_may_be_absent():
+    chain_settings = use("chain.settings")
+STATE_SOLVED = None
+with mh.part_may_be_absent():
+    STATE_SOLVED = use("reserves.STATE_SOLVED")
 
 MODULE = "day_ahead"
 KEY = "dayAhead"
@@ -44,7 +50,7 @@ def _prepare(ctx: mh.RunContext) -> None:
     try:
         runner = day_ahead.Runner(
             ctx.network, ctx.model, cfg, outage_sample=ctx.options.get(outages.OPTION_KEY), reserve=ctx.state.get(STATE_SOLVED),
-            price_cap_share=chain_settings.of_run(ctx.options).price_cap_share, on_solves=solve_progress.set_solve_count,
+            price_cap_share=PRICE_CAP_SHARE if chain_settings is None else chain_settings.of_run(ctx.options).price_cap_share, on_solves=solve_progress.set_solve_count,
             inputs=ctx.state.get(day_ahead.STATE_INPUTS), keep=ctx.state.get(day_ahead.STATE_KEEP),
         )
     except ValueError as exc:
@@ -76,4 +82,11 @@ mh.register("inputs", "day-ahead", lambda: [
     Inputs("dayAhead", series=(day_ahead.LOAD_SHEET, day_ahead.AVAILABILITY_SHEET),
            series_of={day_ahead.LOAD_SHEET: "loads", day_ahead.AVAILABILITY_SHEET: "generators"},
            columns={sheet: (day_ahead.SLOW_COLUMN,) for sheet in ("generators", "links", "processes")}),
+], module=MODULE)
+mh.register("study_index", "day-ahead", lambda: [
+    Study("day-ahead", "Day-ahead plan against real time: cost, redispatch, two-stage settlement", ("dayAhead",), option="dayAheadConfig", hook="day-ahead-results",
+          enable="options.dayAheadConfig={enabled: true, loadErrorPct, windErrorPct, solarErrorPct, intervalHours, lookaheadHours, slowMinUpHours, reserveHeldPct} together with "
+                 "options.rollingConfig (one window = one day-ahead decision). Forecasts of your own: the sheets RAGNAROK_ForecastLoad (MW per load) and RAGNAROK_ForecastAvailability "
+                 "(share of capacity per generator), one row per snapshot. All other results of the run are those of real time. missedLimits lists limits that a wrong forecast made "
+                 "impossible to keep. Not together with marketSimConfig."),
 ], module=MODULE)

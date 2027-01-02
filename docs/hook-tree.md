@@ -38,6 +38,20 @@ At the top of a file these lines stand together after the last import, so a lint
 
 `use` returns `Any`, so a type checker no longer checks calls to these functions.
 
+## When the other function may be missing
+
+A function folder can be removed. A name of the table that leads into it then fails, and who used it at the top of its file does not load. If your function works without the other one, ask for it like this:
+
+```python
+products = None
+with mh.part_may_be_absent():
+    products = use("reserves.products")
+```
+
+and test `products is not None` where it is used. Only a whole missing folder is passed over; a missing file in a folder that stands is still an error. If your function makes no sense without the other one, write the plain line: your module is then left out together with it, which `module_hooks.left_out()` reports, and the app and the runs go on.
+
+What two functions both need belongs to neither of them: put it in `backend/app/utils/` or in the engine.
+
 ## The two scripts
 
 `$py` is the Python of the program. Both can run again without a change; `--dry-run` prints the counts only.
@@ -65,12 +79,12 @@ The connection only, once per step: the names resolve and the guard holds (`test
 
 ## Does not fit
 
-The list holds 454 lines, and nothing else is left; the counts are from `rewrite.py backend --dry-run` on 2026-12-25. This is decided: the type names stay plain imports, there is no `types.py`, and a folder move rewrites them with the move script, together with the paths in the tests.
+The list holds 466 lines, and nothing else is left; the counts are from `rewrite.py backend --dry-run` on 2027-01-02. It grew by 24 and lost 12 when `plan_paths.py` moved from the chain to the engine and the cell types of Forge to `app/utils`: types in annotations that stood inside one unit, or had another address, before. This is decided: the type names stay plain imports, there is no `types.py`, and a folder move rewrites them with the move script, together with the paths in the tests.
 
 | Kind | Names | Why | At a folder move |
 |---|---:|---|---|
-| type alias (214), class (155), pydantic model (11), constant (1) in an annotation | 381 | a type checker does not accept a variable as a type; the program itself would run | the move script |
-| module whose classes are in annotations (`mh.RunContext`) | 47 | the same | the move script |
+| type alias (214), class (161), pydantic model (11), constant (1) in an annotation | 387 | a type checker does not accept a variable as a type; the program itself would run | the move script |
+| module whose classes are in annotations (`mh.RunContext`) | 54 | the same | the move script |
 | base class: pydantic model (9), class (4) | 13 | the same | the move script |
 | in a type alias of the caller: type alias (3), class (2), module (1) | 6 | the same | the move script |
 | places written as text: three in `structure/stages/market_clock/parts.py`, `backend.app.main:app` in `app/server/running_backends.py` | 4 | `parts.py` also takes `module:function` from an environment variable; the second is an address for the server program | the move script. The address also stands in `.claude/launch.json`, `backend/mcp/autostart.py` and in tests |

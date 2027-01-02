@@ -9,7 +9,7 @@ Four maps, each failing when a feature is added without a way for an agent to re
 2. **Run options.** Every key registered in ``run_options_reference`` is served by ``describe_run_options`` (the tool reads
    ``GET /api/run-options``): the index lists its top-level key and a key lookup returns every field.
 3. **Modules.** Every module with a ``hooks.py`` is in ``MODULES`` with the tools that write its inputs and read its
-   preview / results; every study hook's payload key is in ``STUDIES`` (``backend/mcp/tools/results/results.py``).
+   preview / results; every study hook's payload key is stated by a ``study_index`` hook, which ``STUDIES`` is read from.
 4. **Server-side input checks of the fuel-costs write tools** live in ``test_fuel_costs_edit.py``.
 
 ``-s`` prints the coverage numbers.
@@ -107,6 +107,8 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "outages": {"inputs": ("set_outages", "set_maintenance", "set_maintenance_schedule", "set_partial_outages", "set_chain_settings"), "reads": ("get_outages", "get_maintenance_plan", "get_partial_outages")},
     "queue": {"inputs": ("submit_solve", "cancel_solve", "set_queue_concurrency"), "reads": ("get_queue", "get_server_info")},
     "history": {"inputs": ("rename_run", "delete_run", "promote_run"), "reads": ("list_runs", "get_server_info")},
+    "master": {"inputs": ("import_master", "derive_from_master", "clear_master"), "reads": ("get_master_meta",)},
+    "reporting": {"inputs": ("submit_solve",), "reads": ("list_report_perspectives", "get_report")},
     "plugins": {"inputs": ("install_plugin", "uninstall_plugin"), "reads": ("list_plugins", "get_plugin", "get_server_info")},
     "reserves": {"inputs": ("submit_solve",), "reads": ("get_study_result",)},
     "scenarios": {"inputs": ("save_scenario", "submit_scenario"), "reads": ("describe_scenario",)},
@@ -291,7 +293,7 @@ def test_every_module_with_hooks_has_tools_for_its_inputs_and_results() -> None:
 def test_every_study_hook_payload_key_is_readable_through_get_study_result() -> None:
     declared = set(mh.declared_payload_keys())
     listed = {k for s in study_tools.STUDIES for k in s["resultKeys"]}
-    assert declared <= listed, f"study payload keys with no entry in STUDIES (backend/mcp/tools/results/results.py): {sorted(declared - listed)}"
+    assert declared <= listed, f"study payload keys that no study_index hook states: {sorted(declared - listed)}"
     hook_ids = {h["id"] for h in mh.registered().get("study", [])} | {h["id"] for h in mh.registered().get("post_solve", []) if h["payloadKeys"]}
     for s in study_tools.STUDIES:
         if s["hook"] is not None:
@@ -315,7 +317,7 @@ def test_get_study_result_reads_one_study_and_caps_long_lists(monkeypatch: pytes
     assert asyncio.run(study_tools.get_study_result("r", "adequacy"))["ran"] is False
     assert asyncio.run(study_tools.get_study_result("r", "reserves", period=2))["result"] == {"reserve": {"price": 4.0}}
     bad = asyncio.run(study_tools.get_study_result("r", "power"))
-    assert bad["error"].startswith('unknown study "power"; valid: adequacy, reserves')
+    assert bad["error"].startswith('unknown study "power"; valid: adequacy, ')
     assert "optionKey" in asyncio.run(study_tools.describe_studies("elcc"))["studies"][0]
 
 

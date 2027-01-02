@@ -11,12 +11,12 @@ import math
 from typing import Any
 
 from backend.app.hook_registry.table import use
-from backend.tools.forge.helpers import Model, Row
+from backend.app.utils.cells import Model, Row
 
 catalog = use("composites.catalog")
 fields = use("composites.fields")
 next_plant_id = use("composites.next_plant_id")
-cell_text = use("forge.cell_text")
+cell_text = use("utils.cell_text")
 is_electricity = use("results_engine.is_electricity")
 flags_of = use("results_engine.flags_of")
 

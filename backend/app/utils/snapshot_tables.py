@@ -7,6 +7,7 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
+from .coerce import number
 from .date_text import column_to_iso
 
 INDEX = "snapshot"
@@ -78,3 +79,10 @@ def read_snapshot_table(model: dict[str, Any] | None, sheet: str, word: str) -> 
     if index.has_duplicates:
         raise HTTPException(status_code=400, detail=f"{sheet}: duplicate `{INDEX}` labels (e.g. {index[index.duplicated()][0]}).")
     return pd.DataFrame(data, index=index)
+
+
+def rows_of_period(rows: list[dict[str, Any]], period: int) -> list[dict[str, Any]]:
+    """Rows of one period, without the column. A sheet without the column holds for every period."""
+    if not any(r.get("period") not in (None, "") for r in rows):
+        return rows
+    return [{k: v for k, v in r.items() if k != "period"} for r in rows if r.get("period") not in (None, "") and int(number(r["period"])) == period]

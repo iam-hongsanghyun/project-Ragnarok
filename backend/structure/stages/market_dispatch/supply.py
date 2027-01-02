@@ -34,7 +34,6 @@ from backend.app.exchange import Row, Tables
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 from backend.market.policy.support.policy_reach import Subject
-from backend.structure.stages.chain import paths
 from backend.structure.stages.chain import settings as chain_settings
 
 from . import limits
@@ -43,6 +42,7 @@ from .settings import SHEET as MARKET
 from .settings import Market, number, unknown
 from .window import Window, of_step, rows_at
 
+paths = use("engine.plan_paths")
 app_state = use("project_settings.app_state")
 ExchangeError = use("exchange.ExchangeError")
 definitions = use("exchange.definitions")

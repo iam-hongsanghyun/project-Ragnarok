@@ -63,7 +63,7 @@ from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 from backend.results.analysis.reliability.adequacy import StorageFleet, StorageReserve
 from backend.results.analysis.reliability.region_cuts import RegionCuts, Shortfall, Ties
-from backend.structure.stages.chain.paths import Settings
+from backend.run.engine.plan_paths import Settings
 
 from . import pasa_network, reserve_share
 from .capacities import NOMINAL

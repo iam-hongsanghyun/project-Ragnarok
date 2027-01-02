@@ -12,8 +12,9 @@ import pandas as pd
 import pytest
 
 from backend.app.hook_registry import module_hooks
+from backend.run.engine import plan_paths as paths
 from backend.run.engine.results import run_pypsa
-from backend.structure.stages.chain import mt_update, paths, stages
+from backend.structure.stages.chain import mt_update, stages
 from backend.tests.component.demand.test_flex_demand_time import SCENARIO, _days, _resource, _series
 from backend.tests.market.market.test_fuel_contracts import DAY, costs, day, one
 from backend.tests.market.policy.test_co2_only_baseline import SCENARIO as OWN_SCENARIO

@@ -1,7 +1,5 @@
 analysis/company <- results.analytics.stored_run.stored_run._analytics
 analysis/company <- results.analytics.stored_run.stored_run._period_result
-analysis/contracts <- analysis.bidding.bid_strategy._owner_generators
-analysis/prices <- analysis.reliability.outage_mc._snapshot_label
 analysis/reliability <- run.engine.results.dispatch._snapshot_label
 app/main <- app.server.client_dist._FRONTEND_DIST
 app/main <- results.history.export_jobs._export_sweeper

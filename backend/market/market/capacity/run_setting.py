@@ -13,7 +13,7 @@ when = use("required_inputs.when")
 _CAPACITY = "Market > Capacity > Capacity market"
 
 
-def _requirement(*kinds: str) -> Callable[[Block, dict[str, Any]], bool]:
+def _requirement(*kinds: str) -> Callable[[dict[str, Any], dict[str, Any]], bool]:
     return lambda cfg, _model: cfg.get("mode") not in (None, "", "fixed") and cfg.get("requirement") in kinds
 
 

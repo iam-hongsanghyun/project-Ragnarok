@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from backend import module_register
 from backend.mcp.catalogue import declare_areas
 from backend.mcp.server import _RO, get_client, mcp
 
@@ -516,7 +517,7 @@ async def describe_analytics() -> Any:
             "to submit_solve, then read get_analytics(run).<resultKey>. submit_solve "
             "already forwards arbitrary options unchanged, so no extra step is needed."
         ),
-        "analytics": _ANALYTICS_REFERENCE,
+        "analytics": [a for a in _ANALYTICS_REFERENCE if a["optionKey"] not in module_register.gone()],
     }
 
 

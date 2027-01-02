@@ -30,9 +30,11 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 from backend.structure.stages.chain import settings as chain_settings
-from backend.structure.stages.chain.paths import LIMIT, METHODS, STORAGE
 from backend.structure.stages.chain.settings import BY_KEY, SPECS, Spec
 
+LIMIT = use("engine.LIMIT")
+METHODS = use("engine.METHODS")
+STORAGE = use("engine.plan_paths_STORAGE")
 required_inputs = use("required_inputs.package")
 
 STATE_KEY = "ragnarok:chain:definition"

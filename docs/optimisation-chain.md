@@ -932,14 +932,14 @@ ships in the same step as each feature.
 | Need | Exists | Missing |
 |---|---|---|
 | Windows with look-ahead | `optimize_windows` (both kinds, stops at a failed window; step 0) | a replaceable solve per window (§6) |
-| Limits tracked across windows | `period_budgets.window_rhs`, `carry_whole_run_limits`; following a path: `structure/stages/chain/paths.py` (step a1) | - |
-| Storage target at a window's end | `terminal_soc_hook`, last window only; every window from a path: `structure/stages/chain/paths.py` (step a1) | - |
+| Limits tracked across windows | `period_budgets.window_rhs`, `carry_whole_run_limits`; following a path: `backend/run/engine/plan_paths.py` (step a1) | - |
+| Storage target at a window's end | `terminal_soc_hook`, last window only; every window from a path: `backend/run/engine/plan_paths.py` (step a1) | - |
 | Coarse time steps | `temporal_cluster` (`backend/model/time/temporal_cluster.py`) | a call inside a run; today it rewrites the workbook |
 | Fixed capacities | `run_two_stage`, `apply_model_overrides` | from one run to another, with different time steps |
 | Maintenance | PyPSA `maintainable`; `place_maintenance` | per-unit data in the rule, and a schedule that reaches the dispatch (§1.8) |
 | Forced outages | `sample_outage_masks`, for LOLE only | samples in the dispatch, unit sizes, links, ramp handling (§1.9) |
 | Adequacy | outage sampling, ELCC, convergence | running without an LP, feedback to LT |
-| Multi-year | `pathway.py`; one year as a single-year model: `structure/stages/chain/periods.py` (step d) | the PASA loop over several periods |
+| Multi-year | `pathway.py`; one year as a single-year model: `backend/run/engine/plan_periods.py` (step d) | the PASA loop over several periods |
 | Linked runs | queue, run store, scenarios | a chain tag, waiting items, coordinator |
 
 `run_two_stage` is the nearest thing to a chain today. Both its stages use the same hourly snapshots in one process.
@@ -1059,7 +1059,7 @@ starting value.
 
 | | |
 |---|---|
-| Files | `backend/structure/stages/chain/paths.py` (the rule), `backend/structure/stages/chain/handoff.py` (a plan from a solved network), `backend/structure/stages/chain/hooks.py` (storage plans, run notes), `market/policy/limits/period_budgets.py` (a budget with a plan follows it), `market/policy/limits/hooks.py` (plain energy caps become budgets) |
+| Files | `backend/run/engine/plan_paths.py` (the rule), `backend/structure/stages/chain/handoff.py` (a plan from a solved network), `backend/structure/stages/chain/hooks.py` (storage plans, run notes), `market/policy/limits/period_budgets.py` (a budget with a plan follows it), `market/policy/limits/hooks.py` (plain energy caps become budgets) |
 | Work | Sheet `RAGNAROK_ChainPaths`: `kind`, `name`, `time`, `value`, `unit`, `price`, and optional `method` and `band`, which are one per name. Linear in between. `stages.py` moves to step a2, where the first stage is needed |
 | Tests | `test_chain_paths.py`: models A and B exact for all three methods, a price where `price` drifts and `target` holds, a straight path gives today's result, model S on its own full-solve plan |
 | MCP | The sheet through `edit_sheet`; its columns in `describe_project_file` (`docs/project-file.md` §8) |
@@ -1285,7 +1285,7 @@ What differs from §2.2 and the table below, or was left open there:
 
 **Step d: multi-year (done)**
 
-Built as: `backend/structure/stages/chain/periods.py` (the rules below), `backend/structure/stages/chain/pathway.py` (checks, what LT hands to each period), `runner.py` (PASA,
+Built as: `backend/run/engine/plan_periods.py` (the rules below), `backend/structure/stages/chain/pathway.py` (checks, what LT hands to each period), `runner.py` (PASA,
 MT and ST once per period), `report.py` (the periods and their total). A run with
 `pathwayConfig` on takes this route, also with one period; any other run is as before. Weights and years are those of
 the pathway; the only settings of its own are `carryLimits` and `carryStorage` (U6 below). Tests: `test_chain_periods.py`.
@@ -1383,7 +1383,7 @@ What the text below left open:
 
 | | |
 |---|---|
-| Files | `backend/structure/stages/chain/periods.py` *(new)*, using `active_assets` from `run/engine/results/pathway_periods.py` |
+| Files | `backend/run/engine/plan_periods.py` *(new)*, using `active_assets` from `run/engine/results/pathway_periods.py` |
 | Work | LT is one pathway run on coarse steps. Each period then becomes a single-year model with the assets active in it, and goes through PASA, MT and ST. Periods do not depend on each other after LT, so the queue may run them side by side |
 | Tests | A pathway with one period equals step b. A two-period cap: the parts add up to the total |
 | Check | Two-period version of S against one full pathway solve |

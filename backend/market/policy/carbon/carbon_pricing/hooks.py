@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from functools import partial
 
+from fastapi import APIRouter
+
 from backend.app.hook_registry.table import use
 
 Inputs = use("hook_registry.Inputs")
@@ -31,3 +33,12 @@ mh.register("run_choice", "carbon-pricing", lambda: [
 mh.register("inputs", "carbon-pricing", lambda: [
     Inputs("carbon", sheets={"RAGNAROK_CarbonSchedules": ("id",)}, columns={"carriers": ("co2_emissions",)}, settings=("carbonPrice", "carbonPriceSchedule")),
 ], module="carbon-pricing")
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+
+    return [routes.router]
+
+
+mh.register("routes", "carbon-pricing", _routes, module="carbon-pricing")

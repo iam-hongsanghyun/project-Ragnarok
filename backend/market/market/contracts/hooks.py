@@ -1,6 +1,8 @@
 """What the contracts of the actor market take in (see :mod:`backend.app.hook_registry.statements`)."""
 from __future__ import annotations
 
+from fastapi import APIRouter
+
 from backend.app.hook_registry.table import use
 
 mh = use("hook_registry.module_hooks")
@@ -26,3 +28,13 @@ mh.register("inputs", "contracts", lambda: [
         "RAGNAROK_SimRefunds",
     )),
 ], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from .market_contracts import routes as market_contracts
+    from .market_tariffs import routes as market_tariffs
+
+    return [market_contracts.router, market_tariffs.router]
+
+
+mh.register("routes", "contracts", _routes, module=MODULE)

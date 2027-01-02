@@ -42,7 +42,8 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.market.policy.limits.shares import annual_to_run
+
+annual_to_run = use("utils.annual_to_run")
 
 add_limit = use("engine.add_limit")
 share_of = use("engine.share_of")

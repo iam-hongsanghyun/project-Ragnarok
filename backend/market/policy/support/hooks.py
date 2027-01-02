@@ -1,6 +1,8 @@
 """What the policies of the actor market take in (see :mod:`backend.app.hook_registry.statements`)."""
 from __future__ import annotations
 
+from fastapi import APIRouter
+
 from backend.app.hook_registry.table import use
 
 mh = use("hook_registry.module_hooks")
@@ -17,3 +19,12 @@ mh.register("inputs", "support", lambda: [
         "RAGNAROK_SimPolicyLimits",
     )),
 ], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from .market_policies import routes as market_policies
+
+    return [market_policies.router]
+
+
+mh.register("routes", "support", _routes, module=MODULE)

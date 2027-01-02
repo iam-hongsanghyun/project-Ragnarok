@@ -61,7 +61,7 @@ backend/
     selectors/               choose rows of the model by a rule
     units/                   fuel prices per MMBtu, tonne or barrel as currency per MWh
     upstream/                requests to public services: HTTP client, weather of a point and its conversion to availability
-    utils/                   small readers of a network: electric buses, renewables, load shedding, weightings, fixed plus variable MW
+    utils/                   what several functions need and none owns: readers of a network, weightings, cells of a sheet, owners, shares of a yearly amount, the payment of a contract
   model/                     only what a run needs
     editor/                  edits to sheets and components
       piecewise/             piecewise cost and efficiency curves
@@ -363,20 +363,19 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `market/contracts` | `policy/carbon`, `policy/support` | the price range of a PPA counts the carbon price, certificates and obligations |
 | `market/contracts` | `structure/stages` | its routes read the state of a market run |
 | `market/day_ahead` | `structure/stages` | reads the price cap share of the chain settings |
-| `market/fuel` | `policy/limits` | hours of a year, for the yearly amount of a contract |
 | `market/fuel` | `structure/horizon`, `structure/stages` | fuel prices by scenario; contracts over the windows of a rolling run |
-| `market/rules` | `analysis/bidding`, `analysis/contracts`, `analysis/prices` | loads the hooks of the studies that were cut from this module; the simulation gives the strategic bids |
+| `market/rules` | `analysis/bidding` | the simulation gives the strategic bids |
 | `market/rules` | `demand/flexible`, `network/security`, `structure/stages` | the auction leaves out links of flexible demand; the simulation empties the fields of a power flow; the sheet shows the reserve of a day |
-| `model/build` | `results/history`, `tools/forge` | merges a stored run; the cell helpers of Forge |
+| `model/build` | `results/history` | merges a stored run |
 | `model/check` | `demand/flexible`, `policy/constraints`, `policy/limits` | checks of flexible demand, constraints and output limits |
-| `model/check` | `run/scenarios`, `tools/forge` | which run modes fit together; the cell helpers of Forge |
+| `model/check` | `run/scenarios` | which run modes fit together |
 | `file/files` | `plugins` | a plugin can read a file format |
 | `file/files` | `results/history`, `run/scenarios` | a file with results becomes a stored run; the template states run settings |
 | `plugins` | `results/history` | a plugin can read a stored run |
-| `procurement` | `analysis/contracts` | the one formula of a settlement |
 | `procurement` | `results/history`, `run/scenarios` | the market price of a stored run; whether the run settings solve the site |
 | `procurement` | `run/flow` | the price loop is a loop of Flow, which it writes and reads |
 | `procurement` | `run/queue` | the number of solves for the progress of a run that compares tariffs |
+| `network/reduction` | `model/time` | its route cuts a window and buses out of the model (`slice_model.py`) |
 | `network/expansion` | `run/scenarios` | the project setting of the iterative expansion |
 | `policy/limits` | `results/analytics` | its report reads a stored run |
 | `policy/limits` | `structure/stages` | a limit is carried over from stage to stage |
@@ -392,14 +391,13 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `results/history` | `run/queue` | the files of the queue |
 | `run/scenarios` | `market/reserves`, `policy/constraints` | which run modes fit together; the constraint sheet |
 | `structure/stages` | `analysis/reliability` | PASA measures reliability, and uses the cuts between regions |
-| `structure/stages` | `model/time`, `network/reduction` | a stage cuts its window out of the model and takes longer time steps |
-| `structure/stages` | `generation/plants` | plans and inflow scenarios of dams in a cascade |
+| `structure/stages` | `model/time` | a stage cuts its window out of the model and takes longer time steps |
 | `structure/stages` | `market` | the stages hold reserve, use fuel contracts, and in the market simulation follow projects, contracts, tariffs and rules |
 | `structure/stages` | `policy` | the stages keep budgets, limits on emissions and constraints, and in the market simulation apply policies |
 | `structure/stages` | `results/history`, `run/scenarios` | a stage is a stored run, with the run settings of the project |
 | `tools/data` | `settings` | the stored keys of the importers |
 | `tools/master` | `file/files` | the project workbook of the full model |
-| `demand/p2x`, `file/files`, `generation/plants`, `market/day_ahead`, `market/fuel`, `model`, `policy`, `structure` | `run/queue` | they describe their run options, submit runs or use the run guards |
+| `demand/p2x`, `file/files`, `market/day_ahead`, `market/fuel`, `model`, `policy`, `structure` | `run/queue` | they describe their run options, submit runs or use the run guards |
 
 ## 2. Every file and its target
 

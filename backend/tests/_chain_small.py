@@ -15,8 +15,9 @@ from typing import Any
 
 import pandas as pd
 
+from backend.run.engine import plan_paths as paths
 from backend.run.engine.results import run_pypsa
-from backend.structure.stages.chain import paths, settings
+from backend.structure.stages.chain import settings
 from backend.tests.structure import test_chain_run, test_chain_stages
 from backend.tests.structure.test_chain_paths import SCENARIO, _energy
 from backend.tests.structure.test_chain_run import _chain, store

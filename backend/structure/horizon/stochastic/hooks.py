@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 
 from .run_setting import SETTINGS
 from .scenarios import (
@@ -11,6 +12,8 @@ from .scenarios import (
     collapse_to_representative_scenario,
     per_scenario_summaries,
 )
+
+Study = use("hook_registry.Study")
 
 MODULE = "stochastic"
 
@@ -61,3 +64,7 @@ mh.register("run_choice", "stochastic", lambda: [
                  place="Structure > Horizon > Stochastic", item="stochastic", option="stochasticConfig"),
 ], module=MODULE, order=50)
 mh.register("run_setting", "stochastic", lambda: SETTINGS, module=MODULE)
+mh.register("study_index", "stochastic", lambda: [
+    Study("stochastic", "Stochastic scenarios: expected cost, per-scenario results", ("stochastic",), option="stochasticConfig", hook="stochastic-collapse",
+          enable="options.stochasticConfig={enabled: true, scenarios: [{name, weight, overrides}]}; fuel prices per scenario with set_fuel_price_scenario."),
+], module=MODULE)

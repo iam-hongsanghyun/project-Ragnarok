@@ -1,4 +1,4 @@
-"""Forge: bulk adjust and revert, and the readers of a cell. Pure, no I/O; shared by the GUI and MCP.
+"""Forge: bulk adjust and revert. Pure, no I/O; shared by the GUI and MCP.
 
 :func:`apply_adjustments` and :func:`revert_adjustments` are a Python port of ``tools/forge/logic/adjust.ts``, kept behaviour-identical (parity
 tests in ``backend/tests/model/test_forge_build_helpers.py`` replay the fixtures of the TS suites).
@@ -9,30 +9,16 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from backend.app.hook_registry.table import use
+
+cell_number = use("utils.cell_number")
+cell_text = use("utils.cell_text")
+copy_rows = use("utils.copy_rows")
+
 Row = dict[str, Any]
 Model = dict[str, list[Row]]
 
 _MISSING = object()
-
-
-def cell_number(value: Any) -> float:
-    """``numberValue`` of app/utils/helpers.ts — non-numeric -> 0."""
-    if isinstance(value, bool):
-        return 1.0 if value else 0.0
-    if isinstance(value, (int, float)):
-        return float(value) if math.isfinite(value) else 0.0
-    if isinstance(value, str):
-        try:
-            parsed = float(value)
-        except ValueError:
-            return 0.0
-        return parsed if math.isfinite(parsed) else 0.0
-    return 0.0
-
-
-def cell_text(value: Any) -> str:
-    """``stringValue`` — None -> ''."""
-    return "" if value is None else str(value)
 
 
 def _js_number(value: Any) -> float:
@@ -94,10 +80,6 @@ def apply_action(current: float, action: str, amount: float) -> float:
     if action == "add":
         return current + amount
     return amount  # 'set'
-
-
-def copy_rows(model: Model, sheet: str) -> list[Row]:
-    return [dict(r) for r in model.get(sheet) or []]
 
 
 def apply_adjustments(

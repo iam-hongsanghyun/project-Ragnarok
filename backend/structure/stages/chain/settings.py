@@ -14,8 +14,10 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
+from backend.run.engine.plan_paths import Settings
 
-from .paths import METHODS, SHEET, Settings
+METHODS = use("engine.METHODS")
+SHEET = use("engine.SHEET")
 
 app_state = use("project_settings.app_state")
 

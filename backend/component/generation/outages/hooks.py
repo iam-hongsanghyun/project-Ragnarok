@@ -3,19 +3,20 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry.table import use
 from backend.app.outages import parts
 
 from . import on_log as _on_log  # noqa: F401 - registers its operation
 
+Study = use("hook_registry.Study")
 mh = use("hook_registry.module_hooks")
 is_variable_renewable = use("utils.is_variable_renewable")
 maintenance = use("outages_app.maintenance")
 view = use("outages_app.view")
 need_refusal = use("network_engine.maintenance_under_force_lp")
-WATER_BUS_UNIT = use("plants_generation.WATER_BUS_UNIT")
+WATER_UNIT = use("engine.WATER_UNIT")
 
 
 def _owns(assets: parts.Assets, sheet: str, row: dict[str, Any]) -> bool:
@@ -26,7 +27,7 @@ def _fails(assets: parts.Assets, sheet: str, row: dict[str, Any]) -> str:
     """A generator always. The inflow and the outlet of a hydro cascade are water, not units: only a rate they state themselves counts."""
     if sheet != "generators":
         return parts.STATED
-    return parts.STATED if assets.buses.get(str(row.get("bus")), {}).get("unit") == WATER_BUS_UNIT else parts.DEFAULT
+    return parts.STATED if assets.buses.get(str(row.get("bus")), {}).get("unit") == WATER_UNIT else parts.DEFAULT
 
 
 parts.register(parts.Part(
@@ -62,3 +63,16 @@ def _guard(ctx: mh.RunContext) -> None:
 
 
 mh.register("guard", "maintenance-guard", _guard, module="generation/outages", order=34)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+
+    return [routes.router]
+
+
+mh.register("routes", "generation-outages", _routes, module="generation/outages")
+mh.register("study_index", "maintenance", lambda: [
+    Study("maintenance", "Scheduled maintenance outcome", ("maintenance",), hook=None,
+          enable="Maintenance set on units (set_maintenance)."),
+], module="generation/outages")

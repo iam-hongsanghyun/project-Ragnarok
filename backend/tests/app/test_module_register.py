@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import uuid
 from collections import Counter
 from types import ModuleType
 
@@ -130,8 +131,9 @@ def test_a_row_is_found_by_its_address() -> None:
         module_register.row_at(at, [rows[0], rows[0]])
 
 
+@pytest.mark.switch_not_stated
 def test_the_endpoint_hides_what_is_experimental() -> None:
-    client, sid = TestClient(app), "module-register-test"
+    client, sid = TestClient(app), f"module-register-{uuid.uuid4().hex}"
     client.post("/api/session/model", json={"sessionId": sid, "model": {"buses": [{"name": "b"}]}})
     off = client.get("/api/module-register", params={"session_id": sid}).json()
     assert not any(item["experimental"] for item in _items(off)) and "RAGNAROK_BuySites" not in off["sheets"]

@@ -28,7 +28,6 @@ from typing import Any
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.demands import Shapes
 from backend.app.hook_registry.table import use
-from backend.market.market.companies.market_ledger import stand_in as books
 
 from ..market_baseline import line_answer
 from ..market_dispatch.limits import RUN_DAYS
@@ -42,6 +41,7 @@ from .settings import STAGES, running, simulated, stand_in, step_hours
 from .settings import optimised as optimised_in
 from .state import merge_memory, opening, opening_rows, plant_links, state_tables
 
+books = use("market_ledger.stand_in")
 policy_choice = use("policy_choice.package")
 WRITES = use("exchange.WRITES")
 ExchangeError = use("exchange.ExchangeError")

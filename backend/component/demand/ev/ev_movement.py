@@ -32,9 +32,9 @@ from backend.app.hook_registry.table import use
 
 series_index_col = use("session.series_index_col")
 
-energy_shares = use("forecast.energy_shares")
-weights = use("forecast.weights")
-check_stamps = use("forecast.check_stamps")
+energy_shares = use("utils.energy_shares")
+weights = use("utils.stated_weights")
+check_stamps = use("utils.check_stamps")
 
 HOURS_PER_DAY = 24.0
 

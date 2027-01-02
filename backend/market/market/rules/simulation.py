@@ -55,12 +55,15 @@ from backend.app.hook_registry.table import use
 
 from . import auction_inputs, settings
 
+mh = use("hook_registry.module_hooks")
 emission_charges = use("emission_charges.package")
-products = use("reserves.products")
 carrier_color = use("engine.carrier_color")
 number = use("utils.number")
 _snapshot_label = use("results_engine._snapshot_label")
 backstop_names = use("utils.backstop_names")
+products = None
+with mh.part_may_be_absent():
+    products = use("reserves.products")
 
 _EPS = 1e-9
 
@@ -711,7 +714,7 @@ def run_market_sim_study(
         from .auction import run_auction
 
         sim = run_auction(network, config, model, reserve_cfg, currency)
-        for p in products.of(reserve_cfg) if network is not whole else []:  # the hourly reserve belongs to the results of the whole model
+        for p in products.of(reserve_cfg) if products is not None and network is not whole else []:  # the hourly reserve belongs to the results of the whole model
             for part, all_of in ((network.generators_t, (whole.generators_t, whole.generators)), (network.storage_units_t, (whole.storage_units_t, whole.storage_units))):
                 if p.attr in part:
                     all_of[0][p.attr] = part[p.attr].reindex(columns=all_of[1].index, fill_value=0.0)

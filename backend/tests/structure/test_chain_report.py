@@ -18,10 +18,11 @@ from fastapi.testclient import TestClient
 from backend.app.main import app
 from backend.app.session import model_store, payloads
 from backend.results.results.history import run_store
+from backend.run.engine import plan_paths as paths
 from backend.run.queue import files as queue_files
 from backend.run.queue import queue as run_queue
 from backend.run.queue import worker
-from backend.structure.stages.chain import paths, report, settings
+from backend.structure.stages.chain import report, settings
 from backend.tests.structure.test_chain_paths import _limit_plan, _model
 from backend.tests.structure.test_chain_run import _chain, _work, store  # noqa: F401 - store is a fixture
 

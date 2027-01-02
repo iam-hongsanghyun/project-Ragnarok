@@ -25,6 +25,7 @@ emission_charges = use("emission_charges.package")
 freeze_expansion = use("results_engine.freeze_expansion")
 electricity_bus_scope = use("results_engine.electricity_bus_scope")
 system_average_price = use("results_engine.system_average_price")
+_owner_generators = use("utils.owner_generators")
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -33,15 +34,6 @@ def system_avg_price(network: pypsa.Network) -> float | None:
     """The average price of the run, by the same definition as in its summary (``runMeta.averageSystemPrice``)."""
     found = system_average_price(network, electricity_bus_scope(network))
     return None if found is None else round(found, 2)
-
-
-def _owner_generators(model: dict[str, list[dict[str, Any]]], owner: str, column: str) -> list[str]:
-    want = owner.strip()
-    return [
-        str(r.get("name", "")).strip()
-        for r in model.get("generators", []) or []
-        if str(r.get("name", "")).strip() and str(r.get(column) or "").strip() == want
-    ]
 
 
 def _true_marginal_cost(network: pypsa.Network, gens: list[str]) -> pd.DataFrame:

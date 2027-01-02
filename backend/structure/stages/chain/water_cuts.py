@@ -44,8 +44,14 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
+from backend.run.engine.plan_paths import Path
 
-from .paths import CUTS, STORAGE, Path, Settings, _path, period_of, window_end
+CUTS = use("engine.plan_paths_CUTS")
+STORAGE = use("engine.plan_paths_STORAGE")
+Settings = use("engine.Settings")
+path_of = use("engine.path_of")
+period_of = use("engine.period_of")
+window_end = use("engine.plan_paths_window_end")
 
 parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 
@@ -153,7 +159,7 @@ def only(rows: list[dict[str, Any]], plan: list[dict[str, Any]], names: list[str
     others = {str(r["name"]) for r in rows} - set(names)
     if not others:
         return rows
-    levels = {name: _path(STORAGE, name, own, Settings()) for name in others if (own := [r for r in plan if r["kind"] == STORAGE and r["name"] == name])}
+    levels = {name: path_of(STORAGE, name, own, Settings()) for name in others if (own := [r for r in plan if r["kind"] == STORAGE and r["name"] == name])}
     less: dict[tuple[Any, ...], float] = {}
     for r in rows:
         if r["name"] in others:

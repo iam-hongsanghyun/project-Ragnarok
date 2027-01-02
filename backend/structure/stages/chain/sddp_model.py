@@ -34,8 +34,14 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
+from backend.app.hook_registry.table import use
+
 from . import handoff, sddp
-from .paths import CUTS, STORAGE, end_instants, storage_unit
+
+CUTS = use("engine.plan_paths_CUTS")
+STORAGE = use("engine.plan_paths_STORAGE")
+end_instants = use("engine.plan_paths_end_instants")
+storage_unit = use("engine.plan_paths_storage_unit")
 
 #: Parts of the names of rows that may be left out where they reach over a border.
 LOOSE = ("ramp_limit", "-com-")

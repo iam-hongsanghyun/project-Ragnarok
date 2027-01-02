@@ -14,10 +14,10 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
-from backend.structure.stages.chain.periods import NOMINAL
 
 from . import pathway
 
+NOMINAL = use("engine.NOMINAL")
 is_on = use("utils.is_on")
 expansion_results_and_cost = use("results_engine.expansion_results_and_cost")
 is_pathway = use("results_engine.is_pathway")

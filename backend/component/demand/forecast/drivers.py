@@ -26,7 +26,6 @@ Pure over list-of-row dicts (the session sheet shape); unit-tested analytically.
 """
 from __future__ import annotations
 
-import contextlib
 import functools
 import math
 from typing import Any
@@ -39,32 +38,11 @@ series_index_col = use("session.series_index_col")
 shift_snapshot_year = use("session.shift_snapshot_year")
 
 load_system_defaults = use("project_settings.load_system_defaults")
+weights = use("utils.stated_weights")
+check_stamps = use("utils.check_stamps")
+energy_shares = use("utils.energy_shares")
 
 HOURS_PER_YEAR = float(load_system_defaults().get("simulation", {}).get("hours_in_year", 8760.0))
-
-
-def weights(values: Any, length: int, what: str) -> tuple[float, ...] | None:
-    """``length`` stated weights of 0 or more, one of them above 0; ``None`` when nothing is stated. Raises ``ValueError`` for anything else."""
-    if values in (None, "", [], ()):
-        return None
-    try:
-        out = tuple(float(v) for v in values)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{what} must hold numbers only.") from exc
-    if len(out) != length:
-        raise ValueError(f"{what} must list {length} values, not {len(out)}.")
-    if any(not math.isfinite(v) or v < 0 for v in out) or sum(out) <= 0:
-        raise ValueError(f"{what} must be 0 or more everywhere and above 0 somewhere: it says how energy is spread.")
-    return out
-
-
-def check_stamps(stamps: Any) -> None:
-    """Refuse snapshots without a date: a shape by hour and month cannot be placed on them."""
-    for s in stamps:
-        text = str(s)
-        date, _, clock = text.replace("T", " ", 1).partition(" ")
-        if not (date[:4].isdigit() and date[5:7].isdigit() and 1 <= int(date[5:7]) <= 12 and (not clock or clock[:2].isdigit())):
-            raise ValueError(f"The snapshot {text!r} is no date and time, so load that follows the hour of the day cannot be placed on it. Give dated snapshots.")
 
 
 def _month_hour(stamp: str) -> tuple[int, int]:
@@ -186,18 +164,6 @@ def driver_demand_forecast(
 def macro_factor(years: int, pop_growth_pct: float, gdp_growth_pct: float, gdp_elasticity: float | None) -> float:
     """Growth of the base profile over ``years`` from population and GDP (no elasticity: the GDP has no part in it)."""
     return ((1.0 + pop_growth_pct / 100.0) ** years) * ((1.0 + (gdp_elasticity or 0.0) * gdp_growth_pct / 100.0) ** years)
-
-
-def energy_shares(rows: list[dict[str, Any]], cols: list[str], electric: list[str] | None = None) -> dict[str, float]:
-    """Each column's share of the energy of the ``electric`` ones: bigger loads take more of what is added. Without energy they take equal parts."""
-    taking = [c for c in cols if electric is None or c in electric]
-    sums = {c: 0.0 for c in cols}
-    for r in rows:
-        for c in taking:
-            with contextlib.suppress(TypeError, ValueError):
-                sums[c] += float(r.get(c) or 0.0)
-    total = sum(sums.values())
-    return {c: (sums[c] / total if total > 0 else float(c in taking) / max(1, len(taking))) for c in cols}
 
 
 @functools.lru_cache(maxsize=8)

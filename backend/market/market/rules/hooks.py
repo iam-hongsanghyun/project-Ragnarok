@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
@@ -14,14 +14,12 @@ from backend.app.hook_registry.table import use
 from . import auction_inputs
 from .run_setting import SETTINGS
 
+Study = use("hook_registry.Study")
 Inputs = use("hook_registry.Inputs")
 keys_of = use("exchange.keys_of")
 refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
 day_ahead_config = use("engine.day_ahead_config")
 
-hooks_bidding = use("bidding.hooks")  # (they register themselves; goes when each has a folder of its own)
-hooks_contracts = use("contracts_analysis.hooks")  # (they register themselves; goes when each has a folder of its own)
-hooks_prices = use("prices.hooks")  # (they register themselves; goes when each has a folder of its own)
 
 MODULE = "market-studies"
 
@@ -69,9 +67,11 @@ def _guard_strategic(ctx: mh.RunContext) -> None:
 
 def _guard_auction(ctx: mh.RunContext) -> None:
     """The auction engine: wrong settings or rows, and what it does not combine with, stop the run before anything is built."""
-    products = use("reserves.products")
-    regions = use("reserves.regions")
-    validate_reserve_config = use("reserves.validate_reserve_config")
+    products = None
+    with mh.part_may_be_absent():
+        products = use("reserves.products")
+        regions = use("reserves.regions")
+        validate_reserve_config = use("reserves.validate_reserve_config")
 
     from . import auction_inputs
     from .auction import AuctionSettings
@@ -85,12 +85,13 @@ def _guard_auction(ctx: mh.RunContext) -> None:
         raise HTTPException(status_code=400, detail="The auction clears the hours of one year and cannot be combined with investment periods")
     refuse_with_core_modes(ctx, True, "The auction")
     reserve_cfg = ctx.options.get("reserveConfig") or {}
-    if by_region := [p.name for p in products.of(reserve_cfg) if regions.stated(p.cfg)]:
+    if products is not None and (by_region := [p.name for p in products.of(reserve_cfg) if regions.stated(p.cfg)]):
         raise HTTPException(status_code=400, detail=(
             f"The auction clears each reserve product for the whole system and cannot clear one by region: {', '.join(by_region)}. Clear "
             "reserveConfig.regionColumn of these products, or run the cost optimisation, which holds and prices reserve by region."))
     try:
-        validate_reserve_config(reserve_cfg)
+        if products is not None:
+            validate_reserve_config(reserve_cfg)
         AuctionSettings.parse(cfg.get("auction"))
         auction_inputs.read(ctx.model or {})
     except ValueError as exc:
@@ -138,4 +139,17 @@ mh.register("run_setting", "rules", lambda: SETTINGS, module=MODULE)
 mh.register("inputs", "rules", lambda: [
     Inputs("marketsim", sheets=auction_inputs.KEYS),
     Inputs("actorRules", sheets=keys_of("RAGNAROK_SimMarket")),
+], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import market_routes, routes
+
+    return [routes.router, market_routes.router]
+
+
+mh.register("routes", "rules", _routes, module=MODULE)
+mh.register("study_index", "market-simulation", lambda: [
+    Study("market-simulation", "Market simulation: merit-order stack or auction (zone prices, blocks, reserve, settlement), and strategic bidding", ("marketSimulation", "strategicBidding",), option="marketSimConfig", hook=None,
+          enable="options.marketSimConfig={enabled: true, engine: 'stack' | 'auction', ...} (replaces the LP). Auction rows: set_auction_inputs."),
 ], module=MODULE)

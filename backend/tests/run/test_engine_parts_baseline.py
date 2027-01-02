@@ -16,7 +16,7 @@ import pytest
 
 from backend.app.hook_registry import module_hooks
 from backend.app.session.payloads import RunPayload
-from backend.component.network.reduction.slice_model import slice_model
+from backend.model.time.slice_model import slice_model
 from backend.model.time.temporal_cluster import temporal_cluster
 from backend.paths import BACKEND_DIR
 from backend.run.engine import day_ahead

@@ -23,6 +23,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Any
 
+from backend.experimental import experimental_study_ids
 from backend.paths import BACKEND_DIR, REPO_ROOT
 
 PATH = BACKEND_DIR / "data" / "config" / "modules.json"
@@ -41,14 +42,25 @@ def load() -> dict[str, Any]:
     """The whole file, the functions whose folder is gone left out."""
     register = _read(PATH.stat().st_mtime_ns)
     here = [fn for fn in register["functions"] if fn["backend"] is None or (REPO_ROOT / fn["backend"]).is_dir()]
-    return register if len(here) == len(register["functions"]) else _only(register, here)
+    studies = {name: study for name, study in register["studies"].items() if (REPO_ROOT / study["backend"]).is_dir()}
+    if len(here) == len(register["functions"]) and len(studies) == len(register["studies"]):
+        return register
+    return {**_only(register, here), "studies": studies}
 
 
 def _only(register: Mapping[str, Any], functions: list[dict[str, Any]]) -> dict[str, Any]:
     """The register with these functions, and with the sheets that one of them has."""
     taken = [item["inputs"] for fn in functions for item in fn["items"] if item["inputs"]]
     used = {name for inputs in taken for where in ("sheets", "columns", "series", "rows") for name in inputs.get(where, ())}
-    return {**register, "functions": functions, "sheets": {name: sheet for name, sheet in register["sheets"].items() if name in used}}
+    held = settings({"functions": functions}) | (frozenset(register["scenarioBlocks"]) - settings(register))
+    return {**register, "functions": functions, "sheets": {name: sheet for name, sheet in register["sheets"].items() if name in used},
+            "scenarioBlocks": [name for name in register["scenarioBlocks"] if name in held]}
+
+
+def gone() -> frozenset[str]:
+    """The sheets and the settings of functions whose folder is not there, so a list written elsewhere can leave them out."""
+    whole, here = _read(PATH.stat().st_mtime_ns), load()
+    return frozenset((whole["sheets"].keys() | settings(whole)) - (here["sheets"].keys() | settings(here)))
 
 
 def shown(experimental: bool) -> dict[str, Any]:
@@ -66,7 +78,8 @@ def shown(experimental: bool) -> dict[str, Any]:
             continue
         rest = {k: v for k, v in fn.items() if k != "hintWithoutExperimental"}
         functions.append({**rest, "hint": fn.get("hintWithoutExperimental", fn["hint"]), "items": [i for i in fn["items"] if not i["experimental"]]})
-    return _only(register, functions)
+    marked = experimental_study_ids()
+    return {**_only(register, functions), "studies": {name: study for name, study in register["studies"].items() if name not in marked}}
 
 
 def function_of(register: Mapping[str, Any], function_id: str) -> dict[str, Any]:

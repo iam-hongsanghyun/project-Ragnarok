@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry.table import use
 
@@ -32,6 +32,7 @@ from .tables import (
 )
 from .years import Axis
 
+Study = use("hook_registry.Study")
 Inputs = use("hook_registry.Inputs")
 stated_labels = use("hook_registry.labels")
 mh = use("hook_registry.module_hooks")
@@ -312,4 +313,20 @@ mh.register("inputs", "procurement", lambda: [
     Inputs("procurementTarget", sheets={TARGETS: KEY[TARGETS]}),
     Inputs("procurementPrograms", sheets={PROGRAMS: KEY[PROGRAMS]}),
     Inputs("procurementRisk", sheets={RISK: KEY[RISK], CASES: KEY[CASES]}),
+], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+
+    return [routes.router]
+
+
+mh.register("routes", "procurement", _routes, module=MODULE)
+mh.register("study_index", "procurement", lambda: [
+    Study("procurement", "Procurement of a buyer: purchase plan, bill by line, own equipment, total cost", ("procurement",), option="procurementConfig",
+          enable="options.procurementConfig={enabled: true}: the run solves the site of make_procurement_site with its offers and tariff (set_procurement_rows) instead of the whole model. "
+                 "gridRun = a stored run of procurementGridConfig gives the market price (set by set_procurement_loop)."),
+    Study("procurement-grid", "Price loop of a large buyer, the grid side: load and price of each site, change of the price", ("procurementGrid",), option="procurementGridConfig",
+          enable="Set by the Flow of set_procurement_loop; read all passes with get_procurement_loop."),
 ], module=MODULE)

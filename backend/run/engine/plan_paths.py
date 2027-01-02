@@ -12,7 +12,7 @@ much of it the plan has used by each instant; for a storage, the level the plan 
 ``price``        what one unit is worth, >= 0 (currency per MWh or tCO2; an ``==`` limit may have a negative price, which
                  means that using more has worth)
 ``method``       ``target``, ``hard`` or ``price``; one per name. Blank = the module setting. ``cuts`` (storages only): the future cost of
-                 water in ``RAGNAROK_WaterCuts`` guides the storage (:mod:`.water_cuts`), and the plan only says what MT expected
+                 water in ``RAGNAROK_WaterCuts`` guides the storage (:mod:`backend.structure.stages.chain.water_cuts`), and the plan only says what MT expected
 ``band``         the price band of ``target`` (per unit); one per name. Blank = the module setting
 ``period``       the investment period the plan belongs to (a year). Blank = a plan for a run of one year. The same name may
                  have one plan per period
@@ -118,7 +118,7 @@ class Settings:
     For the value of water: ``inflow_scenarios`` (``off``, ``on`` or ``sddp``), whether MT is solved for each inflow scenario of the project and plans their mean,
     or values water with SDDP over them, and ``cascade_plans`` (``off`` or ``on``), whether the reservoirs of a hydro cascade get a plan too.
 
-    For SDDP (:mod:`.sddp`): ``sddp_stage_hours``, length of a stage (h); ``sddp_window_ends`` (``off`` or ``on``), whether a stage also ends where a window of ST
+    For SDDP (:mod:`backend.structure.stages.chain.sddp`): ``sddp_stage_hours``, length of a stage (h); ``sddp_window_ends`` (``off`` or ``on``), whether a stage also ends where a window of ST
     ends; ``sddp_persistence``, chance that the inflow outcome of a stage goes on in the next; ``sddp_samples`` paths per iteration, at most ``sddp_iterations``,
     until the bound has risen by at most ``sddp_tolerance_pct`` % in ``sddp_stable`` iterations and ``sddp_simulations`` simulated paths agree with it at the
     confidence ``sddp_confidence_pct`` (%); ``sddp_seed``; ``sddp_penalty``, price of leaving a state in multiples of the highest cost.
@@ -246,10 +246,10 @@ def read_paths(
         if period_of(row, f"row {i + 1}: period") != period:
             continue
         groups.setdefault((row_kind, str(row["name"]).strip()), []).append(row)
-    return [_path(k, name, rows, settings or Settings()) for (k, name), rows in groups.items() if kind in (None, k)]
+    return [path_of(k, name, rows, settings or Settings()) for (k, name), rows in groups.items() if kind in (None, k)]
 
 
-def _path(kind: str, name: str, rows: list[dict[str, Any]], settings: Settings) -> Path:
+def path_of(kind: str, name: str, rows: list[dict[str, Any]], settings: Settings) -> Path:
     where = f"{kind} '{name}'"
 
     def single(column: str, default: Any) -> Any:
@@ -396,7 +396,7 @@ def apply_limit_path(
 
 #: ``RunContext.state`` key: the plans a rolling run follows, ``(kind, name) -> Path``.
 STATE_PLANS = "chain_plans"
-#: ``RunContext.state`` key: the cuts of :mod:`.water_cuts` it follows, when a storage has the method ``cuts``.
+#: ``RunContext.state`` key: the cuts of :mod:`backend.structure.stages.chain.water_cuts` it follows, when a storage has the method ``cuts``.
 STATE_CUTS = "chain_cuts"
 #: What a module's limits have used so far, and how a new MT gets it back: :mod:`backend.run.engine.shared_state`.
 STATE_HAND_OVER = from_table("engine.STATE_HAND_OVER")

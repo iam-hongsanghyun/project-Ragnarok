@@ -1,7 +1,7 @@
 """A chain over several investment periods: what is checked before it runs, what LT, or the model itself without an LT stage, hands to each period, and what
 one period hands to the next (settings ``carryLimits`` and ``carryStorage``).
 
-The rules are in :mod:`backend.structure.stages.chain.periods`; :mod:`.runner` solves the periods, side by side when the Queue allows it.
+The rules are in :mod:`backend.run.engine.plan_periods`; :mod:`.runner` solves the periods, side by side when the Queue allows it.
 """
 from __future__ import annotations
 
@@ -12,15 +12,20 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use as from_table
-from backend.structure.stages.chain import paths, periods, water_cuts
+from backend.run.engine import plan_paths as paths
 from backend.structure.stages.chain import settings as chain_settings
+from backend.structure.stages.chain import water_cuts
 
 from . import plans
 
+periods = from_table("engine.plan_periods")
+mh = from_table("hook_registry.module_hooks")
 annual_budgets = from_table("annual_budgets.package")
 emission_charges = from_table("emission_charges.package")
 pollutants = from_table("emission_charges.pollutants")
-contracts = from_table("fuel.contracts")
+contracts = None
+with mh.part_may_be_absent():
+    contracts = from_table("fuel.contracts")
 investment_periods = from_table("limits.investment_periods")
 period_budgets = from_table("limits.period_budgets")
 carrier_emission_factors = from_table("emission_charges.accounting_carrier_emission_factors")
@@ -287,7 +292,7 @@ def single_year(model: dict[str, Any], options: dict[str, Any], given: dict[str,
     if model.get(pollutants.SHEET):
         one[pollutants.SHEET] = pollutants.of_year(model, year)
         one.update(pollutants.without(one, {name for sheet, name in given["gone"] if sheet == "generators"}))
-    if model.get(contracts.SHEET):
+    if contracts is not None and model.get(contracts.SHEET):
         try:
             one[contracts.SHEET] = contracts.of_year(model, year)
         except ValueError as exc:

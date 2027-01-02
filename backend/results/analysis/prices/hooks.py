@@ -15,6 +15,7 @@ from backend.app.hook_registry.table import use
 from .options import OPTIONS
 from .run_setting import SETTINGS
 
+Study = use("hook_registry.Study")
 number = use("utils.number")
 
 _log = logging.getLogger(__name__)
@@ -69,3 +70,9 @@ mh.register("run_choice", "prices", lambda: [
                  place="Results > Prices > LMP decomposition", item="lmpDecomposition", option="lmpDecompositionConfig"),
 ], module=MODULE, order=160)
 mh.register("run_setting", "prices", lambda: SETTINGS, module=MODULE)
+mh.register("study_index", "lmp-decomposition", lambda: [
+    Study("lmp-decomposition", "LMP decomposition (energy, congestion, loss components)", ("lmpDecomposition",), option="lmpDecompositionConfig",
+          enable="options.lmpDecompositionConfig={enabled: true}."),
+    Study("price-formation", "Price vs residual demand and the price-setting carrier", ("priceFormation",),
+          enable="Computed on every LP solve (null on a non-LP run)."),
+], module=MODULE)

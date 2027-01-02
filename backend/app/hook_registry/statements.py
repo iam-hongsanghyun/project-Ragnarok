@@ -1,6 +1,6 @@
 """What a module states about itself, so that no list of the program names it: its run settings and its inputs.
 
-Two hook kinds of :mod:`.module_hooks`, registered like any other, so what a removed module stated is gone with its folder:
+Three hook kinds of :mod:`.module_hooks`, registered like any other, so what a removed module stated is gone with its folder:
 
 ``run_setting``
     ``fn() -> [RunSetting]``: the blocks of a run's options that the module owns, each with its defaults, its fields, what it needs and how it solves.
@@ -8,6 +8,9 @@ Two hook kinds of :mod:`.module_hooks`, registered like any other, so what a rem
 ``inputs``
     ``fn() -> [Inputs]``: the sheets of the module and what is its own in shared sheets. The register of modules
     (``scripts/hook_tree/modules.py``) and the lists of series and of sheets with several naming columns are made from them.
+
+``study_index``
+    ``fn() -> [Study]``: the results that an agent reads by name (``describe_studies``, ``get_study_result``).
 
 How a module states them: ``docs/module-register.md``.
 """
@@ -137,6 +140,22 @@ class Inputs:
     numbers: Mapping[str, Any] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class Study:
+    """A result of a run that is read by its name."""
+
+    study_id: str
+    title: str
+    #: The blocks of the result that it writes.
+    results: tuple[str, ...]
+    #: How a run gets it, in words.
+    enable: str
+    #: The option of a run that switches it on; empty = it follows from the inputs, or every run has it.
+    option: str = ""
+    #: Id of its ``study`` or ``post_solve`` hook: "" = the same as ``study_id``, ``None`` = the run itself writes it.
+    hook: str | None = ""
+
+
 @lru_cache(maxsize=8)
 def _settings(registered: tuple[mh.Hook, ...]) -> dict[str, RunSetting]:
     out: dict[str, RunSetting] = {}
@@ -220,4 +239,19 @@ def module_numbers() -> dict[str, list[Any]]:
     for stated in inputs():
         for key, numbers in stated.numbers.items():
             out.setdefault(key, []).append(numbers)
+    return out
+
+
+def studies() -> dict[str, Study]:
+    """Every result that a module states, by its id, in the order of the hooks.
+
+    Raises:
+        HookConflict: an id is stated twice.
+    """
+    out: dict[str, Study] = {}
+    for hook in mh.hooks("study_index"):
+        for study in hook.fn():
+            if study.study_id in out:
+                raise mh.HookConflict(f"study {study.study_id!r} is stated twice, again by {hook.module!r}")
+            out[study.study_id] = study
     return out

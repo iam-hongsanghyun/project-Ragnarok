@@ -10,7 +10,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .paths import LIMIT, STORAGE, end_instants
+from backend.app.hook_registry.table import use as from_table
+
+LIMIT = from_table("engine.LIMIT")
+STORAGE = from_table("engine.plan_paths_STORAGE")
+end_instants = from_table("engine.plan_paths_end_instants")
 
 
 def daily(start: pd.Timestamp, ends: pd.DatetimeIndex) -> np.ndarray:

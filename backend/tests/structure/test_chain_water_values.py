@@ -27,8 +27,9 @@ from fastapi.testclient import TestClient
 from backend.app.main import app
 from backend.app.session import model_store
 from backend.results.results.history import run_store
+from backend.run.engine import plan_paths as paths
 from backend.run.engine.results import run_pypsa
-from backend.structure.stages.chain import inflow_scenarios, mt_update, paths, report, settings
+from backend.structure.stages.chain import inflow_scenarios, mt_update, report, settings
 from backend.structure.stages.chain.water_values import Solved, expected, over_time, table
 from backend.tests.structure.test_chain_paths import END, SCENARIO, STAMPS, _energy, _model, _run
 from backend.tests.structure.test_chain_run import _chain, _work, store  # noqa: F401 - fixture
