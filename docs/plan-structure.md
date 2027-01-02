@@ -102,13 +102,30 @@ project (one file)
 
 ## 6. Build and Run
 
-- **Build** (a button, at any time): applies the log in its order, puts the conditions in and assembles the problem up to just before the solve. It names the entry that is wrong: "change 17: there is no generator Gas 1". It works sheet by sheet, so base and built model are never both in memory. It takes the place of the dry run *(proposed)*.
+- **Build** (a button, at any time): applies the log in the order of the stages below, puts the conditions in and assembles the problem up to just before the solve. It names the entry that is wrong: "change 17: there is no generator Gas 1". It works sheet by sheet, so base and built model are never both in memory. It takes the place of the dry run *(proposed)*.
 - **Run**: one choice. Builds first when the log has changed since. What it needs of other modules follows from *reads* and *writes*; a step whose inputs have not changed is not solved again. The order is shown before the start.
 - **One module alone**: a button on its page.
 - **Flow**: the user's own order, cases and loops. Two modules that need each other's result have no first one; Run says so, and the loop is made in Flow.
 - A typed value shows at once. A value that follows from others (a cost from a fuel price) changes with Build, and is marked until then.
 - A run keeps the inputs it started with. A result whose inputs have changed since is marked as such.
 - Build cannot find what only a solve shows: no solution, a wrong figure, a later year of the actor market. What needs a result that is not there yet is checked by name, unit and time step, and reported as not checked further.
+
+### The order of Build
+
+The time of an entry says when it was made, not when it is applied. Stating the market first and a plant afterwards gives the same model as the other way round. Build goes by stage *(the stages are proposed)*:
+
+1. time axis and network: snapshots, buses, lines;
+2. assets: plants, storage, demand, expansion, retirement, outages;
+3. values: fuel prices, costs, load and weather series;
+4. policy and market: carbon price, support, contracts, market rules;
+5. conditions: reserves, limits, constraints.
+
+Then the solve, then what calculates from results.
+
+- Each operation states its stage in `hooks.py`. Within a stage, what a module reads comes before it.
+- The time of the log decides only between entries of the same stage that change the same value: times 1.1 and then set to 50 is 50.
+- An entry acts on the rows it was made for. A plant that is added later is not multiplied by an earlier "all gas plants times 1.1"; whether an entry is to hold for later rows too is a choice at the entry.
+- The user can change the order, for the project or for one entry. It is saved in the project, and Build shows the order it used. An order that cannot work, such as a value for a plant before the plant is there, is an error that names both.
 
 ## 7. Where the code is now
 
