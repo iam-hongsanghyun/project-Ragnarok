@@ -1,6 +1,6 @@
 # Plan: the structure of the program
 
-State of the talk with the owner, 2027-01-02. **A plan: no code has been changed for it.** Sections 1 to 11 are agreed, or follow directly from what is. Sections 12 and 13 are the work itself, laid out so that it can be done in one go. Section 14 has basic rules for what was still open; they wait for the owner's word.
+State of the talk with the owner, 2027-01-02. **A plan: no code has been changed for it.** Sections 1 to 11 are agreed, or follow directly from what is. Sections 12 and 13 are the work itself, laid out so that it can be done in one go. Section 14 has the basic rules for what was still open, confirmed by the owner.
 
 Earlier ideas of the same day that no longer hold: an `interface.py` for each module, a register of functions, a Build button, one list of steps per project that the user reorders, and a Flow made from the log.
 
@@ -102,6 +102,21 @@ One button for the whole program, to the left of Run. Its state follows the page
 - A value that is missing can be applied; it is named at a dry run or a run, not by a standing warning on the page.
 - When values are left unapplied, Run names the pages. They are not in the run.
 - The Apply buttons inside pages today (Forge, EV, demand response, maintenance, siting, line rating, chain capacities, plugins) become this one button.
+
+### By the button, or by itself
+
+A setting of the project, *Apply*, with two choices:
+
+| Choice | A value is applied | One entry of the log | Revert takes back |
+|---|---|---|---|
+| **By the button** (at first) | when Apply is pressed | all that was typed since the last Apply | all of it |
+| **When leaving a cell** | as soon as the cell is left with another value | that one cell | that one cell |
+
+- Leaving a cell without a change applies nothing.
+- A function that carries out an operation from several inputs (times 1.5 on all gas plants, clustering) always waits for the button; otherwise it would act before its inputs are complete.
+- After a Revert the value stands in its cell as a draft in both cases. It is applied when it is changed and the cell is left, or by the button.
+- Changing the setting applies nothing that is still a draft.
+- MCP has its own setting (section 11).
 
 ### Revert
 
@@ -222,7 +237,7 @@ backend/
 ```
 
 - Directly below `modules/` there are only modules, directly below `engines/` only engines.
-- **A module is one whole function**: a user who wants only this gets an answer, when the values from elsewhere are typed in. What has no meaning without another one is a part of that one. It may have many files and several pages.
+- **A module is the smallest unit of function that can be run by itself**: a user who wants only this gets an answer, when the values from elsewhere are typed in. What has no meaning without another one is a part of that one. It may have many files and several pages.
 - **Groups exist only in the menu**: menu > submenu > function. A page states its place in the menu and the module it belongs to. Moving a page moves no folder.
 - **What PyPSA does itself belongs to `engines/pypsa`**, and its pages are option pages of the engine, wherever the menu shows them: rolling, multi-year planning, stochastic, CVaR, MGA, security-constrained, iterative line expansion. Window, sampled blocks and two-stage still have to be looked at.
 - All engines have the same form: take a model and options, solve, return results, and state which options they support. A module asks for a solve and does not know which engine does it.
@@ -435,7 +450,7 @@ Today 113 pairs, 335 names. For each of them one of three: read the value from t
 - Done when: the three cases of section 3 hold; Apply and Revert give the same model as before; an old project opens as a copy and is equal.
 
 **Part 4. Apply on the screen and by MCP** (at the same time)
-- 4a. Selector, Apply, Revert, marks of what differs; tables and all pages with their own Apply changed to the one button.
+- 4a. Selector, Apply with its setting (button, or when leaving a cell), Revert, marks of what differs; tables and all pages with their own Apply changed to the one button.
 - 4b. Log panel at the right of each function; main branch as the straight line in File > Log.
 - 4c. MCP: base or scenario for every tool, one call one entry, Revert, differences, *MCP applies by itself*.
 - Done when: the same change by screen and by MCP gives the same model and the same entry; nothing acts before Apply.
@@ -498,7 +513,7 @@ Tests stay small: one snapshot where that is enough, never over 24 snapshots and
 
 ## 14. Basic rules for what was open
 
-Proposed by Central so that the work does not stop at them; the owner has not confirmed them yet.
+Confirmed by the owner on 2027-01-02.
 
 1. **Rows that come later**: an entry acts on the rows it was applied to, in a scenario as well. The log shows which newer rows would fit the same condition, and it can be applied to them.
 2. **Clustering and the like**: one entry of the log as any other, with its settings, so Revert takes it back. In a scenario it is worked out again when the base has changed, at the next opening or run.
