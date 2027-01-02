@@ -6,7 +6,7 @@ import logging
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.app.hook_registry.table import use
+from backend.app.hook_registry.table import TABLE, use
 
 mh = use("hook_registry.module_hooks")
 _install_log_capture = use("server.install")
@@ -199,8 +199,13 @@ _plants_router = use("composites.routes")
 _stepping_options = use("options.stepping")  # (registers options.rollingConfig and samplingConfig)
 _temporal_routes = use("time.routes")
 app.include_router(_temporal_routes.router)
-_flow_routes = use("flow.routes")
-app.include_router(_flow_routes.router)
+try:  # Run > Flow is the one router here that a program can be without
+    _flow_routes = use("flow.routes")
+except ModuleNotFoundError as exc:
+    if exc.name != TABLE["flow.routes"].rpartition(".")[0]:
+        raise
+else:
+    app.include_router(_flow_routes.router)
 _outages_routes = use("server.routes_outages")  # (outages and maintenance by part of the system)
 app.include_router(_outages_routes.router)
 _retirement_routes = use("retirement_view.routes")

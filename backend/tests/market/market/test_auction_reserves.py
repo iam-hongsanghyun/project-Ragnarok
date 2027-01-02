@@ -98,7 +98,7 @@ def test_missing_reserve_costs_its_shortfall_price_and_raises_the_energy_price()
     assert prices(r) == pytest.approx([510.0]) and reserve_price(r) == pytest.approx([500.0])
     assert r["auction"]["reserves"][0]["missingMWh"] == 10.0 and r["reserve"]["shortfallCost"] == pytest.approx(5000.0)
     n = network([110.0], {"a": (100, 10.0)})
-    with pytest.raises(ValueError, match="Set a shortfall price"):
+    with pytest.raises(ValueError, match="set a shortfall price"):
         run_auction(n, cfg(), book(n), {**ONLY_A, "requirementMw": 101})
 
 

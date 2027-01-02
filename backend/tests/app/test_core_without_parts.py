@@ -102,7 +102,34 @@ assert not [m for m in sys.modules if m.startswith(("backend.market", "backend.s
 """
 
 
-@pytest.mark.parametrize("code", [ALONE, NO_MARKET], ids=["nothing registered", "no market and no structure folder"])
+#: Functions that others once needed while their files loaded, and one whose routes ``app/main.py`` takes by name: the rest loads without them.
+NO_FUNCTIONS = """
+import sys
+from importlib.machinery import PathFinder
+
+GONE = ("backend.market.market.capacity.", "backend.results.analysis.company.", "backend.run.flow.")
+
+
+class Without(PathFinder):
+    @classmethod
+    def find_spec(cls, name, path=None, target=None):
+        return None if (name + ".").startswith(GONE) else PathFinder.find_spec(name, path, target)
+
+
+sys.meta_path[:] = [Without if f is PathFinder else f for f in sys.meta_path]
+
+from backend.app.hook_registry import module_hooks as mh
+from backend.app.main import app
+
+# The folders are only hidden, so the scan still finds their own hooks.py and reports them; nothing else may be reported.
+own = tuple(f"No module named '{name[:-1]}" for name in GONE)
+failed = {d["module"] for d in mh.diagnostics() if any(o in d["error"] for o in own)}
+assert failed <= {"market/capacity", "analysis/company", "run/flow", "flow"}, mh.diagnostics()
+assert len(failed) == len(mh.diagnostics()), mh.diagnostics()
+"""
+
+
+@pytest.mark.parametrize("code", [ALONE, NO_MARKET, NO_FUNCTIONS], ids=["nothing registered", "no market and no structure folder", "one function is gone"])
 def test_the_core_starts_and_works_with_nothing_registered(tmp_path: Path, code: str) -> None:
     done = subprocess.run([sys.executable, "-X", "utf8", "-c", code], cwd=REPO_ROOT, capture_output=True, encoding="utf-8",
                           env={**os.environ, "RAGNAROK_DATA_DIR": str(tmp_path)})
