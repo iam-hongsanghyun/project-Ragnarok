@@ -234,7 +234,7 @@ test.describe.serial('Ragnarok real-browser E2E flows', () => {
     expect(chartBox, 'Expected at least one rendered ECharts canvas/SVG with non-zero dimensions').not.toBeNull();
   });
 
-  test('Flow 5: Settings showExperimental enables Flow view with left rail, bands, 90° orthogonal connectors, and adding a branch', async ({ page }) => {
+  test('Flow 5: Settings showExperimental enables Flow view with left rail, bands, 90° orthogonal connectors, and adding a box', async ({ page }) => {
     await page.locator('[data-tour="nav-settings"]').click();
     const enableBtn = page.locator('[data-experimental-toggle="true"]');
     await waitForVisible(enableBtn);
@@ -243,11 +243,9 @@ test.describe.serial('Ragnarok real-browser E2E flows', () => {
 
     // Open Run -> Flow (only visible once showExperimental is enabled).
     await openMenuEntry(page, 'run', /^Flow\b/i);
-    await waitForVisible(page.locator('.flow-left-pane'), 15_000);
+    await waitForVisible(page.locator('.flow-canvas'), 15_000);
     await expect(page.locator('.flow-group-card').first()).toBeVisible();
 
-    // Switch to "All groups" so cross-group connectors render between bands.
-    await page.locator('[data-flow-view-mode="all"]').click();
     const bands = page.locator('[data-flow-band]');
     await expect(bands.first()).toBeVisible();
     expect(await bands.count()).toBeGreaterThanOrEqual(2);
@@ -271,9 +269,10 @@ test.describe.serial('Ragnarok real-browser E2E flows', () => {
       expect(d, `Connector path must not use cubic Bezier C command: ${d}`).not.toMatch(/C/);
     }
 
-    // Add a branch in the first non-loop group band and confirm a new flow node appears.
+    // Add a box with the + of the first band and confirm a new flow node appears.
     const nodesBefore = await page.locator('[data-flow-node]').count();
-    await page.locator('[data-flow-add-branch]').first().click();
+    await page.locator('.flow-band [data-flow-add]').first().click();
+    await page.locator('[data-flow-add-item="edit"]').click();
     await expect(page.locator('[data-flow-node]')).toHaveCount(nodesBefore + 1);
   });
 

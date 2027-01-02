@@ -234,6 +234,23 @@ def test_an_experimental_module_needs_the_switch(flow: Cases) -> None:
     assert {BUY, GRID, LIMITS} <= {m["id"] for m in flow.call("list_flow_modules")["modules"]}
 
 
+def test_a_module_is_found_by_name_page_and_place_and_goes_where_it_is_put(flow: Cases) -> None:
+    flow.open(one_hour(PPA))
+    hits = lambda text: [m["id"] for m in flow.call("list_flow_modules", search=text)["modules"]]  # noqa: E731
+    assert hits("market > PROCUREMENT") == hits("procurement price loop") == [BUY] and hits("policy carbon") == ["policy/carbon"] and hits("no such thing") == []
+    assert len(hits("")) > 40
+    empty = {"version": 1, "id": "f", "name": "F", "groups": [{"id": "g", "name": "Step 1", "kind": "group"}], "nodes": []}
+    made = flow.post("modules", flow=empty, module=LIMITS, into="g")["flow"]
+    assert [n["kind"] for n in made["nodes"]] == ["base", "case", "solve"]  # an empty Flow gets a base box
+    loop = {"id": "l", "name": "Loop", "kind": "loop", "loop": {"mode": "years", "years": [2030]}}
+    with_loop = {**made, "groups": [*made["groups"], loop, {"id": "e", "name": "Step", "kind": "group", "parentLoopId": "l"}]}
+    case = next(n["id"] for n in made["nodes"] if n["kind"] == "case")
+    inside = flow.post("modules", flow=with_loop, module=BUY, under=[case], into="e")["flow"]
+    *_, around, box, solve = inside["groups"]
+    assert (around["id"], box["id"], box["module"], box["parentLoopId"], solve["parentLoopId"]) == ("l", "e", BUY, "l", "l")  # its solve is in the loop too
+    assert "takes an empty group" in flow.post("modules", status=400, flow=made, module=BUY, into="g")
+
+
 def test_the_same_through_mcp(flow: Cases) -> None:
     flow.open(one_hour(PPA), loadShedding=False)
     before = flow.held()

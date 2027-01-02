@@ -30,13 +30,13 @@ ALL = "all"
 
 # ── modules ──────────────────────────────────────────────────────────────────
 
-def listing(state: dict[str, str] | None) -> list[dict[str, Any]]:
-    """The modules that the project can use, in the order of the menus."""
+def listing(state: dict[str, str] | None, search: str = "") -> list[dict[str, Any]]:
+    """The modules that the project can use, in the order of the menus; with ``search`` those whose name, pages or place in the menus have every word of it."""
     register = module_register.load()["sheets"]
-    return [{"id": m.module_id, "label": m.label, "place": list(m.place), "experimental": m.experimental, "sheets": list(m.sheets), "columns": {s: list(c) for s, c in m.columns.items()},
+    return [{"id": m.module_id, "label": m.label, "place": list(m.place), "pages": list(m.pages), "words": modules.words_of(m), "experimental": m.experimental, "sheets": list(m.sheets), "columns": {s: list(c) for s, c in m.columns.items()},
              "series": list(m.series), "rows": m.row_words, "settings": list(m.settings), "solves": modules.default_solve(m),
              "keys": {s: register[s]["key"] for s in (*m.sheets, *m.columns, *m.row_words)}}
-            for m in modules.visible(state).values()]
+            for m in modules.visible(state).values() if modules.matches(modules.words_of(m), search)]
 
 
 # ── finding ──────────────────────────────────────────────────────────────────
@@ -118,13 +118,14 @@ def _solves_below(flow: Flow, node_id: str) -> list[dict[str, Any]]:
 
 
 def _solve_group(flow: Flow, after: str) -> str:
-    """The group that new solve boxes go into: the first one with solve boxes below the group ``after``, or a new one under it."""
+    """The group that new solve boxes go into: the first one with solve boxes below the group ``after`` and in the same loop, or a new one under it."""
     at = next(i for i, g in enumerate(flow["groups"]) if g["id"] == after)
+    loop = flow["groups"][at]["parentLoopId"]
     solving = {n["groupId"] for n in flow["nodes"] if n["kind"] == "solve"}
     for group in flow["groups"][at + 1:]:
-        if group["id"] in solving and group["kind"] == "group" and not group["parentLoopId"] and not group.get("module"):
+        if group["id"] in solving and group["kind"] == "group" and group["parentLoopId"] == loop and not group.get("module"):
             return group["id"]
-    flow["groups"].insert(at + 1, {"id": _new_id("grp"), "name": "Solve", "kind": "group", "collapsed": False, "parentLoopId": None, "loop": None})
+    flow["groups"].insert(at + 1, {"id": _new_id("grp"), "name": "Solve", "kind": "group", "collapsed": False, "parentLoopId": loop, "loop": None})
     return flow["groups"][at + 1]["id"]
 
 
@@ -173,9 +174,17 @@ def _blank_case(name: str) -> dict[str, Any]:
 
 
 def add_module(flow: Flow, module: Any, *, under: list[str] | str | None = None, name: str | None = None,
-               solves: str | None = None) -> tuple[Flow, dict[str, Any], dict[str, Any]]:
-    """``(Flow, module box, its first case)``. The case follows the project. ``solves``: what the solve box below it solves. The Flow that a project begins with gives way: of it only the base box stays."""
+               solves: str | None = None, into: str | None = None) -> tuple[Flow, dict[str, Any], dict[str, Any]]:
+    """``(Flow, module box, its first case)``. The case follows the project. ``solves``: what the solve box below it solves. ``into``: an empty group that it takes, instead
+    of a new one below what it hangs under. The Flow that a project begins with gives way: of it only the base box stays. A Flow without any box gets a base box first."""
     flow = copy.deepcopy(flow)
+    taken = _empty_group(flow, into) if into else None
+    if not flow["nodes"]:
+        home = taken or {"id": _new_id("grp"), "name": "Base model", "kind": "group", "collapsed": False, "parentLoopId": None, "loop": None}
+        if not taken:
+            flow["groups"].insert(0, home)
+        flow["nodes"].append(_box("Working model", "base", home["id"], None, {}, flow))
+        taken, under = None, None
     base = next((n for n in flow["nodes"] if n["kind"] == "base"), None)
     if _is_starter(flow) and under in (None, ALL, base["id"], [base["id"]]):  # a user who names another of its boxes wants to keep it
         flow |= {"groups": [g for g in flow["groups"] if g["id"] == base["groupId"]], "nodes": [base]}
@@ -184,11 +193,23 @@ def add_module(flow: Flow, module: Any, *, under: list[str] | str | None = None,
     above = {node_of(flow, i)["groupId"] for i in parents}
     at = max(i for i, g in enumerate(flow["groups"]) if g["id"] in above)
     case = _blank_case(name or "Case 1")
-    box = {"id": _new_id("mod"), "name": module.title, "kind": "group", "collapsed": False, "parentLoopId": None, "loop": None, "module": module.module_id, "cases": [case]}
-    flow["groups"].insert(at + 1, box)
+    own = {"name": module.title, "module": module.module_id, "cases": [case]}
+    if taken:
+        box = taken
+        box.update(own)
+    else:
+        box = {"id": _new_id("mod"), "kind": "group", "collapsed": False, "parentLoopId": flow["groups"][at]["parentLoopId"], "loop": None, **own}
+        flow["groups"].insert(at + 1, box)
     for parent in parents:
         _hang(flow, box, case, parent, solves or _own_solve(module))
     return normalize_flow(flow), box, case
+
+
+def _empty_group(flow: Flow, group_id: str) -> dict[str, Any]:
+    found = next((g for g in flow["groups"] if g["id"] == group_id), None)
+    if not found or found["kind"] != "group" or found.get("module") or any(n["groupId"] == group_id for n in flow["nodes"]):
+        raise FlowValidationError(f"A module takes an empty group (into); {group_id!r} is none. Leave it blank for a group of its own.")
+    return found
 
 
 def _own_solve(module: Any | None) -> str:

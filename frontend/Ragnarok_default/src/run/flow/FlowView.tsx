@@ -1,16 +1,14 @@
 /**
  * Flow — graphical project process & layered scenario tree (Experimental).
  *
- * Left pane: user-defined process groups (directories) and `↻ Loop` containers
- *   (rename, collapse/expand, add, insert in middle, reorder, delete group).
- * Right pane: individual step boxes, Feedback/Carry boxes, and scenario branches
+ * One grid with a row for each group. Left: the process groups and `↻ Loop` containers
+ *   (`FlowRailCell`: rename, fold, new group, reorder, delete).
+ * Right: the band of the group with its boxes, Feedback/Carry boxes, and scenario branches
  *   inside each group's horizontal band, with live 90° orthogonal SVG connectors for
  *   parent-child branches and dashed purple arrows for cross-branch side-feeds.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ViewPaneHeader, ViewPanel } from 'app/components/primitives';
-import { usePersistedState } from 'app/hooks/usePersistedState';
-import { ResizablePanels } from 'app/shell/ResizablePanels';
 import { APP_STATE_LIVE_EVENT } from 'app/project_settings/logic/appState';
 import {
   downloadFlowJson,
@@ -26,28 +24,20 @@ import {
   FLOW_BOX_DEFAULT_H,
   FLOW_BOX_W,
   FLOW_STAGE_PAD,
-  addNodeInGroup,
   computeConnectorRoute,
   copyBox,
   deleteGroup,
   deleteNode,
-  insertGroup,
   layoutGroupBoxes,
-  missingLoopInputs,
-  moveGroup,
   moveNode,
   pasteBoxIntoTargets,
   pickConnectorAnchorMode,
-  renameGroup,
   renameNode,
   reorderNodeInGroup,
   resetGroupPositions,
-  setGroupParentLoop,
   setNodePosition,
   snapNodePosition,
   summarizeNodeDelta,
-  toggleCollapseGroup,
-  updateGroupLoop,
   updateNodeKind,
   updateNodeParams,
   updateNodeSideFeeds,
@@ -62,11 +52,12 @@ import {
   type FlowPackage,
   type FlowPlan,
 } from './logic/types';
-import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { FlowAssumptionsPanel } from './FlowAssumptionsPanel';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import type { FunctionMenu } from 'app/shell/tabs/types';
-import { ModuleList } from './cases/FlowDialogs';
+import { AddPanel } from './cases/AddPanel';
+import { FlowRailCell } from './FlowRailCell';
+import { addables, addBoxAt, addGroupAt, parentsAt, withGroup, type Addable, type Spot } from './logic/adding';
 import { useFlowCases } from './cases/useFlowCases';
 import { caseOf, renameCase, withoutBranches } from './logic/cases';
 import { FlowNodeInspector } from './FlowNodeInspector';
@@ -101,10 +92,10 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
   const [assumptions, setAssumptions] = useState<AssumptionRow[]>([]);
   const [showAssumptions, setShowAssumptions] = useState(false);
   const [savingAssumptions, setSavingAssumptions] = useState(false);
-  const [viewMode, setViewMode] = usePersistedState<'selected' | 'all'>('ragnarok:flow:viewMode', 'selected');
   const [activeGroupId, setActiveGroupId] = useState<string | null>('grp-base');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+  /** Where + was pressed: what is chosen goes there. */
+  const [adding, setAdding] = useState<(Spot & { anchor: HTMLElement }) | null>(null);
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [clipboard, setClipboard] = useState<CopiedBox | null>(null);
   const [pasteTargetIds, setPasteTargetIds] = useState<string[]>([]);
@@ -131,13 +122,12 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
 
   const importRef = useRef<HTMLInputElement | null>(null);
   const saveTimerRef = useRef<number | null>(null);
-  const canvasRef = useRef<HTMLDivElement | null>(null);
   const canvasInnerRef = useRef<HTMLDivElement | null>(null);
 
   const loadFromServer = useCallback(async () => {
     try {
       const res = await fetchFlow();
-      setFlow(res.flow);
+      setFlow(withGroup(res.flow));
       setPlan(res.plan);
       if (Array.isArray(res.assumptions)) setAssumptions(res.assumptions);
     } catch {
@@ -170,7 +160,8 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
     return () => window.removeEventListener(APP_STATE_LIVE_EVENT, onLive);
   }, [loadFromServer]);
 
-  const commitFlow = useCallback((next: FlowDefinition) => {
+  const commitFlow = useCallback((wanted: FlowDefinition) => {
+    const next = withGroup(wanted);
     setFlow(next);
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = window.setTimeout(() => {
@@ -189,7 +180,41 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
     if (!saveTimerRef.current) void loadFromServer();
   }, [finishedJobs, loadFromServer]);
 
-  const cases = useFlowCases({ flow, plan, menus, sections, commit: commitFlow, say: setNotice, show: setActiveGroupId });
+  const showGroup = useCallback((groupId: string) => {
+    setActiveGroupId(groupId);
+    window.setTimeout(() => canvasInnerRef.current?.querySelector(`[data-flow-band="${groupId}"]`)?.scrollIntoView?.({ block: 'nearest' }), 0);
+  }, []);
+  const cases = useFlowCases({ flow, plan, menus, sections, commit: commitFlow, say: setNotice, show: showGroup });
+
+  const handleAdd = (chosen: Addable) => {
+    const spot = adding;
+    setAdding(null);
+    if (!spot) return;
+    const { added } = chosen;
+    if (added.what === 'module') { cases.hangModule(added.id, spot); return; }
+    if (added.what === 'case') { cases.newCase(spot.groupId); return; }
+    if (added.what === 'box') {
+      cases.askUnder(chosen.label, parentsAt(flow, spot, added.kind), (under) => {
+        const { flow: next, node } = addBoxAt(flow, spot, added.kind, under);
+        commitFlow(next);
+        handleSelectNode(node);
+      });
+      return;
+    }
+    commitFlow(addGroupAt(flow, spot.groupId, added.what));
+  };
+  /** The + of a band, or of a box: what it adds goes there. */
+  const plusOf = (group: FlowGroup, node?: FlowNode) => (
+    <button
+      type="button" className={`${node ? 'flow-icon-btn' : 'flow-tiny-btn'} flow-plus`} data-flow-add={node?.id ?? group.id} disabled={busy || cases.busy}
+      aria-label={node ? `Add below ${node.name}` : `Add to ${group.name}`} title={node ? 'Add something below this box' : 'Add something here'}
+      aria-haspopup="dialog" aria-expanded={adding?.groupId === group.id && adding.nodeId === node?.id}
+      onClick={(e) => { e.stopPropagation(); setAdding({ groupId: group.id, nodeId: node?.id, anchor: e.currentTarget }); }}
+    >
+      +
+    </button>
+  );
+  const offered = useMemo(() => (adding ? addables(flow, adding, cases.modules) : []), [adding, flow, cases.modules]);
 
   const loopGroups = useMemo(() => flow.groups.filter((g) => g.kind === 'loop'), [flow.groups]);
   const groupById = useMemo(() => new Map(flow.groups.map((g) => [g.id, g])), [flow.groups]);
@@ -202,86 +227,10 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
     return flow.groups[0]?.id ?? null;
   }, [activeGroupId, flow.groups]);
 
-  // Groups shown in the right canvas: either only the selected group (or selected Loop + its child groups), or all groups.
-  const visibleGroups = useMemo(() => {
-    if (viewMode === 'all' || !effectiveActiveGroupId) return flow.groups;
-    const active = flow.groups.find((g) => g.id === effectiveActiveGroupId);
-    if (!active) return flow.groups;
-    if (active.kind === 'loop') {
-      return flow.groups.filter((g) => g.id === active.id || g.parentLoopId === active.id);
-    }
-    return [active];
-  }, [flow.groups, viewMode, effectiveActiveGroupId]);
-
-  const visibleGroupIds = useMemo(() => new Set(visibleGroups.map((g) => g.id)), [visibleGroups]);
-
-  // In Selected-group mode, collect outside upstream (parent / side-feed sources) and downstream (children / side-feed consumers) nodes
-  // so we can render compact name pills above and below the selected group with real SVG connector arrows.
-  const { incomingPortals, outgoingPortals } = useMemo(() => {
-    if (viewMode !== 'selected') return { incomingPortals: [] as FlowNode[], outgoingPortals: [] as FlowNode[] };
-    const inVisible = flow.nodes.filter((n) => visibleGroupIds.has(n.groupId));
-    const inVisibleIds = new Set(inVisible.map((n) => n.id));
-    const upMap = new Map<string, FlowNode>();
-    const downMap = new Map<string, FlowNode>();
-
-    for (const n of inVisible) {
-      if (n.parentId && !inVisibleIds.has(n.parentId)) {
-        const p = nodeById.get(n.parentId);
-        if (p) upMap.set(p.id, p);
-      }
-      for (const sf of n.sideFeeds ?? []) {
-        if (!inVisibleIds.has(sf.fromNodeId)) {
-          const src = nodeById.get(sf.fromNodeId);
-          if (src) upMap.set(src.id, src);
-        }
-      }
-    }
-    for (const n of flow.nodes) {
-      if (inVisibleIds.has(n.id)) continue;
-      if (n.parentId && inVisibleIds.has(n.parentId)) {
-        downMap.set(n.id, n);
-      }
-      for (const sf of n.sideFeeds ?? []) {
-        if (inVisibleIds.has(sf.fromNodeId)) {
-          downMap.set(n.id, n);
-        }
-      }
-    }
-    return {
-      incomingPortals: Array.from(upMap.values()),
-      outgoingPortals: Array.from(downMap.values()),
-    };
-  }, [flow.nodes, viewMode, visibleGroupIds, nodeById]);
-
-  const handleSelectGroup = useCallback((groupId: string) => {
-    setActiveGroupId(groupId);
-    if (viewMode === 'all') {
-      const band = canvasInnerRef.current?.querySelector<HTMLElement>(`[data-flow-band="${groupId}"]`);
-      band?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }, [viewMode]);
-
   const handleSelectNode = useCallback((node: FlowNode) => {
     setSelectedNodeId(node.id);
     setActiveGroupId(node.groupId);
   }, []);
-
-  // In 'all' mode, scrolling the right canvas highlights whichever group band is at the top of the viewport.
-  const handleCanvasScroll = useCallback(() => {
-    if (viewMode !== 'all') return;
-    const scroller = canvasRef.current;
-    const inner = canvasInnerRef.current;
-    if (!scroller || !inner) return;
-    const topEdge = scroller.getBoundingClientRect().top + 36;
-    let bestId: string | null = null;
-    inner.querySelectorAll<HTMLElement>('[data-flow-band]').forEach((band) => {
-      const r = band.getBoundingClientRect();
-      if (r.top <= topEdge && r.bottom > topEdge) {
-        bestId = band.dataset.flowBand ?? null;
-      }
-    });
-    if (bestId) setActiveGroupId(bestId);
-  }, [viewMode]);
 
   const stepStatusMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -299,15 +248,14 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
     const hostRect = host.getBoundingClientRect();
     if (hostRect.width === 0 || hostRect.height === 0) return;
 
-    const rects = new Map<string, { x: number; y: number; w: number; h: number; isPortal: boolean }>();
+    const rects = new Map<string, { x: number; y: number; w: number; h: number }>();
     const measuredH: Record<string, number> = {};
-    host.querySelectorAll<HTMLElement>('[data-flow-node], [data-flow-portal]').forEach((el) => {
-      const isPortal = Boolean(el.dataset.flowPortal);
-      const id = el.dataset.flowNode || el.dataset.flowPortal;
+    host.querySelectorAll<HTMLElement>('[data-flow-node]').forEach((el) => {
+      const id = el.dataset.flowNode;
       if (!id) return;
       const r = el.getBoundingClientRect();
-      rects.set(id, { x: r.left - hostRect.left, y: r.top - hostRect.top, w: r.width, h: r.height, isPortal });
-      if (!isPortal && r.height > 0) measuredH[id] = Math.ceil(r.height);
+      rects.set(id, { x: r.left - hostRect.left, y: r.top - hostRect.top, w: r.width, h: r.height });
+      if (r.height > 0) measuredH[id] = Math.ceil(r.height);
     });
 
     setBoxHeights((prev) => {
@@ -325,8 +273,8 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
       key: string;
       srcId: string;
       dstId: string;
-      src: { x: number; y: number; w: number; h: number; isPortal: boolean };
-      dst: { x: number; y: number; w: number; h: number; isPortal: boolean };
+      src: { x: number; y: number; w: number; h: number };
+      dst: { x: number; y: number; w: number; h: number };
       isCrossBand: boolean;
       dashed: boolean;
       label?: string;
@@ -341,7 +289,7 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
         const src = rects.get(node.parentId);
         const parentNode = nodeById.get(node.parentId);
         if (src) {
-          const isCrossBand = src.isPortal || dst.isPortal || (parentNode ? parentNode.groupId !== node.groupId : false);
+          const isCrossBand = parentNode ? parentNode.groupId !== node.groupId : false;
           edges.push({
             key: `p:${node.parentId}->${node.id}`,
             srcId: node.parentId,
@@ -358,7 +306,7 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
         const src = rects.get(sf.fromNodeId);
         const srcNode = nodeById.get(sf.fromNodeId);
         if (!src) continue;
-        const isCrossBand = src.isPortal || dst.isPortal || (srcNode ? srcNode.groupId !== node.groupId : false);
+        const isCrossBand = srcNode ? srcNode.groupId !== node.groupId : false;
         edges.push({
           key: `sf:${sf.fromNodeId}->${node.id}:${sf.targetParam}`,
           srcId: sf.fromNodeId,
@@ -437,7 +385,7 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
       ro.disconnect();
       window.removeEventListener('resize', measureConnectors);
     };
-  }, [measureConnectors, flow.groups, selectedNodeId, viewMode, effectiveActiveGroupId, dragPos, boxHeights]);
+  }, [measureConnectors, flow.groups, selectedNodeId, effectiveActiveGroupId, dragPos, boxHeights]);
 
   // Smooth snapping pointer drag for repositioning boxes inside their own group band.
   useEffect(() => {
@@ -495,7 +443,7 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
       const parsed = JSON.parse(await file.text()) as FlowPackage | FlowDefinition;
       const hasModel = Boolean((parsed as FlowPackage).model && Object.keys((parsed as FlowPackage).model ?? {}).length > 0);
       const res = await importFlowRemote(parsed, hasModel);
-      setFlow(res.flow);
+      setFlow(withGroup(res.flow));
       setPlan(res.plan);
       setSelectedNodeId(null);
       if (res.modelLoaded) await onModelReload?.();
@@ -539,7 +487,7 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
     try {
       await saveFlowRemote(flow);
       const out = await runFlowRemote({ dryRun });
-      setFlow(out.flow);
+      setFlow(withGroup(out.flow));
       setPlan({ ...out.plan, waiting: out.waiting, loops: out.loops ?? out.plan.loops });
       setLastEval(out.evaluations ?? []);
       if (out.submittedJobs.length > 0) await onQueueChanged?.();
@@ -619,27 +567,6 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
         >
           Assumptions ({assumptions.length})
         </button>
-        <div className="view-toolbar-sep" />
-        <div className="flow-mode-switch" role="group" aria-label="Right pane view mode">
-          <button
-            type="button"
-            data-flow-view-mode="selected"
-            className={`tb-btn${viewMode === 'selected' ? ' flow-mode-btn--active' : ' tb-btn--muted'}`}
-            title="Show only the selected group (or Loop) on the right"
-            onClick={() => setViewMode('selected')}
-          >
-            Selected group
-          </button>
-          <button
-            type="button"
-            data-flow-view-mode="all"
-            className={`tb-btn${viewMode === 'all' ? ' flow-mode-btn--active' : ' tb-btn--muted'}`}
-            title="Show every group stacked on the right"
-            onClick={() => setViewMode('all')}
-          >
-            All groups
-          </button>
-        </div>
         <div className="flow-toolbar-right">
           {clipboard && (
             <span className="flow-clipboard-pill">
@@ -667,247 +594,19 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
       {notice && <div className="flow-status-bar" role="status">{notice}</div>}
 
       <div className="flow-workspace">
-        <ResizablePanels id="flow-split-v2" direction="horizontal" className="flow-panels" initialSizes={[22, 78]} minSize={240}>
-          {/* ── Left pane: Process groups (user-defined directories & Loop containers) ── */}
-          <div className="flow-left-pane" aria-label="Process groups">
-            <div className="flow-pane-header">
-              <span className="flow-pane-title">Process groups</span>
-              <div className="flow-pane-actions">
-                <button
-                  type="button"
-                  className="flow-tiny-btn"
-                  data-flow-add-group
-                  onClick={() => commitFlow(insertGroup(flow, flow.groups.length))}
-                >
-                  + Group
-                </button>
-                <button
-                  type="button"
-                  className="flow-tiny-btn"
-                  data-flow-add-loop
-                  onClick={() => commitFlow(insertGroup(flow, flow.groups.length, { kind: 'loop', name: 'Yearly loop' }))}
-                >
-                  + ↻ Loop
-                </button>
-              </div>
-            </div>
-
-            <ModuleList modules={cases.modules} busy={busy || cases.busy} onAdd={cases.hangModule} solveChoices={cases.solveChoices} solves={cases.solves} onSolves={cases.setSolves} />
-            <div className="flow-group-list" {...cases.dropOn()}>
-              {flow.groups.map((group, idx) => {
-                const count = flow.nodes.filter((n) => n.groupId === group.id).length;
-                const nested = Boolean(group.parentLoopId);
-                const isActive = group.id === effectiveActiveGroupId
-                  || (viewMode === 'selected' && Boolean(group.parentLoopId) && group.parentLoopId === effectiveActiveGroupId);
-                return (
-                  <React.Fragment key={group.id}>
-                    {idx > 0 && (
-                      <div className="flow-group-spine">
-                        <span className="flow-spine-arrow" aria-hidden="true">↓</span>
-                        <button
-                          type="button"
-                          className="flow-spine-insert"
-                          title="Insert a group here"
-                          onClick={() => commitFlow(insertGroup(flow, idx, { parentLoopId: group.parentLoopId }))}
-                        >
-                          + insert
-                        </button>
-                      </div>
-                    )}
-                    <div
-                      data-flow-group={group.id}
-                      aria-current={isActive ? 'true' : undefined}
-                      className={`flow-group-card${group.kind === 'loop' ? ' is-loop' : ''}${nested ? ' is-nested' : ''}${isActive ? ' is-active' : ''}`}
-                      onClick={() => handleSelectGroup(group.id)}
-                    >
-                      <div className="flow-group-top">
-                        <button
-                          type="button"
-                          className="flow-collapse-btn"
-                          aria-label={group.collapsed ? 'Expand group' : 'Collapse group'}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            commitFlow(toggleCollapseGroup(flow, group.id));
-                          }}
-                        >
-                          {group.collapsed ? '▸' : '▾'}
-                        </button>
-                        {group.kind === 'loop' && <span className="flow-loop-tag">↻</span>}
-                        {editingGroupId === group.id ? (
-                          <input
-                            type="text"
-                            autoFocus
-                            className="flow-group-name"
-                            aria-label={`Group name ${group.name}`}
-                            value={group.name}
-                            onClick={(e) => e.stopPropagation()}
-                            onBlur={() => setEditingGroupId(null)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === 'Escape') setEditingGroupId(null);
-                            }}
-                            onChange={(e) => commitFlow(renameGroup(flow, group.id, e.target.value))}
-                          />
-                        ) : (
-                          <span
-                            className="flow-group-name-text"
-                            title="Click to open · double-click to rename"
-                            onDoubleClick={(e) => {
-                              e.stopPropagation();
-                              setEditingGroupId(group.id);
-                            }}
-                          >
-                            {group.name}
-                          </span>
-                        )}
-                        {group.kind !== 'loop' && <span className="flow-group-count">{count}</span>}
-                      </div>
-
-                      {group.kind === 'loop' && group.loop && (
-                        <div className="flow-loop-controls" onClick={(e) => e.stopPropagation()}>
-                          <select
-                            className="flow-input flow-input--sm"
-                            value={group.loop.mode}
-                            onChange={(e) => commitFlow(updateGroupLoop(flow, group.id, { mode: e.target.value as 'years' | 'convergence' }))}
-                          >
-                            <option value="years">Years</option>
-                            <option value="convergence">Convergence</option>
-                          </select>
-                          {group.loop.mode === 'years' ? (
-                            <input
-                              key={group.loop.years.join(', ')}
-                              type="text"
-                              className="flow-input flow-input--sm"
-                              aria-label="Loop years"
-                              aria-required
-                              placeholder="years, e.g. 2030, 2035"
-                              defaultValue={group.loop.years.join(', ')}
-                              onBlur={(e) => {
-                                const yrs = e.target.value.split(/[,\s]+/).map((s) => Number(s)).filter((n) => Number.isInteger(n) && n > 0);
-                                if (yrs.join() !== group.loop?.years.join()) commitFlow(updateGroupLoop(flow, group.id, { years: yrs }));
-                              }}
-                            />
-                          ) : (
-                            <>
-                              <input
-                                type="text"
-                                className="flow-input flow-input--sm"
-                                aria-label="Metric that has to settle"
-                                aria-required
-                                title="Metric that has to settle: total_cost, co2_emissions, the name of any KPI of the run, or a path in its result"
-                                placeholder="metric, e.g. total_cost"
-                                value={group.loop.metric ?? ''}
-                                onChange={(e) => commitFlow(updateGroupLoop(flow, group.id, { metric: e.target.value || null }))}
-                              />
-                              <select
-                                className="flow-input flow-input--sm"
-                                aria-label="What the tolerance is compared with"
-                                value={group.loop.measure ?? 'change'}
-                                onChange={(e) => commitFlow(updateGroupLoop(flow, group.id, { measure: e.target.value as 'change' | 'value' }))}
-                              >
-                                <option value="change">its change</option>
-                                <option value="value">its value</option>
-                              </select>
-                              <NumberDraftInput
-                                min={0}
-                                step="any"
-                                className="flow-input flow-input--sm"
-                                aria-label="Convergence tolerance"
-                                aria-required
-                                title="Tolerance: the largest change of the metric from one pass to the next, as a share of its size"
-                                placeholder="tolerance"
-                                value={group.loop.tolerance}
-                                onCommit={(v) => commitFlow(updateGroupLoop(flow, group.id, { tolerance: v }))}
-                              />
-                              <NumberDraftInput
-                                min={1}
-                                step={1}
-                                integer
-                                className="flow-input flow-input--sm"
-                                aria-label="Most passes"
-                                aria-required
-                                title="Most passes: the loop stops there even when the metric has not settled"
-                                placeholder="passes"
-                                value={group.loop.maxIterations}
-                                onCommit={(v) => commitFlow(updateGroupLoop(flow, group.id, { maxIterations: v }))}
-                              />
-                            </>
-                          )}
-                        </div>
-                      )}
-                      {group.kind === 'loop' && group.loop && missingLoopInputs(group.loop).length > 0 && (
-                        <p className="sg-setting-hint">{`Needed: ${missingLoopInputs(group.loop).join(', ')}.`}</p>
-                      )}
-                      {(plan?.loops ?? []).filter((l) => l.loopId === group.id).flatMap((l) => [...(l.message ? [l.message] : []), ...(l.notes ?? [])]).map((text) => (
-                        <p key={text} className="sg-setting-hint">{text}</p>
-                      ))}
-
-                      <div className="flow-group-actions">
-                        <button
-                          type="button"
-                          className="flow-icon-btn"
-                          title="Rename group"
-                          onClick={(e) => { e.stopPropagation(); setEditingGroupId(group.id); }}
-                        >
-                          ✎
-                        </button>
-                        <button
-                          type="button"
-                          className="flow-icon-btn"
-                          title="Insert group below"
-                          onClick={(e) => { e.stopPropagation(); commitFlow(insertGroup(flow, idx + 1, { parentLoopId: group.kind === 'loop' ? group.id : group.parentLoopId })); }}
-                        >
-                          +
-                        </button>
-                        <button
-                          type="button"
-                          className="flow-icon-btn"
-                          disabled={idx === 0}
-                          title="Move group up"
-                          onClick={(e) => { e.stopPropagation(); commitFlow(moveGroup(flow, group.id, -1)); }}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="flow-icon-btn"
-                          disabled={idx === flow.groups.length - 1}
-                          title="Move group down"
-                          onClick={(e) => { e.stopPropagation(); commitFlow(moveGroup(flow, group.id, 1)); }}
-                        >
-                          ↓
-                        </button>
-                        {group.kind === 'group' && loopGroups.length > 0 && (
-                          <select
-                            className="flow-tiny-select"
-                            aria-label="Parent loop"
-                            value={group.parentLoopId ?? ''}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => commitFlow(setGroupParentLoop(flow, group.id, e.target.value || null))}
-                          >
-                            <option value="">No loop</option>
-                            {loopGroups.map((lg) => <option key={lg.id} value={lg.id}>↻ {lg.name}</option>)}
-                          </select>
-                        )}
-                        <button
-                          type="button"
-                          className="flow-icon-btn is-danger"
-                          title="Delete group and all boxes inside it"
-                          onClick={(e) => { e.stopPropagation(); handleDeleteGroup(group); }}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </div>
-                  </React.Fragment>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* ── Right pane: Group-banded flowchart canvas + Inspector drawer ── */}
-          <div className="flow-right-pane">
-            <div ref={canvasRef} className="flow-canvas" aria-label="Scenario tree canvas" onScroll={handleCanvasScroll} {...cases.dropOn()}>
-              <div ref={canvasInnerRef} className="flow-canvas-inner">
+        {/* One grid: a row for each group, with its cell of the rail and its band. So both have one height, whatever is in them. */}
+        <div className="flow-right-pane">
+          <div className="flow-canvas" aria-label="Scenario tree canvas">
+            {showAssumptions && (
+              <FlowAssumptionsPanel
+                assumptions={assumptions}
+                saving={savingAssumptions}
+                onSave={handleSaveAssumptions}
+                onClose={() => setShowAssumptions(false)}
+              />
+            )}
+            <div ref={canvasInnerRef} className="flow-canvas-inner">
+              <div className="flow-rail-back" aria-hidden="true" style={{ gridRow: `1 / span ${flow.groups.length}` }} />
                 {connectors.lines.length > 0 && (
                   <svg
                     className="flow-connectors-svg"
@@ -953,40 +652,7 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
                   </svg>
                 )}
 
-                {showAssumptions && (
-                  <FlowAssumptionsPanel
-                    assumptions={assumptions}
-                    saving={savingAssumptions}
-                    onSave={handleSaveAssumptions}
-                    onClose={() => setShowAssumptions(false)}
-                  />
-                )}
-
-                {incomingPortals.length > 0 && (
-                  <div className="flow-portal-row flow-portal-row--in" aria-label="Incoming from previous groups">
-                    {incomingPortals.map((pn) => {
-                      const gName = groupById.get(pn.groupId)?.name ?? '';
-                      return (
-                        <button
-                          key={pn.id}
-                          type="button"
-                          data-flow-portal={pn.id}
-                          className="flow-portal-pill"
-                          title={`Jump to ${gName} → ${pn.name}`}
-                          onClick={() => {
-                            handleSelectGroup(pn.groupId);
-                            setSelectedNodeId(pn.id);
-                          }}
-                        >
-                          <span className="flow-portal-group">{gName}</span>
-                          <span className="flow-portal-name">{pn.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {visibleGroups.map((group) => {
+                {flow.groups.map((group, idx) => {
                   const nodes = flow.nodes
                     .filter((n) => n.groupId === group.id)
                     .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
@@ -1008,8 +674,13 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
                   const isBandActive = group.id === effectiveActiveGroupId;
 
                   return (
+                    <React.Fragment key={group.id}>
+                    <FlowRailCell
+                      flow={flow} group={group} index={idx} plan={plan} active={isBandActive} commit={commitFlow}
+                      onSelect={() => setActiveGroupId(group.id)} onDelete={() => handleDeleteGroup(group)}
+                    />
                     <section
-                      key={group.id}
+                      style={{ gridRow: idx + 1 }}
                       data-flow-band={group.id}
                       className={`flow-band${group.kind === 'loop' ? ' is-loop-header' : ''}${group.parentLoopId ? ' is-in-loop' : ''}${isBandActive ? ' is-active-band' : ''}`}
                       onClick={() => setActiveGroupId(group.id)}
@@ -1035,8 +706,8 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
                             ))}
                           </div>
                         )}
-                        {group.kind !== 'loop' && (
                           <div className="flow-band-header-actions">
+                            {plusOf(group)}
                             {hasCustomPos && (
                               <button
                                 type="button"
@@ -1052,36 +723,17 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
                             )}
                             {group.module && (
                               <>
-                                <button type="button" className="flow-tiny-btn" disabled={cases.busy} onClick={(e) => { e.stopPropagation(); cases.newCase(group.id); }}>+ Case</button>
                                 <button type="button" className="flow-tiny-btn" disabled={cases.busy} onClick={(e) => { e.stopPropagation(); cases.openCase(group.id, group.cases?.[0]?.id ?? '', 'compare'); }}>Compare</button>
                                 <button type="button" className="flow-tiny-btn" onClick={(e) => { e.stopPropagation(); cases.openResults(group.id); }}>Results</button>
                               </>
                             )}
-                            {!group.module && <button
-                              type="button"
-                              className="flow-tiny-btn"
-                              data-flow-add-branch={group.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const defaultParent = nodes[0]?.parentId ?? flow.nodes[0]?.id ?? null;
-                                const { flow: next, node } = addNodeInGroup(flow, group.id, {
-                                  parentId: defaultParent,
-                                  kind: group.name.toLowerCase().includes('solve') ? 'solve' : 'edit',
-                                });
-                                commitFlow(next);
-                                setSelectedNodeId(node.id);
-                              }}
-                            >
-                              + Branch
-                            </button>}
                           </div>
-                        )}
                       </header>
 
                       {!group.collapsed && group.kind !== 'loop' && (
                         nodes.length === 0 ? (
                           <div className="flow-band-empty">
-                            Empty directory — click <strong>+ Branch</strong> to add a scenario box here.
+                            Nothing is here yet. Press <strong>+</strong> to add something.
                           </div>
                         ) : (
                           <div
@@ -1105,7 +757,6 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
                               return (
                                 <div
                                   key={node.id}
-                                  {...(['base', 'edit', 'policy', 'case'].includes(node.kind) ? cases.dropOn([node.id]) : {})}
                                   data-flow-node={node.id}
                                   style={{ left: x, top: y }}
                                   onPointerDown={(e) => {
@@ -1200,6 +851,7 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
 
                                 {node.kind === 'case' ? (
                                   <div className="flow-box-actions is-case" onClick={(e) => e.stopPropagation()}>
+                                    {plusOf(group, node)}
                                     <button type="button" className="flow-icon-btn" disabled={cases.busy || !held} onClick={() => cases.openCase(group.id, held!.id)}>Open</button>
                                     <button type="button" className="flow-icon-btn" disabled={cases.busy || !held} title="A new case with the same differences" onClick={() => cases.copyCase(node)}>Copy</button>
                                     <button type="button" className="flow-icon-btn" disabled={cases.busy || !held} title="Hang this case under more boxes, or under all" onClick={() => cases.hangUnder(node)}>Under...</button>
@@ -1208,40 +860,7 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
                                     <button type="button" className="flow-icon-btn is-danger" aria-label={`Delete ${node.name}`} title="Delete this case here, with what hangs below it" onClick={() => cases.remove(node)}>✕</button>
                                   </div>
                                 ) : <div className="flow-box-actions">
-                                  <button
-                                    type="button"
-                                    className="flow-icon-btn"
-                                    title="Add sibling branch in this group"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      const { flow: next, node: created } = addNodeInGroup(flow, group.id, {
-                                        parentId: node.parentId,
-                                        kind: node.kind,
-                                        name: `${node.name} alt`,
-                                      });
-                                      commitFlow(next);
-                                      setSelectedNodeId(created.id);
-                                    }}
-                                  >
-                                    +Branch
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flow-icon-btn"
-                                    title="Add sub-step below inside this group"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      const { flow: next, node: created } = addNodeInGroup(flow, group.id, {
-                                        parentId: node.id,
-                                        kind: node.kind === 'policy' ? 'solve' : 'edit',
-                                        name: `${node.name} step`,
-                                      });
-                                      commitFlow(next);
-                                      setSelectedNodeId(created.id);
-                                    }}
-                                  >
-                                    +Step
-                                  </button>
+                                    {plusOf(group, node)}
                                   <button
                                     type="button"
                                     className="flow-icon-btn"
@@ -1323,33 +942,10 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
                         )
                       )}
                     </section>
+                    </React.Fragment>
                   );
                 })}
-
-                {outgoingPortals.length > 0 && (
-                  <div className="flow-portal-row flow-portal-row--out" aria-label="Outgoing to next groups">
-                    {outgoingPortals.map((pn) => {
-                      const gName = groupById.get(pn.groupId)?.name ?? '';
-                      return (
-                        <button
-                          key={pn.id}
-                          type="button"
-                          data-flow-portal={pn.id}
-                          className="flow-portal-pill"
-                          title={`Jump to ${gName} → ${pn.name}`}
-                          onClick={() => {
-                            handleSelectGroup(pn.groupId);
-                            setSelectedNodeId(pn.id);
-                          }}
-                        >
-                          <span className="flow-portal-group">{gName}</span>
-                          <span className="flow-portal-name">{pn.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
+              </div>
                 {lastEval.length > 0 && (
                   <section className="flow-eval-panel">
                     <h4>Evaluation summary</h4>
@@ -1391,8 +987,7 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
                     })}
                   </section>
                 )}
-              </div>
-            </div>
+          </div>
 
             {selectedNode && selectedNode.kind !== 'case' && (
               <FlowNodeInspector
@@ -1408,9 +1003,14 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
                 onChangeSideFeeds={(sf) => commitFlow(updateNodeSideFeeds(flow, selectedNode.id, sf))}
               />
             )}
-          </div>
-        </ResizablePanels>
+        </div>
       </div>
+      {adding && (
+        <AddPanel
+          key={adding.nodeId ?? adding.groupId} anchor={adding.anchor} all={offered} solveChoices={cases.solveChoices} solves={cases.solves} onSolves={cases.setSolves}
+          onChoose={handleAdd} onClose={() => setAdding(null)}
+        />
+      )}
       {cases.windows}
     </ViewPanel>
   );

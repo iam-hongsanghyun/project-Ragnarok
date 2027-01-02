@@ -51,6 +51,8 @@ export interface FlowModule {
   label: string;
   /** Group, part and name in the menus. */
   place: string[];
+  /** What a search looks through: name, pages and place. */
+  words: string;
   experimental: boolean;
   /** What a new solve box below it solves. */
   solves: string;

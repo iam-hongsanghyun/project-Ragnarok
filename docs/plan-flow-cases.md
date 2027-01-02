@@ -24,8 +24,8 @@ Example, Procurement with three cases; only the marked values are stored:
 
 ## The screen
 
-**Modules by drag and drop.** A list at the left of the Flow holds the modules. Dropped on the Flow, a module becomes a box with one case that follows the project. The same can be done with a button, for the keyboard. What can be solved, and the reason where it cannot,
-comes from the list of [plan-run-choice.md](./plan-run-choice.md), not from a second one. An experimental module is not in the list while the switch of the project is off.
+**Adding with +.** Each band of the Flow and each box has a **+**. It opens *What to add?* at that place: one search over everything that a Flow can hold, the boxes of the Flow and every function of the menus. A chosen function becomes a box with one case that follows the project. There is no list of modules beside the Flow and nothing to drag (owner, 2027-01-02). What can be solved, and the reason where it cannot,
+comes from the list of [plan-run-choice.md](./plan-run-choice.md), not from a second one. An experimental module is not found while the switch of the project is off.
 
 **Cases.** *Add case* makes a new one that follows the project, or a copy of another. Cases of several modules are not combined by themselves: the user says under which case of the box above a case hangs. *Under all* is a button. Before a start the Flow says how many solves it makes.
 
@@ -45,7 +45,7 @@ A scenario is a single run that the user has set up. A case is a part of a Flow.
 - The pages of modules write straight into the project. One place says where a page reads and writes: the project, or a case. It is decided once, below the pages, and not page by page.
 - Rows of a case are found by name: a row added, changed or removed by the case. A row that the project has renamed or removed is reported in the case, not dropped silently.
 - A solve box names what it solves, by the list of the run choice.
-- What a module has (its page, sheets, settings) comes from the register of the modules, so a removed module is not in the list, and a new one is there without a line for it.
+- What a module has (its page, sheets, settings) comes from the register of the modules, so a removed module is not found, and a new one is without a line for it.
 - Every step includes its MCP side: list modules, add a module, add, copy, change, compare and delete cases, apply to the project.
 
 ## As built: step 1
@@ -69,7 +69,13 @@ Limit: a case is compared with the project, not with the case above it. A row th
 
 Code: `src/run/flow/cases/` (`CaseWindow` the popup, `CompareTable`, `FlowDialogs`, `useFlowCases`), `src/run/flow/logic/cases.ts`, `src/app/place/` (where a page reads and writes), and in the backend `run/flow/place.py` (the copy) and `app/session/in_case.py` (what is refused).
 
-- **The Flow.** The module list stands above the groups at the left. A module is dragged onto a box, or added with *Add*; above the list is what the solve box below it solves. A case box has *Open*, *Copy*, *Under...* (with *Under all*), *Keep* / *Release*, *Apply to project* and delete; the band of the module has *+ Case*, *Compare* and *Results*. The number of solves, and of those still to run, stands beside *Run Flow*.
+- **Rail and bands.** The Flow is one grid (`.flow-canvas-inner`) with a row for each group: its cell of the rail (`FlowRailCell.tsx`) and its band. So both have one height whatever is in them, and nothing is computed or matched. The rail holds the groups and nothing else, and stays at the left while the bands are scrolled sideways. All groups are always shown; a folded one is as low as its name. The earlier view of the selected group alone is gone, for there the rail had groups that the main area had not. A Flow without groups shows one.
+- **Adding** (`cases/AddPanel.tsx`, `logic/adding.ts`). The search looks through the name, the pages and the place in the menus, all from the register; every typed word has to be there, also as a part of a word (`matches` in `modules.py` does the same for `list_flow_modules`). Arrow keys, Enter and Escape work. Below the results is what a new solve box below a function solves. Where + was pressed says the place:
+  - on a box: below that box;
+  - on a band: an *Edit* or *Policy* stands beside those in the band; a *Solve*, a function and what reads a result hang under the boxes of the band, or of the nearest band above that has any. Where there are several, the user is asked;
+  - a function has a band of its own, for its cases: an empty band becomes it (`into`), else it comes below what it hangs under. In the band of a module + also offers *Case*; a box of the Flow that is added there goes into the band below. In a loop it goes into a group of the loop;
+  - in a Flow without boxes a function brings a base box with it.
+- **The boxes.** A case box has *Open*, *Copy*, *Under...* (with *Under all*), *Keep* / *Release*, *Apply to project* and delete; the band of the module has *Compare* and *Results*. The number of solves, and of those still to run, stands beside *Run Flow*.
 - **The popup** edits a copy of the project with the case on it, a hidden session of its own on the server (`flowcase-...`). *Save* folds what was edited in the copy into the case; a second copy, as it was when the pages had opened, tells an edit from what the pages fill in by themselves and from a change of the project in the meantime. The copies go when the popup closes; those left by a closed browser go after a day, when a case is next opened.
 - ***Inputs* is the app itself in a frame**, opened at the page of the function on the session of the copy. So every page works there as in the project: every action, a link to another page (*Back to ...* leads back), the composite builder, a page that is added later. What the frame leaves out is the menu bar, the run button and the notices of the app.
 - **Compare** edits in the same draft as *Inputs*, and *Save* stores both. Taking back is done there for every module; the pages of Procurement also have it beside the field.
@@ -100,7 +106,7 @@ A workbook is read in the browser, with no request to refuse: there `refuseInCas
 
 **A page that holds an edit until its own Save** says so with `usePlaceDraft(changed, save)`; *Save* of the popup then writes it too, and stays open with the reason when the server does not take it. `src/app/place/guard.test.ts` reads the source: no function may use the session of the app or the stores of the browser past `app/place/session.ts`, nor have a Save without this line.
 
-**What a solve box solves** is the list of the Run box. A new one solves what the pages of its module solve where that is one thing, else the grid; the list above the modules and the field *Solves* of the box change it.
+**What a solve box solves** is the list of the Run box. A new one solves what the pages of its module solve where that is one thing, else the grid; the choice in *What to add?* and the field *Solves* of the box change it.
 
 **Kept in the popup only, not in the case:** what a page remembers that is no input of the register: the fields of a tool before it is applied (Forge, the builders), the plan of a siting potential, filters and views. What the tool writes into the model is in the case.
 

@@ -30,6 +30,7 @@ class AddModuleBody(DraftBody):
     under: list[str] | Literal["all"] | None = None
     name: str | None = None
     solves: str | None = None
+    into: str | None = None
 
 
 class CaseBody(DraftBody):
@@ -83,10 +84,10 @@ def _answer(body: DraftBody, flow: dict[str, Any], **more: Any) -> dict[str, Any
 
 
 @router.get("/modules")
-def get_modules(session_id: str = Query("default")) -> dict[str, Any]:
-    """Every function that takes something in, from the register of the modules, and what a solve box can solve. Without the experimental ones while their switch is off."""
+def get_modules(session_id: str = Query("default"), search: str = Query("")) -> dict[str, Any]:
+    """Every function that takes something in, from the register of the modules, and what a solve box can solve. Without the experimental ones while their switch is off. ``search``: only those whose name, pages or place in the menus have every word of it."""
     state = model_store.get_app_state(session_id)
-    return {"modules": boxes.listing(state), "solveChoices": modules.solve_choices(state)}
+    return {"modules": boxes.listing(state, search), "solveChoices": modules.solve_choices(state)}
 
 
 @router.post("/modules")
@@ -96,7 +97,7 @@ def add_module(body: AddModuleBody) -> dict[str, Any]:
     state = model_store.get_app_state(body.sessionId)
     module = modules.named(body.module, state)
     solves = modules.solve_named(body.solves, state) if body.solves else None
-    flow, box, case = boxes.add_module(_flow(body), module, under=body.under, name=body.name, solves=solves)
+    flow, box, case = boxes.add_module(_flow(body), module, under=body.under, name=body.name, solves=solves, into=body.into)
     return _answer(body, flow, groupId=box["id"], caseId=case["id"])
 
 

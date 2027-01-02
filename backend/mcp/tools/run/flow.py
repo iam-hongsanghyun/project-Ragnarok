@@ -180,26 +180,26 @@ def _said(answer: Any) -> Any:
 @mcp.tool(
     annotations=_RO,
     description=(
-        "List the modules whose inputs a Flow can hold cases of (experimental): every function of the app that takes something in, by its place in the menu. Of each: id, label, its own sheets, its columns, rows and series in shared sheets, "
+        "List the modules whose inputs a Flow can hold cases of (experimental): every function of the app that takes something in, by its place in the menu. search = words that must all be in its name, its pages or its place in the menus (blank = all), as in the search of the + in the app. Of each: id, label, pages, its own sheets, its columns, rows and series in shared sheets, "
         "the columns that name a row (keys), its settings, and solves = what a new solve box below it solves. solveChoices = everything a solve box can solve. "
         "An input has one address, whichever module or case it is in: 'sheet / row / column', 'sheet / series', or 'setting' (a row that several columns name: 'a | b'); ' @ case' after it is the value in that case. "
         "A case is a set of differences from the project inside the Flow; the project itself is never changed by it."
     ),
 )
-async def list_flow_modules() -> Any:
-    return await get_client().list_flow_modules()
+async def list_flow_modules(search: str = "") -> Any:
+    return await get_client().list_flow_modules(search)
 
 
 @mcp.tool(
     annotations=_EDIT,
     description=(
         "Put a module into the project's Flow (experimental) as a box with one case that follows the project, and a solve box below it. module = an id of list_flow_modules. solves = what that box solves (an id of solveChoices there); blank = what the pages of the module solve where that is one thing, else the grid. "
-        "under = ids of the boxes it hangs under (base, edit, policy or case), or [\"all\"] for every box of the band above; blank while there is only one. name = of the first case. "
-        "An untouched starter Flow gives way to it. Returns the module box with its cases, where they hang (places), and solves = how many solves the Flow makes."
+        "under = ids of the boxes it hangs under (base, edit, policy or case), or [\"all\"] for every box of the band above; blank while there is only one. into = an empty group that the module takes; blank = a group of its own below what it hangs under. name = of the first case. "
+        "An untouched starter Flow gives way to it, and a Flow without boxes gets a base box. Returns the module box with its cases, where they hang (places), and solves = how many solves the Flow makes."
     ),
 )
-async def add_flow_module(module: str, under: list[str] | None = None, name: str | None = None, solves: str | None = None) -> Any:
-    return _said(await get_client().add_flow_module(module, _under(under), name, solves))
+async def add_flow_module(module: str, under: list[str] | None = None, name: str | None = None, solves: str | None = None, into: str | None = None) -> Any:
+    return _said(await get_client().add_flow_module(module, _under(under), name, solves, into))
 
 
 def _under(under: list[str] | None) -> list[str] | str | None:

@@ -904,9 +904,9 @@ A concurrency control posts `POST /api/queue/concurrency`.
 #### `FlowView` (Experimental)
 
 Graphical scenario-tree and yearly feedback-loop editor (`run/flow/FlowView.tsx`,
-`FlowNodeInspector.tsx`, `logic/ops.ts`, `logic/types.ts`, `api/flowApi.ts`). Left pane lists
-user-defined process directories and `↻ Loop` containers; right pane renders **Selected group**
-(with upstream/downstream portal pills) or **All groups** bands with automatic vertical-step /
+`FlowRailCell.tsx`, `FlowNodeInspector.tsx`, `logic/ops.ts`, `logic/adding.ts`, `logic/types.ts`, `api/flowApi.ts`). One grid
+with a row for each process group or `↻ Loop`: its cell of the rail and its band, so both have one height. The **+** of a band or a
+box opens one search for everything that can be added (`cases/AddPanel.tsx`). Bands have automatic vertical-step /
 horizontal-branch layout (`layoutGroupBoxes`), pointer-drag repositioning inside each group with
 20 px grid & magnetic column/row snapping (`snapNodePosition`), auto-expanding band dimensions,
 and obstacle-avoiding SVG Bézier/rounded-orthogonal connectors (`computeConnectorRoute`).

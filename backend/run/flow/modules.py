@@ -50,6 +50,8 @@ class Module:
     settings: tuple[str, ...]
     #: The name of its box: the label, with the part of the menu before it where several functions are called the same.
     title: str
+    #: The names of its pages.
+    pages: tuple[str, ...]
     #: What its own pages solve: the run choices of its kind ``what``, without the grid.
     solves: tuple[str, ...]
     #: Where the function says which these rows are.
@@ -88,7 +90,7 @@ def _module(function: dict[str, Any], sheets: dict[str, Any], solvable: set[str]
     if not (own or columns or words or settings or series):
         return None
     title = function["label"] if labels.count(function["label"]) == 1 else " > ".join(function["place"][-2:])
-    return Module(function["id"], function["label"], tuple(function["place"]), function["experimental"], own, columns, series, words, settings, title,
+    return Module(function["id"], function["label"], tuple(function["place"]), function["experimental"], own, columns, series, words, settings, title, _unique(item["label"] for item in function["items"]),
                   _unique(s["id"] for item in function["items"] for s in item["solves"] if s["group"] == run_choices.WHAT and s["id"] in solvable and s["id"] != GRID),
                   _own_rows(function))
 
@@ -108,6 +110,16 @@ def registered() -> dict[str, Module]:
 def visible(state: dict[str, str] | None) -> dict[str, Module]:
     """Those that the project can use: with its switch off, without the experimental functions and pages."""
     return _modules(module_register.shown(experimental.switch_is_on(state)))
+
+
+def words_of(module: Module) -> str:
+    """What a search looks through: the place in the menus with the name, and the pages."""
+    return " ".join([*module.place, module.label, *module.pages]).lower()
+
+
+def matches(words: str, search: str) -> bool:
+    """Whether every word that was typed is in there, also as a part of a word. The screen does the same (``logic/adding.ts``)."""
+    return all(part in words for part in search.lower().replace(">", " ").split())
 
 
 def _off(what: str) -> FlowValidationError:

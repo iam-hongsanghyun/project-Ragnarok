@@ -187,44 +187,54 @@ describe('Flow pure directory and box operations', () => {
 });
 
 describe('FlowView UI', () => {
-  it('defaults to Selected-group focus mode, syncs left highlight, and switches to All-groups mode', async () => {
-    window.localStorage.clear();
+  const item = (key: string) => document.querySelector(`[data-flow-add-item="${key}"]`);
+  const order = () => Array.from(document.querySelectorAll('[data-flow-band]')).map((b) => b.querySelector('.flow-band-title')!.textContent);
+
+  it('puts each group of the rail into the row of its band, folded or not, and nothing else into the rail', async () => {
     m = await mount(<FlowView />);
     await settle();
+    const rows = () => Array.from(document.querySelectorAll<HTMLElement>('[data-flow-group]')).map((cell) => {
+      const band = document.querySelector<HTMLElement>(`[data-flow-band="${cell.dataset.flowGroup}"]`)!;
+      expect(band.parentElement).toBe(cell.parentElement);
+      expect(band.style.gridRow).toBe(cell.style.gridRow);
+      return cell.style.gridRow;
+    });
+    expect(rows()).toEqual(['1', '2', '3']);
+    await click(document.querySelector('[data-flow-group="grp-policy"] .flow-collapse-btn'));
+    expect(document.querySelector('[data-flow-node="n-ref"]')).toBeNull();
+    expect(rows()).toEqual(['1', '2', '3']);
+    await click(document.querySelector('[data-flow-group="grp-base"] [title="A new group below this one"]'));
+    expect(rows()).toEqual(['1', '2', '3', '4']);
+  });
 
-    // Left shows all 3 process groups; right defaults to only the selected group ('grp-base').
-    expect(document.querySelectorAll('[data-flow-group]').length).toBe(3);
-    expect(document.querySelectorAll('[data-flow-band]').length).toBe(1);
-    expect(document.querySelector('[data-flow-group="grp-base"]')?.classList.contains('is-active')).toBe(true);
-
-    // Clicking a left group switches the right canvas, moves the highlight, and shows incoming/outgoing portal pills.
-    await click(document.querySelector('[data-flow-group="grp-policy"]'));
-    expect(document.querySelector('[data-flow-group="grp-policy"]')?.classList.contains('is-active')).toBe(true);
-    expect(document.querySelector('[data-flow-band="grp-policy"]')).not.toBeNull();
-    expect(document.querySelector('[data-flow-band="grp-base"]')).toBeNull();
-    expect(document.querySelector('[data-flow-portal="n-base"]')?.textContent).toContain('Working model');
-    expect(document.querySelector('[data-flow-portal="n-solve-ref"]')?.textContent).toContain('Solve baseline');
-
-    // Add a branch inside the selected group -> opens inspector.
-    await click(document.querySelector('[data-flow-add-branch="grp-policy"]'));
-    expect(document.querySelectorAll('[data-flow-node]').length).toBe(2);
+  it('adds boxes, groups and loops at the + that was pressed', async () => {
+    m = await mount(<FlowView />);
+    await settle();
+    await click(document.querySelector('[data-flow-add="grp-policy"]'));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('What to add?');
+    await click(item('policy'));
+    expect(document.querySelectorAll('[data-flow-band="grp-policy"] [data-flow-node]')).toHaveLength(2);
     expect(document.querySelector('.flow-inspector')).not.toBeNull();
+    expect(document.querySelector('.flow-add')).toBeNull();
 
-    // Switch to All-groups mode -> all bands appear on the right.
-    await click(document.querySelector('[data-flow-view-mode="all"]'));
-    expect(document.querySelectorAll('[data-flow-band]').length).toBe(3);
-    expect(document.querySelectorAll('[data-flow-node]').length).toBe(4);
+    await click(document.querySelector('[data-flow-add="grp-base"]'));
+    await click(item('loop'));
+    expect(order()).toEqual(['Base model', '↻ LoopYearly loop', 'Policy & settings', 'Solve']);
+    await click(document.querySelector('[data-flow-add="n-base"]'));
+    expect([item('group'), item('base')]).toEqual([null, null]); // below a box goes a box
 
-    // Add a Loop directory from the left pane.
-    await click(document.querySelector('[data-flow-add-loop]'));
-    expect(document.querySelectorAll('[data-flow-group]').length).toBe(4);
-    expect(document.querySelector('.flow-group-card.is-loop')).not.toBeNull();
-
-    // Toolbar exposes Import Flow and Export Flow buttons directly.
     const buttons = Array.from(document.querySelectorAll('button')).map((b) => b.textContent?.trim());
-    expect(buttons).toContain('Import Flow');
-    expect(buttons).toContain('Export Flow');
-    expect(buttons).toContain('Assumptions (0)');
+    expect(buttons).toEqual(expect.arrayContaining(['Import Flow', 'Export Flow', 'Assumptions (0)']));
+  });
+
+  it('shows one group with its + in an empty Flow', async () => {
+    stubFetch(() => ({ json: { saved: true, flow: { ...createDefaultFlow(), groups: [], nodes: [] }, plan: null } }));
+    m = await mount(<FlowView />);
+    await settle();
+    expect(document.querySelectorAll('[data-flow-band]')).toHaveLength(1);
+    await click(document.querySelector('.flow-band [data-flow-add]'));
+    await click(item('base'));
+    expect(document.querySelectorAll('[data-flow-node]')).toHaveLength(1);
   });
 
   it('asks for the stop rule of a loop and the year of an override instead of filling them in, and saves them with the Flow', async () => {
@@ -243,7 +253,6 @@ describe('FlowView UI', () => {
     expect(card().textContent).toContain('Needed: years.');
 
     // The box of an override has a year while the Flow has a yearly loop.
-    await click(document.querySelector('[data-flow-view-mode="all"]'));
     await click(document.querySelector('[data-flow-node="n-branch-a"]'));
     expect(field('Year of override 1')?.value).toBe('');
     await setValue(field('Year of override 1'), '2035');
@@ -278,7 +287,6 @@ describe('FlowView UI', () => {
     }));
     m = await mount(<FlowView />);
     await settle();
-    await click(Array.from(m.container.querySelectorAll('button')).find((b) => /All groups/.test(b.textContent ?? '')) ?? null);
     expect(m.container.querySelector('[data-flow-node="n-ref"]')?.textContent).toContain('Waits for Read price');
     expect(m.container.querySelector('[data-flow-node="n-base"]')?.textContent).not.toContain('Waits for');
   });

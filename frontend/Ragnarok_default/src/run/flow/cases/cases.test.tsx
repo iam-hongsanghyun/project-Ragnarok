@@ -1,10 +1,11 @@
-/** Cases on the Flow screen: adding by drop and by button, the window with the page of Procurement in its frame, Compare, and what Save and Cancel do. */
+/** Cases on the Flow screen: adding with the +, the window with the page of Procurement in its frame, Compare, and what Save and Cancel do. */
 import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { button, click, mount, setValue, settle, stubFetch, type Mounted } from 'app/testing/dom';
 import type { FrameOfCase } from 'app/place/place';
 import { FUNCTIONS } from 'app/shell/tabs/registry';
 import { FlowView } from '../FlowView';
+import { addBoxAt, addGroupAt, groupForModule, parentsAt } from '../logic/adding';
 import { mustChoose, renameCase, runsOfCases, savedFromWindow, withoutBranches } from '../logic/cases';
 import type { FlowCase, FlowDefinition, FlowNode } from '../logic/types';
 import { CaseWindow } from './CaseWindow';
@@ -38,8 +39,6 @@ describe('the Flow with cases', () => {
     expect(withoutBranches(one.flow, ['n-c']).flow.groups.map((g) => g.id)).toEqual(['base', 'solve']);
   });
   it('asks for the box above only where there are several', () => {
-    expect(mustChoose(flowOf([]))).toBe(false);
-    expect(mustChoose(two)).toBe(true); // two cases stand in the last band
     expect(mustChoose(two, 'mod')).toBe(false); // all cases hang under one box
   });
   it('saves the cases of the window into the Flow as it is now', () => {
@@ -58,27 +57,62 @@ describe('the Flow with cases', () => {
   });
 });
 
-describe('the module list', () => {
+describe('where a new box goes', () => {
+  const two = flowOf([held('a', 'Low'), held('c', 'High')]);
+  const ids = (nodes: { id: string }[]) => nodes.map((n) => n.id);
+  it('hangs under what stands in the band, or in the nearest one above', () => {
+    expect(ids(parentsAt(two, { groupId: 'base' }, 'module'))).toEqual(['b']);
+    expect(ids(parentsAt(two, { groupId: 'solve' }, 'module'))).toEqual(['n-a', 'n-c']); // the user says which
+    expect(ids(parentsAt(two, { groupId: 'mod', nodeId: 'n-a' }, 'module'))).toEqual(['n-a']);
+    expect(ids(parentsAt(two, { groupId: 'mod' }, 'edit'))).toEqual(['b']); // beside the cases
+    expect(ids(parentsAt(two, { groupId: 'solve' }, 'extract'))).toEqual(['s-a', 's-c']);
+  });
+  it('puts a box of the Flow below the band of a module, and groups of a loop into the loop', () => {
+    const solve = addBoxAt(two, { groupId: 'mod', nodeId: 'n-a' }, 'solve', ['n-a']);
+    expect([solve.node.groupId, solve.node.parentId]).toEqual(['solve', 'n-a']);
+    const looped = addGroupAt(two, 'mod', 'loop');
+    const loop = looped.groups[2].id;
+    const inside = addBoxAt(looped, { groupId: loop }, 'edit', ['n-a']);
+    expect(inside.flow.groups.map((g) => g.parentLoopId)).toEqual([null, null, null, loop, null]);
+    expect(addGroupAt(inside.flow, inside.node.groupId, 'loop').groups[4].kind).toBe('loop'); // below the whole loop
+    expect(groupForModule(inside.flow, { groupId: 'solve' }).into).toBeUndefined();
+    expect(groupForModule(looped, { groupId: loop }).into).toBeDefined();
+  });
+});
+
+describe('What to add?', () => {
+  const module = (id: string, label: string, place: string[], pages: string) => ({ id, label, place, words: [...place, label, pages].join(' ').toLowerCase(), experimental: false, solves: 'grid' });
+  const modules = [module('market/procurement', 'Procurement', ['Market', 'Procurement'], 'Site Offers'), module('policy/carbon', 'Carbon', ['Market', 'Policy', 'Carbon'], 'Carbon price')];
   const answer = (url: string) => ({
-    json: url.includes('/flow/modules?') ? { modules: [{ id: 'market/procurement', label: 'Procurement', place: ['Market', 'Procurement'], experimental: false, solves: 'procurement' }], solveChoices: [] }
+    json: url.includes('/flow/modules?') ? { modules, solveChoices: [] }
       : url.endsWith('/flow/modules') ? { flow: flowOf([held('a', 'Case 1')]), plan: PLAN } : { saved: true, flow: flowOf([]), plan: PLAN, assumptions: [] },
   });
-  it('adds a module with the button, and where one is dropped', async () => {
+  const key = (name: string) => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })); });
+  const keys = () => Array.from(document.body.querySelectorAll<HTMLElement>('[data-flow-add-item]')).map((e) => e.dataset.flowAddItem);
+  it('finds a function by its name, page or place, and adds it with the keyboard', async () => {
     const calls = stubFetch(answer);
     m = await mount(<FlowView />);
-    await waitFor(() => m!.container.querySelector('[data-flow-module="market/procurement"] button'));
-    await click(m.container.querySelector('[data-flow-module="market/procurement"] button'));
+    await waitFor(() => m!.container.querySelector('[data-flow-add="base"]'));
     await settle();
-    expect(calls.filter((c) => c.url.endsWith('/flow/modules')).map((c) => [c.body.module, c.body.under])).toEqual([['market/procurement', undefined]]);
-    expect(m.container.querySelector('[data-flow-group="mod"]')).not.toBeNull();
-    await click(m.container.querySelector('[data-flow-group="mod"]'));
-    const box = m.container.querySelector('[data-flow-node="n-a"]')!;
-    expect(box.textContent).toContain('As the project');
-    const drop = new Event('drop', { bubbles: true, cancelable: true });
-    Object.defineProperty(drop, 'dataTransfer', { value: { types: ['application/x-ragnarok-module'], getData: () => 'market/procurement' } });
-    await act(async () => { box.dispatchEvent(drop); });
+    const plus = m.container.querySelector<HTMLElement>('[data-flow-add="base"]')!;
+    await click(plus);
+    expect(keys()).toEqual(['base', 'edit', 'policy', 'solve', 'extract', 'feedback', 'evaluate', 'group', 'loop', 'market/procurement', 'policy/carbon']);
+    expect(Array.from(document.body.querySelectorAll('.flow-add-place')).map((e) => e.textContent)).toEqual(['Boxes of the Flow', 'Market', 'Market > Policy']);
+    const typed = document.body.querySelector<HTMLInputElement>('.flow-add input')!;
+    for (const [text, hits] of [['offers', ['market/procurement']], ['market > policy > carb', ['policy/carbon']], ['nowhere', []], ['market', ['market/procurement', 'policy/carbon']]] as const) {
+      await setValue(typed, text);
+      expect(keys()).toEqual(hits);
+    }
+    typed.focus();
+    await key('Escape');
+    expect([document.body.querySelector('.flow-add'), document.activeElement]).toEqual([null, plus]);
+    await click(plus);
+    await setValue(document.body.querySelector<HTMLInputElement>('.flow-add input'), 'market');
+    await key('ArrowDown');
+    await key('Enter');
     await settle();
-    expect(calls.filter((c) => c.url.endsWith('/flow/modules')).slice(-1)[0].body.under).toEqual(['n-a']);
+    expect(calls.filter((c) => c.url.endsWith('/flow/modules')).map((c) => [c.body.module, c.body.under])).toEqual([['policy/carbon', ['b']]]);
+    expect(m.container.querySelector('[data-flow-node="n-a"]')!.textContent).toContain('As the project');
   });
 });
 

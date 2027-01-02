@@ -177,7 +177,7 @@ export interface CaseChange { sheet: string; row?: Record<string, unknown>; seri
 export interface FlowModules { modules: FlowModule[]; solveChoices: SolveChoice[] }
 export const fetchFlowModules = async (): Promise<FlowModules> =>
   jsonOrThrow<FlowModules>(await fetch(`${API_BASE}/api/flow/modules?session_id=${encodeURIComponent(PLACE_SESSION)}`));
-export const addModule = (flow: FlowDefinition, module: string, under?: Under, solves?: string) => post<ChangedFlow>('modules', { flow, module, under, solves });
+export const addModule = (flow: FlowDefinition, module: string, opts: { under?: Under; solves?: string; into?: string } = {}) => post<ChangedFlow>('modules', { flow, module, ...opts });
 export const addCase = (flow: FlowDefinition, groupId: string, opts: { copyOf?: string; under?: Under } = {}) => post<ChangedFlow>('cases/add', { flow, groupId, ...opts });
 export const changeCase = (flow: FlowDefinition, groupId: string, caseId: string, change: {
   changes?: CaseChange[]; settings?: Record<string, unknown>; reset?: string[]; takeBack?: CaseRef[] | 'all'; keep?: boolean; under?: Under;
