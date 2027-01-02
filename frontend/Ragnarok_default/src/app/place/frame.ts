@@ -32,6 +32,14 @@ export function tellWindow(news: FrameNews): void {
   window.frameElement?.dispatchEvent(new CustomEvent<FrameNews>(FRAME_NEWS, { detail: news }));
 }
 
+/** Refuse what the page would do by itself, without a request that the server could refuse. Does nothing in the project. */
+export function refuseInCase(why: string): void {
+  if (!IN_CASE) return;
+  const text = `This cannot be done in a case: ${why}. Nothing was changed.`;
+  tellWindow({ what: 'refused', text });
+  throw new Error(text);
+}
+
 /** Requests that write and are not answered yet: the window waits for them before it takes the edits over. */
 const writing = new Set<Promise<unknown>>();
 export async function allWritten(): Promise<void> {

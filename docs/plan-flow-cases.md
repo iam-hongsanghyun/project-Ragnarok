@@ -96,7 +96,7 @@ Code: `src/run/flow/cases/` (`CaseWindow` the popup, `CompareTable`, `FlowDialog
 | the Flow itself | it is changed in its own view |
 | API keys, plug-ins, external modules, backends, data folder, reload of the configuration, deleting the log | of the installation, or of the project |
 
-A file that a page only reads, such as a CSV, can be chosen in a case.
+A workbook is read in the browser, with no request to refuse: there `refuseInCase` (`app/place/frame.ts`) refuses it, at the one place where another model is loaded. A file that a page only reads, such as a CSV, can be chosen in a case.
 
 **A page that holds an edit until its own Save** says so with `usePlaceDraft(changed, save)`; *Save* of the popup then writes it too, and stays open with the reason when the server does not take it. `src/app/place/guard.test.ts` reads the source: no function may use the session of the app or the stores of the browser past `app/place/session.ts`, nor have a Save without this line.
 
