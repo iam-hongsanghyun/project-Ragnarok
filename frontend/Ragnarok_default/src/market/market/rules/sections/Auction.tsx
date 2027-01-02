@@ -6,6 +6,7 @@
  * sends the sheets to the server, which refuses a wrong row with its reason and then writes nothing.
  */
 import React, { useMemo, useState } from 'react';
+import { usePlaceDraft } from 'app/place/place';
 import type { AuctionConfig, ReserveConfig, WorkbookModel } from 'app/types';
 import { saveAuctionInputs, type AuctionList, type AuctionRow } from 'market/market/rules/api';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
@@ -270,6 +271,7 @@ function AuctionRows({ model, zones, zoneColumn, products, onSessionSync, onSess
       setBusy(false);
     }
   };
+  usePlaceDraft(changed, save);
 
   return (
     <div data-tour="auction-rows">

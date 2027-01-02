@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { flushAppState } from 'app/project_settings/logic/appState';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import { functionOfTab } from 'app/shell/tabs/registry';
-import { allWritten, tellWindow } from './frame';
+import { allWritten, taken, tellWindow } from './frame';
 import { openDrafts } from './place';
 import { IN_CASE } from './session';
 
@@ -32,7 +32,7 @@ export function useCaseFrame({ workingModel, tab, openFunction }: { workingModel
     const flush = async () => {
       (document.activeElement as HTMLElement | null)?.blur?.(); // a field may hand on its value only when it is left
       await wait(LAST_EDIT_MS);
-      for (const draft of openDrafts()) await draft.write();
+      for (const draft of openDrafts()) await taken(draft.write);
       await allWritten();
       if (!(await now.current.workingModel.modelPushRef.current)) throw new Error('The model did not reach the copy of this case.');
       await now.current.workingModel.handleSessionSync();

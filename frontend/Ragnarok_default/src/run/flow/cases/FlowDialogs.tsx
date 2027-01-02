@@ -2,7 +2,7 @@
 import React from 'react';
 import type { FunctionMenu } from 'app/shell/tabs/types';
 import type { CaseRun } from '../logic/cases';
-import type { FlowModule, FlowNode } from '../logic/types';
+import type { FlowModule, FlowNode, SolveChoice } from '../logic/types';
 
 /** What a dragged module is called in the clipboard of the drag. */
 export const MODULE_DRAG = 'application/x-ragnarok-module';
@@ -18,12 +18,21 @@ export function byPlace(modules: FlowModule[]): { place: string; modules: FlowMo
   return out;
 }
 
-export function ModuleList({ modules, busy, onAdd }: { modules: FlowModule[]; busy: boolean; onAdd: (id: string) => void }) {
+export function ModuleList({ modules, busy, onAdd, solveChoices, solves, onSolves }: {
+  modules: FlowModule[]; busy: boolean; onAdd: (id: string) => void; solveChoices: SolveChoice[]; solves: string; onSolves: (id: string) => void;
+}) {
   if (modules.length === 0) return null;
   return (
     <section className="flow-modules" aria-label="Modules">
       <span className="flow-pane-title">Modules</span>
       <p className="sg-setting-hint">Drag one onto the Flow, or press Add. It gets a case that follows the project.</p>
+      <label className="flow-field">
+        <span className="sg-setting-hint">The solve box below it solves</span>
+        <select className="flow-input" aria-label="What the solve box below a new module solves" value={solves} onChange={(e) => onSolves(e.target.value)}>
+          <option value="">What its pages solve, else the grid</option>
+          {solveChoices.map((c) => <option key={c.id} value={c.id} title={c.hint}>{c.label}</option>)}
+        </select>
+      </label>
       {byPlace(modules).map((g) => (
         <div key={g.place} role="group" aria-label={g.place}>
           <span className="sg-setting-hint">{g.place}</span>

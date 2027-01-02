@@ -686,7 +686,7 @@ Recipes:
 | `get_run_controls` | R | The live run controls of the project, which the screen shows and submit_solve uses for every key it is not given: window, carbon price and… |
 | `get_run_settings` | R | Read the working project's run settings as one table: setting, value (null = app default), unit, default, choices, meaning |
 | `import_flow` | W+confirm | Import a .flow.json file into the working project (experimental) |
-| `list_flow_modules` | R | List the modules whose inputs a Flow can hold cases of (experimental): id, label, its sheets with the columns that name a row (keys), its r… |
+| `list_flow_modules` | R | List the modules whose inputs a Flow can hold cases of (experimental): every function of the app that takes something in, by its place in t… |
 | `list_run_choices` | R | What a run of the working project can solve, and why not: the list of the run box of the screen |
 | `list_scenarios` | R | List the model's saved scenario presets (id, label, window, carbon price, enabled study modes, constraint count, model overrides), its carb… |
 | `load_queue_item` | W+confirm | Load a queue item's model snapshot back into the working model (to tweak and re-run as a new entry) |
@@ -713,7 +713,7 @@ Recipes:
 - stochastic scenarios with an expected cost: describe_run_options(key=options.stochasticConfig) -> submit_solve(confirm=true) -> get_study_result
 - multi-period capacity expansion (pathway): describe_run_options(key=options.pathwayConfig) -> submit_solve(confirm=true) -> get_period_results
 - rolling-horizon dispatch: make_noncyclic_for_rolling -> describe_run_options(key=options.rollingConfig) -> submit_solve(confirm=true) -> get_kpis
-- compare several variants of one module, such as PPA prices in procurement, without a change of the project (cases in Flow, experimental): list_flow_modules -> add_flow_module(module=procurement) -> add_flow_case -> change_flow_case -> compare_flow_cases -> run_flow(confirm=true) -> compare_procurement_cases
+- compare several variants of one module, such as PPA prices in procurement, without a change of the project (cases in Flow, experimental): list_flow_modules -> add_flow_module(module=market/procurement) -> add_flow_case -> change_flow_case -> compare_flow_cases -> run_flow(confirm=true) -> compare_procurement_cases
 - build, branch, run and export a multi-stage project Flow (experimental): get_flow -> save_flow -> plan_flow -> run_flow(confirm=true) -> export_flow
 
 **`results`** - Results and analytics. Read stored runs: KPIs, carrier mix, prices, cost, emissions, dispatch series, weighted per-asset totals, PyPSA statistics, comparison, reports.

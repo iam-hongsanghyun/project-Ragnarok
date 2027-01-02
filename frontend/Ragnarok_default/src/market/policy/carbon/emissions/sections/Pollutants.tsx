@@ -6,6 +6,7 @@
  * names the generator as not counted.
  */
 import React, { useMemo, useState } from 'react';
+import { usePlaceDraft } from 'app/place/place';
 import type { WorkbookModel } from 'app/types';
 import { previewPollutants, savePollutantRules, type PollutantPreview, type PollutantRules, type RuleRow } from 'market/policy/carbon/emissions/api';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
@@ -189,6 +190,7 @@ export function PollutantsSection({ model, onSessionSync, onSessionReload }: Pol
     setPreview(null);
     setMessage('Saved in the project.');
   });
+  usePlaceDraft(changed, save);
   const check = () => run(async () => setPreview(await previewPollutants()));
 
   return (

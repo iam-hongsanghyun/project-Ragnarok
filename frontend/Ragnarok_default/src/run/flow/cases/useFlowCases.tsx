@@ -26,6 +26,7 @@ type Window = { flow: FlowDefinition; groupId: string; caseId: string; view: 'in
 export function useFlowCases({ flow, plan, menus, sections, commit, say, show }: Options) {
   const [modules, setModules] = useState<FlowModule[]>([]);
   const [solveChoices, setSolveChoices] = useState<SolveChoice[]>([]);
+  const [solves, setSolves] = useState(''); // what the solve box below a new module solves; blank = as its pages do, else the grid
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [open, setOpen] = useState<Window | null>(null);
@@ -56,7 +57,9 @@ export function useFlowCases({ flow, plan, menus, sections, commit, say, show }:
   const menuOf = (group?: FlowGroup) => menus.find((m) => m.id === group?.module);
   const labelOf = (id: string) => modules.find((m) => m.id === id)?.label ?? id;
 
-  const placeModule = (id: string, under?: Under) => change((f) => addModule(f, id, under), () => `${labelOf(id)} was added with a case that follows the project. Open the case to change it.`);
+  const solveLabel = (id: string) => solveChoices.find((c) => c.id === id)?.label ?? id;
+  const placeModule = (id: string, under?: Under) => change((f) => addModule(f, id, under, solves || undefined),
+    () => `${labelOf(id)} was added with a case that follows the project. Open the case to change it. The box below it solves: ${solveLabel(solves || (modules.find((m) => m.id === id)?.solves ?? ''))}.`);
   const hangModule = (id: string) => {
     if (mustChoose(flow)) setAsked({ what: labelOf(id), work: (under) => void placeModule(id, under) });
     else void placeModule(id);
@@ -127,5 +130,5 @@ export function useFlowCases({ flow, plan, menus, sections, commit, say, show }:
       if (under) void placeModule(id, under); else hangModule(id);
     },
   });
-  return { modules, solveChoices, busy, windows, dropOn, hangModule, newCase, copyCase, hangUnder, keep, apply, remove, openCase, openResults: setResults };
+  return { modules, solveChoices, solves, setSolves, busy, windows, dropOn, hangModule, newCase, copyCase, hangUnder, keep, apply, remove, openCase, openResults: setResults };
 }

@@ -1642,8 +1642,8 @@ class RagnarokClient:
     async def list_flow_modules(self) -> Any:
         return await self._get("/api/flow/modules", {"session_id": self.session_id})
 
-    async def add_flow_module(self, module: str, under: list[str] | str | None, name: str | None) -> Any:
-        return await self._post("/api/flow/modules", {"sessionId": self.session_id, "module": module, "under": under, "name": name})
+    async def add_flow_module(self, module: str, under: list[str] | str | None, name: str | None, solves: str | None = None) -> Any:
+        return await self._post("/api/flow/modules", {"sessionId": self.session_id, "module": module, "under": under, "name": name, "solves": solves})
 
     async def add_flow_case(self, body: dict[str, Any]) -> Any:
         return await self._post("/api/flow/cases/add", {**body, "sessionId": self.session_id})

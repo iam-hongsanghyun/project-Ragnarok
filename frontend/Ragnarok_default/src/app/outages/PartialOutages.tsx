@@ -27,7 +27,7 @@ export function PartialOutages({ version, busy, onSave }: {
   return (
     <section className="chain-section">
       {rows && (
-        <RowsEditor title="Partial outages" rows={rows} busy={busy} onSave={(next) => void onSave(next)} blank={{ component: 'generators' }}
+        <RowsEditor title="Partial outages" rows={rows} busy={busy} onSave={(next) => onSave(next)} blank={{ component: 'generators' }}
           columns={[
             { key: 'component', label: 'Component', choices: COMPONENTS }, { key: 'name', label: 'Unit' },
             { key: 'partial_outage_rate', label: 'Share of time partly out', hint: '0 to below 1; 0.05 = 5 %. Together with forced_outage_rate below 1. 0 switches it off.' },

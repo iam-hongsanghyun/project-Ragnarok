@@ -38,6 +38,23 @@ export async function allWritten(): Promise<void> {
   while (writing.size > 0) await Promise.allSettled(Array.from(writing));
 }
 
+/** Why the server did not take a write, while `taken` listens. */
+let notTaken: string[] | null = null;
+/** Do this work and wait for what it writes. Throws the reason of a write that was not taken, also where the page that sent it only shows it. */
+export async function taken(work: () => Promise<unknown>): Promise<void> {
+  const said: string[] = [];
+  notTaken = said;
+  try {
+    await work();
+    await allWritten();
+  } finally { notTaken = null; }
+  if (said.length > 0) throw new Error(said.join(' '));
+}
+async function noteRefusal(said: string[], r: Response): Promise<void> {
+  const body = (await r.clone().json().catch(() => null)) as { detail?: unknown } | null;
+  said.push(typeof body?.detail === 'string' ? body.detail : `The server did not take an edit (HTTP ${r.status}).`);
+}
+
 export function caseFetch(send: typeof fetch): typeof fetch {
   return (input, init) => {
     const request = typeof input === 'object' && 'headers' in input ? input : null;
@@ -48,7 +65,8 @@ export function caseFetch(send: typeof fetch): typeof fetch {
     const answer = send(input, { ...init, headers });
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
     if (method !== 'GET') {
-      const held = answer.catch(() => undefined).finally(() => writing.delete(held));
+      const said = notTaken;
+      const held = answer.then((r) => (said && !r.ok ? noteRefusal(said, r) : undefined), (e) => { said?.push(String(e)); }).finally(() => writing.delete(held));
       writing.add(held);
     }
     void answer.then(async (r) => {

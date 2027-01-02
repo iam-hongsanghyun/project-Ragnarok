@@ -692,7 +692,7 @@ export function FlowView({ onModelReload, onQueueChanged, menus = NO_MENUS, sect
               </div>
             </div>
 
-            <ModuleList modules={cases.modules} busy={busy || cases.busy} onAdd={cases.hangModule} />
+            <ModuleList modules={cases.modules} busy={busy || cases.busy} onAdd={cases.hangModule} solveChoices={cases.solveChoices} solves={cases.solves} onSolves={cases.setSolves} />
             <div className="flow-group-list" {...cases.dropOn()}>
               {flow.groups.map((group, idx) => {
                 const count = flow.nodes.filter((n) => n.groupId === group.id).length;

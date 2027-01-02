@@ -241,7 +241,10 @@ def test_the_same_through_mcp(flow: Cases) -> None:
     flow.call("add_flow_case", name="Better", copy_of="Offer today")
     changed = flow.call("change_flow_case", case="Better", changes=[{"sheet": OFFERS, "row": "ppa", "values": {"price": 60}}], new_name="Best")
     assert changed["solves"] == {"total": 2, "toRun": 2} and [c["name"] for c in changed["module"]["cases"]] == ["Offer today", "Best"] and len(box["places"]) == 1
-    assert flow.call("compare_flow_cases")["tables"][0]["sheet"] == OFFERS
+    compared = flow.call("compare_flow_cases")
+    assert compared["tables"][0]["sheet"] == OFFERS and [v["address"] for v in compared["values"]] == [f"{OFFERS} / ppa / price @ Best"]
+    assert flow.call("change_flow_case", values={f"{OFFERS} / ppa / price @ Best": 65})["module"]["cases"][1]["changes"][0]["values"]["price"] == 65
+    flow.call("change_flow_case", values={f"{OFFERS} / ppa / price @ Best": 60})
     flow.call("run_flow", confirm=True)
     assert flow.held() == before
     runs = [s["runName"] for s in flow.call("get_flow")["plan"]["steps"] if s["kind"] == "solve"]

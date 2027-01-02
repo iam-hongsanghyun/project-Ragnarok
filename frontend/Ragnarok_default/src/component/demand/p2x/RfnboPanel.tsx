@@ -6,6 +6,7 @@
 import React from 'react';
 import type { CheckRow, RfnboChecks, RfnboConfig } from 'component/demand/p2x/api';
 import { fetchRfnboChecks, fetchRfnboConfig, saveRfnboConfig } from 'component/demand/p2x/api';
+import { usePlaceDraft } from 'app/place/place';
 import type { WorkbookModel } from 'app/types';
 import { stringValue } from 'app/utils/helpers';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
@@ -38,6 +39,7 @@ function CheckTable({ title, rows, label }: { title: string; rows: CheckRow[]; l
 
 export function RfnboPanel({ model }: Props) {
   const [cfg, setCfg] = React.useState<RfnboConfig | null>(null);
+  const [stored, setStored] = React.useState<RfnboConfig | null>(null);
   const [defaults, setDefaults] = React.useState<RfnboConfig | null>(null);
   const [saved, setSaved] = React.useState<string>('');
   const [checks, setChecks] = React.useState<RfnboChecks | null>(null);
@@ -46,7 +48,7 @@ export function RfnboPanel({ model }: Props) {
   React.useEffect(() => {
     let live = true;
     fetchRfnboConfig()
-      .then((r) => { if (live) { setCfg(r.config ?? r.defaults); setDefaults(r.defaults); } })
+      .then((r) => { if (live) { setCfg(r.config ?? r.defaults); setStored(r.config ?? r.defaults); setDefaults(r.defaults); } })
       .catch((e) => { if (live) setError(e instanceof Error ? e.message : String(e)); });
     return () => { live = false; };
   }, []);
@@ -62,6 +64,8 @@ export function RfnboPanel({ model }: Props) {
     return () => { live = false; window.clearTimeout(timer); };
   }, [cfg, model]);
 
+  usePlaceDraft(cfg !== stored, async () => { if (cfg) { await saveRfnboConfig(cfg); setStored(cfg); } });
+
   if (!cfg) return <div className="p2x-results">{error ? <div className="p2x-error">{error}</div> : <p className="p2x-note">Loading RFNBO settings…</p>}</div>;
 
   const set = (patch: Partial<RfnboConfig>) => { setCfg({ ...cfg, ...patch }); setSaved(''); };
@@ -70,6 +74,7 @@ export function RfnboPanel({ model }: Props) {
   const save = async () => {
     try {
       await saveRfnboConfig(cfg);
+      setStored(cfg);
       setSaved('Saved. The next solve uses these settings unless it sets its own rfnboConfig.');
       setError(null);
     } catch (e) {

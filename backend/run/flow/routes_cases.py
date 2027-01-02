@@ -47,6 +47,7 @@ class OneCaseBody(CaseBody):
 
 
 class ChangeCaseBody(OneCaseBody):
+    caseId: str = ""  # blank: the case that the addresses of ``values`` name
     name: str | None = None
     under: list[str] | Literal["all"] | None = None
     takeBack: Refs | None = None

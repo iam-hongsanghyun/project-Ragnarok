@@ -49,7 +49,7 @@ export function InflowScenariosPanel({ version, on, busy, settings, onSave }: {
       {error && <p className="chain-error" role="alert">{error}</p>}
       {info && (
         <>
-          <RowsEditor title="Inflow scenarios" rows={info.rows} busy={busy} onSave={(rows) => void onSave({ rows })} blank={{ source: 'model' }}
+          <RowsEditor title="Inflow scenarios" rows={info.rows} busy={busy} onSave={(rows) => onSave({ rows })} blank={{ source: 'model' }}
             columns={[
               { key: 'name', label: 'Name' },
               { key: 'probability', label: 'Probability', hint: 'A weight, divided by the sum of all. Blank in every row = all equal. 0 leaves the scenario out.' },

@@ -25,6 +25,12 @@ describe('the place of a page', () => {
     expect(found).toEqual([]);
   });
 
+  it('knows the edits that a page holds until its own Save is pressed', () => {
+    const holds = (text: string) => /(!changed\}|\{changed(\.length > 0)? && <button)/.test(text);
+    const silent = files(SRC).filter((f) => { const text = code(f); return holds(text) && !/usePlaceDraft\(|from '\.\.?\/(sections\/)?(useTable|Parts)'/.test(text); });
+    expect(silent.map((f) => relative(SRC, f))).toEqual([]);
+  });
+
   it('is the copy in the frame of a case: stores of its own, and every request names it', async () => {
     window.localStorage.setItem('ui:x', '"project"');
     window.localStorage.setItem('ragnarok:secret:cds', 'key');

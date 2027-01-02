@@ -336,9 +336,9 @@ def change_case(
         FlowValidationError: a part that cannot be done, and then none of it is.
     """
     box = module_box(flow, box_id)
-    case = copy.deepcopy(case_in(box, case_id))
+    found, set_, blank_, named = addresses.edits_of(values or {})
+    case = copy.deepcopy(case_in(box, case_id or named))
     if values:
-        found, set_, blank_, named = addresses.edits_of(values)
         if named and named not in (case["id"], case["name"]):
             raise FlowValidationError(f"These addresses are of the case {named!r}, and the one to change is {case['name']!r}.")
         changes, settings, reset = [*(changes or []), *found], {**(settings or {}), **set_}, [*(reset or []), *blank_]
