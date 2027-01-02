@@ -939,7 +939,7 @@ The core `run_pypsa` is **build, optimise, store**. What PyPSA lacks is a module
 constraint or reads the solved network back as a study. A module declares what it contributes in `<module>/hooks.py` through
 `backend/app/hook_registry/module_hooks.py`; the core discovers those files by scanning the folders of `PART_FOLDERS` (`backend/paths.py`) at any depth and never imports a
 module by name. A module that fails to import is listed in `module_hooks.diagnostics()`, and while that list is not empty `run_guards` refuses every run (HTTP 500 with the module and its
-error): its constraints would be missing without a word. A module that needs another function whose folder is not there is no fault: it is left out with it (`module_hooks.left_out()`), and runs go on. With **zero** modules a run still builds, solves and stores (no constraints, no study blocks; `test_module_hooks.py`).
+error): its constraints would be missing without a word. With **zero** modules a run still builds, solves and stores (no constraints, no study blocks; `test_module_hooks.py`).
 
 **A constraint that cannot be added stops the run.** What the user turned on is either in the solve or the run fails with the reason; a run note is not enough. The reason is the exception's
 text (`HTTPException` detail), which the worker writes to `outcome.json`: the Queue card, the Chain view, and MCP `get_queue` show it. So: a reserve that cannot be built,

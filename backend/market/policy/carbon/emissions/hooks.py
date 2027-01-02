@@ -14,11 +14,9 @@ from . import limits, report, routes
 Study = use("hook_registry.Study")
 Inputs = use("hook_registry.Inputs")
 stated_labels = use("hook_registry.labels")
+period_budgets = use("limits.period_budgets")
 build_emissions_breakdown = use("emission_charges.build_emissions_breakdown")
 pollutants = use("emission_charges.pollutants")
-period_budgets = None
-with mh.part_may_be_absent():
-    period_budgets = use("limits.period_budgets")
 
 MODULE = "emissions"
 STATE_PRICES = "pollutantLimitPrices"
@@ -66,7 +64,7 @@ def _build(ctx: mh.RunContext) -> None:
 def _prices(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     if pollutants.plan_of(ctx.network) is None:
         return None
-    prices = ctx.state[STATE_PRICES] = limits.LimitPrices((ctx.state.get(period_budgets.STATE_BUDGETS) if period_budgets is not None else None) or {})
+    prices = ctx.state[STATE_PRICES] = limits.LimitPrices(ctx.state.get(period_budgets.STATE_BUDGETS) or {})
     return lambda n, snapshots: prices.watch(n.model, snapshots)
 
 

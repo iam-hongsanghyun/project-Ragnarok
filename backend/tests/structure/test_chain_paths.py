@@ -15,10 +15,9 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.run.engine import plan_paths as paths
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
-from backend.structure.stages.chain import handoff
+from backend.structure.stages.chain import handoff, paths
 from backend.tests._chain_model_s import SizeS, model_s
 
 STAMPS = pd.date_range("2030-01-01", periods=200, freq="h")

@@ -12,8 +12,8 @@ from backend.app.log.book import Book
 from . import on_log
 
 store = use("log_app.store")
-electric_columns = use("utils.electric_columns")
-row_hours = use("utils.row_hours")
+electric_columns = use("forecast.electric_columns")
+row_hours = use("forecast.row_hours")
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 

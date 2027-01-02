@@ -21,10 +21,9 @@ from backend.app.hook_registry import module_hooks
 from backend.app.main import app
 from backend.app.session import model_store, session_store
 from backend.market.market.fuel import contract_solve, contracts
-from backend.run.engine import plan_paths as paths
 from backend.run.engine.results import run_pypsa
 from backend.run.engine.results.from_outputs import derive_imported_result
-from backend.structure.stages.chain import plans
+from backend.structure.stages.chain import paths, plans
 from backend.tests.market.market.test_no_contract_baseline import pathway, priced
 from backend.tests.market.policy.test_co2_only_baseline import _run
 

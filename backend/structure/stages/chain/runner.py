@@ -36,9 +36,9 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
-from backend.run.engine.plan_paths import Settings
+from backend.structure.stages.chain import periods, water_cuts
 from backend.structure.stages.chain import settings as chain_settings
-from backend.structure.stages.chain import water_cuts
+from backend.structure.stages.chain.paths import SHEET, STORAGE, Settings
 
 from . import (
     adequacy_loop,
@@ -54,10 +54,8 @@ from . import (
 )
 from . import definition as chain_definition
 
-periods = use("engine.plan_periods")
-SHEET = use("engine.SHEET")
-STORAGE = use("engine.plan_paths_STORAGE")
 app_state = use("project_settings.app_state")
+capacity_market = use("capacity.config")
 retirement = use("retirement_app.config")
 retirement_units = use("retirement_app.units")
 run_store = use("history.run_store")
@@ -71,9 +69,6 @@ run_times = use("network_engine.run_times")
 make_noncyclic = use("engine.make_noncyclic")
 maintenance = use("outages_app.maintenance")
 outages = use("outages_app.units")
-capacity_market = None
-with mh.part_may_be_absent():
-    capacity_market = use("capacity.config")
 
 OPTION_KEY = "chainRun"
 #: Tag of an ST run in History.
@@ -156,8 +151,6 @@ def _check_choices(model: dict[str, Any], options: dict[str, Any], *, sizes: boo
             retirement_units.check(options, sizes=sizes)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=f"Retirement: {exc}") from None
-    if capacity_market is None:
-        return
     try:
         market = capacity_market.parse(options.get(capacity_market.OPTION_KEY))
         if market.clears and not sizes:
@@ -311,7 +304,7 @@ def solve(
             return adequacy_loop.Pass(seen, chosen["rows"], chosen["investment"], (solved, chosen, placed, fixed))
 
         if loop:
-            chain["adequacy"], used = adequacy_loop.search(build, settings, pays=capacity_market is not None and capacity_market.parse(options.get(capacity_market.OPTION_KEY)).by_target)
+            chain["adequacy"], used = adequacy_loop.search(build, settings, pays=capacity_market.parse(options.get(capacity_market.OPTION_KEY)).by_target)
         else:
             used = build(0, None)
         lt, chosen, placed, model = used.kept

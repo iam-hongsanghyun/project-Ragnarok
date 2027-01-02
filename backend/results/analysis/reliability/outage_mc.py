@@ -95,6 +95,7 @@ import logging
 from typing import Any
 
 import numpy as np
+import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
@@ -116,7 +117,6 @@ sample_outage_masks = use("outages_app.sample_outage_masks")
 is_shedding = use("utils.is_shedding")
 number = use("utils.number")
 carrier_color = use("engine.carrier_color")
-_snapshot_label = use("utils.snapshot_text")
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -125,6 +125,19 @@ _EPS = 1e-9
 _DEFAULT_N_MEMBERS = 200
 _DEFAULT_SEED = 42
 _DEFAULT_HISTOGRAM_BINS = 12
+
+
+def _snapshot_label(snapshot: Any) -> str:
+    """ISO-format a snapshot, handling multi-investment-period tuples."""
+    iso_text = use("utils.iso_text")
+
+    if isinstance(snapshot, tuple) and len(snapshot) == 2:
+        _period, timestep = snapshot
+        return iso_text(timestep)
+    try:
+        return pd.Timestamp(snapshot).isoformat()
+    except Exception:
+        return iso_text(snapshot)
 
 
 def _per_member_metrics(

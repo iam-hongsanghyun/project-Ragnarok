@@ -105,7 +105,7 @@ required_inputs = use("required_inputs.package")
 run_currency = use("utils.currency")
 limits = use("project_settings.limits")
 number = use("utils.number")
-_snapshot_label = use("utils.snapshot_text")
+_snapshot_label = use("reliability._snapshot_label")
 
 _log = logging.getLogger("pypsa.solver")
 

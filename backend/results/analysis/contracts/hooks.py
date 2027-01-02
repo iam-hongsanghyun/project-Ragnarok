@@ -15,7 +15,7 @@ from .run_setting import SETTINGS
 Study = use("hook_registry.Study")
 number = use("utils.number")
 required_inputs = use("required_inputs.package")
-refuse_unknown_owner = use("utils.refuse_unknown_owner")
+refuse_unknown_owner = use("bidding.refuse_unknown_owner")
 
 MODULE = "market-studies"
 mh.register("option_choices", "contracts", lambda: OPTIONS, module=MODULE)

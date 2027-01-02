@@ -15,8 +15,8 @@ import pytest
 
 from backend.app.hook_registry import module_hooks
 from backend.paths import BACKEND_DIR
-from backend.run.engine import plan_paths as paths
 from backend.run.engine.results import run_pypsa
+from backend.structure.stages.chain import paths
 
 FIXTURE = BACKEND_DIR / "tests" / "fixtures" / "co2_only_baseline.json"
 RTOL, ATOL = 1e-7, 1e-6

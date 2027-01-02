@@ -138,14 +138,3 @@ def column_to_iso(labels: Any, date_format: str = "auto", column: str = "snapsho
 def read_time(value: Any, column: str = "date") -> pd.Timestamp:
     """One date or time the user entered. ``ValueError`` when it is none, :class:`UnclearDateError` when it can be read two ways."""
     return pd.Timestamp(column_to_iso([value], column=column)[0] if isinstance(value, str) else value)
-
-
-def snapshot_text(snapshot: Any) -> str:
-    """ISO-format a snapshot, handling multi-investment-period tuples."""
-    if isinstance(snapshot, tuple) and len(snapshot) == 2:
-        _period, timestep = snapshot
-        return iso_text(timestep)
-    try:
-        return pd.Timestamp(snapshot).isoformat()
-    except Exception:
-        return iso_text(snapshot)

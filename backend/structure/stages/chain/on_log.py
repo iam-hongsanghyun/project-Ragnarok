@@ -16,8 +16,8 @@ from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
 
 from . import capacities
+from .periods import NOMINAL
 
-NOMINAL = use("engine.NOMINAL")
 kinds = use("log_app.kinds")
 store = use("log_app.store")
 text = use("log_app.text")

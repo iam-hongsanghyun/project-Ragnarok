@@ -17,10 +17,9 @@ from backend.component.demand.flexible import flex
 from backend.market.market.fuel import contracts
 from backend.market.policy.limits import period_budgets
 from backend.run.engine import day_ahead
-from backend.run.engine import plan_paths as paths
 from backend.run.engine.results import run_pypsa
 from backend.run.scenarios import run_modes
-from backend.structure.stages.chain import mt_update
+from backend.structure.stages.chain import mt_update, paths
 from backend.tests._p2x_fixtures import H2_SPEC, night_gas_network, with_chain
 from backend.tests.component.generation.test_plants_cofiring import _flows, _network_case
 

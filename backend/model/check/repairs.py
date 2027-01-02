@@ -6,11 +6,11 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from backend.app.hook_registry.table import use
-from backend.app.utils.cells import Model, Row
+from backend.tools.forge.helpers import Model, Row
 
 same = use("log_app.same")
-cell_text = use("utils.cell_text")
-copy_rows = use("utils.copy_rows")
+cell_text = use("forge.cell_text")
+copy_rows = use("forge.copy_rows")
 
 #: Component sheets whose rows can carry PyPSA's cost columns.
 COST_SHEETS = ("generators", "storage_units", "stores", "lines", "links", "processes", "transformers")

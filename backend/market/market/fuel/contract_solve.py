@@ -16,7 +16,7 @@ Algorithm:
 Rolling windows: each window gets what is left of Q and T, times its hours over the hours left in the year, so the year as a whole keeps both. A
 real-time
 interval uses what its day-ahead window has left (:class:`backend.run.engine.rolling.Share`). A window that follows a plan of the MT stage
-(:mod:`backend.run.engine.plan_paths`, names ``<contract> maximum <year>`` and ``<contract> take <year>``)
+(:mod:`backend.structure.stages.chain.paths`, names ``<contract> maximum <year>`` and ``<contract> take <year>``)
 is guided by the plan's price instead, and may still never pass Q. The payment is computed once, from what the whole year used.
 """
 from __future__ import annotations
@@ -33,20 +33,18 @@ import xarray as xr
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use as from_table
-from backend.run.engine import plan_paths as chain_paths
+from backend.structure.stages.chain import paths as chain_paths
 
 from .contracts import NONE, SHEET, Term, fuel_use
 from .plan import FuelPlan
 
-mh = from_table("hook_registry.module_hooks")
-chain_settings = None
-with mh.part_may_be_absent():
-    chain_settings = from_table("chain.settings")
+chain_settings = from_table("chain.settings")
+handoff = from_table("chain.handoff")
 STATE_COSTS = from_table("engine.STATE_COSTS")
 STATE_KEEP = from_table("engine.STATE_KEEP")
 share_of = from_table("engine.share_of")
-use_on = from_table("utils.use_on")
-window_share = from_table("utils.window_share")
+use_on = from_table("limits.use_on")
+window_share = from_table("limits.window_share")
 
 UNIT = "MWh_fuel"
 #: Name under which the chain hands the state of the contracts to a new MT over the rest of a rolling run.
@@ -219,7 +217,7 @@ class ContractRun:
 
     def follow(self, ctx: Any) -> None:
         """Take the plans of a rolling run that name a quantity of a contract."""
-        settings = chain_settings.of_run(ctx.options) if chain_settings is not None else chain_paths.Settings()
+        settings = chain_settings.of_run(ctx.options)
         self.cap_share = settings.price_cap_share
         named = {t.label(what): (i, what, total) for i, t in enumerate(self.terms) for what, total in (("maximum", t.quantity), ("take", t.take or None)) if total is not None}
         ctx.state.setdefault(chain_paths.STATE_OTHER_LIMITS, set()).update(named)
@@ -272,7 +270,7 @@ class ContractRun:
                 # A duty that the best plan leaves partly unused is planned as it is used, not up to a quantity it does not reach.
                 sense = "<=" if what == "maximum" else ">=" if used >= total else "=="
                 worth = abs(duals.get(name, 0.0))
-                rows += from_table("chain.handoff").use_path_rows(self.n, t.label(what), np.where(t.rows, self._column(i), 0.0), used if sense == "==" else total,
+                rows += handoff.use_path_rows(self.n, t.label(what), np.where(t.rows, self._column(i), 0.0), used if sense == "==" else total,
                                               worth if sense == ">=" else -worth, sense=sense, unit=UNIT, start=lo, end=hi)
         return rows, left_out
 

@@ -31,18 +31,13 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 from backend.market.policy.limits import period_budgets
-from backend.run.engine.plan_paths import Settings
-from backend.structure.stages.chain import handoff, sddp, sddp_model, water_cuts, water_values
+from backend.structure.stages.chain import handoff, periods, sddp, sddp_model, water_cuts, water_values
 from backend.structure.stages.chain import settings as chain_settings
+from backend.structure.stages.chain.paths import SHEET, STATE_PLAN_MAKERS, STORAGE, Settings, storage_unit
 
 from . import capacities, figures, inflow_scenarios, pathway
 from .capacities import is_on
 
-periods = use("engine.plan_periods")
-SHEET = use("engine.SHEET")
-STATE_PLAN_MAKERS = use("engine.STATE_PLAN_MAKERS")
-STORAGE = use("engine.plan_paths_STORAGE")
-storage_unit = use("engine.plan_paths_storage_unit")
 app_state = use("project_settings.app_state")
 stated_labels = use("hook_registry.labels")
 control_panel = use("control_panel.package")
@@ -52,7 +47,7 @@ investment_periods = use("limits.investment_periods")
 module_series_sheets = use("session.module_series_sheets")
 solve_progress = use("progress.solve_progress")
 temporal_cluster = use("time.temporal_cluster")
-slice_model = use("time.slice_model")
+slice_model = use("reduction.slice_model")
 time_units = use("network_engine.time_units")
 parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 run_times = use("network_engine.run_times")

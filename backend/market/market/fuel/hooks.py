@@ -35,7 +35,7 @@ Study = use("hook_registry.Study")
 Inputs = use("hook_registry.Inputs")
 stated_labels = use("hook_registry.labels")
 limits = use("project_settings.limits")
-handed_over = use("engine.handed_over")
+paths = use("chain.paths")
 
 MODULE = "fuel-costs"
 PLANS_ATTR = "_ragnarok_fuel_plans"          # stochastic: {scenario: FuelPlan}
@@ -110,7 +110,7 @@ def _guard_contracts(ctx: mh.RunContext) -> None:
 
 def _build_contracts(ctx: mh.RunContext, plan: Any) -> None:
     try:
-        found = contract_solve.go_on(contracts.terms(ctx.network, plan, contracts.read(ctx.model)), handed_over(ctx.options, contract_solve.HAND_OVER))
+        found = contract_solve.go_on(contracts.terms(ctx.network, plan, contracts.read(ctx.model)), paths.handed_over(ctx.options, contract_solve.HAND_OVER))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     if found:

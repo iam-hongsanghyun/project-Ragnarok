@@ -37,6 +37,8 @@ from . import (
     inflow_scenarios,
     on_log,
     pasa_network,
+    paths,
+    periods,
     plans,
     report,
     runner,
@@ -46,8 +48,6 @@ from . import (
 )
 from . import definition as chain_definition
 
-paths = use("engine.plan_paths")
-periods = use("engine.plan_periods")
 maintenance_schedule = use("outages_app.maintenance_schedule")
 outage_samples = use("outages_app.samples")
 events_bus = use("events.events_bus")

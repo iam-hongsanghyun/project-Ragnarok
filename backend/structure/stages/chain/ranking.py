@@ -39,7 +39,7 @@ import numpy as np
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
-from backend.run.engine.plan_paths import Settings
+from backend.structure.stages.chain.paths import Settings
 
 from .adequacy_loop import System
 

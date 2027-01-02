@@ -44,7 +44,6 @@ from backend.run.engine.pathway import PathwayConfig
 parse_pathway_config = use("engine.parse_pathway_config")
 active_assets = use("results_engine.active_assets")
 number = use("utils.number")
-rows_of = use("utils.rows_of_period")
 
 #: sheet -> capacity column of every component that has a build year
 NOMINAL = {
@@ -90,6 +89,13 @@ def with_period_column(model: dict[str, Any], options: dict[str, Any]) -> tuple[
 
 def snapshots_of(model: dict[str, Any], period: int) -> list[dict[str, Any]]:
     return rows_of(model.get("snapshots") or [], period)
+
+
+def rows_of(rows: list[dict[str, Any]], period: int) -> list[dict[str, Any]]:
+    """Rows of one period, without the column. A sheet without the column holds for every period."""
+    if not any(r.get("period") not in (None, "") for r in rows):
+        return rows
+    return [{k: v for k, v in r.items() if k != "period"} for r in rows if r.get("period") not in (None, "") and int(number(r["period"])) == period]
 
 
 def for_lt(model: dict[str, Any], *, carry_storage: bool = False) -> dict[str, Any]:

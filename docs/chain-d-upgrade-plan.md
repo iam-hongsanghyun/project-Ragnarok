@@ -9,7 +9,7 @@ Design: block d in section 5.2 of [optimisation-chain.md](optimisation-chain.md)
 - For each period, a single-year model with only the assets of that period is made, and PASA, MT and ST run on it in turn.
 - Splitting limits: a limit attached to a period is divided by `years`. A whole-horizon `<=` limit gives each period what LT used, and the rest is split in proportion to the years. `>=` and `==` are split only in proportion to what LT used.
 - Total = Σ period weight × (investment cost + yearly cost).
-- Code: `backend/run/engine/plan_periods.py`, `backend/structure/stages/chain/pathway.py`, `runner.py`, `report.py`. Test: `test_chain_periods.py`.
+- Code: `backend/structure/stages/chain/periods.py`, `backend/structure/stages/chain/pathway.py`, `runner.py`, `report.py`. Test: `test_chain_periods.py`.
 
 ## 2. Upgrade items
 

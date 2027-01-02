@@ -36,14 +36,13 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
-
-periods = use("engine.plan_periods")
-end_instants = use("engine.plan_paths_end_instants")
+from backend.structure.stages.chain import periods
+from backend.structure.stages.chain.paths import end_instants
 
 registry_plants = use("composites.registry_plants")
-#: The sheet with the inflow of a dam as the stated output of a generator.
-INFLOW_SERIES_SHEET = "generators-p_set"
-WATER_UNIT = use("engine.WATER_UNIT")
+INFLOW_SERIES_SHEET = use("plants_generation.INFLOW_SERIES_SHEET")
+TYPE_ID = use("plants_generation.TYPE_ID")
+WATER_BUS_UNIT = use("plants_generation.WATER_BUS_UNIT")
 parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 run_times = use("network_engine.run_times")
 
@@ -148,7 +147,7 @@ def _dams(model: dict[str, Any]) -> list[tuple[dict[str, Any], list[dict[str, An
     """``(spec row by dam name, dams as built)`` of each cascade."""
     return [
         ({str(d.get("name")): d for d in (p.get("spec") or {}).get("dams") or [] if isinstance(d, dict)}, (p.get("hydro") or {}).get("dams") or [])
-        for p in registry_plants(model) if p.get("hydro")
+        for p in registry_plants(model) if p.get("type") == TYPE_ID
     ]
 
 
@@ -169,7 +168,7 @@ def assets(model: dict[str, Any]) -> dict[str, Asset]:
     """Every storage unit, and every dam of a cascade with an inflow, by the name of its row."""
     out = {str(d["inflow"]): d for _, dams in _dams(model) for d in dams if d.get("inflow")}
     found = {
-        name: Asset(name, INFLOW_SERIES_SHEET, _float(r.get("p_set"), f"generators, {name}: p_set"), f"{WATER_UNIT}/h")
+        name: Asset(name, INFLOW_SERIES_SHEET, _float(r.get("p_set"), f"generators, {name}: p_set"), f"{WATER_BUS_UNIT}/h")
         for r in model.get("generators") or [] if (name := str(r.get("name"))) in out
     }
     return found | {str(r.get("name")): Asset(str(r.get("name")), UNIT_SERIES, _float(r.get("inflow"), f"storage_units, {r.get('name')}: inflow"), "MW") for r in model.get("storage_units") or []}
@@ -305,7 +304,7 @@ def model_of(model: dict[str, Any], name: str) -> dict[str, Any]:
 
 def _room(model: dict[str, Any], peaks: dict[str, float]) -> dict[str, Any]:
     """``peaks``: highest inflow of each inflow generator (thousand m3/h)."""
-    sinks = {str((p.get("hydro") or {}).get("outflow")) for p in registry_plants(model) if p.get("hydro")}
+    sinks = {str((p.get("hydro") or {}).get("outflow")) for p in registry_plants(model) if p.get("type") == TYPE_ID}
     inflows = {*peaks, *sinks, *(str(d.get("inflow")) for _, dams in _dams(model) for d in dams)}
     size = {str(r.get("name")): _float(r.get("p_nom"), f"generators, {r.get('name')}: p_nom") for r in model.get("generators") or [] if str(r.get("name")) in inflows}
     larger: dict[str, float] = {}  # added capacity by row name
@@ -394,7 +393,7 @@ def about(model: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
                 out["years"].append(year)
             except HTTPException:
                 continue
-        out["inflow"] = [{"name": n, "period": period, "unit": "MWh" if inflows.assets[n].sheet == UNIT_SERIES else WATER_UNIT,
+        out["inflow"] = [{"name": n, "period": period, "unit": "MWh" if inflows.assets[n].sheet == UNIT_SERIES else WATER_BUS_UNIT,
                            "model": amount(inflows, inflows.base, n), "scenarios": {}} for period, inflows in parts for n in inflows.names]
         if out["rows"]:
             for s in read(model):

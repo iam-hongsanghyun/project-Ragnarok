@@ -51,7 +51,7 @@ Algorithm:
     come back. Overlapping rows are re-solved by the next window and counted only once they are committed.
 
     A limit that has a plan in ``RAGNAROK_ChainPaths`` follows it instead of the hour share, with the same running total
-    ``U`` (:mod:`backend.run.engine.plan_paths`).
+    ``U`` (:mod:`backend.structure.stages.chain.paths`).
 
 In a pathway (multi-period) run a row holds for the periods with snapshots in its dates, narrowed by ``investment_period``
 (:mod:`.investment_periods` has the equation); a stochastic run keeps every limit in each scenario
@@ -72,15 +72,13 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use as from_table
-from backend.run.engine import plan_paths as chain_paths
 from backend.run.engine.rolling import Share
+from backend.structure.stages.chain import paths as chain_paths
 
-use_on = from_table("utils.use_on")
-window_share = from_table("utils.window_share")
-periods = from_table("engine.plan_periods")
-chain_settings = None
-with mh.part_may_be_absent():
-    chain_settings = from_table("chain.settings")
+from .shares import use_on, window_share
+
+periods = from_table("chain.periods")
+chain_settings = from_table("chain.settings")
 pollutants = from_table("emission_charges.pollutants")
 carrier_emission_factors = from_table("emission_charges.accounting_carrier_emission_factors")
 thermal_basis_factor = from_table("emission_charges.accounting_thermal_basis_factor")
@@ -623,11 +621,6 @@ def _on_periods(n: Any, b: Budget) -> Budget:
     return replace(b, investment_periods=tuple(p for p in b.investment_periods or hit if p in hit))
 
 
-def _plan_settings(ctx: mh.RunContext) -> chain_paths.Settings:
-    """How a plan is followed: as the run states it, or the starting values where the chain that has these settings is not here."""
-    return chain_settings.of_run(ctx.options) if chain_settings is not None else chain_paths.Settings()
-
-
 def limit_plans(ctx: mh.RunContext, budgets: list[Budget]) -> dict[int, chain_paths.Path]:
     """The plan of each budget that has one, by position in ``budgets``. A plan that fits no single budget is a 400.
 
@@ -636,7 +629,7 @@ def limit_plans(ctx: mh.RunContext, budgets: list[Budget]) -> dict[int, chain_pa
     if not getattr(ctx.rolling, "enabled", False):
         return {}
     found: dict[int, chain_paths.Path] = {}
-    for plan in chain_paths.read_paths(ctx.model, chain_paths.LIMIT, _plan_settings(ctx)):
+    for plan in chain_paths.read_paths(ctx.model, chain_paths.LIMIT, chain_settings.of_run(ctx.options)):
         other = ctx.state.get(chain_paths.STATE_OTHER_LIMITS) or set()  # limits that another module keeps, with their plans
         hits = [i for i, b in enumerate(budgets) if b.name == plan.name]
         if plan.name in other and not hits:
@@ -723,7 +716,7 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     left = (n.meta or {}).get(META_LEFT) or {}
     budgets = [replace(b, value=left.get(key_of(b), b.value)) for b in budgets]
     plans = limit_plans(ctx, budgets)
-    cap_share = _plan_settings(ctx).price_cap_share
+    cap_share = chain_settings.of_run(ctx.options).price_cap_share
     if not budgets:
         return None
     names = [f"{CONSTRAINT_PREFIX}{i}_" + "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in b.name) for i, b in enumerate(budgets)]

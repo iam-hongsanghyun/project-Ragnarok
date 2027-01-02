@@ -12,13 +12,13 @@ import pandas as pd
 
 from backend.app.exchange import Row, Tables
 from backend.app.hook_registry.table import use
+from backend.structure.stages.chain import paths
 
 from ..market_baseline.inputs import SETTINGS as BASELINE
 from ..market_dispatch import settings as day_rules
 from ..market_optimise import lt, mt, notes, of_year, pasa, st
 from .settings import every, lt_plan, step_hours
 
-paths = use("engine.plan_paths")
 schedule = use("outages_app.maintenance_schedule")
 _as_bool = use("network_engine._as_bool")
 is_blank = use("exchange.is_blank")

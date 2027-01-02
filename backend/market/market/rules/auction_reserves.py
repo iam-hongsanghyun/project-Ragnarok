@@ -17,17 +17,13 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+from backend.market.market.reserves import products
 
 from . import auction_engine as engine
 from . import auction_inputs as sheets
 from .auction_engine import AuctionError
 
-mh = use("hook_registry.module_hooks")
-products = None
-with mh.part_may_be_absent():
-    from backend.market.market.reserves import products
-
-    reserves = use("reserves.reserves")
+reserves = use("reserves.reserves")
 
 
 @dataclass
@@ -42,7 +38,7 @@ class ReserveMarket:
 def build(network: pypsa.Network, cfg: dict[str, Any], model: dict[str, Any], rows: list[sheets.ReserveRow], times: pd.DatetimeIndex, auction: engine.Auction,
           *, storage_cleared: bool, notes: list[str]) -> ReserveMarket:
     """Put the products of ``cfg`` into ``auction``. Raises ``ValueError`` with what to change."""
-    out = ReserveMarket(products.of(cfg) if products is not None else [])
+    out = ReserveMarket(products.of(cfg))
     if not out.products:
         if rows:
             notes.append(f"{sheets.RESERVES} is not read: the run holds no reserve. Switch the operating reserve on to use it.")

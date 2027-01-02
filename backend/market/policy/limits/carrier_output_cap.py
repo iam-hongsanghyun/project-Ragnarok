@@ -45,7 +45,7 @@ from backend.market.policy.limits.period_budgets import refused_modes
 
 group_members = use("selectors.group_members")
 model_frames = use("selectors.model_frames")
-rows_of_period = use("utils.rows_of_period")
+periods = use("chain.periods")
 parse_snapshot_labels = use("utils.parse_snapshot_labels")
 read_snapshot_table = use("utils.read_snapshot_table")
 scenario_view = use("constraints.scenario_view")
@@ -110,7 +110,7 @@ def _over_periods(model: dict[str, Any], sheet: str, snapshots: pd.MultiIndex) -
     parts = []
     for p in snapshots.get_level_values(0).unique():
         own = snapshots[snapshots.get_level_values(0) == p]
-        caps = read_caps({sheet: rows_of_period(model.get(sheet) or [], int(p))}, sheet)
+        caps = read_caps({sheet: periods.rows_of(model.get(sheet) or [], int(p))}, sheet)
         parts.append(pd.DataFrame(index=own) if caps.empty else _aligned(caps, own.get_level_values(1)).set_axis(own))
     return pd.concat(parts).reindex(snapshots)
 

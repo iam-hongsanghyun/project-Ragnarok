@@ -2,7 +2,7 @@ r"""Limits over more than a day (emissions, fuel, energy of a plant) in a simula
 
 A day knows neither the year nor what the rest of it needs. An optimised MT does, and its plan (``RAGNAROK_ChainPaths``, kind ``yearly_limits``) says how much
 of a limit should be used by when, and what a unit of it is worth. The day follows the plan by the rule of a rolling run
-(:func:`backend.run.engine.plan_paths.apply_limit_path`); this file only turns plan, limit and use so far into those of the day.
+(:func:`backend.structure.stages.chain.paths.apply_limit_path`); this file only turns plan, limit and use so far into those of the day.
 
 A limit whose period lies within one day needs no plan: the day holds it as it is stated. Any other limit without a plan is not held by a day, and the notes say so. A period that is optimised as a whole (:mod:`backend.structure.stages.market_optimise.st`) gives such a
 limit the part that belongs to its hours, as a rolling run does.
@@ -43,7 +43,7 @@ from fastapi import HTTPException
 from backend.app.exchange import Row, Tables
 from backend.app.hook_registry.table import use
 from backend.market.policy.limits import period_budgets as budgets
-from backend.run.engine import plan_paths as paths
+from backend.structure.stages.chain import paths
 
 from .settings import number
 from .window import Window
@@ -52,9 +52,9 @@ ExchangeError = use("exchange.ExchangeError")
 is_blank = use("exchange.is_blank")
 ANNUAL = use("annual_budgets.META_KEY")
 ANNUAL_SHEET = use("annual_budgets.SHEET")
-annual_to_run = use("utils.annual_to_run")
-use_on = use("utils.use_on")
-window_share = use("utils.window_share")
+annual_to_run = use("limits.annual_to_run")
+use_on = use("limits.use_on")
+window_share = use("limits.window_share")
 emission_limits = use("emissions.limits")
 pollutants = use("emission_charges.pollutants")
 

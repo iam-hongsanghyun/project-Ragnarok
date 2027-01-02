@@ -35,6 +35,7 @@ from backend.app.hook_registry.table import use
 
 required_inputs = use("required_inputs.package")
 number = use("utils.number")
+run_market_simulation = use("rules.run_market_simulation")
 
 #: Defaults of the two settings of the search; how far it goes (``maxAdder``, ``maxWithholdPct``) has none.
 _DEF_STEPS = 12
@@ -121,8 +122,6 @@ def _sweep(
     p_nom: dict[str, float],
     other: dict[str, Any] | None,
 ) -> list[dict[str, Any]]:
-    run_market_simulation = use("rules.run_market_simulation")
-
     curve = []
     for level in levels:
         cfg = _strategy_config(base, strategy, float(level), units, p_nom, other)
@@ -154,8 +153,6 @@ def build_strategic_bidding(
     units = _owner_units(model, network, owner, owner_column)
     if not units:
         return None
-
-    run_market_simulation = use("rules.run_market_simulation")
 
     strategy = "withhold" if str(config.get("strategy")) == "withhold" else "markup"
     steps = max(2, int(number(config.get("steps"), _DEF_STEPS)))

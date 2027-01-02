@@ -28,7 +28,6 @@ from .. import fuel as fuel_costs
 from . import contracts as fuel_contracts
 from . import edit as fuel_edit
 
-mh = use("hook_registry.module_hooks")
 project_currency = use("project_settings.currency")
 build_components = use("network_engine.build_components")
 emission_charges = use("emission_charges.package")
@@ -39,10 +38,8 @@ refuse_unknown = use("session.refuse_unknown")
 pollutants = use("emission_charges.pollutants")
 RunOption = use("options.RunOption")
 register_options = use("options.register_options")
-parse_stochastic_config = None
-with mh.part_may_be_absent():
-    parse_stochastic_config = use("stochastic.parse_stochastic_config")
-    apply_scenarios = use("stochastic.apply_scenarios")
+apply_scenarios = use("stochastic.apply_scenarios")
+parse_stochastic_config = use("stochastic.parse_stochastic_config")
 
 router = APIRouter(tags=["fuel-costs"])
 
@@ -91,8 +88,8 @@ def fuel_costs_preview(body: FuelCostsPreview) -> dict[str, Any]:
     currency = project_currency.of_project(body.sessionId).symbol
     plan = fuel_costs.build_plan(net, model, currency, max_rows=max_rows)
     out = {**fuel_costs.preview(net, plan), "inputs": inputs}
-    stoch = parse_stochastic_config(body.stochasticConfig) if parse_stochastic_config is not None else None
-    if stoch is not None and stoch.enabled:
+    stoch = parse_stochastic_config(body.stochasticConfig)
+    if stoch.enabled:
         # the same path a run takes: expand to scenarios, apply their overrides, then plan each scenario
         snet, _ = build_components(model, {})
         _emission_rules(snet, model, body)

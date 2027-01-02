@@ -34,15 +34,12 @@ import numpy as np
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
-from backend.run.engine.plan_paths import Settings
+from backend.structure.stages.chain.paths import Settings
 
-mh = use("hook_registry.module_hooks")
-products = None
-with mh.part_may_be_absent():
-    products = use("reserves.products")
-    regions = use("reserves.regions")
-    requirement_of_network = use("reserves.requirement_of_network")
-    validate_reserve_config = use("reserves.validate_reserve_config")
+requirement_of_network = use("reserves.requirement_of_network")
+validate_reserve_config = use("reserves.validate_reserve_config")
+products = use("reserves.products")
+regions = use("reserves.regions")
 
 
 @dataclass(frozen=True)
@@ -73,8 +70,6 @@ def of(n: Any, model: dict[str, Any], options: dict[str, Any] | None, settings: 
     cfg = (options or {}).get("reserveConfig") or {}
     if not cfg.get("enabled"):
         return Share(None, "PASA counted no operating reserve: the run settings hold none (reserveConfig is off).")
-    if products is None:
-        return Share(None, "PASA counted no operating reserve: the module of the reserves (market/market/reserves) is not here.")
     try:
         validate_reserve_config(cfg)
         upward = [p for p in products.of(cfg) if p.up]

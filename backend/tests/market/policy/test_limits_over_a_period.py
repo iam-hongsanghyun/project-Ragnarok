@@ -1,4 +1,4 @@
-"""Limits over a period: the shared rules of ``backend/app/utils/shares.py``, and small runs that show what each kind of limit gives.
+"""Limits over a period: the shared rules of ``market/policy/limits/shares.py``, and small runs that show what each kind of limit gives.
 
 The model: 24 hours, one bus, load that changes by the hour. Coal costs 20, gas 60 and peak 150 per MWh, so each limit binds; coal and peak get dearer by the hour, so
 every problem has one solution. A run in one solve must give the least cost of the same problem written out for ``scipy``; a rolling run of three windows of 8 hours
@@ -13,12 +13,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend.app.utils.shares import annual_to_run, use_on, window_share
 from backend.market.policy.limits import (
     annual_budgets,
     carrier_output_cap,
     period_budgets,
 )
+from backend.market.policy.limits.shares import annual_to_run, use_on, window_share
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
 

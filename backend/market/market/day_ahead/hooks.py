@@ -13,16 +13,11 @@ from .run_setting import SETTINGS
 
 Study = use("hook_registry.Study")
 Inputs = use("hook_registry.Inputs")
+STATE_SOLVED = use("reserves.STATE_SOLVED")
+chain_settings = use("chain.settings")
 solve_progress = use("progress.solve_progress")
 day_ahead = use("engine.day_ahead")
 outages = use("outages_app.samples")
-PRICE_CAP_SHARE = use("engine.PRICE_CAP_SHARE")
-chain_settings = None
-with mh.part_may_be_absent():
-    chain_settings = use("chain.settings")
-STATE_SOLVED = None
-with mh.part_may_be_absent():
-    STATE_SOLVED = use("reserves.STATE_SOLVED")
 
 MODULE = "day_ahead"
 KEY = "dayAhead"
@@ -50,7 +45,7 @@ def _prepare(ctx: mh.RunContext) -> None:
     try:
         runner = day_ahead.Runner(
             ctx.network, ctx.model, cfg, outage_sample=ctx.options.get(outages.OPTION_KEY), reserve=ctx.state.get(STATE_SOLVED),
-            price_cap_share=PRICE_CAP_SHARE if chain_settings is None else chain_settings.of_run(ctx.options).price_cap_share, on_solves=solve_progress.set_solve_count,
+            price_cap_share=chain_settings.of_run(ctx.options).price_cap_share, on_solves=solve_progress.set_solve_count,
             inputs=ctx.state.get(day_ahead.STATE_INPUTS), keep=ctx.state.get(day_ahead.STATE_KEEP),
         )
     except ValueError as exc:

@@ -235,46 +235,16 @@ def test_a_module_inside_a_group_is_discovered_and_its_hooks_run(tmp_path: Path)
         _forget("backend.app.zz_flat")
 
 
-def test_only_a_whole_missing_folder_counts_as_absent() -> None:
-    """A function or a part may be removed; a file that is missing in a folder that stands is a fault."""
-    assert all(mh._is_absent(name) for name in ("backend.market.market.nothing", "backend.market.market", "backend.market"))
-    assert not any(mh._is_absent(name) for name in ("backend.market.market.fuel.nothing", "backend.nothing", "pandas", None))
-    with mh.part_may_be_absent():
-        raise ModuleNotFoundError("gone", name="backend.market.market.nothing")
-    with pytest.raises(ModuleNotFoundError), mh.part_may_be_absent():
-        raise ModuleNotFoundError("a fault", name="backend.market.market.fuel.nothing")
-
-
-def test_a_module_that_needs_a_removed_function_goes_with_it_and_runs_go_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import backend.app as app_pkg
-
-    _write_package(tmp_path / "zz_needs_another", "from backend.app.hook_registry import module_hooks as mh\n"
-                   "mh.register('study', 'zz', lambda ctx: {}, module='zz', payload_keys=('zzKey',))\nimport backend.market.market.nothing\n")
-    app_pkg.__path__.append(str(tmp_path))
-    monkeypatch.setattr(mh, "_left_out", {})
-    try:
-        with mh.isolated(empty=False):
-            _rescan_with(tmp_path)
-            assert mh.left_out() == {"zz_needs_another": "backend.market.market.nothing"}
-            assert "zz" not in [h.hook_id for h in mh.hooks("study")] and not mh.diagnostics()
-            mh.register("study", "other", lambda ctx: {}, module="m", payload_keys=("zzKey",))  # its key is free again
-    finally:
-        app_pkg.__path__.remove(str(tmp_path))
-        _forget("backend.app.zz_needs_another")
-
-
 def test_the_app_gets_the_routes_of_every_module_that_can_give_them(monkeypatch: pytest.MonkeyPatch) -> None:
-    def needs(name: str) -> Any:
-        raise ModuleNotFoundError("gone", name=name)
+    def broken() -> Any:
+        raise RuntimeError("boom in the routes")
 
-    monkeypatch.setattr(mh, "_left_out", {})
     monkeypatch.setattr(mh, "_diagnostics", [])
     with mh.isolated():
-        mh.register("routes", "a", lambda: ["router"], module="a")
-        mh.register("routes", "b", lambda: needs("backend.market.market.nothing"), module="b")
-        mh.register("routes", "c", lambda: needs("backend.market.market.fuel.nothing"), module="c")
+        mh.register("routes", "a", broken, module="a")
+        mh.register("routes", "b", lambda: ["router"], module="b")
         assert list(mh.routers()) == ["router"]
-        assert set(mh.left_out()) == {"b"} and [d["module"] for d in mh.diagnostics()] == ["c"]
+        assert [d["module"] for d in mh.diagnostics()] == ["a"]
 
 
 def test_hooks_that_discovery_cannot_reach_are_reported_not_silently_skipped(tmp_path: Path) -> None:

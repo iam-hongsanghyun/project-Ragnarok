@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.main import app
 from backend.app.session import session_store
+from backend.component.network.reduction.slice_model import slice_model
 from backend.market.policy.constraints.constraint_checks import (
     check_global_constraints,
     check_growth_limits,
@@ -20,7 +21,6 @@ from backend.market.policy.constraints.constraint_checks import (
 )
 from backend.model.build.merge_models import merge_models
 from backend.model.check.network_analysis import network_analysis
-from backend.model.time.slice_model import slice_model
 from backend.model.time.temporal_cluster import temporal_cluster
 from backend.run.engine.network import build_network
 from backend.run.engine.network.serialize import network_to_model

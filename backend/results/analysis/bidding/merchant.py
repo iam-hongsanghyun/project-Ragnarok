@@ -39,7 +39,6 @@ storage_assets = use("company.storage_assets")
 freeze_expansion = use("results_engine.freeze_expansion")
 fixed_cost_of = use("results_engine.fixed_cost_of")
 fixed_cost_table = use("results_engine.fixed_cost_table")
-refuse_unknown_owner = use("utils.refuse_unknown_owner")
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -63,6 +62,15 @@ def owner_assets_from_model(
             if name and str(row.get(column) or "").strip() == want:
                 out[key].append(name)
     return out
+
+
+def refuse_unknown_owner(model: dict[str, list[dict[str, Any]]], owner: Any, column: str, sheets: tuple[str, ...], where: str) -> None:
+    """Raise ``ValueError`` when no row of ``sheets`` has ``owner`` in ``column``; a blank owner is left to the check of the required inputs."""
+    column, want = (column or "owner").strip() or "owner", str(owner or "").strip()
+    known = {str(r.get(column) or "").strip() for sheet in sheets for r in model.get(sheet) or []} - {""}
+    if want and want not in known:
+        has = f"It has: {', '.join(sorted(known))}" if known else "It is empty or not there"
+        raise ValueError(f"The owner {want!r} is in no row of the column {column} ({', '.join(sheets)}). {has}. Correct the owner in {where}, or the column in ownerColumn.")
 
 
 def _market_mw(work: pypsa.Network) -> float:

@@ -956,7 +956,7 @@ The windows together never pass the maximum, and the payment is computed once, f
 unevenly: contract fuel can stay unused that one solve would use, and the run notes say so.
 
 **Chain.** The MT run gives a plan for each quantity, named `<contract> maximum <year>` and `<contract> take <year>`. The windows of ST follow it as they follow any
-yearly limit (`backend/run/engine/plan_paths.py`), and may never pass the maximum. A duty that MT leaves partly unused is planned as MT uses it. Each single year of a
+yearly limit (`backend/structure/stages/chain/paths.py`), and may never pass the maximum. A duty that MT leaves partly unused is planned as MT uses it. Each single year of a
 pathway gets the rows that hold in it.
 
 **Refused, with the reason:** a fuel without a market price, a unit whose fuel cost is not known apart (piecewise costs, `stand_by_cost`), and near-optimal
@@ -973,7 +973,7 @@ Checked by hand: load 100 MW in one hour that stands for 8760 h, `coal` 40 per M
 
 ## Plans made again during a rolling run
 
-Code: `backend/structure/stages/chain/mt_update.py`, `expected_shares` in `backend/app/outages/samples.py`, `Path.renew` in `backend/run/engine/plan_paths.py`. Setting: `mtUpdate` of the chain
+Code: `backend/structure/stages/chain/mt_update.py`, `expected_shares` in `backend/app/outages/samples.py`, `Path.renew` in `backend/structure/stages/chain/paths.py`. Setting: `mtUpdate` of the chain
 (`off` to start: every result is the one of before). Tests: `backend/tests/structure/test_chain_mt_update.py`. How a window follows a plan does not change
 ([optimisation-chain.md](./optimisation-chain.md) §1.6).
 
@@ -998,7 +998,7 @@ ASCII: `B' = max(0, B - use before t0); E'[s,0] = E[s,t0]`
 A limit over the whole run that is not tracked but spread by hours (carrier shares, energy terms of the constraint language) counts with the share of the hours that is left,
 as it does in a window.
 
-Limits that a module keeps itself are handed over by the module (`STATE_HAND_OVER` and `handed_over` in `backend/run/engine/plan_paths.py`): flexible demand
+Limits that a module keeps itself are handed over by the module (`STATE_HAND_OVER` and `handed_over` in `backend/structure/stages/chain/paths.py`): flexible demand
 (`backend/component/demand/flexible/flex_rest.py`) and fuel contracts (`contract_solve.py`). For the period $k$ of a flexible demand that holds $t_0$, and for a contract $c$ in the year of $t_0$:
 
 $$ E'_k = E_k - U_k, \quad N'_k = N - n_k, \quad D' = D - (t_0 - a), \quad R' = R - (t_0 - b), \qquad Q'_c = \max(0, Q_c - F_c), \quad T'_c = \max(0, T_c - F_c) $$
@@ -2460,7 +2460,7 @@ ASCII: `T = B*24*sum(W_r)/H_Y;  c = (T - U)/sum over days left of W_r*dA_r;  Ada
 $\Delta\hat A_r$: what the plan uses on day $r$ ($24B/H_Y$ outside the plan). Together the days use $T$, which is $B$ when they stand for the whole period. An optimised ST without a plan shares $T$ by hours.
 A limit from above ends with the last chosen day, and what must be used at least is used within each day: a day that put it off to its look-ahead would do so every day.
 
-The day follows its limit and plan by the rule of a rolling run (`backend/run/engine/plan_paths.py`: `apply_limit_path`). With every day solved and $W = 1$ that is the rule itself. For $\ge$ and $=$ the minimum with $B^{day}$ is left out. $U$ is a row
+The day follows its limit and plan by the rule of a rolling run (`structure/stages/chain/paths.py`: `apply_limit_path`). With every day solved and $W = 1$ that is the rule itself. For $\ge$ and $=$ the minimum with $B^{day}$ is left out. $U$ is a row
 `limit: <name>` of `state_operation` (`used`, `until`); once `until` has passed it is 0. Held are limits of `RAGNAROK_PeriodBudgets`, `RAGNAROK_AnnualBudgets`, `global_constraints`,
 `e_sum_min` / `e_sum_max` and `RAGNAROK_Pollutants`; without rows of kind `yearly_limits` a day holds none of them and says so. A row of `RAGNAROK_PeriodBudgets` whose `start` and `end` lie within one day needs no plan: that day holds it as stated, whatever number of days it stands for. Dates of limits are not moved with `seriesYear`; the check names limits dated outside the years of the run. Fuel contracts, output caps by hour and own constraints get no plan and are not held.
 

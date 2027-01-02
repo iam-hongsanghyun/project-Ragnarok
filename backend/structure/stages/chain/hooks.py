@@ -14,9 +14,8 @@ from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
-from backend.run.engine import plan_paths as paths
+from backend.structure.stages.chain import paths, water_cuts
 from backend.structure.stages.chain import settings as chain_settings
-from backend.structure.stages.chain import water_cuts
 
 from . import (  # noqa: F401 - register the hooks of the LT and MT runs and of the chain in one run, and the operations on the log
     adequacy_loop,

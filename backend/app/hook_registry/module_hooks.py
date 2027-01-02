@@ -260,7 +260,6 @@ _loaded = False
 #: Another thread waits until every module is in; the loading thread itself may ask again.
 _load_lock = threading.RLock()
 _diagnostics: list[dict[str, str]] = []
-_left_out: dict[str, str] = {}
 
 
 def register(
@@ -314,40 +313,29 @@ def declared_payload_keys() -> tuple[str, ...]:
 
 # ── discovery ────────────────────────────────────────────────────────────────
 
-def _is_absent(name: str | None) -> bool:
-    """Whether a module of this name is missing because a whole part or a whole function folder is not there.
-
-    A file that is missing inside a folder that stands is a fault of the program, and so is a name that is none of its folders.
-    """
-    parts = {f"backend.{folder.replace('/', '.')}" for folder in PART_FOLDERS}
-    above = {part.rpartition(".")[0] for part in parts} - {"backend"}
-    return name is not None and (name in parts | above or name.rpartition(".")[0] in parts)
-
-
 @contextlib.contextmanager
 def part_may_be_absent() -> Iterator[None]:
-    """Passes over the block when the folder of a whole part or function is not there, so what uses it if it is there works without it."""
+    """Passes over the block when the folder of a whole part is not there, so the app starts without it.
+
+    Only the folder of a part (``backend/paths.py``) or the one above it: a file that is missing inside a part is a fault and is raised.
+    """
+    parts = {f"backend.{folder.replace('/', '.')}" for folder in PART_FOLDERS}
     try:
         yield
     except ModuleNotFoundError as exc:
-        if not _is_absent(exc.name):
+        if exc.name not in parts | {name.rpartition(".")[0] for name in parts} - {"backend"}:
             raise
 
 
 def routers() -> Iterator[Any]:
     """The routers of every module (hook kind ``routes``), in the order of the hooks.
 
-    Like a ``hooks.py`` that does not load, a module whose routes do not load has none and the app starts: it is recorded in :func:`left_out` where a
-    function that it needs is not there, else in :func:`diagnostics`.
+    Like a ``hooks.py`` that does not load, a module whose routes do not load is recorded in :func:`diagnostics` and the app starts.
     """
     for hook in hooks("routes"):
         try:
             found = hook.fn()
         except Exception as exc:  # noqa: BLE001 - a broken module is reported and skipped
-            if isinstance(exc, ModuleNotFoundError) and _is_absent(exc.name):
-                _log.info("module %s has no routes: it needs %s, which is not here", hook.module, exc.name)
-                _left_out.setdefault(hook.module, str(exc.name))
-                continue
             _log.exception("module %s failed to load its routes", hook.module)
             _diagnostics.append({"module": hook.module, "error": f"routes: {type(exc).__name__}: {exc}"})
             continue
@@ -414,7 +402,6 @@ def _stray_hooks(names: set[str], roots: Iterable[str] | None = None) -> list[st
 def load_modules() -> None:
     """Import the hooks of every module :func:`hook_modules` finds (once, in key order).
 
-    A module that needs another function whose folder is not there goes with it (:func:`left_out`).
     A module whose ``hooks`` fails to import is recorded in :func:`diagnostics` and skipped, so one bad
     module never takes the host down. A ``hooks.py`` that discovery cannot reach (a folder above it has no
     ``__init__.py``) is logged as a warning and recorded in :func:`diagnostics` too, so a moved module never
@@ -430,34 +417,12 @@ def load_modules() -> None:
         for key, name in found:
             try:
                 importlib.import_module(name)
-            except ModuleNotFoundError as exc:
-                _forget(name)
-                if _is_absent(exc.name):
-                    _log.info("module %s is left out: it needs %s, which is not here", key, exc.name)
-                    _left_out[key] = str(exc.name)
-                else:
-                    _log.exception("module %s failed to load its hooks", key)
-                    _diagnostics.append({"module": key, "error": f"{type(exc).__name__}: {exc}"})
             except Exception as exc:  # noqa: BLE001 - a broken module is reported and skipped
                 _log.exception("module %s failed to load its hooks", key)
                 _diagnostics.append({"module": key, "error": f"{type(exc).__name__}: {exc}"})
         for rel in _stray_hooks({name for _, name in found}):
             _log.warning("module hooks %s are not loaded: a folder above them has no __init__.py", rel)
             _diagnostics.append({"module": rel, "error": "not found by discovery: every folder above it needs an __init__.py"})
-
-
-def _forget(name: str) -> None:
-    """Take out what a ``hooks`` module registered before its import failed, so a module is there whole or not at all."""
-    for registered_hooks in _hooks.values():
-        for hook_id in [i for i, hook in registered_hooks.items() if hook.fn.__module__ == name]:
-            for key in registered_hooks.pop(hook_id).payload_keys:
-                _claimed_keys.pop(key, None)
-
-
-def left_out() -> dict[str, str]:
-    """Modules that are left out because a module that they need is not there: module key -> what is missing. That is no fault, so a run goes on."""
-    load_modules()
-    return dict(_left_out)
 
 
 def diagnostics() -> list[dict[str, str]]:

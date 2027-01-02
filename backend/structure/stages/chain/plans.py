@@ -7,19 +7,13 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
-from backend.run.engine import plan_paths as paths
-from backend.structure.stages.chain import water_cuts
+from backend.structure.stages.chain import paths, water_cuts
 
-mh = use("hook_registry.module_hooks")
+emission_limits = use("emissions.limits")
 pollutants = use("emission_charges.pollutants")
+contracts = use("fuel.contracts")
 registry_plants = use("composites.registry_plants")
 parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
-contracts = None
-with mh.part_may_be_absent():
-    contracts = use("fuel.contracts")
-emission_limits = None
-with mh.part_may_be_absent():
-    emission_limits = use("emissions.limits")
 
 KINDS = (paths.LIMIT, paths.STORAGE)
 DEFAULT = "default"  # method / band value that clears the plan's own one
@@ -90,8 +84,7 @@ def candidates(model: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
             unit = "tCO2" if str(r.get("measure") or "").strip().lower() == "emissions" else "MWh"
             limits.append({"name": str(r.get("name") or "").strip() or f"row{i + 1}", "unit": unit, "total": r.get("value"), "source": "RAGNAROK_PeriodBudgets"})
     limits += [{"name": name, "unit": f"t {pollutant}", "total": total, "source": pollutants.SHEET} for name, pollutant, total in _pollutant_limits(model)]
-    if contracts is not None:
-        limits += [{"name": name, "unit": "MWh_fuel", "total": total, "source": contracts.SHEET} for name, total in contracts.plan_limits(model, _years(model))]
+    limits += [{"name": name, "unit": "MWh_fuel", "total": total, "source": contracts.SHEET} for name, total in contracts.plan_limits(model, _years(model))]
     water = {d.get("reservoir") for p in registry_plants(model) for d in (p.get("hydro") or {}).get("dams") or []}
     storages = [{"name": str(r.get("name")), "unit": paths.WATER_UNIT if s == "stores" and r.get("name") in water else "MWh", "source": s} for s in ("storage_units", "stores") for r in model.get(s) or []]
     return {paths.LIMIT: limits, paths.STORAGE: storages}
@@ -108,8 +101,6 @@ def _years(model: dict[str, Any]) -> list[int | None]:
 
 def _pollutant_limits(model: dict[str, Any]) -> list[tuple[str, str, float]]:
     """``(name of the limit in a run, pollutant, t per year)``, for the years of the snapshots."""
-    if emission_limits is None:
-        return []
     try:
         rules = pollutants.read_rules({pollutants.SHEET: model.get(pollutants.SHEET)})
     except ValueError:  # the run names the wrong row

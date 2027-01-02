@@ -13,7 +13,7 @@ Algorithm:
 
     :math:`P_b`: periods of the limit, :math:`y_p`: years of the period (a), 1 for a limit that counts one modelled year of each period, :math:`T_b`: its
     dates, :math:`w_t`: snapshot weight (h), :math:`a_g`: use per MWh (1, or tCO2/MWh), :math:`p_{g,t}`: dispatch (MW), :math:`B`: the limit
-    (MWh or tCO2), :math:`B_p`: part of a period (:func:`backend.run.engine.plan_periods.split`), :math:`L_p`: limit of its single year.
+    (MWh or tCO2), :math:`B_p`: part of a period (:func:`backend.structure.stages.chain.periods.split`), :math:`L_p`: limit of its single year.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ from ..constraints.constraint_dsl import ParsedConstraint, Term
 from . import carrier_output_cap, period_budgets
 
 per_generator_emission_factor = from_table("emission_charges.per_generator_emission_factor")
-periods = from_table("engine.plan_periods")
+periods = from_table("chain.periods")
 parse_snapshot_labels = from_table("network_engine.parse_snapshot_labels")
 shedding_names = from_table("utils.shedding_names")
 _ENERGY_KINDS = from_table("constraints._ENERGY_KINDS")

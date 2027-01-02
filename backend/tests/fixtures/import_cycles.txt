@@ -1,6 +1,7 @@
 analysis/bidding -> analysis/company
 analysis/bidding -> market/rules
 analysis/company -> results/analytics
+analysis/contracts -> analysis/bidding
 app/journal -> app/project_settings
 app/journal -> app/session
 app/outages -> run/engine/network
@@ -15,6 +16,7 @@ demand/flexible -> results/analytics
 file/files -> results/history
 file/files -> run/queue
 file/files -> run/scenarios
+generation/plants -> market/fuel
 market/companies -> market/contracts
 market/companies -> market/rules
 market/companies -> policy/carbon
@@ -24,9 +26,11 @@ market/contracts -> market/companies
 market/contracts -> policy/carbon
 market/contracts -> policy/support
 market/contracts -> structure/stages
+market/fuel -> policy/limits
 market/fuel -> run/queue
 market/fuel -> structure/stages
 market/rules -> analysis/bidding
+market/rules -> analysis/contracts
 market/rules -> demand/flexible
 market/rules -> structure/stages
 policy/carbon -> policy/limits
@@ -82,6 +86,7 @@ run/queue -> run/scenarios
 run/queue -> structure/stages
 run/scenarios -> policy/constraints
 run/scenarios -> run/queue
+structure/stages -> generation/plants
 structure/stages -> market/companies
 structure/stages -> market/contracts
 structure/stages -> market/fuel

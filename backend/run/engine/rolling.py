@@ -661,7 +661,7 @@ from_table("engine.start_objective_at_zero")()  # a model without any cost can b
 
 
 # ── a plan of a storage ──────────────────────────────────────────────────────
-# The part of the chain's plans (:mod:`backend.run.engine.plan_paths`) that a window needs to hold a storage level: the day-ahead stage hands its levels to real time
+# The part of the chain's plans (:mod:`backend.structure.stages.chain.paths`) that a window needs to hold a storage level: the day-ahead stage hands its levels to real time
 # the same way.
 
 #: Sheet of the plans a chain made, named in the messages below.

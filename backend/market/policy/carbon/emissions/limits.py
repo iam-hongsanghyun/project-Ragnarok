@@ -22,13 +22,11 @@ import numpy as np
 import pandas as pd
 
 from backend.app.hook_registry.table import use as from_table
+from backend.market.policy.limits.period_budgets import Budget
 
-mh = from_table("hook_registry.module_hooks")
-period_budgets = None
-with mh.part_may_be_absent():
-    period_budgets = from_table("limits.period_budgets")
-annual_to_run = from_table("utils.annual_to_run")
-use_on = from_table("utils.use_on")
+period_budgets = from_table("limits.period_budgets")
+annual_to_run = from_table("limits.annual_to_run")
+use_on = from_table("limits.use_on")
 pollutants = from_table("emission_charges.pollutants")
 
 SOURCE = pollutants.SHEET
@@ -46,14 +44,12 @@ def _years(network: Any) -> np.ndarray | None:
     return np.asarray(snaps.year) if isinstance(snaps, pd.DatetimeIndex) else None
 
 
-def budgets(network: Any) -> list[period_budgets.Budget]:
+def budgets(network: Any) -> list[Budget]:
     """One budget per limited pollutant and year of the run. Raises ``ValueError`` when a limit cannot be kept exactly."""
     plan = pollutants.plan_of(network)
     limited = [p for p in (plan or {}).get("pollutants", []) if p["limits"]]
     if not limited:
         return []
-    if period_budgets is None:
-        raise ValueError(f"{SOURCE}: the limit of {limited[0]['name']} needs the module of the limits (market/policy/limits), which is not here. Remove the limit, or add the module")
     years = _years(network)
     hours = network.snapshot_weightings["generators"].to_numpy(dtype=float)
     pathway = isinstance(network.snapshots, pd.MultiIndex)
@@ -75,7 +71,7 @@ def budgets(network: Any) -> list[period_budgets.Budget]:
             inside = np.ones(len(hours), dtype=bool) if year is None else years == year
             dated = year is not None and not pathway
             name, value = budget_name(p["name"], year), annual_to_run(limit, float(hours[inside].sum()))
-            out.append(period_budgets.Budget(
+            out.append(Budget(
                 name=name, measure="emissions", generators=emitting, sense="<=", value=value, source=SOURCE, pollutant=p["name"],
                 start=pd.Timestamp(year=year, month=1, day=1) if dated else None, end=pd.Timestamp(year=year + 1, month=1, day=1) if dated else None,
                 investment_periods=(year,) if pathway else (),
@@ -88,7 +84,7 @@ class LimitPrices:
     """Shadow price of every emission budget, window by window. ``n.model`` holds the last window only, so :meth:`collect` runs when the next
     one is built and once at the end."""
 
-    def __init__(self, names: dict[str, period_budgets.Budget]) -> None:
+    def __init__(self, names: dict[str, Budget]) -> None:
         self._names = [k for k, b in names.items() if b.measure == "emissions"]
         self._open: tuple[Any, Any] | None = None
         self._found: dict[str, list[dict[str, Any]]] = {}
@@ -133,7 +129,7 @@ class LimitPrices:
         return self._found.get(name, [])
 
 
-def used(network: Any, budget: period_budgets.Budget) -> float:
+def used(network: Any, budget: Budget) -> float:
     """What the solved run used of the budget (t), counted as the budget does."""
     if isinstance(network.snapshots, pd.MultiIndex):
         weights = period_budgets.weights_over_periods(network, budget)

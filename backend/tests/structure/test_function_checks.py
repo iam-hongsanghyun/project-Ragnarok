@@ -220,8 +220,8 @@ def halves(values: np.ndarray) -> list[float]:
 
 
 def test_the_core_runs_with_no_module_of_the_market_and_the_policy() -> None:
-    """Every hook that comes from ``backend/market`` is away at once."""
-    ours = {h.module for kind in mh.registered() for h in mh.hooks(kind) if h.fn.__module__.startswith("backend.market.")}
+    """Every hook that comes from ``backend/market`` and ``backend/structure`` (the chain and the stochastic run) is away at once."""
+    ours = {h.module for kind in mh.registered() for h in mh.hooks(kind) if h.fn.__module__.startswith(("backend.market.", "backend.structure."))}
     assert {"fuel-costs", "reserves", "capacity_market", "carbon-pricing", "constraints", "annual-budgets", "stochastic", "day_ahead", "chain"} <= ours
     with without_module(*ours):
         assert dry_run(model())
