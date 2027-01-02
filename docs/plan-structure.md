@@ -436,7 +436,7 @@ The `log` folders of demand, generation, network, renewables, storage and policy
 | `calc/` | From | Used by |
 |---|---|---|
 | `project_finance` | `app/finance`, `app/discounting`, cash flow, debt, WACC and risk of `project_finance` | project_finance, actor_market, least_cost_plan, price_outlook, support, contract_matching, company_results, battery_case |
-| `market_day` | clearing and price of one day from `market_dispatch` | market_day, actor_market, price_outlook, bidding_game |
+| `market_day` | from `market_dispatch`: the problem of one day before the solve, and its prices after it; the module that uses it asks the program to solve in between | market_day, actor_market, price_outlook, bidding_game |
 | `contract_terms` | `contract_terms.py`, `tariffs.py` | contract_matching, actor_market, procurement, ppa_value |
 | `support_payment` | instruments and payments of `support`, certificates and obligations | support, project_finance, actor_market |
 | `carbon_cost` | `market/policy/carbon/carbon.py` | carbon_price, actor_market, project_finance |
