@@ -31,7 +31,7 @@ mh.register("run_choice", "market-clock", lambda: [
                  }),
 ], module=MODULE, order=20)
 mh.register("inputs", "market-clock", lambda: [
-    Inputs("MarketSim", settings=("ragnarok:market:settings",), sheets=keys_of(
+    Inputs("MarketSim", settings=("ragnarok:market:settings",), kept_at={"ragnarok:market:settings": "ragnarok:market:settings"}, sheets=keys_of(
         "RAGNAROK_SimActors",
         "RAGNAROK_SimProjects",
         "RAGNAROK_SimSites",

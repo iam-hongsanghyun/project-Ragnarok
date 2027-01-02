@@ -3,7 +3,6 @@ import React, { useState } from 'react';
 import type { PathwayConfig, SheetName, WorkbookModel } from 'app/types';
 import { SectionTab, SectionTabs } from 'app/components/primitives';
 import { usePersistedState } from 'app/hooks/usePersistedState';
-import { usePlace } from 'app/place/place';
 import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import { busesOf, SHEETS, standingOn, yearsOf } from '../logic/tables';
 import { Header } from './Parts';
@@ -27,7 +26,6 @@ export interface EquipmentSectionProps {
 const HEAT_MAKERS = ['heat_pump', 'resistive_heater', 'chp'];
 
 export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus, onApplyConversion, discountRate, pathwayConfig }: EquipmentSectionProps) {
-  const { inCase } = usePlace();
   const several = yearsOf(pathwayConfig).length > 1;
   const sites = (model[SHEETS.sites] ?? []).map((r) => ({ site: String(r.site ?? ''), buses: busesOf(r), gas: String(r.gas_bus ?? '') })).filter((s) => s.buses.length > 0);
   const [at, setAt] = usePersistedState<number>('ui:procurement:equipment', 0);
@@ -59,8 +57,8 @@ export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus, 
         <>
           {standing.length > 0 ? (
             <table className="sg-table" data-table="procurement-equipment">
-              <thead><tr><th>Name</th><th>Sheet</th><th>Carrier</th><th>Bus</th><th>Size</th>{several && <th>Stands</th>}{inCase && <th />}</tr></thead>
-              <tbody>{standing.map((r) => <tr key={`${r.sheet}/${r.name}`}><td>{r.name}</td><td>{r.sheet}</td><td>{r.carrier}</td><td>{r.bus}</td><td>{r.size}</td>{several && <td>{r.sheet === 'loads' ? '' : r.years}</td>}{inCase && <td><button type="button" className="tb-btn tb-btn--muted" aria-label={`Edit ${r.name}`} onClick={() => inCase.openRow(r.sheet, r.name)}>Edit</button></td>}</tr>)}</tbody>
+              <thead><tr><th>Name</th><th>Sheet</th><th>Carrier</th><th>Bus</th><th>Size</th>{several && <th>Stands</th>}</tr></thead>
+              <tbody>{standing.map((r) => <tr key={`${r.sheet}/${r.name}`}><td>{r.name}</td><td>{r.sheet}</td><td>{r.carrier}</td><td>{r.bus}</td><td>{r.size}</td>{several && <td>{r.sheet === 'loads' ? '' : r.years}</td>}</tr>)}</tbody>
             </table>
           ) : <p className="sg-setting-hint">Nothing stands at the site yet.</p>}
           {several && (
@@ -77,9 +75,7 @@ export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus, 
             <button type="button" className="tb-btn" onClick={() => onBuildOnBus('generation/plants/composites', meter)}>Composite plant</button>
           </div>
           <p className="sg-setting-hint">
-            {inCase
-              ? 'A generator and a battery open as a new row of this case; fill in name, size and cost, and the output of solar by hour as p_max_pu. A composite plant can be built only in the project so far. '
-              : 'A generator opens as a new row in Model → Editor; fill in its name, size and cost there. A battery and a plant open in the composite builder with this bus chosen. Solar needs its output by hour, from Component → Renewables → Siting or as the series p_max_pu. '}
+            A generator opens as a new row in Model → Editor; fill in its name, size and cost there. A battery and a plant open in the composite builder with this bus chosen. Solar needs its output by hour, from Component → Renewables → Siting or as the series p_max_pu.{' '}
             For a size the run chooses, set p_nom_extendable and its cost: overnight_cost with lifetime and discount_rate, or capital_cost for the hours of the run.
           </p>
           </SectionTab>
@@ -95,7 +91,7 @@ export function EquipmentSection({ model, onNavigate, onAddOnBus, onBuildOnBus, 
                   <button type="button" className="tb-btn" onClick={() => onAddOnBus('stores', heat)}>Heat store</button>
                   {!building && <button type="button" className="tb-btn" onClick={() => setBuilding(true)}>Heat pump, electric boiler or CHP</button>}
                 </div>
-                <p className="sg-setting-hint">A heat store opens as a new row {inCase ? 'of this case' : 'in Model → Editor'}; fill in its size e_nom and its cost there.</p>
+                <p className="sg-setting-hint">A heat store opens as a new row in Model → Editor; fill in its size e_nom and its cost there.</p>
                 {building && <ConversionPicker
                   key={`${meter}/${heat}/${site.gas}`} model={model} busNames={busNames} discountRate={discountRate ?? undefined} onApply={onApplyConversion}
                   start={{ templates: HEAT_MAKERS, anchorBus: meter, carrierBuses: { heat, ...(site.gas ? { gas: site.gas } : {}) }, fuelSupply: !site.gas }}

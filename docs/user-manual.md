@@ -1253,31 +1253,31 @@ Each queued, running, paused, or finished job renders on a single horizontal-scr
 
 ### Graphical project flows (`Run > Flow`, Experimental)
 
-**Run > Flow** opens a two-pane graphical scenario-tree editor. It is in the menu once you turn on **Settings → Project defaults → Experimental functions**:
+**Run > Flow** opens a graphical scenario-tree editor. It is in the menu once you turn on **Settings → Project defaults → Experimental functions**:
 
-- **Left pane (Process groups):** user-defined directory groups and `↻ Loop` containers (yearly or convergence feedback loops) that can be added, inserted in the middle, renamed (double-click or `✎`), reordered, collapsed, or deleted.
-- **Right pane (Scenario tree):** switches between **Selected group** (default, with clickable upstream/downstream portal pills and arrows) and **All groups**. Sequential steps stack vertically downward and sibling branches sit side-by-side horizontally. Boxes can be dragged within their group with 20 px grid & column/row magnetic snapping (**Auto-layout** resets manual positions), copied and pasted onto one or multiple branches, and connected via dashed side-feed arrows (e.g. extracting a CO₂ cap dual price into another branch) that route around intermediate cards.
+- **Left (process groups):** groups and `↻ Loop` containers (yearly or convergence feedback loops). Each can be renamed (double-click or `✎`), moved, folded or deleted; **New** makes a group below it. A group stands beside its band and is as high as it.
+- **Right (scenario tree):** a band for each group with its boxes. **+** on a band or a box opens **What to add?**: type a part of a name, a page or a menu, such as `carbon` or `market > reserves`, and choose with the arrow keys and Enter, or the mouse. Without text it shows everything. What you choose goes where you pressed **+**; you are asked only where several boxes are possible. Fold the groups you do not need. Sequential steps stack vertically downward and sibling branches sit side-by-side horizontally. Boxes can be dragged within their group with 20 px grid & column/row magnetic snapping (**Auto-layout** resets manual positions), copied and pasted onto one or multiple branches, and connected via dashed side-feed arrows (e.g. extracting a CO₂ cap dual price into another branch) that route around intermediate cards.
 - **Sharing:** **Import Flow** / **Export Flow** (and **Export + Model**) write portable `.flow.json` packages from either **Run > Flow** or **File > Files**.
 
 **Modules with cases.** A case is a variant of the inputs of a module, for example Procurement with another PPA price. It keeps only what differs from the project and follows the project for the rest. Nothing you enter in a case changes the project.
 
-1. Drag a module from the list at the left onto a box of the Flow, or press **Add**. It gets one case and a solve box.
-2. Press **+ Case** for another case, or **Copy** for one with the same differences. **Under...** hangs a case under other boxes, and **Under all** under each of them. The number of solves stands beside **Run Flow**.
-3. Press **Open** to edit a case. **Inputs** has the pages of the module; a value that differs shows that of the project and **Take back**. **Compare** has the project and all cases as columns, and a cell can be edited there. At first only the rows that differ are shown; **Show all** gives the rest.
+1. Press **+** on a band or a box and choose a function, such as `Procurement`. It gets one case and a solve box. The choice below the results says what that box solves.
+2. Press **+** on the band of the module and choose **Case** for another case, or **Copy** for one with the same differences. **Under...** hangs a case under other boxes, and **Under all** under each of them. The number of solves stands beside **Run Flow**.
+3. Press **Open** to edit a case. **Inputs** is the page of the module as you know it; links to other pages work too, and **Back to ...** leads back. **Compare** has the project and all cases as columns; a cell can be edited there, and **Take back** makes a value follow the project again. At first only the rows that differ are shown; **Show all** gives the rest.
 4. **Save** writes into the case. **Cancel** or Escape takes back everything since you opened the window, and asks once if something was changed.
 5. Press **Run Flow**, then **Results** to see the cases beside each other.
 
-**Keep** fixes all values of a case, so a later change of the project does not reach it; **Release** ends that. **Apply to project** writes the differences of one case into the project. If the project has renamed or removed a row that a case changes, the case says so and does not run until you take the change back or enter it again. Procurement is the first module with cases. A composite plant cannot be built in a case yet.
+**Keep** fixes all values of a case, so a later change of the project does not reach it; **Release** ends that. **Apply to project** writes the differences of one case into the project. If the project has renamed or removed a row that a case changes, the case says so and does not run until you take the change back or enter it again. Every page that takes inputs is a module. Some things cannot be done in a case, and the window says why: a run (the Flow runs), opening another model or project, changing stored runs or uploaded siting files, and settings of the installation such as API keys.
 
 **모듈과 사례.** 사례는 모듈 입력의 한 변형입니다. 예를 들어 PPA 가격만 다른 조달(Procurement)입니다. 사례는 프로젝트와 다른 값만 저장하고 나머지는 프로젝트를 따릅니다. 사례에 넣은 값은 프로젝트를 바꾸지 않습니다.
 
-1. 왼쪽 목록의 모듈을 Flow의 상자 위로 끌어다 놓거나 **Add**를 누릅니다. 사례 하나와 풀이 상자가 생깁니다.
-2. **+ Case**로 사례를 더하고, **Copy**로 같은 차이를 가진 사례를 만듭니다. **Under...**는 사례를 다른 상자 아래에도 걸고, **Under all**은 모든 상자 아래에 겁니다. 풀이 횟수는 **Run Flow** 옆에 나옵니다.
-3. **Open**으로 사례를 고칩니다. **Inputs**에는 모듈의 화면이 그대로 있고, 다른 값에는 프로젝트의 값과 **Take back**(되돌리기)이 나옵니다. **Compare**는 프로젝트와 모든 사례를 열로 보이며, 칸에서 바로 고칠 수 있습니다. 처음에는 다른 행만 보이고, **Show all**을 누르면 전부 보입니다.
+1. 띠나 상자의 **+**를 누르면 **What to add?**가 열립니다. 이름, 화면, 메뉴의 일부(예: `carbon`, `market > reserves`)를 입력하고 화살표와 Enter, 또는 마우스로 기능을 고릅니다. 고른 것은 **+**를 누른 자리에 들어가며, 걸 수 있는 상자가 여럿일 때만 어디에 걸지 묻습니다. 사례 하나와 풀이 상자가 생깁니다. 그 상자가 무엇을 푸는지는 검색 결과 아래에서 고릅니다.
+2. 모듈 띠의 **+**에서 **Case**를 골라 사례를 더하고, **Copy**로 같은 차이를 가진 사례를 만듭니다. **Under...**는 사례를 다른 상자 아래에도 걸고, **Under all**은 모든 상자 아래에 겁니다. 풀이 횟수는 **Run Flow** 옆에 나옵니다.
+3. **Open**으로 사례를 고칩니다. **Inputs**에는 모듈의 화면이 그대로 있습니다. 다른 화면으로 가는 링크도 되며, **Back to ...**로 돌아옵니다. **Compare**는 프로젝트와 모든 사례를 열로 보이며, 칸에서 바로 고칠 수 있고 **Take back**을 누르면 그 값은 다시 프로젝트를 따릅니다. 처음에는 다른 행만 보이고, **Show all**을 누르면 전부 보입니다.
 4. **Save**는 사례에 저장합니다. **Cancel**이나 Escape는 창을 연 뒤의 변경을 모두 되돌리며, 바뀐 것이 있으면 한 번 묻습니다.
 5. **Run Flow**로 실행한 뒤 **Results**에서 사례를 나란히 봅니다.
 
-**Keep**은 사례의 모든 값을 고정하여 이후 프로젝트의 변경을 따르지 않게 하고, **Release**는 이를 풉니다. **Apply to project**는 한 사례의 차이를 프로젝트에 씁니다. 사례가 바꾼 행의 이름이 프로젝트에서 바뀌었거나 그 행이 없어졌으면 사례에 그 내용이 나오고, 되돌리거나 다시 넣을 때까지 실행되지 않습니다. 지금은 조달(Procurement)만 사례를 가질 수 있습니다. 복합 설비는 아직 사례에서 만들 수 없습니다.
+**Keep**은 사례의 모든 값을 고정하여 이후 프로젝트의 변경을 따르지 않게 하고, **Release**는 이를 풉니다. **Apply to project**는 한 사례의 차이를 프로젝트에 씁니다. 사례가 바꾼 행의 이름이 프로젝트에서 바뀌었거나 그 행이 없어졌으면 사례에 그 내용이 나오고, 되돌리거나 다시 넣을 때까지 실행되지 않습니다. 입력을 받는 모든 화면이 모듈입니다. 사례에서 할 수 없는 일은 창이 이유와 함께 알립니다. 실행(Flow가 실행합니다), 다른 모델이나 프로젝트 열기, 저장된 실행과 올린 입지 파일의 변경, API 키 같은 설치 설정이 그렇습니다.
 
 When the solve completes, open **Results > Results > Analytics**.
 

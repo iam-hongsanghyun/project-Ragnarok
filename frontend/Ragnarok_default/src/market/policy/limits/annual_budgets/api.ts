@@ -3,10 +3,11 @@
  * the server's table; it computes nothing.
  */
 import { API_BASE } from 'app/constants';
+import { PLACE_SESSION } from 'app/place/session';
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
-  const resp = await fetch(`${API_BASE}${path}`, body === undefined ? undefined : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+async function call<T>(path: string, body?: object): Promise<T> {
+  const resp = await fetch(`${API_BASE}${path}${body === undefined ? `?session_id=${encodeURIComponent(PLACE_SESSION)}` : ''}`, body === undefined ? undefined : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: PLACE_SESSION, ...body }),
   });
   if (!resp.ok) {
     let detail = resp.statusText;

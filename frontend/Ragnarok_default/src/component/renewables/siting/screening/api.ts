@@ -9,8 +9,8 @@
  * Key names mirror the backend responses one to one (camelCase, units in the
  * name: `meanCf` is a 0-1 capacity factor, `km` kilometres, `*Hours` hours).
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
 const BASE = `${API_BASE}/api/screening`;
 
@@ -390,7 +390,7 @@ async function postJson<T>(route: string, body: unknown, what: string): Promise<
   const resp = await fetch(`${BASE}/${route}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...(body as object) }),
+    body: JSON.stringify({ sessionId: PLACE_SESSION, ...(body as object) }),
   });
   if (!resp.ok) throw await failure(resp, what);
   return (await resp.json()) as T;
@@ -418,7 +418,7 @@ function toFormData(f: UploadForm): FormData {
   fd.append('file', f.file);
   if (f.sitesFile) fd.append('sitesFile', f.sitesFile);
   if (f.geojsonFile) fd.append('geojsonFile', f.geojsonFile);
-  fd.append('sessionId', DEFAULT_SESSION_ID);
+  fd.append('sessionId', PLACE_SESSION);
   if (f.name) fd.append('name', f.name);
   fd.append('layout', f.layout);
   if (f.timezone) fd.append('timezone', f.timezone);
@@ -445,7 +445,7 @@ export async function uploadDataset(f: UploadForm): Promise<DatasetMeta> {
 }
 
 export async function listDatasets(kind?: DatasetKind): Promise<Paged<DatasetSummary>> {
-  const q = new URLSearchParams({ sessionId: DEFAULT_SESSION_ID, limit: '200' });
+  const q = new URLSearchParams({ sessionId: PLACE_SESSION, limit: '200' });
   if (kind) q.set('kind', kind);
   const resp = await fetch(`${BASE}/datasets?${q.toString()}`);
   if (!resp.ok) throw await failure(resp, 'dataset list');
@@ -453,14 +453,14 @@ export async function listDatasets(kind?: DatasetKind): Promise<Paged<DatasetSum
 }
 
 export async function getDataset(id: string): Promise<DatasetMeta> {
-  const resp = await fetch(`${BASE}/datasets/${encodeURIComponent(id)}?sessionId=${encodeURIComponent(DEFAULT_SESSION_ID)}`);
+  const resp = await fetch(`${BASE}/datasets/${encodeURIComponent(id)}?sessionId=${encodeURIComponent(PLACE_SESSION)}`);
   if (!resp.ok) throw await failure(resp, 'dataset load');
   return (await resp.json()) as DatasetMeta;
 }
 
 export async function deleteDataset(id: string): Promise<boolean> {
   const resp = await fetch(
-    `${BASE}/datasets/${encodeURIComponent(id)}?sessionId=${encodeURIComponent(DEFAULT_SESSION_ID)}`,
+    `${BASE}/datasets/${encodeURIComponent(id)}?sessionId=${encodeURIComponent(PLACE_SESSION)}`,
     { method: 'DELETE' },
   );
   if (!resp.ok) throw await failure(resp, 'dataset delete');

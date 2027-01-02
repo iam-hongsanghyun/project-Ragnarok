@@ -5,8 +5,8 @@
  *
  * All read the SESSION workbook; the caller pushes the browser's working model first and reloads it after an apply.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { EvFleetConfig } from 'app/types';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -21,7 +21,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 const post = <T>(path: string, body: Record<string, unknown>) => request<T>(path, {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
+  body: JSON.stringify({ sessionId: PLACE_SESSION, ...body }),
 });
 
 export interface EvFleetSummary {

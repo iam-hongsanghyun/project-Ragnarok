@@ -78,12 +78,12 @@ hooks where core has no block) are wired into one visual, executable, shareable 
 
 ## Screen layout and interaction rules
 
-The Flow screen is split horizontally into two synchronised panes (`ResizablePanels`):
+The Flow screen is one grid with a row for each group: its cell of the rail at the left and its band at the right, so both have one height:
 
 | Pane | Owns | Allowed actions | Disallowed |
 |------|------|-----------------|------------|
-| **Left: Process groups (directories)** | Vertical stack of **groups** and **`↻ Loop` containers** (each a logical phase holding one or more steps) | • Edit group / loop name<br>• Collapse / expand groups<br>• Add group or **`↻ Loop` group** (with year list or convergence stop rule)<br>• **Insert group in the middle** (existing edges pass through)<br>• Reorder groups up / down (or nest inside a `Loop` group)<br>• **Remove group** (deletes the entire group and every box/branch inside it, with confirmation) | Editing per-branch numeric values |
-| **Right: Individual boxes & branches** | **Individual step boxes, `Feedback / Carry` boxes, and scenario branches** inside each group's horizontal band | • Edit box / branch name<br>• **Add branch** inside an existing group, clone branch, **delete box / branch**<br>• **Copy & paste** a box (or subtree) from one scenario branch into one or more other scenario branches<br>• **Drag & drop / move** a box to another position within its group or attach it onto another scenario branch<br>• **Reorder individual boxes up / down inside their group** and arrange sibling branches left / right<br>• **Click representative values / box** to edit actual numbers, settings, or `Feedback / Carry` variable mappings inline or in a drawer<br>• Switch year/iteration tabs (`2027 \| 2030 \| 2035`) on solved boxes inside a loop<br>• Wire dashed side-feed references; inspect run/cache status and outputs | **Adding or removing groups or loops** (groups and loops are managed only in the left pane) |
+| **Left: Process groups (directories)** | Vertical stack of **groups** and **`↻ Loop` containers** (each a logical phase holding one or more steps) | • Edit group / loop name<br>• Collapse / expand groups<br>• **New** makes a group below this one (existing edges pass through)<br>• Year list or convergence stop rule of a **`↻ Loop`**<br>• Reorder groups up / down (or nest inside a `Loop` group)<br>• **Remove group** (deletes the entire group and every box/branch inside it, with confirmation) | Editing per-branch numeric values |
+| **Right: Individual boxes & branches** | **Individual step boxes, `Feedback / Carry` boxes, and scenario branches** inside each group's horizontal band | • Edit box / branch name<br>• **+** on a band or a box: one search for everything that can be added (boxes, functions of the menus, groups and loops)<br>• **Delete box / branch**<br>• **Copy & paste** a box (or subtree) from one scenario branch into one or more other scenario branches<br>• **Drag & drop / move** a box to another position within its group or attach it onto another scenario branch<br>• **Reorder individual boxes up / down inside their group** and arrange sibling branches left / right<br>• **Click representative values / box** to edit actual numbers, settings, or `Feedback / Carry` variable mappings inline or in a drawer<br>• Switch year/iteration tabs (`2027 \| 2030 \| 2035`) on solved boxes inside a loop<br>• Wire dashed side-feed references; inspect run/cache status and outputs | **Adding or removing groups or loops** (groups and loops are managed only in the left pane) |
 
 Key visual details on each right-pane box:
 - **Representative value delta**: shows what changed relative to the parent (e.g., `WACC: 8.0% → 5.0%`,
@@ -177,7 +177,7 @@ Left (user-defined directories & loops)    Right (aligned boxes & branches insid
     one Run goes as far as the results reach and names the boxes that wait (`waiting`); Run again goes on from there. A solve takes the project
     Settings for what no box states and is checked as any other run before the first one is queued. The function checks are in
     `backend/tests/run/test_flow_function_checks.py`.
-  - Modules with cases: the left pane also has a list of modules. A module dragged onto a box becomes a group with `module` and `cases`, and its boxes (kind `case`) are the cases. They are
+  - Modules with cases: a module chosen with the + of a band or a box becomes a group with `module` and `cases`, and its boxes (kind `case`) are the cases. They are
     edited on the real pages of the module in a popup. What a case stores and how it runs: [plan-flow-cases.md](./plan-flow-cases.md).
   - Stop rule of a convergence loop: `metric`, `tolerance` and `maxIterations` of the loop are the user's and required. After each pass
     `|m_t - m_(t-1)| / max(|m_t|, |m_(t-1)|)` of every solve box in the loop is compared with the tolerance; the pass in which all are within it is the
@@ -237,9 +237,9 @@ Each phase delivers working backend calculation, MCP tools, screen, and tests:
    - Import / Export endpoints and UI entry points in **both** `File` and `Flow` (`.flow.json`).
    - Register `run/flow` in `backend/data/config/experimental.json` + MCP tools.
 2. **Phase 2 — Visual Flow editor**:
-   - Left-pane process-group directory rail (rename, collapse/expand, add group or `↻ Loop` group,
+   - Process-group rail (rename, collapse/expand, add group or `↻ Loop` group,
      insert in middle, reorder/nest, remove with confirmation).
-   - Right-pane group-banded scenario tree (rename, add/clone/delete branches, **copy & paste**
+   - Group-banded scenario tree (rename, add/clone/delete branches, **copy & paste**
      boxes into one or more target branches, **drag & drop / move** boxes to another position or
      scenario branch, reorder individual boxes up/down inside their group, `Feedback / Carry`
      mapping editor, year/iteration switcher on solved boxes, representative value deltas,

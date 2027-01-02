@@ -1,10 +1,11 @@
-/** Cases on the Flow screen: adding by drop and by button, the window with the real pages of Procurement, Compare, and what Save and Cancel do. */
+/** Cases on the Flow screen: adding with the +, the window with the page of Procurement in its frame, Compare, and what Save and Cancel do. */
 import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { button, click, mount, setValue, settle, stubFetch, type Mounted } from 'app/testing/dom';
+import type { FrameOfCase } from 'app/place/place';
 import { FUNCTIONS } from 'app/shell/tabs/registry';
-import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { FlowView } from '../FlowView';
+import { addBoxAt, addGroupAt, groupForModule, parentsAt } from '../logic/adding';
 import { mustChoose, renameCase, runsOfCases, savedFromWindow, withoutBranches } from '../logic/cases';
 import type { FlowCase, FlowDefinition, FlowNode } from '../logic/types';
 import { CaseWindow } from './CaseWindow';
@@ -16,7 +17,7 @@ const held = (id: string, name: string, price?: number): FlowCase => ({ id, name
 const group = (id: string, more = {}) => ({ id, name: id, kind: 'group' as const, collapsed: false, parentLoopId: null, loop: null, ...more });
 const flowOf = (cases: FlowCase[]): FlowDefinition => ({
   version: 1, id: 'f', name: 'F', description: '',
-  groups: [group('base'), group('mod', { name: 'Procurement', module: 'procurement', cases }), group('solve')],
+  groups: [group('base'), group('mod', { name: 'Procurement', module: 'market/procurement', cases }), group('solve')],
   nodes: [node('b', 'base', 'base', null), ...cases.flatMap((c) => [node(`n-${c.id}`, 'case', 'mod', 'b', { caseId: c.id }, c.name), node(`s-${c.id}`, 'solve', 'solve', `n-${c.id}`, { solves: 'procurement' })])],
 });
 const PLAN = { flowId: 'f', flowName: 'F', totalSteps: 1, cachedCount: 0, staleCount: 1, variables: {}, steps: [], solves: { total: 2, toRun: 2 }, cases: [] };
@@ -38,8 +39,6 @@ describe('the Flow with cases', () => {
     expect(withoutBranches(one.flow, ['n-c']).flow.groups.map((g) => g.id)).toEqual(['base', 'solve']);
   });
   it('asks for the box above only where there are several', () => {
-    expect(mustChoose(flowOf([]))).toBe(false);
-    expect(mustChoose(two)).toBe(true); // two cases stand in the last band
     expect(mustChoose(two, 'mod')).toBe(false); // all cases hang under one box
   });
   it('saves the cases of the window into the Flow as it is now', () => {
@@ -58,84 +57,121 @@ describe('the Flow with cases', () => {
   });
 });
 
-describe('the module list', () => {
+describe('where a new box goes', () => {
+  const two = flowOf([held('a', 'Low'), held('c', 'High')]);
+  const ids = (nodes: { id: string }[]) => nodes.map((n) => n.id);
+  it('hangs under what stands in the band, or in the nearest one above', () => {
+    expect(ids(parentsAt(two, { groupId: 'base' }, 'module'))).toEqual(['b']);
+    expect(ids(parentsAt(two, { groupId: 'solve' }, 'module'))).toEqual(['n-a', 'n-c']); // the user says which
+    expect(ids(parentsAt(two, { groupId: 'mod', nodeId: 'n-a' }, 'module'))).toEqual(['n-a']);
+    expect(ids(parentsAt(two, { groupId: 'mod' }, 'edit'))).toEqual(['b']); // beside the cases
+    expect(ids(parentsAt(two, { groupId: 'solve' }, 'extract'))).toEqual(['s-a', 's-c']);
+  });
+  it('puts a box of the Flow below the band of a module, and groups of a loop into the loop', () => {
+    const solve = addBoxAt(two, { groupId: 'mod', nodeId: 'n-a' }, 'solve', ['n-a']);
+    expect([solve.node.groupId, solve.node.parentId]).toEqual(['solve', 'n-a']);
+    const looped = addGroupAt(two, 'mod', 'loop');
+    const loop = looped.groups[2].id;
+    const inside = addBoxAt(looped, { groupId: loop }, 'edit', ['n-a']);
+    expect(inside.flow.groups.map((g) => g.parentLoopId)).toEqual([null, null, null, loop, null]);
+    expect(addGroupAt(inside.flow, inside.node.groupId, 'loop').groups[4].kind).toBe('loop'); // below the whole loop
+    expect(groupForModule(inside.flow, { groupId: 'solve' }).into).toBeUndefined();
+    expect(groupForModule(looped, { groupId: loop }).into).toBeDefined();
+  });
+});
+
+describe('What to add?', () => {
+  const module = (id: string, label: string, place: string[], pages: string) => ({ id, label, place, words: [...place, label, pages].join(' ').toLowerCase(), experimental: false, solves: 'grid' });
+  const modules = [module('market/procurement', 'Procurement', ['Market', 'Procurement'], 'Site Offers'), module('policy/carbon', 'Carbon', ['Market', 'Policy', 'Carbon'], 'Carbon price')];
   const answer = (url: string) => ({
-    json: url.includes('/flow/modules?') ? { modules: [{ id: 'procurement', label: 'Procurement', experimental: false, solves: 'procurement', solvesLabel: 'Procurement' }] }
+    json: url.includes('/flow/modules?') ? { modules, solveChoices: [] }
       : url.endsWith('/flow/modules') ? { flow: flowOf([held('a', 'Case 1')]), plan: PLAN } : { saved: true, flow: flowOf([]), plan: PLAN, assumptions: [] },
   });
-  it('adds a module with the button, and where one is dropped', async () => {
+  const key = (name: string) => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })); });
+  const keys = () => Array.from(document.body.querySelectorAll<HTMLElement>('[data-flow-add-item]')).map((e) => e.dataset.flowAddItem);
+  it('finds a function by its name, page or place, and adds it with the keyboard', async () => {
     const calls = stubFetch(answer);
     m = await mount(<FlowView />);
+    await waitFor(() => m!.container.querySelector('[data-flow-add="base"]'));
     await settle();
-    await click(m.container.querySelector('[aria-label="Add Procurement"]'));
+    const plus = m.container.querySelector<HTMLElement>('[data-flow-add="base"]')!;
+    await click(plus);
+    expect(keys()).toEqual(['base', 'edit', 'policy', 'solve', 'extract', 'feedback', 'evaluate', 'group', 'loop', 'market/procurement', 'policy/carbon']);
+    expect(Array.from(document.body.querySelectorAll('.flow-add-place')).map((e) => e.textContent)).toEqual(['Boxes of the Flow', 'Market', 'Market > Policy']);
+    const typed = document.body.querySelector<HTMLInputElement>('.flow-add input')!;
+    for (const [text, hits] of [['offers', ['market/procurement']], ['market > policy > carb', ['policy/carbon']], ['nowhere', []], ['market', ['market/procurement', 'policy/carbon']]] as const) {
+      await setValue(typed, text);
+      expect(keys()).toEqual(hits);
+    }
+    typed.focus();
+    await key('Escape');
+    expect([document.body.querySelector('.flow-add'), document.activeElement]).toEqual([null, plus]);
+    await click(plus);
+    await setValue(document.body.querySelector<HTMLInputElement>('.flow-add input'), 'market');
+    await key('ArrowDown');
+    await key('Enter');
     await settle();
-    expect(calls.filter((c) => c.url.endsWith('/flow/modules')).map((c) => [c.body.module, c.body.under])).toEqual([['procurement', undefined]]);
-    expect(m.container.querySelector('[data-flow-group="mod"]')).not.toBeNull();
-    await click(m.container.querySelector('[data-flow-group="mod"]'));
-    const box = m.container.querySelector('[data-flow-node="n-a"]')!;
-    expect(box.textContent).toContain('As the project');
-    const drop = new Event('drop', { bubbles: true, cancelable: true });
-    Object.defineProperty(drop, 'dataTransfer', { value: { types: ['application/x-ragnarok-module'], getData: () => 'procurement' } });
-    await act(async () => { box.dispatchEvent(drop); });
-    await settle();
-    expect(calls.filter((c) => c.url.endsWith('/flow/modules')).slice(-1)[0].body.under).toEqual(['n-a']);
+    expect(calls.filter((c) => c.url.endsWith('/flow/modules')).map((c) => [c.body.module, c.body.under])).toEqual([['policy/carbon', ['b']]]);
+    expect(m.container.querySelector('[data-flow-node="n-a"]')!.textContent).toContain('As the project');
   });
 });
 
 describe('the window of a case', () => {
   const opened = flowOf([held('a', 'Low', 50), held('c', 'High')]);
   const collected = flowOf([held('a', 'Low', 40), held('c', 'High')]);
-  const setup = async (view: 'inputs' | 'compare' = 'inputs') => {
-    const row = { ...OFFER, price: 50 };
-    const calls = stubFetch((url, body) => {
-      if (url.includes('/place/open')) return { json: { place: 'flowcase-1', base: { RAGNAROK_BuyOffers: [OFFER] }, settings: { procurementConfig: { enabled: false } }, problems: [], notes: ['A note of the case.'] } };
-      if (url.includes('/place/collect')) return { json: { flow: collected, plan: PLAN } };
+  const setup = async (view: 'inputs' | 'compare' = 'inputs', answer = collected) => {
+    const calls = stubFetch((url) => {
+      if (url.includes('/place/open')) return { json: { place: 'flowcase-1', base: { RAGNAROK_BuyOffers: [OFFER] }, problems: [], notes: ['A note of the case.'] } };
+      if (url.includes('/place/collect')) return { json: { flow: answer, plan: PLAN } };
       if (url.includes('/cases/change')) return { json: { flow: collected, plan: PLAN } };
       if (url.includes('/cases/compare')) {
         return { json: { cases: [{ id: 'a', name: 'Low', keptAt: null, problems: [], notes: [] }, { id: 'c', name: 'High', keptAt: null, problems: [], notes: [] }], series: [], settings: [],
           tables: [{ sheet: 'RAGNAROK_BuyOffers', whole: false, differs: [], rows: [{ row: { offer: 'PPA' }, label: 'PPA', there: { project: true, a: true, c: true }, stored: { a: 'change' },
             cells: [{ column: 'price', project: 60, cases: { a: 50, c: 60 }, stored: ['a'], differs: ['a'] }] }] }] } };
       }
-      if (url.includes('/procurement/tables')) return { json: { site: null, tables: {}, series: [], check: null, problems: [], tariffByHour: {} } };
-      if (url.includes('/procurement/rows')) return { json: { rows: body.rows, problems: [] } };
-      if (url.includes('/session/')) return { json: { model: { RAGNAROK_BuyOffers: [row] }, RAGNAROK_BuyOffers: [row] } };
       return { json: {} };
     });
     const onSave = jest.fn<(f: FlowDefinition) => void>();
     const onClose = jest.fn();
-    const project = jest.fn();
-    const sections = { model: { RAGNAROK_BuyOffers: [OFFER] }, procurementConfig: { enabled: true }, onProcurementConfigChange: project, onSessionSync: project, onSessionReload: project, onUpdateRow: project, pathwayConfig: undefined } as unknown as SectionProps;
-    m = await mount(<CaseWindow flow={opened} groupId="mod" caseId="a" view={view} menu={procurementMenu} sections={sections} onSave={onSave} onClose={onClose} />);
-    return { calls, onSave, onClose, project };
+    m = await mount(<CaseWindow flow={opened} groupId="mod" caseId="a" view={view} menu={procurementMenu} onSave={onSave} onClose={onClose} />);
+    return { calls, onSave, onClose };
   };
-  const openOffers = async () => {
-    await waitFor(() => document.body.querySelector('[data-case-page="procurementOffers"]:not([disabled])') && document.body.textContent?.includes('The solve box below'));
-    await click(document.body.querySelector('[data-case-page="procurementOffers"]'));
-    await waitFor(() => document.body.textContent?.includes('PPA'));
+  /** The app in the frame, as far as the window talks to it. */
+  const appInFrame = async (hasDraft = false) => {
+    await waitFor(() => document.body.querySelector('iframe'));
+    const frame = document.body.querySelector('iframe')!;
+    const app = { flush: jest.fn(async () => undefined), hasDraft: () => hasDraft, open: jest.fn() };
+    (frame.contentWindow as Window).ragnarokCase = app;
+    const tell = async (news: object) => { await act(async () => { frame.dispatchEvent(new CustomEvent('ragnarok-case', { detail: news })); }); await settle(); };
+    return { frame, app, tell };
   };
 
-  it('shows the page of the module with the value of the case, marks what differs and takes it back', async () => {
-    const { calls, onSave, onClose, project } = await setup();
-    await openOffers();
-    await waitFor(() => document.body.querySelector('[data-case-mark^="Price"]'));
-    expect(document.body.querySelector('[data-case-mark^="Price"]')!.textContent).toContain('Project: 60');
-    expect(inBody('Save in the project')).toBeNull();
-    await click(document.body.querySelector('[aria-label^="Take back Price"]'));
-    expect(document.body.querySelector('[data-case-mark^="Price"]')).toBeNull();
+  it('opens the page of the function on the copy, and takes its edits over on Save', async () => {
+    const { calls, onSave, onClose } = await setup();
+    const { frame, app, tell } = await appInFrame();
+    expect(new URL(frame.src).search).toBe('?session=flowcase-1&function=market%2Fprocurement');
+    expect((frame as unknown as FrameOfCase).caseBase).toEqual({ RAGNAROK_BuyOffers: [OFFER] });
+    expect(document.body.textContent).toContain('A note of the case.');
+    expect((inBody('Save') as HTMLButtonElement).disabled).toBe(true);
+    await tell({ what: 'ready' });
+    // what the pages wrote while they opened is no edit
+    expect(calls.filter((c) => c.url.endsWith('/place/begin')).map((c) => c.body.place)).toEqual(['flowcase-1']);
+    await tell({ what: 'page', functionId: 'model/editor' });
+    await click(inBody('Back to Procurement'));
+    expect(app.open).toHaveBeenCalledWith('market/procurement');
+    await tell({ what: 'refused', text: 'This cannot be done in a case: a run.' });
+    expect(document.body.querySelector('[role="alert"]')!.textContent).toContain('cannot be done in a case');
     await click(inBody('Save'));
     await waitFor(() => onClose.mock.calls.length > 0);
-    const rows = calls.find((c) => c.url.includes('/procurement/rows'))!;
-    expect(rows.body.sessionId).toBe('flowcase-1');
-    expect((rows.body.rows as { price: unknown }[])[0].price).toBe(60);
+    expect(app.flush).toHaveBeenCalled();
     expect(onSave).toHaveBeenCalledWith(collected);
-    expect(project).not.toHaveBeenCalled();
-    expect(calls.filter((c) => c.body.sessionId === 'default' && !c.url.includes('/flow/cases/'))).toEqual([]);
   });
 
   it('asks once before it drops a change, also after Escape', async () => {
     const { onSave, onClose } = await setup();
-    await openOffers();
-    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    const { tell } = await appInFrame(true);
+    await tell({ what: 'ready' });
+    await tell({ what: 'escape' });
     await waitFor(() => inBody('Discard'));
     expect(onClose).not.toHaveBeenCalled();
     await click(inBody('Go on editing'));

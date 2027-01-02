@@ -2,14 +2,14 @@
  * Fuel-costs module (backend/market/market/fuel): the marginal-cost series a run would send, previewed. The browser only
  * displays the server's table; it computes nothing.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { FuelCostsPreview } from 'app/types';
 
 export async function previewFuelCosts(
   carbonPrice: number,
   carbonPriceSchedule: { year: number; price: number }[],
-  sessionId = 'default',
+  sessionId = PLACE_SESSION,
   stochasticConfig?: unknown,
 ): Promise<FuelCostsPreview> {
   const resp = await fetch(`${API_BASE}/api/fuel-costs/preview`, {
@@ -50,9 +50,9 @@ async function contractAnswer<T>(resp: Response): Promise<T> {
 export const saveFuelContracts = async (contracts: ContractRow[]) =>
   contractAnswer<{ contracts: ContractRow[] }>(await fetch(`${API_BASE}/api/fuel-costs/contracts/set`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, contracts, replace: true }),
+    body: JSON.stringify({ sessionId: PLACE_SESSION, contracts, replace: true }),
   }));
 
 /** The contracts with the quantities a run of the model would use. */
 export const checkFuelContracts = async () =>
-  contractAnswer<FuelContractsState>(await fetch(`${API_BASE}/api/fuel-costs/contracts?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}&effective=true`));
+  contractAnswer<FuelContractsState>(await fetch(`${API_BASE}/api/fuel-costs/contracts?session_id=${encodeURIComponent(PLACE_SESSION)}&effective=true`));

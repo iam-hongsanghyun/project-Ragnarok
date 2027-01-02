@@ -46,7 +46,7 @@ async def get_flow() -> Any:
         "flow holds {name, description, groups: [{id, name, kind: group|loop, collapsed, parentLoopId, loop}], "
         "nodes: [{id, groupId, parentId, order, name, kind: base|edit|policy|case|solve|extract|feedback|evaluate, "
         "params, sideFeeds}]}. A group with module and cases is the box of a module: change it with add_flow_module, add_flow_case and change_flow_case, and send it back here as it was read. "
-        "A solve box with solves = the name of a run choice (procurement) solves that whatever the project has switched on. loop of a loop group is {mode: years, years: [2030, 2035]} or {mode: convergence, metric, tolerance, maxIterations}: "
+        "A solve box with solves = the name of a run choice (solveChoices of list_flow_modules) solves that whatever the project has switched on. loop of a loop group is {mode: years, years: [2030, 2035]} or {mode: convergence, metric, tolerance, maxIterations}: "
         "the loop stops when metric (total_cost, co2_emissions, any KPI) of every solve box in it moved by no more than tolerance (relative) from one pass "
         "to the next, or after maxIterations passes; all three are required. Optional: measure = change (blank) or value (the metric is a change itself, and the loop stops when it is no more than tolerance, from the second pass on), nodeIds = the solve boxes that decide (blank = all); metric may be a path in the result such as procurement.market.change. "
         "In a yearly loop each solve takes the model of its year: units outside build_year and lifetime are off, the snapshots of that year are used where the "
@@ -180,24 +180,26 @@ def _said(answer: Any) -> Any:
 @mcp.tool(
     annotations=_RO,
     description=(
-        "List the modules whose inputs a Flow can hold cases of (experimental): id, label, its sheets with the columns that name a row (keys), its run settings, and what is solved below it. "
+        "List the modules whose inputs a Flow can hold cases of (experimental): every function of the app that takes something in, by its place in the menu. search = words that must all be in its name, its pages or its place in the menus (blank = all), as in the search of the + in the app. Of each: id, label, pages, its own sheets, its columns, rows and series in shared sheets, "
+        "the columns that name a row (keys), its settings, and solves = what a new solve box below it solves. solveChoices = everything a solve box can solve. "
+        "An input has one address, whichever module or case it is in: 'sheet / row / column', 'sheet / series', or 'setting' (a row that several columns name: 'a | b'); ' @ case' after it is the value in that case. "
         "A case is a set of differences from the project inside the Flow; the project itself is never changed by it."
     ),
 )
-async def list_flow_modules() -> Any:
-    return await get_client().list_flow_modules()
+async def list_flow_modules(search: str = "") -> Any:
+    return await get_client().list_flow_modules(search)
 
 
 @mcp.tool(
     annotations=_EDIT,
     description=(
-        "Put a module into the project's Flow (experimental) as a box with one case that follows the project, and a solve box below it. module = an id of list_flow_modules. "
-        "under = ids of the boxes it hangs under (base, edit, policy or case), or [\"all\"] for every box of the band above; blank while there is only one. name = of the first case. "
-        "An untouched starter Flow gives way to it. Returns the module box with its cases, where they hang (places), and solves = how many solves the Flow makes."
+        "Put a module into the project's Flow (experimental) as a box with one case that follows the project, and a solve box below it. module = an id of list_flow_modules. solves = what that box solves (an id of solveChoices there); blank = what the pages of the module solve where that is one thing, else the grid. "
+        "under = ids of the boxes it hangs under (base, edit, policy or case), or [\"all\"] for every box of the band above; blank while there is only one. into = an empty group that the module takes; blank = a group of its own below what it hangs under. name = of the first case. "
+        "An untouched starter Flow gives way to it, and a Flow without boxes gets a base box. Returns the module box with its cases, where they hang (places), and solves = how many solves the Flow makes."
     ),
 )
-async def add_flow_module(module: str, under: list[str] | None = None, name: str | None = None) -> Any:
-    return _said(await get_client().add_flow_module(module, _under(under), name))
+async def add_flow_module(module: str, under: list[str] | None = None, name: str | None = None, solves: str | None = None, into: str | None = None) -> Any:
+    return _said(await get_client().add_flow_module(module, _under(under), name, solves, into))
 
 
 def _under(under: list[str] | None) -> list[str] | str | None:
@@ -219,27 +221,30 @@ async def add_flow_case(name: str | None = None, copy_of: str | None = None, und
     annotations=_EDIT,
     description=(
         "Change what a case of the Flow holds (experimental); the project stays as it is. case = id or name. "
+        "values = {address: value}, such as {\"generators / gas1 / marginal_cost\": 60, \"loads-p_set / load1\": [one number for each snapshot], \"carbonPrice\": 50}; null is blank. The addresses may end in \" @ case\", and case may then stay blank. "
+        "The same by sheet: "
         "changes = [{sheet, row, values: {column: value}}] changes or adds a row, {sheet, row, remove: true} removes one, {sheet, series, values: [one number for each snapshot]} does the same for a series. "
         "row is the name, or {column: value} where several columns name it, such as {\"tariff\": \"T\", \"line\": \"energy\"} (keys of list_flow_modules). A value of null is blank. Example: "
         "{\"sheet\": \"RAGNAROK_BuyOffers\", \"row\": \"ppa\", \"values\": {\"price\": 60}}. A value equal to that of the project is no difference and is not stored. "
         "settings = {run setting: value} (names of get_run_settings), reset = settings that are blank in the case. "
-        "take_back = \"all\" or [{sheet, row, column}, {sheet, row}, {sheet, series}, {sheet}, {setting, field}]: from then on these follow the project again. "
+        "take_back = \"all\" or a list of addresses (a sheet, a row, a cell, a series, a setting) or of [{sheet, row, column}, {sheet, row}, {sheet, series}, {sheet}, {setting, field}]: from then on these follow the project again. "
         "keep = true fixes every value of the module as it is in the project now, false releases them. under hangs the case under more boxes ([\"all\"] = under all). new_name renames it."
     ),
 )
 async def change_flow_case(
-    case: str,
+    case: str | None = None,
+    values: dict[str, Any] | None = None,
     changes: list[dict[str, Any]] | None = None,
     settings: dict[str, Any] | None = None,
     reset: list[str] | None = None,
-    take_back: list[dict[str, Any]] | str | None = None,
+    take_back: list[dict[str, Any] | str] | str | None = None,
     keep: bool | None = None,
     under: list[str] | None = None,
     new_name: str | None = None,
     group_id: str | None = None,
 ) -> Any:
     return _said(await get_client().change_flow_case({
-        "groupId": group_id, "caseId": case, "name": new_name, "under": _under(under), "changes": changes, "settings": settings, "reset": reset, "takeBack": take_back, "keep": keep,
+        "groupId": group_id, "caseId": case or "", "name": new_name, "under": _under(under), "changes": changes, "values": values, "settings": settings, "reset": reset, "takeBack": take_back, "keep": keep,
     }))
 
 
@@ -247,7 +252,7 @@ async def change_flow_case(
     annotations=_RO,
     description=(
         "Read the inputs of a module as rows, with the project and each case of the Flow beside each other (experimental). Only what differs; all=true adds the rest of what the module has. "
-        "tables: for each sheet its rows with there (who has the row), and cells {column, project, cases: {case id: value}, stored (cases that hold a value of their own there), differs}. series: only their spread. settings: the run settings. "
+        "tables: for each sheet its rows with there (who has the row), and cells {column, project, cases: {case id: value}, stored (cases that hold a value of their own there), differs}. series: only their spread. settings: the run settings. values: the address of everything a case holds ('sheet / row / column @ case'), as change_flow_case takes them. "
         "cases[].problems = a row the project has renamed or removed, or another time axis: the run of that case is refused until it is taken back or entered again. cases[].notes = what does not stop it. "
         "The results are compared after run_flow with the tools that compare runs (compare_runs, for procurement compare_procurement_cases)."
     ),

@@ -1,12 +1,13 @@
-/** Modules and cases on the Flow screen: what the buttons and the drop do, and the windows they open. The Flow itself is held and saved by `FlowView`. */
+/** Modules and cases on the Flow screen: what the buttons do, and the windows they open. The Flow itself is held and saved by `FlowView`. */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import type { FunctionMenu } from 'app/shell/tabs/types';
 import { addCase, addModule, applyCase, changeCase, fetchFlowModules, type ChangedFlow, type Under } from '../api/flowApi';
 import { boxesAbove, caseOf, moduleBox, mustChoose, placesOf, runsOfCases, savedFromWindow, withoutBranches } from '../logic/cases';
-import type { FlowDefinition, FlowGroup, FlowModule, FlowNode, FlowPlan } from '../logic/types';
+import type { FlowDefinition, FlowGroup, FlowModule, FlowNode, FlowPlan, SolveChoice } from '../logic/types';
 import { CaseWindow } from './CaseWindow';
-import { CaseResults, MODULE_DRAG, UnderDialog } from './FlowDialogs';
+import { groupForModule, parentsAt, type Spot } from '../logic/adding';
+import { CaseResults, UnderDialog } from './FlowDialogs';
 
 interface Options {
   flow: FlowDefinition;
@@ -20,11 +21,14 @@ interface Options {
   show: (groupId: string) => void;
 }
 
-type Asked = { what: string; groupId?: string; work: (under: Under) => void };
+/** `boxes`: those that it can hang under; else those of the module `groupId`. */
+type Asked = { what: string; groupId?: string; boxes?: FlowNode[]; work: (under: Under) => void };
 type Window = { flow: FlowDefinition; groupId: string; caseId: string; view: 'inputs' | 'compare' };
 
 export function useFlowCases({ flow, plan, menus, sections, commit, say, show }: Options) {
   const [modules, setModules] = useState<FlowModule[]>([]);
+  const [solveChoices, setSolveChoices] = useState<SolveChoice[]>([]);
+  const [solves, setSolves] = useState(''); // what the solve box below a new module solves; blank = as its pages do, else the grid
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [open, setOpen] = useState<Window | null>(null);
@@ -34,7 +38,7 @@ export function useFlowCases({ flow, plan, menus, sections, commit, say, show }:
 
   useEffect(() => {
     let live = true;
-    fetchFlowModules().then((found) => { if (live) setModules(found); }).catch((e) => { if (live) say(`The modules could not be read: ${e instanceof Error ? e.message : String(e)}`); });
+    fetchFlowModules().then((found) => { if (live) { setModules(found.modules ?? []); setSolveChoices(found.solveChoices ?? []); } }).catch((e) => { if (live) say(`The modules could not be read: ${e instanceof Error ? e.message : String(e)}`); });
     return () => { live = false; };
   }, [say]);
 
@@ -52,14 +56,20 @@ export function useFlowCases({ flow, plan, menus, sections, commit, say, show }:
     say(done(answer));
   }), [commit, job, say, show]);
 
-  const menuOf = (group?: FlowGroup) => menus.find((m) => m.flow?.module === group?.module);
+  const menuOf = (group?: FlowGroup) => menus.find((m) => m.id === group?.module);
   const labelOf = (id: string) => modules.find((m) => m.id === id)?.label ?? id;
 
-  const placeModule = (id: string, under?: Under) => change((f) => addModule(f, id, under), () => `${labelOf(id)} was added with a case that follows the project. Open the case to change it.`);
-  const hangModule = (id: string) => {
-    if (mustChoose(flow)) setAsked({ what: labelOf(id), work: (under) => void placeModule(id, under) });
-    else void placeModule(id);
+  const solveLabel = (id: string) => solveChoices.find((c) => c.id === id)?.label ?? id;
+  const placeModule = (id: string, spot: Spot, under?: Under) => change((f) => {
+    const place = groupForModule(f, spot);
+    return addModule(place.flow, id, { under, solves: solves || undefined, into: place.into });
+  }, () => `${labelOf(id)} was added with a case that follows the project. Open the case to change it. The box below it solves: ${solveLabel(solves || (modules.find((m) => m.id === id)?.solves ?? ''))}.`);
+  /** Say under which of these boxes it hangs, where there are several. */
+  const askUnder = (what: string, boxes: FlowNode[], work: (under: string[]) => void) => {
+    const ids = boxes.map((n) => n.id);
+    if (boxes.length > 1) setAsked({ what, boxes, work: (under) => work(under === 'all' || !under ? ids : under) }); else work(ids);
   };
+  const hangModule = (id: string, spot: Spot) => askUnder(labelOf(id), parentsAt(flow, spot, 'module'), (under) => void placeModule(id, spot, under.length > 0 ? under : undefined));
   const newCase = (groupId: string) => {
     const work = (under?: Under) => void change((f) => addCase(f, groupId, { under }), () => 'A case was added. It follows the project until you change it.');
     if (mustChoose(flow, groupId)) setAsked({ what: 'the new case', groupId, work }); else work();
@@ -100,31 +110,20 @@ export function useFlowCases({ flow, plan, menus, sections, commit, say, show }:
     <>
       {asked && (
         <UnderDialog
-          what={asked.what} boxes={boxesAbove(flow, asked.groupId)} groupName={(n) => flow.groups.find((g) => g.id === n.groupId)?.name ?? ''}
+          what={asked.what} boxes={asked.boxes ?? boxesAbove(flow, asked.groupId!)} groupName={(n) => flow.groups.find((g) => g.id === n.groupId)?.name ?? ''}
           onChoose={(under) => { setAsked(null); asked.work(under); }} onClose={() => setAsked(null)}
         />
       )}
       {open && sections && (
         <CaseWindow
-          key={`${open.groupId}/${open.caseId}/${open.view}`} {...open} menu={menuOf(moduleBox(open.flow, open.groupId))} sections={sections}
+          key={`${open.groupId}/${open.caseId}/${open.view}`} {...open} menu={menuOf(moduleBox(open.flow, open.groupId))}
           onSave={(draft) => { commit(savedFromWindow(now.current, open.flow, draft, open.groupId)); say('The cases were saved in the Flow. The project is as it was.'); }}
           onClose={() => setOpen(null)}
         />
       )}
-      {box && <CaseResults name={box.name} runs={runsOfCases(flow, box.id, plan)} Results={menuOf(box)?.flow?.Results} onClose={() => setResults(null)} />}
+      {box && <CaseResults name={box.name} runs={runsOfCases(flow, box.id, plan)} Results={menuOf(box)?.ComparedRuns} onClose={() => setResults(null)} />}
     </>
   );
 
-  /** For a place that a module can be dropped on. Without `under` it goes where there is only one box for it, or the user is asked. */
-  const dropOn = (under?: string[]) => ({
-    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(MODULE_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } },
-    onDrop: (e: React.DragEvent) => {
-      const id = e.dataTransfer.getData(MODULE_DRAG);
-      if (!id) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (under) void placeModule(id, under); else hangModule(id);
-    },
-  });
-  return { modules, busy, windows, dropOn, hangModule, newCase, copyCase, hangUnder, keep, apply, remove, openCase, openResults: setResults };
+  return { modules, solveChoices, solves, setSolves, busy, windows, askUnder, hangModule, newCase, copyCase, hangUnder, keep, apply, remove, openCase, openResults: setResults };
 }

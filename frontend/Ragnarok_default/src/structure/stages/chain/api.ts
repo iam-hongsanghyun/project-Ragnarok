@@ -5,8 +5,8 @@
  * The settings are a project setting: the tab keeps the stated ones in `localStorage` under `CHAIN_SETTINGS_KEY`, which
  * travels with the project (`_app_state`). The backend describes each setting and checks it again at submit.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { PasaReserve, PlacedMaintenance, SheetRow } from 'app/outages/api';
 
 /** The app-state key the settings live under (mirrors `backend/structure/stages/chain/settings.STATE_KEY`). */
@@ -490,11 +490,11 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T>(path: string, body: object) => call<T>(path, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
+  body: JSON.stringify({ sessionId: PLACE_SESSION, ...body }),
 });
 
 export function getChainPaths(only?: { kind: PathKind; name: string }): Promise<ChainPathsInfo> {
-  const params = new URLSearchParams({ session_id: DEFAULT_SESSION_ID, ...(only ? { ...only, rows: 'true' } : {}) });
+  const params = new URLSearchParams({ session_id: PLACE_SESSION, ...(only ? { ...only, rows: 'true' } : {}) });
   return call<ChainPathsInfo>(`/api/chain/paths?${params}`);
 }
 
@@ -520,7 +520,7 @@ export const runChain = (body: RunBody, definition: ChainDefinition, settings: C
 );
 
 /** What a chain can be made of, and the templates. */
-export const getChainTables = () => call<ChainTables>(`/api/chain?${new URLSearchParams({ session_id: DEFAULT_SESSION_ID, settings: 'true' })}`);
+export const getChainTables = () => call<ChainTables>(`/api/chain?${new URLSearchParams({ session_id: PLACE_SESSION, settings: 'true' })}`);
 
 /** What is wrong with a chain, and the template it equals. Nothing is stored. */
 export const checkChain = (definition: ChainDefinition) => post<ChainSeen>('/api/chain/definition', { definition, apply: false });
@@ -532,7 +532,7 @@ export const getChainRuns = () => call<{ runs: ChainRunRow[] }>('/api/chain/runs
 
 /** MT against ST of the chain `run` belongs to. */
 export const compareChainRun = (run: string) => call<ChainComparison>(
-  `/api/chain/runs/compare?${new URLSearchParams({ session_id: DEFAULT_SESSION_ID, run })}`,
+  `/api/chain/runs/compare?${new URLSearchParams({ session_id: PLACE_SESSION, run })}`,
 );
 
 /** Queue ST again on the plans of the same MT run. `settings` go over the run's own; MT settings are refused. */
@@ -566,7 +566,7 @@ export interface InflowScenarios {
   series: string;
 }
 
-export const getInflowScenarios = () => call<InflowScenarios>(`/api/chain/inflow-scenarios?${new URLSearchParams({ session_id: DEFAULT_SESSION_ID })}`);
+export const getInflowScenarios = () => call<InflowScenarios>(`/api/chain/inflow-scenarios?${new URLSearchParams({ session_id: PLACE_SESSION })}`);
 
 /** Replace the scenarios, give one columns with the inflow of the model, or remove the columns of some. */
 export const setInflowScenarios = (body: { rows?: SheetRow[]; startSeries?: string; removeSeries?: string[] }) => post<InflowScenarios>('/api/chain/inflow-scenarios', body);
@@ -663,7 +663,7 @@ export const getWaterPoints = (run: string, storage: string) => call<WaterPoints
 
 /** The plans of one MT run, or of the newest. */
 export function getMadePlan(run?: string): Promise<MadePlan> {
-  return call<MadePlan>(`/api/chain/plan?${new URLSearchParams({ session_id: DEFAULT_SESSION_ID, ...(run ? { run } : {}) })}`);
+  return call<MadePlan>(`/api/chain/plan?${new URLSearchParams({ session_id: PLACE_SESSION, ...(run ? { run } : {}) })}`);
 }
 
 /** Write the plans of an MT run into the project: all of them, or those in `names`. */

@@ -3,6 +3,7 @@
  * (`network`, `generation`, `renewables`, `storage`) shows this card with its own key; the backend says which assets are its own.
  */
 import React from 'react';
+import { usePlaceDraft } from 'app/place/place';
 import { RowsEditor } from './Maintenance';
 import { getOutages, setOutages, setPartSchedule, type Cell, type OutageAsset, type OutagePart, type PartKey } from './api';
 import './outages.css';
@@ -74,6 +75,7 @@ export function PartOutages({ part, title, onSessionSync, onSessionReload }: Par
   const save = () => write(() => setOutages(part, changed.map((a) => ({
     component: a.component, name: a.name, ...Object.fromEntries(Object.entries(draft[id(a)]).map(([k, v]) => [k, v === '' ? null : v])),
   }))));
+  usePlaceDraft(changed.length > 0, save);
 
   return (
     <section className="chain-section" data-part={part}>
@@ -113,7 +115,7 @@ export function PartOutages({ part, title, onSessionSync, onSessionReload }: Par
         </div>
       )}
       {dated.length > 0 && (
-        <RowsEditor title="Dates" rows={schedule} busy={busy} blank={{ component: dated[0] }} onSave={(rows) => void write(() => setPartSchedule(part, rows))}
+        <RowsEditor title="Dates" rows={schedule} busy={busy} blank={{ component: dated[0] }} onSave={(rows) => write(() => setPartSchedule(part, rows))}
           columns={[
             { key: 'component', label: 'Component', choices: dated }, { key: 'name', label: 'Unit' },
             { key: 'start', label: 'First day', hint: 'YYYY-MM-DD' }, { key: 'end', label: 'Last day', hint: 'YYYY-MM-DD, this day included' },

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { IN_CASE } from 'app/place/session';
 import { snapshotMaxFromWorkbook } from 'app/utils/helpers';
 import { DEFAULT_SESSION_ID, getSessionFullModel, getSessionMeta, seriesSheetCounts } from './api/session';
 import { ADOPTION_SETTLE_MS, sessionHasModel } from './api/sessionAdoption';
@@ -25,6 +26,8 @@ export function useSessionRestore({
   // so a plain reload remembers everything (model + carbon library + scenarios
   // + run controls). Only the Clear button wipes it.
   const sessionRestoredRef = useRef(false);
+  // In a case the controls are saved once before anything is edited, so that what the app fills in by itself is no edit of the case.
+  const [caseRestored, setCaseRestored] = useState(false);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -86,6 +89,7 @@ export function useSessionRestore({
       } finally {
         if (!cancelled) {
           sessionRestoredRef.current = true;
+          if (IN_CASE) setCaseRestored(true);
           setSessionBootChecked(true);
         }
       }
@@ -113,5 +117,5 @@ export function useSessionRestore({
     }, 400);
     return () => window.clearTimeout(id);
     // captureControls is a new function whenever a live control changed, so any of them re-persists.
-  }, [filename, projectNameRef, captureControls]);
+  }, [filename, projectNameRef, captureControls, caseRestored]);
 }

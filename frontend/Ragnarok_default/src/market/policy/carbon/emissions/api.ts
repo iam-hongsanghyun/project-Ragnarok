@@ -6,8 +6,8 @@
  *
  * Both work on the SESSION workbook; the caller pushes the browser's working model first and reloads it after a write.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
 export type RuleRow = Record<string, string | number | null>;
 
@@ -34,7 +34,7 @@ export interface PollutantPreview {
 async function post<T>(path: string, body: object): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
+    body: JSON.stringify({ sessionId: PLACE_SESSION, ...body }),
   });
   if (!resp.ok) {
     let detail = resp.statusText;

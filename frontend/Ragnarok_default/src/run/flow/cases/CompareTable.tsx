@@ -1,6 +1,5 @@
 /** *Compare*: the inputs of a module as rows, the project and its cases as columns. A cell of a case is edited in place. */
 import React from 'react';
-import type { FlowPages } from 'app/shell/tabs/types';
 import { compareCases, type CaseChange, type CaseRef, type CellValue, type CompareAnswer, type Spread } from '../api/flowApi';
 import { cellOf } from '../logic/cases';
 import type { FlowDefinition } from '../logic/types';
@@ -31,15 +30,14 @@ function EditCell({ label, value, disabled, onChange }: { label: string; value: 
 export interface CompareTableProps {
   flow: FlowDefinition;
   groupId: string;
-  pages?: FlowPages;
   busy: boolean;
   onChange: (caseId: string, change: { changes?: CaseChange[]; settings?: Record<string, unknown>; reset?: string[]; takeBack?: CaseRef[] }) => void;
   onAdd: (copyOf?: string) => void;
-  onOpen: (caseId: string) => void;
-  onOpenSeries: (caseId: string, place: { item: string; tab?: string }) => void;
+  /** Open *Inputs* of a case; absent where the function has no page on this screen. */
+  onOpen?: (caseId: string) => void;
 }
 
-export function CompareTable({ flow, groupId, pages, busy, onChange, onAdd, onOpen, onOpenSeries }: CompareTableProps) {
+export function CompareTable({ flow, groupId, busy, onChange, onAdd, onOpen }: CompareTableProps) {
   const [all, setAll] = React.useState(false);
   const [found, setFound] = React.useState<CompareAnswer | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -53,7 +51,6 @@ export function CompareTable({ flow, groupId, pages, busy, onChange, onAdd, onOp
   const back = (caseId: string, label: string, ref: CaseRef) => (
     <button type="button" className="case-mark__back" aria-label={`Take back ${label}`} title="Take the value of the project again" disabled={busy} onClick={() => onChange(caseId, { takeBack: [ref] })}>Take back</button>
   );
-  const sheetName = (sheet: string) => pages?.sheets?.[sheet] ?? sheet;
   // rows that differ stand first
   const first = <T extends { rank: number }>(rows: T[]) => [...rows].sort((a, b) => a.rank - b.rank);
   const tables = first(found.tables.map((t) => ({
@@ -88,7 +85,7 @@ export function CompareTable({ flow, groupId, pages, busy, onChange, onAdd, onOp
                 <th key={c.id}>
                   {c.name}{c.keptAt && <span className="sg-setting-hint"> keeps the values of {c.keptAt.slice(0, 10)}</span>}
                   <span className="forge-actions">
-                    <button type="button" className="tb-btn tb-btn--muted" aria-label={`Open ${c.name} in Inputs`} disabled={busy} onClick={() => onOpen(c.id)}>Inputs</button>
+                    {onOpen && <button type="button" className="tb-btn tb-btn--muted" aria-label={`Open ${c.name} in Inputs`} disabled={busy} onClick={() => onOpen(c.id)}>Inputs</button>}
                     <button type="button" className="tb-btn tb-btn--muted" aria-label={`Copy ${c.name}`} disabled={busy} onClick={() => onAdd(c.id)}>Copy</button>
                   </span>
                 </th>
@@ -99,8 +96,8 @@ export function CompareTable({ flow, groupId, pages, busy, onChange, onAdd, onOp
             {nothing && <tr><td colSpan={2 + cases.length}>No case differs from the project.</td></tr>}
             {tables.map((t) => (
               <React.Fragment key={t.sheet}>
-                <tr className="case-compare__sheet"><td colSpan={2 + cases.length}><strong>{sheetName(t.sheet)}</strong></td></tr>
-                {t.whole && <tr><td>The whole table</td><td />{cases.map((c) => <td key={c.id}>{t.differs.includes(c.id) ? <>Rows of its own {back(c.id, `${sheetName(t.sheet)}, ${c.name}`, { sheet: t.sheet })}</> : 'as the project'}</td>)}</tr>}
+                <tr className="case-compare__sheet"><td colSpan={2 + cases.length}><strong>{t.sheet}</strong></td></tr>
+                {t.whole && <tr><td>The whole table</td><td />{cases.map((c) => <td key={c.id}>{t.differs.includes(c.id) ? <>Rows of its own {back(c.id, `${t.sheet}, ${c.name}`, { sheet: t.sheet })}</> : 'as the project'}</td>)}</tr>}
                 {t.rows.map((r) => (
                   <React.Fragment key={JSON.stringify(r.row)}>
                     <tr data-compare-row={r.label}>
@@ -131,20 +128,17 @@ export function CompareTable({ flow, groupId, pages, busy, onChange, onAdd, onOp
               </React.Fragment>
             ))}
             {found.series.length > 0 && <tr className="case-compare__sheet"><td colSpan={2 + cases.length}><strong>Series (least / mean / most)</strong></td></tr>}
-            {first(found.series.map((s) => ({ ...s, rank: s.differs.length > 0 ? 0 : 1 }))).map((s) => {
-              const place = pages?.series?.[s.sheet];
-              return (
+            {first(found.series.map((s) => ({ ...s, rank: s.differs.length > 0 ? 0 : 1 }))).map((s) => (
                 <tr key={`${s.sheet}/${s.series}`}>
-                  <td>{s.series} <span className="sg-setting-hint">{sheetName(s.sheet)}</span></td><td>{spread(s.project)}</td>
+                  <td>{s.series} <span className="sg-setting-hint">{s.sheet}</span></td><td>{spread(s.project)}</td>
                   {cases.map((c) => (
                     <td key={c.id} className={s.differs.includes(c.id) ? 'case-differs' : undefined}>
-                      {place ? <button type="button" className="case-mark__back" aria-label={`Open ${s.series} of ${c.name}`} title="Open the place where the series is edited" disabled={busy} onClick={() => onOpenSeries(c.id, place)}>{spread(s.cases[c.id])}</button> : spread(s.cases[c.id])}
+                      {spread(s.cases[c.id])}
                       {s.stored[c.id] && back(c.id, `${s.series}, ${c.name}`, { sheet: s.sheet, series: s.series })}
                     </td>
                   ))}
                 </tr>
-              );
-            })}
+            ))}
             {found.settings.length > 0 && <tr className="case-compare__sheet"><td colSpan={2 + cases.length}><strong>Settings</strong></td></tr>}
             {first(found.settings.map((s) => ({ ...s, rank: s.differs.length > 0 ? 0 : 1 }))).map((s) => {
               const name = s.field ? `${s.setting}, ${s.field}` : s.setting;

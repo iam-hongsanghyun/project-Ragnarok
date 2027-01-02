@@ -1,5 +1,5 @@
 /** Finance of candidate projects and policies side by side: `POST /api/market/project-finance/compare`, and the formulas behind it. */
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
 
 export interface FinanceNumbers {
@@ -97,7 +97,7 @@ export function comparePolicies(year: number, actor: string, against: string, po
   return answer('/compare', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, year, actor: actor || null, against, policies }),
+    body: JSON.stringify({ sessionId: PLACE_SESSION, year, actor: actor || null, against, policies }),
   });
 }
 

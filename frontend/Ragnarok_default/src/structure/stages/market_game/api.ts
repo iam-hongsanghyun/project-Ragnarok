@@ -1,6 +1,7 @@
 /** The offers of a day as a game: `/api/market/games` (backend/structure/stages/market_game/routes.py). */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID, SESSION_HEADER } from 'app/session/api/session';
+import { SESSION_HEADER } from 'app/session/api/session';
 import type { MarketSettings, RunStatus } from 'app/market_cards/api';
 
 /** The project setting of the search. Same key as `market_game/settings.py`; a blank one is left to Mago. */
@@ -77,7 +78,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
 
 /** What the screen shows, whole: a blank setting is sent as null, so that it does not fall back to a stored one. */
 const asked = (from: GameSource, settings: GameSettings, runSettings: MarketSettings) => ({
-  sessionId: DEFAULT_SESSION_ID, ...from, settings: Object.fromEntries(KEYS.map((k) => [k, settings[k] ?? null])), runSettings,
+  sessionId: PLACE_SESSION, ...from, settings: Object.fromEntries(KEYS.map((k) => [k, settings[k] ?? null])), runSettings,
 });
 const one = (game: string) => `/${encodeURIComponent(game)}`;
 

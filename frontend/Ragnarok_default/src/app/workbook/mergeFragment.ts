@@ -32,6 +32,7 @@
  */
 import { GridRow, Primitive, WorkbookModel } from 'app/types';
 import { PROVENANCE_SHEET } from 'app/workbook/workbook';
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
 
 export interface ProvenanceRow {
@@ -371,7 +372,7 @@ export async function mergeWorkbookFragmentRemote(
     resp = await fetch(`${API_BASE}/api/session/merge-fragment`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: subset, fragment }),
+      body: JSON.stringify({ sessionId: PLACE_SESSION, model: subset, fragment }),
     });
   } catch {
     return mergeWorkbookFragment(model, fragment);

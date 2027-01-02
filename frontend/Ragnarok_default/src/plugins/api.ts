@@ -11,9 +11,10 @@
  * Plugins are installed by uploading a `.zip` (`installBackendPlugin`) and removed
  * with `uninstallBackendPlugin` — Ragnarok ships none.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
 import type { ModuleConfigSchema } from 'app/types';
-import { DEFAULT_SESSION_ID, SESSION_HEADER, type SessionMeta } from 'app/session/api/session';
+import { SESSION_HEADER, type SessionMeta } from 'app/session/api/session';
 
 export type BackendHook = 'transform' | 'contribute' | 'analyze';
 
@@ -100,7 +101,7 @@ export async function runBackendHook(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       config,
-      sessionId: opts.sessionId ?? DEFAULT_SESSION_ID,
+      sessionId: opts.sessionId ?? PLACE_SESSION,
       filename: opts.filename ?? '',
       scenarioName: opts.scenarioName ?? '',
     }),
@@ -120,7 +121,7 @@ export async function getPluginOptions(
   id: string,
   name: string,
   config: Record<string, unknown>,
-  sessionId: string = DEFAULT_SESSION_ID,
+  sessionId: string = PLACE_SESSION,
 ): Promise<Array<Record<string, unknown>>> {
   try {
     const resp = await fetch(`${API_BASE}/api/plugins/${encodeURIComponent(id)}/options`, {

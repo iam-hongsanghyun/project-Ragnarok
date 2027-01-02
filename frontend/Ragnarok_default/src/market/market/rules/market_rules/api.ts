@@ -1,6 +1,6 @@
 /** Choosing the rules of the market: `/api/market/rules` (backend/market/market/rules/market_routes.py). Nothing is written there. */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import { answer } from 'app/market_cards/api';
 
 /** A name `RAGNAROK_SimMarket` may hold (backend/app/exchange/market_names.json). */
@@ -28,4 +28,4 @@ export interface MarketName {
 }
 export interface MarketNames { groups: { group: string; title: string }[]; names: MarketName[] }
 
-export const getMarketNames = () => fetch(`${API_BASE}/api/market/rules?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`).then((r) => answer<MarketNames>(r));
+export const getMarketNames = () => fetch(`${API_BASE}/api/market/rules?session_id=${encodeURIComponent(PLACE_SESSION)}`).then((r) => answer<MarketNames>(r));

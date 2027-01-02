@@ -60,7 +60,7 @@ def _notes(ctx: mh.RunContext) -> None:
 mh.register("submit", "control-panel-switches", _apply, module=MODULE, order=50)
 mh.register("build_step", "control-panel-notes", _notes, module=MODULE, order=90)
 mh.register("inputs", "control-panel", lambda: [
-    Inputs("ControlPanel", settings=("controlSwitches",)),
+    Inputs("ControlPanel", settings=("controlSwitches",), kept_at={OPTION_KEY: STATE_KEY}),
 ], module=MODULE)
 
 

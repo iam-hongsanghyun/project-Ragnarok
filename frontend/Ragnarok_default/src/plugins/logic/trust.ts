@@ -9,6 +9,7 @@
  * because a project must not be able to allow its own code. It holds the SHA-256 of the package, so changed
  * code asks again.
  */
+import { placeStorage } from 'app/place/session';
 import { INSTALLED_KEY, TRUST_KEY } from 'app/project_settings/logic/pluginKeys';
 import type { InstalledPlugin } from './types';
 
@@ -73,7 +74,7 @@ export function pluginHash(plugin: InstalledPlugin): string {
 
 function read<T>(key: string): T | null {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = placeStorage().getItem(key);
     return raw === null ? null : (JSON.parse(raw) as T);
   } catch {
     return null;
@@ -92,7 +93,7 @@ export function isTrusted(plugin: InstalledPlugin): boolean {
 /** Record the person's decision to run this package. Returns false when the browser could not store it. */
 export function trustPlugin(plugin: InstalledPlugin): boolean {
   try {
-    window.localStorage.setItem(TRUST_KEY, JSON.stringify({ ...trusted(), [plugin.id]: pluginHash(plugin) }));
+    placeStorage().setItem(TRUST_KEY, JSON.stringify({ ...trusted(), [plugin.id]: pluginHash(plugin) }));
     return true;
   } catch {
     return false;
@@ -104,10 +105,10 @@ export function trustPlugin(plugin: InstalledPlugin): boolean {
  * packages travelled with a project were all installed by the person in this browser, so they stay allowed.
  */
 export function trustPluginsInstalledHere(): void {
-  if (window.localStorage.getItem(TRUST_KEY) !== null) return;
+  if (placeStorage().getItem(TRUST_KEY) !== null) return;
   const here = read<InstalledPlugin[]>(INSTALLED_KEY);
   const allowed = Object.fromEntries((Array.isArray(here) ? here : []).filter((p) => p?.id).map((p) => [p.id, pluginHash(p)]));
   try {
-    window.localStorage.setItem(TRUST_KEY, JSON.stringify(allowed));
+    placeStorage().setItem(TRUST_KEY, JSON.stringify(allowed));
   } catch { /* full: they ask once */ }
 }

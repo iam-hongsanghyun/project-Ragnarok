@@ -1,3 +1,4 @@
+import { refuseInCase } from 'app/place/frame';
 import { reloadPage } from 'app/project_settings/logic/reload';
 import { createEmptyWorkbook } from 'app/workbook/workbook';
 import { useDialog } from 'app/components/Dialog';
@@ -40,6 +41,7 @@ export function useClearModel({
     await clearModel();
   };
   const handleClearCache = async () => {
+    refuseInCase('it empties the project; do it there');
     if (!(await confirmDialog(
       'This removes:\n'
       + '  • the loaded model + every unsaved edit + every result\n'

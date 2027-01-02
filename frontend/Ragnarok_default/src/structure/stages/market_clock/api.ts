@@ -1,6 +1,7 @@
 /** Calls of the market simulation: stored settings, input check, and starting, stopping and deleting a run (backend/structure/stages/market_clock/routes.py). */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID, SESSION_HEADER } from 'app/session/api/session';
+import { SESSION_HEADER } from 'app/session/api/session';
 import {
   answer, getMarket, runPath, STAGES, type MarketRun, type MarketRunDetail, type MarketSettings, type Stage,
 } from 'app/market_cards/api';
@@ -33,11 +34,11 @@ const whole = (settings: MarketSettings) => ({
 
 /** By stage, the settings of the chain it reads when it is optimised. */
 export type ChainSettingsUsed = Partial<Record<Stage, ChainSetting[]>>;
-export const getStored = () => getMarket<{ connected: Connected; chainSettings?: ChainSettingsUsed }>('/settings', { session_id: DEFAULT_SESSION_ID });
-export const checkInputs = (settings: MarketSettings) => post<InputCheck>('/check', { sessionId: DEFAULT_SESSION_ID, settings: whole(settings) });
-export const startRun = (title: string, settings: MarketSettings) => post<MarketRun>('/runs', { sessionId: DEFAULT_SESSION_ID, title, settings: whole(settings) });
+export const getStored = () => getMarket<{ connected: Connected; chainSettings?: ChainSettingsUsed }>('/settings', { session_id: PLACE_SESSION });
+export const checkInputs = (settings: MarketSettings) => post<InputCheck>('/check', { sessionId: PLACE_SESSION, settings: whole(settings) });
+export const startRun = (title: string, settings: MarketSettings) => post<MarketRun>('/runs', { sessionId: PLACE_SESSION, title, settings: whole(settings) });
 /** Start with the settings that the project has stored, as the run box does. */
-export const startStoredRun = () => post<MarketRun>('/runs', { sessionId: DEFAULT_SESSION_ID, title: '', settings: {} });
+export const startStoredRun = () => post<MarketRun>('/runs', { sessionId: PLACE_SESSION, title: '', settings: {} });
 export const listRuns = () => getMarket<{ runs: MarketRun[] }>('/runs').then((r) => r.runs);
 export const getRun = (run: string) => getMarket<MarketRunDetail>(runPath(run));
 export const stopRun = (run: string) => post<MarketRun>(`${runPath(run)}/stop`);

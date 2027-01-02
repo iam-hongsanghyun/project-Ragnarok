@@ -4,6 +4,7 @@
  * (`RAGNAROK_MaintenanceRules`) are edited here and checked by the backend.
  */
 import React from 'react';
+import { usePlaceDraft } from 'app/place/place';
 import {
   getMaintenance, planMaintenance,
   type MaintenanceInfo, type MaintenancePlan, type MaintenanceUnit, type SheetRow,
@@ -22,11 +23,12 @@ export function RowsEditor({ title, columns, rows, blank, busy, onSave }: {
   rows: SheetRow[];
   blank: SheetRow;
   busy: boolean;
-  onSave: (rows: SheetRow[]) => void;
+  onSave: (rows: SheetRow[]) => unknown;
 }) {
   const [draft, setDraft] = React.useState<SheetRow[]>(rows);
   React.useEffect(() => setDraft(rows), [rows]);
   const changed = draft !== rows;
+  usePlaceDraft(changed, async () => onSave(draft));
   const set = (at: number, key: string, value: string) => setDraft(draft.map((r, i) => (i === at ? { ...r, [key]: value === '' ? null : value } : r)));
   return (
     <>
@@ -160,7 +162,7 @@ export function Maintenance({ version, settings, values, busy, sync, onApply, on
       )}
       {info && (
         <>
-          <RowsEditor title="Schedule" rows={info.schedule} busy={off} onSave={(schedule) => void onSave({ schedule })}
+          <RowsEditor title="Schedule" rows={info.schedule} busy={off} onSave={(schedule) => onSave({ schedule })}
             blank={{ component: info.components[0] }}
             columns={[
               { key: 'component', label: 'Component', choices: info.components }, { key: 'name', label: 'Unit' },
@@ -169,7 +171,7 @@ export function Maintenance({ version, settings, values, busy, sync, onApply, on
               { key: 'source', label: 'Source', hint: 'placed, series and none are made anew by the next placement. Blank or any other text = your own row, kept.' },
             ]} />
           {info.schedule.length > 0 && <p className="chain-note">Clear the source of a row to keep it when maintenance is placed again.</p>}
-          <RowsEditor title="Limits" rows={info.rules} busy={off} onSave={(rules) => void onSave({ rules })} blank={{ rule: info.ruleKinds[0] }}
+          <RowsEditor title="Limits" rows={info.rules} busy={off} onSave={(rules) => onSave({ rules })} blank={{ rule: info.ruleKinds[0] }}
             columns={[
               { key: 'rule', label: 'Limit', choices: info.ruleKinds }, { key: 'column', label: 'Column', hint: 'Which units: a column such as carrier or bus. Blank = all units' },
               { key: 'values', label: 'Values', hint: 'Values of that column, comma separated' }, { key: 'per', label: 'Per', hint: 'One limit for each value of this column' },

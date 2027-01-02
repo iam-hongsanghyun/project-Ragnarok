@@ -6,13 +6,13 @@
  *
  * It reads the SESSION workbook; the caller pushes the browser's working model first and reloads it after an apply.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { DemandResponseConfig } from 'app/types';
 
 const post = <T,>(path: string, body: Record<string, unknown>): Promise<T> => request<T>(path, {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
+  body: JSON.stringify({ sessionId: PLACE_SESSION, ...body }),
 });
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -102,7 +102,7 @@ export interface FlexDemandPreview {
 }
 
 export const listFlexDemand = () =>
-  request<FlexDemandList>(`/api/flex-demand?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`);
+  request<FlexDemandList>(`/api/flex-demand?session_id=${encodeURIComponent(PLACE_SESSION)}`);
 
 /** `pMinSeries` / `pMaxSeries`: MW by hour, one per snapshot in order; `[]` removes them, `null` keeps what is stored. */
 export const setFlexDemand = (resource: FlexResourceRow, pMinSeries: number[] | null, pMaxSeries: number[] | null) =>

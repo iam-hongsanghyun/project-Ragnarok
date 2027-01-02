@@ -29,20 +29,6 @@ export interface SectionItem extends ItemBase {
 export type MenuItem = ViewItem | SectionItem;
 export const isView = (item: MenuItem): item is ViewItem => 'tab' in item;
 
-/** What the window of a case shows of a module (`run/flow/cases`). Its pages read and write through `usePlace` (`app/place/place.ts`). */
-export interface FlowPages {
-  /** The module in the list of the server (hook kind `flow_module`). */
-  module: string;
-  /** The pages of the function that edit inputs, in their order; the others are not shown in a case. */
-  items: readonly string[];
-  /** Names of its sheets for *Compare*; another sheet is called as it is. */
-  sheets?: Readonly<Record<string, string>>;
-  /** Where the series of a sheet are edited: the page, and its sub-tab as `<SectionTabs id>.<tab id>`. */
-  series?: Readonly<Record<string, { item: string; tab?: string }>>;
-  /** Stored runs beside each other. */
-  Results?: React.ComponentType<{ runs: string[] }>;
-}
-
 export interface FunctionMenu {
   id: FunctionId;
   /** Its folder below `src`, which is its place in the menu: `<group>/<part>/<function>`, or `<group>/<function>` without a part between. */
@@ -63,6 +49,6 @@ export interface FunctionMenu {
   action?: string;
   /** Where the open item is kept in the project; `ui:menu:<id>` when not stated. */
   storageKey?: string;
-  /** Only of a module that a Flow can hold cases of. */
-  flow?: FlowPages;
+  /** Stored runs beside each other, in the view of this function; a Flow shows the runs of its cases with it. */
+  ComparedRuns?: React.ComponentType<{ runs: string[] }>;
 }

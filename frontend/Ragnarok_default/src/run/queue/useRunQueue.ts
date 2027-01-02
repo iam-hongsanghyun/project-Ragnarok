@@ -1,5 +1,6 @@
+import { PLACE_SESSION } from 'app/place/session';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEFAULT_SESSION_ID, getSessionFullModel } from 'app/session/api/session';
+import { getSessionFullModel } from 'app/session/api/session';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { AppSettings } from 'app/project_settings/logic/types';
@@ -184,7 +185,7 @@ export function useRunQueue({
       // default — the editor's session is the one that must receive the model.
       const resp = await fetch(
         `${API_BASE}/api/queue/${encodeURIComponent(id)}/import`
-        + `?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`,
+        + `?session_id=${encodeURIComponent(PLACE_SESSION)}`,
         { method: 'POST' },
       );
       if (!resp.ok) throw new Error((await resp.text()) || 'Import failed.');

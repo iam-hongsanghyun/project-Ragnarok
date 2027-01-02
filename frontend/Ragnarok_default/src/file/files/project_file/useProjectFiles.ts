@@ -1,5 +1,6 @@
+import { PLACE_SESSION } from 'app/place/session';
 import { ChangeEvent, useCallback, useRef } from 'react';
-import { DEFAULT_SESSION_ID, getSessionFullModel, getSessionMeta, putStaticModel } from 'app/session/api/session';
+import { getSessionFullModel, getSessionMeta, putStaticModel } from 'app/session/api/session';
 import { flushAppState } from 'app/project_settings/logic/appState';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
@@ -61,7 +62,7 @@ export function useProjectFiles({
       try {
         const form = new FormData();
         form.append('file', file);
-        const resp = await fetch(`${API_BASE}/api/project-file?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`, { method: 'POST', body: form });
+        const resp = await fetch(`${API_BASE}/api/project-file?session_id=${encodeURIComponent(PLACE_SESSION)}`, { method: 'POST', body: form });
         if (!resp.ok) throw new Error((await resp.text()) || `Open failed (HTTP ${resp.status})`);
         const savedModel = await getSessionFullModel({ staticOnly: true });
         if (!savedModel) throw new Error('The project could not be read back from the session.');
@@ -158,7 +159,7 @@ export function useProjectFiles({
       // The editor's unsynced static edits go in first, so the file is what the screen shows.
       await putStaticModel(prepareModelForBackend(model));
       await flushAppState();
-      const resp = await fetch(`${API_BASE}/api/project-file?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`);
+      const resp = await fetch(`${API_BASE}/api/project-file?session_id=${encodeURIComponent(PLACE_SESSION)}`);
       if (!resp.ok) throw new Error((await resp.text()) || `Save failed (HTTP ${resp.status})`);
       const blob = await resp.blob();
       const url = URL.createObjectURL(blob);
@@ -200,7 +201,7 @@ export function useProjectFiles({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionId: DEFAULT_SESSION_ID,
+          sessionId: PLACE_SESSION,
           model: analyticsModel,
           result: displayResults ?? {},
           ...buildExportBody(),

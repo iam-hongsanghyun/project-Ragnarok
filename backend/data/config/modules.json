@@ -180,7 +180,7 @@
     {"id": "scenarios", "label": "Scenarios", "experimental": false, "solves": [], "inputs": {"sheets": ["RAGNAROK_Scenarios"]}}
   ]},
   {"id": "run/flow", "folder": "run/flow", "backend": "backend/run/flow", "label": "Flow", "place": ["Run", "Flow"], "hint": "Graphical project process, layered scenario tree, yearly feedback loops, and Import / Export", "experimental": true, "items": [
-    {"id": "Flow", "label": "Flow", "experimental": true, "solves": [{"id": "flow", "group": "what", "label": "Flow"}], "inputs": null}
+    {"id": "Flow", "label": "Flow", "experimental": true, "solves": [{"id": "flow", "group": "what", "label": "Flow"}], "inputs": {"sheets": ["RAGNAROK_Assumptions"]}}
   ]},
   {"id": "results/history", "folder": "results/results/history", "backend": "backend/results/results/history", "label": "History", "place": ["Results", "Results", "History"], "hint": "Stored runs and the edits of the model", "experimental": false, "items": [
     {"id": "History", "label": "History", "experimental": false, "solves": [], "inputs": null}
@@ -237,6 +237,7 @@
   "RAGNAROK_Abatement": {"key": ["equipment", "carrier", "generator", "pollutant"]},
   "RAGNAROK_AnnualBudgets": {"key": ["component", "name", "attribute"]},
   "RAGNAROK_AppState": {"key": ["key"], "record": true},
+  "RAGNAROK_Assumptions": {"key": ["key"]},
   "RAGNAROK_AuctionBlocks": {"key": ["name"]},
   "RAGNAROK_AuctionLimits": {"key": ["from_zone", "to_zone"]},
   "RAGNAROK_AuctionOffers": {"key": ["generator", "from", "to", "price"]},

@@ -1,5 +1,5 @@
 /** Repairs of the session's workbook, each a visible action: fill `discount_rate`, blank placeholder bounds. */
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
+import { PLACE_SESSION } from 'app/place/session';
 import { postJson } from 'app/utils/postJson';
 
 /** Result of the Forge "Fill discount rate" action. */
@@ -36,5 +36,5 @@ export interface CleanPlaceholderBoundsResult {
 export async function cleanPlaceholderBounds(
   opts: { apply?: boolean } = {},
 ): Promise<CleanPlaceholderBoundsResult> {
-  return postJson<CleanPlaceholderBoundsResult>('/api/forge/clean-placeholder-bounds', { sessionId: DEFAULT_SESSION_ID, apply: opts.apply ?? false });
+  return postJson<CleanPlaceholderBoundsResult>('/api/forge/clean-placeholder-bounds', { sessionId: PLACE_SESSION, apply: opts.apply ?? false });
 }

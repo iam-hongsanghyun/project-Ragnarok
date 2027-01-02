@@ -5,13 +5,14 @@
  * `app/session/api/session.ts`, `component/demand/flexible/valueApi.ts`): `API_BASE` prefix, JSON
  * body, and error detail extracted from the FastAPI `{detail}` envelope.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID, SESSION_HEADER } from 'app/session/api/session';
+import { SESSION_HEADER } from 'app/session/api/session';
 import { notifyRunSubmitted } from './logic/runStatus';
 import { Libraries, Portfolio, Run, Scenario } from './logic/types';
 
-/** The same session as the workbook's (`DEFAULT_SESSION_ID`, from `?session=`). */
-export const DEFAULT_PHYSICAL_RISK_SESSION_ID = DEFAULT_SESSION_ID;
+/** The same session as the workbook's (`PLACE_SESSION`, from `?session=`). */
+export const DEFAULT_PHYSICAL_RISK_SESSION_ID = PLACE_SESSION;
 
 async function asJson<T>(resp: Response): Promise<T> {
   if (!resp.ok) {

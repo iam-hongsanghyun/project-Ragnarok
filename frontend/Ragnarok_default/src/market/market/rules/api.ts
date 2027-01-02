@@ -1,6 +1,6 @@
 /** API of the auction rows (offers, blocks, limits between zones, reserve offers). The server checks them; nothing is computed here. */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
 export type AuctionRow = Record<string, string | number | null>;
 export type AuctionList = 'offers' | 'blocks' | 'limits' | 'reserves';
@@ -9,7 +9,7 @@ export type AuctionList = 'offers' | 'blocks' | 'limits' | 'reserves';
 export async function saveAuctionInputs(rows: Record<AuctionList, AuctionRow[]>): Promise<Record<AuctionList, AuctionRow[]>> {
   const resp = await fetch(`${API_BASE}/api/market/auction-inputs/set`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...rows, replace: true }),
+    body: JSON.stringify({ sessionId: PLACE_SESSION, ...rows, replace: true }),
   });
   if (!resp.ok) {
     let detail = resp.statusText;

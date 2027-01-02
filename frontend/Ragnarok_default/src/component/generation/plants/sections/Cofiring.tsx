@@ -6,8 +6,8 @@
  * with each plant; "Explicit" sends this block, which always wins (even when disabled). Shares are typed in percent and
  * sent as fractions; labels, units and help text come from the run-options reference.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import React from 'react';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import { fetchPlants, type PlantSummary } from 'app/composites/api';
 import { DEFAULT_COFIRING } from 'app/run_settings/logic/advancedSolve';
 import type { AdvancedSolveOptions, CofiringLimits, CofiringOptions, CofiringScope, CofiringUnit } from 'app/project_settings/logic/advancedSolve';
@@ -70,7 +70,7 @@ export function CofiringSection({ advancedSolve, onAdvancedSolveChange }: Cofiri
   const adv = advancedSolve ?? {};
   const cfg = adv.cofiringConfig;
   const fields = useOptionFields('options.cofiringConfig');
-  const plantState = useAsync<PlantSummary[]>('plants', () => fetchPlants(DEFAULT_SESSION_ID));
+  const plantState = useAsync<PlantSummary[]>('plants', () => fetchPlants(PLACE_SESSION));
   const plants = (plantState.data ?? []).filter((p) => p.type === COFIRING_PLANT_TYPE);
   const setCfg = (patch: Partial<CofiringOptions>) => onAdvancedSolveChange({ ...adv, cofiringConfig: { ...(cfg ?? DEFAULT_COFIRING), ...patch } });
   const labelOf = (id: string) => plants.find((p) => p.plantId === id)?.label ?? id;

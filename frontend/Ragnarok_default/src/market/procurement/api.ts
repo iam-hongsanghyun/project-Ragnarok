@@ -1,6 +1,6 @@
 /** The tables of a buyer on the server: `/api/procurement/*` (backend/market/procurement/routes.py). */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { Cells, TableId } from './logic/tables';
 
 export interface SeriesSummary { name: string; count: number; min: number | null; max: number | null; mean: number | null }
@@ -54,7 +54,7 @@ const post = async <T>(path: string, sessionId: string, body: object): Promise<T
 }));
 
 /** The stored tables. `check`: also as a run would read them. */
-export const getTables = async (check = false, sessionId = DEFAULT_SESSION_ID) =>
+export const getTables = async (check = false, sessionId = PLACE_SESSION) =>
   answer<ProcurementTables>(await fetch(`${API_BASE}/api/procurement/tables?session_id=${encodeURIComponent(sessionId)}&check=${check}`));
 
 /** Cases side by side. `values` and `change` (from the first case) have one entry for each; null = the case does not have it. */
@@ -86,8 +86,8 @@ export interface PriceLoop {
   end: LoopEnd | null;
   notes: string[];
 }
-export const getLoop = async () => answer<PriceLoop>(await fetch(`${API_BASE}/api/procurement/loop?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`));
-export const setLoop = (rule: { tolerance: number | string | null; maxIterations: number | string | null; damping: number | string | null }) => post<PriceLoop>('loop', DEFAULT_SESSION_ID, rule);
+export const getLoop = async () => answer<PriceLoop>(await fetch(`${API_BASE}/api/procurement/loop?session_id=${encodeURIComponent(PLACE_SESSION)}`));
+export const setLoop = (rule: { tolerance: number | string | null; maxIterations: number | string | null; damping: number | string | null }) => post<PriceLoop>('loop', PLACE_SESSION, rule);
 
 // The pages name the session of their place (`usePlace`): that of the project, or of a case.
 export const makeSite = (site: NewSite, sessionId: string) => post<{ site: string; problems: string[] }>('site', sessionId, site);

@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'app/project_settings/logic/appState';
 import { formatCostBasisMigration } from 'app/project_settings/logic/costBasisMigration';
 import type { AppSettings } from 'app/project_settings/logic/types';
+import { refuseInCase } from 'app/place/frame';
 import { WorkbookModel } from 'app/types';
 import { stripSeriesSheets } from 'app/workbook/sheets';
 import { needsCostBasisMigration, normalizeInputDatesToIso } from 'app/workbook/workbook';
@@ -53,6 +54,8 @@ export function useModelLoad({
     // (or defaults when it carries none) defines them.
     opts?: { pushToSession?: boolean; keepRunModes?: boolean },
   ) => {
+    // A model with a name of its own is another model. A tool that reshapes the present one gives none.
+    if (name !== undefined && opts?.pushToSession !== false) refuseInCase('it puts another model in the place of this one; open it in the project');
     // Every temporal sheet in the incoming model becomes ISO-`T` with `snapshot` leading, no matter which path it came in
     // through (workbook import, project import, plugin preview, ...). Idempotent. First, because a date that can be read two
     // ways throws and must leave the open project as it is; one that is already in the session stays as it is written.

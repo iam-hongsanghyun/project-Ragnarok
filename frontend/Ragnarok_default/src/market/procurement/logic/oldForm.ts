@@ -1,4 +1,5 @@
 /** The form "Hedging mix" and the contract of "Value of flexible demand", which a project saved before has in its settings, as rows of the tables. */
+import { placeStorage } from 'app/place/session';
 import { freeName, type Cells, type TableId } from './tables';
 
 const AT = 'ui:procurement:';
@@ -17,7 +18,7 @@ export interface Offered {
 }
 
 function held(key: string): unknown {
-  try { return JSON.parse(window.localStorage.getItem(key) ?? 'null'); } catch { return null; }
+  try { return JSON.parse(placeStorage().getItem(key) ?? 'null'); } catch { return null; }
 }
 const rowOf = (v: unknown): Row => (v && typeof v === 'object' && !Array.isArray(v) ? v as Row : {});
 const number = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -106,7 +107,7 @@ export function oldForm(taken: Partial<Record<TableId, string[]>> = {}): Offered
 
 /** Take the old forms out of the project. */
 export function forgetOldForm(): void {
-  KEYS.forEach((k) => window.localStorage.removeItem(k));
+  KEYS.forEach((k) => placeStorage().removeItem(k));
   const flexible = rowOf(held(FLEXIBLE));
-  if (FLEXIBLE_TERMS.some((k) => k in flexible)) window.localStorage.setItem(FLEXIBLE, JSON.stringify(Object.fromEntries(Object.entries(flexible).filter(([k]) => !FLEXIBLE_TERMS.includes(k)))));
+  if (FLEXIBLE_TERMS.some((k) => k in flexible)) placeStorage().setItem(FLEXIBLE, JSON.stringify(Object.fromEntries(Object.entries(flexible).filter(([k]) => !FLEXIBLE_TERMS.includes(k)))));
 }

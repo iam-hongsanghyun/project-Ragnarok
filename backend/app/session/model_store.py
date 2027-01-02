@@ -156,11 +156,23 @@ __all__ = [
 
 #: The start of the id of a session that is a working copy of a case of Flow (``backend/run/flow/place.py``). It is no project of the user, so no list shows it.
 PLACE_PREFIX = "flowcase-"
+_MADE_OF = "made_of.txt"
 
 
 def session_root() -> Path:
     """The folder that holds the sessions."""
     return session_store.SESSION_DIR
+
+
+def mark_place(place: str, project: str) -> None:
+    """Note the project that the copy ``place`` was made of."""
+    (session_root() / place / _MADE_OF).write_text(project, encoding="utf-8")
+
+
+def files_session(session_id: str) -> str:
+    """The session whose uploaded files this one uses: a copy behind a case uses those of its project (read only, see ``in_case.REFUSED``), any other its own."""
+    noted = session_root() / session_id / _MADE_OF
+    return noted.read_text(encoding="utf-8") if session_id.startswith(PLACE_PREFIX) and noted.is_file() else session_id
 
 
 def copy_session(session_id: str, to: str) -> dict | None:

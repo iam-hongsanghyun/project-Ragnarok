@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
+from backend.structure.stages.chain import definition as chain_definition
 from backend.structure.stages.chain import paths, water_cuts
 from backend.structure.stages.chain import settings as chain_settings
 
@@ -145,7 +146,8 @@ mh.register("inputs", "chain", lambda: [
     Inputs("Chain",
            sheets={"RAGNAROK_ChainPaths": ("kind", "name", "period", "time"), "RAGNAROK_InflowScenarios": ("name",),
                    "RAGNAROK_WaterCuts": ("time", "group", "cut", "name", "period"), "RAGNAROK_OutageSamples": ("sample", "component", "name", "start")},
-           series=("RAGNAROK_InflowSeries",), records=("RAGNAROK_WaterCuts", "RAGNAROK_OutageSamples"), settings=("chainRun", "chainStage", "chainSettings")),
+           series=("RAGNAROK_InflowSeries",), records=("RAGNAROK_WaterCuts", "RAGNAROK_OutageSamples"), settings=("chainRun", "chainStage", "chainSettings"),
+           kept_at={"chainRun": chain_definition.STATE_KEY, "chainSettings": chain_settings.STATE_KEY}),
 ], module=MODULE)
 
 

@@ -1,5 +1,5 @@
 /** Topology and consistency analysis of the network (`backend/model/check/routes.py`). Acts on the session model, so the caller pushes the working model first (`onSessionSync`). */
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
+import { PLACE_SESSION } from 'app/place/session';
 import { postOr } from 'app/utils/postJson';
 
 export const ANALYSIS_PARTS = ['subnetworks', 'ptdf', 'bodf', 'cycles', 'adjacency', 'incidence'] as const;
@@ -44,13 +44,13 @@ export interface ConsistencyReport {
 }
 
 export function postNetworkAnalysis(
-  include: AnalysisPart[], cycleBasisMethod: CycleBasisMethod, sessionId: string = DEFAULT_SESSION_ID,
+  include: AnalysisPart[], cycleBasisMethod: CycleBasisMethod, sessionId: string = PLACE_SESSION,
 ): Promise<NetworkAnalysis> {
   return postOr('/api/analysis/network', { sessionId, include, cycleBasisMethod }, 'Network analysis failed');
 }
 
 export function postConsistency(
-  strictAll: boolean, checkDtypes: boolean, sessionId: string = DEFAULT_SESSION_ID,
+  strictAll: boolean, checkDtypes: boolean, sessionId: string = PLACE_SESSION,
 ): Promise<ConsistencyReport> {
   return postOr('/api/analysis/consistency', { sessionId, strict: strictAll ? ['all'] : null, checkDtypes }, 'Consistency check failed');
 }

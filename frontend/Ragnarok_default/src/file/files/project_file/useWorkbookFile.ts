@@ -1,5 +1,5 @@
+import { PLACE_SESSION } from 'app/place/session';
 import { ChangeEvent, useCallback, useRef, useState } from 'react';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { AppSettings } from 'app/project_settings/logic/types';
@@ -119,7 +119,7 @@ export function useWorkbookFile({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        sessionId: DEFAULT_SESSION_ID,
+        sessionId: PLACE_SESSION,
         model: prepareModelForBackend(model),
         result: {},
         ...buildExportBody(),

@@ -5,6 +5,7 @@
  * server, which refuses a wrong or contradictory row with its reason and then writes nothing.
  */
 import React, { useMemo, useState } from 'react';
+import { usePlaceDraft } from 'app/place/place';
 import type { WorkbookModel } from 'app/types';
 import { checkFuelContracts, saveFuelContracts, type ContractRow, type FuelContractsState } from 'market/market/fuel/api';
 
@@ -91,6 +92,7 @@ export function FuelContractsSection({ model, onSessionSync, onSessionReload }: 
     await onSessionReload?.();
     setMessage('Saved in the project.');
   });
+  usePlaceDraft(changed, save);
   const check = () => run(async () => {
     const found = await checkFuelContracts();
     if (found.problem) setError(found.problem);

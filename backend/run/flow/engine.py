@@ -14,7 +14,7 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
-from . import boxes, cases
+from . import boxes, cases, modules
 from .checks import CARRY_SETTINGS, OPTIONS, RUN, circle, refuse_column, wrong_values
 from .schema import (
     ASSUMPTION_REF_PATTERN,
@@ -29,6 +29,7 @@ from .year import in_year
 
 model_store = use("session.model_store")
 run_store = use("history.run_store")
+run_choices = use("scenarios.run_choices")
 run_queue = use("queue.queue")
 queue_submit = use("queue.submit")
 RunPayload = use("session.RunPayload")
@@ -490,20 +491,27 @@ def resolve_branch(
     return effective
 
 
+def _state_in_case(state: dict[str, str] | None, resolved: dict[str, Any], model: Callable[[], dict[str, Any]]) -> dict[str, str] | None:
+    """The settings of the project with those of the cases above a box in place."""
+    steps = resolved.get("caseSettings")
+    return boxes.put_settings(state, steps, model(), who=" / ".join(resolved["path"])) if steps else state
+
+
 def _completed(state: dict[str, str] | None, resolved: dict[str, Any], model: Callable[[], dict[str, Any]], **more: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     """What the boxes state, and for the rest the project's own settings with those of the cases above in place. ``model``: the model of the project."""
     scenario, options = resolved["scenario"], {**resolved["options"], **more}
-    if steps := resolved.get("caseSettings"):
-        state = boxes.put_settings(state, steps, model(), who=" / ".join(resolved["path"]))
+    steps = resolved.get("caseSettings")
+    state = _state_in_case(state, resolved, model)
     full, all_options = use("scenarios.run_settings").complete(state, scenario, options)
     if "carbonPrice" in scenario and "carbonPriceSchedule" not in options:
         all_options["carbonPriceSchedule"] = []  # the price of the box, not the schedule of the project
-    if solves := resolved.get("solves"):
-        known = boxes.solve_choices()
-        if solves not in known:
-            raise FlowValidationError(f"{resolved['path'][-1]}: it solves {solves!r}, which no module here offers. Known: {', '.join(known) or 'none'}; without solves the box solves what the project does.")
-        option = known[solves][0]
-        all_options[option] = {**(all_options.get(option) or {}), "enabled": True}
+    solves = resolved.get("solves")
+    if steps:  # what a run reads from the project itself is named for it, as the case has it
+        named = {k for values, reset in steps for k in [*values, *reset]}
+        all_options = {**modules.options_of_kept(state or {}, named, solves or modules.GRID), **all_options}
+    if solves:
+        modules.solve_named(solves, state)
+        all_options = run_choices.into_options(state, options, {**all_options, run_choices.OPTION_KEY: {"solve": solves}})
     return full, all_options
 
 
@@ -580,7 +588,7 @@ def apply_adjustments_to_model(
         if "case" not in adj:
             _apply_adjustment(out, adj)
             continue
-        module = boxes.registered().get(adj["module"])
+        module = modules.registered().get(adj["module"])
         if module is None:
             raise FlowValidationError(f"{adj['case']['name']}: {boxes.gone_module(adj)}")
         done = cases.on(module, out, adj["case"])
@@ -1144,6 +1152,7 @@ def _payload_of(session_id: str, model: dict[str, Any], node: dict[str, Any], re
         FlowValidationError: the run would be refused; the message names the box and says why.
     """
     state = model_store.get_app_state(session_id)
+    in_case = _state_in_case(state, resolved, lambda: model)
     scenario, options = _completed(state, resolved, lambda: model, runLabel=label)
     said: list[str] = []
     patched = apply_adjustments_to_model(model, resolved["adjustments"], resolved["co2Cap"], said)
@@ -1154,7 +1163,7 @@ def _payload_of(session_id: str, model: dict[str, Any], node: dict[str, Any], re
         except ValueError as exc:
             raise FlowValidationError(f"{node['name']}: {exc}.") from exc
     try:
-        payload = queue_submit.resolve_payload_model(RunPayload(sessionId=session_id, model=patched, scenario=scenario, options=options))
+        payload = queue_submit.resolve_payload_model(RunPayload(sessionId=session_id, model=patched, scenario=scenario, options=options), in_case)
         queue_submit.refuse_invalid_model(payload)
     except HTTPException as exc:
         raise FlowValidationError(f"{node['name']}: {exc.detail}") from exc
@@ -1185,6 +1194,9 @@ def execute_flow(
     plan = plan_flow(flow, target_node_ids=target_node_ids, force=force, assumptions=amap, session_id=session_id)
     base_model = model_store.load_full_model(session_id) or {}
     stated = {i: _resolve_params_with_bindings(n, {}, amap, {}) for i, n in _node_map(flow).items() if i in needed}
+    for node in flow["nodes"]:
+        if node["kind"] == "case" and node["id"] in needed:
+            modules.named(boxes.case_of_node(flow, node)[0]["module"], model_store.get_app_state(session_id))
     problems = missing_inputs(flow, needed) + years_without_a_pass(flow, needed)
     unknown = sorted({k for s in plan["steps"] for k, v in (s.get("resolvedAssumptions") or {}).items() if v == {"__missing__": True}})
     if unknown:

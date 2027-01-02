@@ -2,7 +2,7 @@
 import type { FlowCase, FlowDefinition, FlowGroup, FlowNode, FlowPlan } from './types';
 
 /** Boxes that a case can hang under: those that change what is solved. */
-const ABOVE = ['base', 'edit', 'policy', 'case'];
+export const ABOVE: readonly string[] = ['base', 'edit', 'policy', 'case'];
 
 export const moduleBox = (flow: FlowDefinition, groupId: string): FlowGroup | undefined => flow.groups.find((g) => g.id === groupId && Boolean(g.module));
 export const caseOf = (flow: FlowDefinition, node: FlowNode): FlowCase | undefined =>
@@ -19,18 +19,15 @@ function withBelow(flow: FlowDefinition, ids: readonly string[]): Set<string> {
   return out;
 }
 
-/** The boxes that a case of this module, or a new module, can hang under. */
-export function boxesAbove(flow: FlowDefinition, groupId?: string): FlowNode[] {
-  const own = groupId ? withBelow(flow, flow.nodes.filter((n) => n.groupId === groupId).map((n) => n.id)) : new Set<string>();
+/** The boxes that a case of this module can hang under. */
+export function boxesAbove(flow: FlowDefinition, groupId: string): FlowNode[] {
+  const own = withBelow(flow, flow.nodes.filter((n) => n.groupId === groupId).map((n) => n.id));
   return flow.nodes.filter((n) => ABOVE.includes(n.kind) && !own.has(n.id));
 }
 
-/** Whether the user has to say under which box it hangs: there are several in the band it would go under. A new case (`groupId`) goes where the others hang. */
-export function mustChoose(flow: FlowDefinition, groupId?: string): boolean {
-  if (groupId) return new Set(flow.nodes.filter((n) => n.groupId === groupId && n.kind === 'case').map((n) => n.parentId)).size !== 1;
-  const bands = flow.groups.map((g) => flow.nodes.filter((n) => n.groupId === g.id && ABOVE.includes(n.kind)).length).filter((n) => n > 0);
-  return bands.length > 0 && bands[bands.length - 1] > 1;
-}
+/** Whether the user has to say under which box a new case hangs: those of its module hang under several. */
+export const mustChoose = (flow: FlowDefinition, groupId: string): boolean =>
+  new Set(flow.nodes.filter((n) => n.groupId === groupId && n.kind === 'case').map((n) => n.parentId)).size !== 1;
 
 /** The Flow without these boxes and all below them, for that was solved with them. A case that hangs nowhere any more goes, and so does a module without cases. */
 export function withoutBranches(flow: FlowDefinition, ids: readonly string[]): { flow: FlowDefinition; removed: FlowNode[] } {

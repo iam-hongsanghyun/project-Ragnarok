@@ -1,5 +1,6 @@
 /** Contracts, PPAs that may be signed and the RPS: `/api/market/contracts` (backend/market/market/contracts/market_contracts/routes.py). Columns, choices and every edit come from there; nothing is written there. */
-import { DEFAULT_SESSION_ID, type SheetEditOp } from 'app/session/api/session';
+import { PLACE_SESSION } from 'app/place/session';
+import { type SheetEditOp } from 'app/session/api/session';
 import { API_BASE } from 'app/constants';
 import type { Row } from 'app/market_cards/sheetRows';
 
@@ -57,7 +58,7 @@ export interface Plan { sheet: string; ops: SheetEditOp[]; notes: string[] }
 
 export async function ask<T>(path: string, body: Record<string, unknown>): Promise<T> {
   const resp = await fetch(`${API_BASE}/api/market${path}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: PLACE_SESSION, ...body }),
   });
   if (resp.ok) return resp.json() as Promise<T>;
   let detail: unknown = resp.statusText;

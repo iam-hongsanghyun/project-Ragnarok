@@ -7,8 +7,9 @@
  * the result — the master itself is never touched by editing or solving.
  * See backend `tools/master/routes.py` / `tools/master/derive.py`.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID, SessionMeta } from 'app/session/api/session';
+import { SessionMeta } from 'app/session/api/session';
 
 export interface MasterMeta extends SessionMeta {
   /** Distinct calendar years available in the master's snapshots. */
@@ -50,7 +51,7 @@ async function asJson<T>(resp: Response): Promise<T> {
 }
 
 /** Upload a project (.zip/.xlsx) into the master slot; the working model is untouched. */
-export async function importMasterModel(file: File, sessionId = DEFAULT_SESSION_ID): Promise<MasterMeta> {
+export async function importMasterModel(file: File, sessionId = PLACE_SESSION): Promise<MasterMeta> {
   const form = new FormData();
   form.append('file', file);
   const resp = await fetch(
@@ -61,7 +62,7 @@ export async function importMasterModel(file: File, sessionId = DEFAULT_SESSION_
 }
 
 /** Master meta + years, or {} when no master is stored. */
-export async function getMasterMeta(firstMonth = 1, sessionId = DEFAULT_SESSION_ID): Promise<MasterMeta> {
+export async function getMasterMeta(firstMonth = 1, sessionId = PLACE_SESSION): Promise<MasterMeta> {
   const resp = await fetch(
     `${API_BASE}/api/session/master/meta?session_id=${encodeURIComponent(sessionId)}&first_month=${firstMonth}`,
   );
@@ -72,7 +73,7 @@ export async function getMasterMeta(firstMonth = 1, sessionId = DEFAULT_SESSION_
 export async function getMasterDistinct(
   sheet: string,
   column: string,
-  sessionId = DEFAULT_SESSION_ID,
+  sessionId = PLACE_SESSION,
 ): Promise<string[]> {
   const params = new URLSearchParams({ sheet, column, session_id: sessionId });
   const resp = await fetch(`${API_BASE}/api/session/master/distinct?${params}`);
@@ -94,14 +95,14 @@ export async function deriveFromMaster(
       filters: opts.filters ?? [],
       mode: opts.mode,
       firstMonth: opts.firstMonth ?? 1,
-      sessionId: opts.sessionId ?? DEFAULT_SESSION_ID,
+      sessionId: opts.sessionId ?? PLACE_SESSION,
     }),
   });
   return asJson(resp);
 }
 
 /** Remove the stored master model (the working model is untouched). */
-export async function clearMasterModel(sessionId = DEFAULT_SESSION_ID): Promise<boolean> {
+export async function clearMasterModel(sessionId = PLACE_SESSION): Promise<boolean> {
   const resp = await fetch(
     `${API_BASE}/api/session/master/clear?session_id=${encodeURIComponent(sessionId)}`,
     { method: 'POST' },

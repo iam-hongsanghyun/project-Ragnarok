@@ -5,6 +5,7 @@
  * (`/api/siting`), this screen asks and shows. The plan of each potential is a setting of the project (`ui:siting:plan:<id>`).
  * Its second part, Screening, compares sites and regions on their history and hands chosen sites on as a potential.
  */
+import { placeStorage } from 'app/place/session';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LatLngBoundsExpression } from 'leaflet';
 import { undoJournalEntry } from 'app/journal/api';
@@ -54,7 +55,7 @@ export function SitingView(props: Props) {
   const [part, setPart] = usePersistedState<Part>('ui:siting:view', 'potential');
   const buses = useMemo(() => busesOnMap(props.model.buses), [props.model.buses]);
   const openPotential = (id: string) => {
-    window.localStorage.setItem('ui:siting:potential', JSON.stringify(id));
+    placeStorage().setItem('ui:siting:potential', JSON.stringify(id));
     setPart('potential');
   };
   return (
@@ -97,7 +98,7 @@ function Potentials(props: Props) {
   const upload = (files: File[]) => act('upload', async () => { const p = await api.uploadPotential(files); await reload(); setActive(p.id); });
   const drop = (id: string) => act('delete', async () => {
     await api.deletePotential(id);
-    window.localStorage.removeItem(`ui:siting:plan:${id}`);
+    placeStorage().removeItem(`ui:siting:plan:${id}`);
     setActive(null);
     await reload();
   });
@@ -161,7 +162,7 @@ function Pane({ id, head, ...rest }: PaneProps) {
     if (!id) return;
     // The plan of the project in this browser wins over the server's copy; the layer and the coordinates decide which columns there are.
     let kept: Partial<Plan> = {};
-    try { kept = JSON.parse(window.localStorage.getItem(`ui:siting:plan:${id}`) ?? '{}') as Partial<Plan>; } catch { /* read as none */ }
+    try { kept = JSON.parse(placeStorage().getItem(`ui:siting:plan:${id}`) ?? '{}') as Partial<Plan>; } catch { /* read as none */ }
     api.getPotential(id, kept.mapping?.layer ?? '', kept.mapping?.crs ?? '').then(setPotential, (e) => setError(said(e)));
   }, [id]);
   if (id && potential) return <Planner {...rest} head={head} potential={potential} onPotential={setPotential} />;

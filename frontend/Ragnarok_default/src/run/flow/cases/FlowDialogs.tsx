@@ -1,28 +1,8 @@
-/** The list of modules at the left of a Flow, the choice of the box that a case hangs under, and the results of cases beside each other. */
+/** The choice of the box that a new one hangs under, and the results of cases beside each other. */
 import React from 'react';
-import type { FlowPages } from 'app/shell/tabs/types';
+import type { FunctionMenu } from 'app/shell/tabs/types';
 import type { CaseRun } from '../logic/cases';
-import type { FlowModule, FlowNode } from '../logic/types';
-
-/** What a dragged module is called in the clipboard of the drag. */
-export const MODULE_DRAG = 'application/x-ragnarok-module';
-
-export function ModuleList({ modules, busy, onAdd }: { modules: FlowModule[]; busy: boolean; onAdd: (id: string) => void }) {
-  if (modules.length === 0) return null;
-  return (
-    <section className="flow-modules" aria-label="Modules">
-      <span className="flow-pane-title">Modules</span>
-      <p className="sg-setting-hint">Drag one onto the Flow, or press Add. It gets a case that follows the project.</p>
-      {modules.map((m) => (
-        <div key={m.id} className="flow-module" draggable data-flow-module={m.id} onDragStart={(e) => { e.dataTransfer.setData(MODULE_DRAG, m.id); e.dataTransfer.effectAllowed = 'copy'; }}>
-          <span>{m.label}</span>
-          {m.experimental && <span className="experimental-badge">Experimental</span>}
-          <button type="button" className="flow-tiny-btn" aria-label={`Add ${m.label}`} disabled={busy} onClick={() => onAdd(m.id)}>Add</button>
-        </div>
-      ))}
-    </section>
-  );
-}
+import type { FlowNode } from '../logic/types';
 
 function Dialog({ title, wide = false, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: React.ReactNode }) {
   const card = React.useRef<HTMLDivElement>(null);
@@ -60,7 +40,7 @@ export function UnderDialog({ what, boxes, groupName, onChoose, onClose }: {
 }
 
 /** The stored runs of the cases, with the table that the module has for comparing runs. */
-export function CaseResults({ name, runs, Results, onClose }: { name: string; runs: CaseRun[]; Results?: FlowPages['Results']; onClose: () => void }) {
+export function CaseResults({ name, runs, Results, onClose }: { name: string; runs: CaseRun[]; Results?: FunctionMenu['ComparedRuns']; onClose: () => void }) {
   const there = runs.filter((r) => r.runName);
   return (
     <Dialog title={`Results of ${name}`} wide onClose={onClose}>

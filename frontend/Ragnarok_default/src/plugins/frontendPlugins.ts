@@ -15,6 +15,7 @@
  * A plugin package is a `.zip` containing a `module.json` manifest. No sample
  * plugins are bundled — the user installs their own.
  */
+import { placeStorage } from 'app/place/session';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { unzipSync, strFromU8 } from 'fflate';
 import type { InstalledPlugin } from 'plugins/logic/types';
@@ -39,7 +40,7 @@ function loadJson<T>(key: string, fallback: T): T {
  *  `app/project_settings/logic/appState`; returns false (and announces it) when even that is not possible. */
 function saveJson(key: string, value: unknown): boolean {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    placeStorage().setItem(key, JSON.stringify(value));
     return true;
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);

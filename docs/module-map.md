@@ -146,7 +146,7 @@ backend/
       market_game/           the offers of a day as a game between companies
   run/                       send, follow and keep runs
     scenarios/               saved scenarios, their overrides, carbon library, constraint sheet, run settings
-    flow/                    graphical project process, layered scenario tree, modules with cases (what a module offers comes from its hook `flow_module` and, on the screen, from `flow` in its `menu.tsx`), yearly feedback loops, import/export
+    flow/                    graphical project process, layered scenario tree, modules with cases (every function with inputs is one, read from `modules.json`), yearly feedback loops, import/export
     engine/                  build, solve, read
       engines/               the solve engine behind one interface (PyPSA)
       network/               the workbook as a PyPSA network
@@ -200,7 +200,7 @@ src/
     runs/                    the shown run, the stored runs, the cards with a result
     run_settings/            the settings of a run, scenarios, the payload
     market_cards/            the cards of the actor market
-    place/                   where a page writes: the project, or a case of a Flow
+    place/                   where a page reads and writes: the project, or a case of a Flow (session id, store of the settings)
     components/              UI parts
       primitives/            the smallest of them: buttons, fields, cards
     hooks/                   React hooks

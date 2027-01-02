@@ -1,5 +1,5 @@
 /** One day of the market: `POST /api/market/dispatch` (backend/structure/stages/market_dispatch/routes.py), and the same tables of a stored run. */
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
 
 /** MW of an asset in one hour: without the grid (`market_mw`, not there for an optimised ST) and with it (`mw`). Charging is below 0. */
@@ -40,7 +40,7 @@ export const tryDay = (day: string, policy: string): Promise<TriedDay> =>
   fetch(`${API_BASE}/api/market/dispatch`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, day, policy, compareRules: true }),
+    body: JSON.stringify({ sessionId: PLACE_SESSION, day, policy, compareRules: true }),
   }).then((r) => answer<TriedDay>(r));
 
 interface Page { total: number; offset: number; rows: object[] }

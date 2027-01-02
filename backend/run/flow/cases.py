@@ -17,11 +17,12 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+from backend import module_register
 from backend.app.hook_registry.table import use
 
 from .schema import FlowValidationError
 
-mh = use("hook_registry.module_hooks")
+statements = use("hook_registry.statements")
 timeseries = use("session.timeseries")
 number = use("utils.number")
 
@@ -69,9 +70,10 @@ def filled(row: Row) -> Row:
     return {k: v for k, v in row.items() if not blank(v)}
 
 
-def key_columns(module: Any | None, sheet: str) -> tuple[str, ...]:
-    """The columns that together are the name of a row."""
-    return (module.keys.get(sheet) if module else None) or (("snapshot",) if sheet == "snapshots" else ("name",))
+def key_columns(sheet: str) -> tuple[str, ...]:
+    """The columns that together are the name of a row, as the register has them; none for a sheet that is addressed whole."""
+    found = module_register.key_of(sheet)
+    return ("name",) if found is None else found
 
 
 def is_series(sheet: str) -> bool:
@@ -103,14 +105,15 @@ def _rows(model: Model, sheet: str) -> list[Row]:
     return [r for r in found if isinstance(r, dict)] if isinstance(found, list) else []
 
 
-def _named(module: Any | None, model: Model, sheet: str) -> list[Row]:
+def _named(model: Model, sheet: str) -> list[Row]:
     rows = [r for r in _rows(model, sheet) if any(not blank(v) for v in r.values())]
-    return module.named(sheet, rows) if module and module.named else rows
+    fill = statements.names_filled().get(sheet) if rows and len(key_columns(sheet)) > 1 else None
+    return fill(rows) if fill else rows
 
 
-def _by_name(module: Any | None, model: Model, sheet: str) -> dict[tuple[str, ...], Row] | None:
+def _by_name(model: Model, sheet: str) -> dict[tuple[str, ...], Row] | None:
     """The rows by their name; ``None`` when one has no name or two have the same, so no row can be told from the others."""
-    columns, rows = key_columns(module, sheet), _named(module, model, sheet)
+    columns, rows = key_columns(sheet), _named(model, sheet)
     out = {tuple(_word(r.get(c)) for c in columns): r for r in rows}
     return None if len(out) < len(rows) or any(not any(k) for k in out) else out
 
@@ -165,7 +168,7 @@ def _diff_series(sheet: str, before: Model, after: Model) -> list[Change]:
                   for n, v in two.items() if moved or not _same_series(one.get(n), v)]
 
 
-def diff(module: Any | None, before: Model, after: Model, sheets: list[str] | None = None) -> list[Change]:
+def diff(before: Model, after: Model, sheets: list[str] | None = None) -> list[Change]:
     """What has to be changed in ``before`` to get ``after``, in the sheets named or in all."""
     out: list[Change] = []
     for sheet in sheets if sheets is not None else [s for s in dict.fromkeys([*before, *after]) if not s.startswith(NO_INPUT)]:
@@ -174,13 +177,13 @@ def diff(module: Any | None, before: Model, after: Model, sheets: list[str] | No
         if is_series(sheet):
             out += _diff_series(sheet, before, after)
             continue
-        one, two = _by_name(module, before, sheet), _by_name(module, after, sheet)
+        one, two = _by_name(before, sheet), _by_name(after, sheet)
         if one is None or two is None:
             rows = [filled(r) for r in _rows(after, sheet)]
             if rows != [filled(r) for r in _rows(before, sheet)]:
                 out.append({"sheet": sheet, "op": TABLE, "rows": rows})
             continue
-        columns = key_columns(module, sheet)
+        columns = key_columns(sheet)
         for key, row in two.items():
             name = {c: row.get(c) for c in columns}
             if key not in one:
@@ -214,10 +217,10 @@ def _put_series(model: Model, sheet: str, changes: list[Change], out: Applied) -
     return rows
 
 
-def _put_rows(module: Any | None, model: Model, sheet: str, changes: list[Change], out: Applied) -> list[Row]:
+def _put_rows(model: Model, sheet: str, changes: list[Change], out: Applied) -> list[Row]:
     if whole := next((c for c in changes if c["op"] == TABLE), None):
         return [dict(r) for r in whole["rows"]]
-    there = _by_name(module, model, sheet)
+    there = _by_name(model, sheet)
     if there is None:
         out.problems += [_problem(c, f"{where(c)} cannot be found: the sheet has a row without a name, or two rows with the same name, in the project.") for c in changes]
         return _rows(model, sheet)
@@ -247,7 +250,7 @@ def on(module: Any | None, model: Model, case: dict[str, Any]) -> Applied:
     for change in case["changes"]:
         sheets.setdefault(change["sheet"], []).append(change)
     for sheet, changes in sheets.items():
-        rows = _put_series(out.model, sheet, changes, out) if is_series(sheet) else _put_rows(module, out.model, sheet, changes, out)
+        rows = _put_series(out.model, sheet, changes, out) if is_series(sheet) else _put_rows(out.model, sheet, changes, out)
         out.model = {**out.model, sheet: rows}
     return out
 
@@ -255,16 +258,20 @@ def on(module: Any | None, model: Model, case: dict[str, Any]) -> Applied:
 # ── keep the values of now ───────────────────────────────────────────────────
 
 def keep(module: Any, model: Model, settings: dict[str, Any], at: str) -> dict[str, Any]:
-    """Every value of the module as it is in ``model`` now: its own sheets, its rows and series in the others, its settings."""
-    own = module.rows(model) if module.rows else {}
+    """Every value of the module as it is in ``model`` now: its own sheets, its columns, rows and series in the others, its settings."""
+    own = module.rows(model)
     series: dict[str, dict[str, Any]] = {}
     for sheet in model:
-        names = own.get(sheet.split("-", 1)[0]) if is_series(sheet) and sheet not in module.sheets else None
-        if found := {n: v for n, v in _series(model, sheet).items() if n in (names or ())}:
+        if not is_series(sheet) or sheet in module.sheets:
+            continue
+        names = own.get(sheet.split("-", 1)[0], ())
+        if found := {n: v for n, v in _series(model, sheet).items() if sheet in module.series or n in names}:
             series[sheet] = {"axis": _digest(_axis_of(model, sheet)), "columns": found}
     return {
         "at": at,
         "sheets": {s: [filled(r) for r in _rows(model, s)] for s in module.sheets},
+        "columns": {s: {"names": list(names), "rows": [{c: r.get(c) for c in (*key_columns(s), *names) if c in r} for r in _rows(model, s)]}
+                    for s, names in module.columns.items() if s not in module.sheets},
         "rows": {s: [filled(r) for r in _rows(model, s) if _word(r.get("name")) in names] for s, names in own.items()},
         "series": series,
         "settings": {k: copy.deepcopy(settings.get(k)) for k in module.settings},
@@ -282,15 +289,21 @@ def based(module: Any | None, model: Model, case: dict[str, Any]) -> Model:
     if not kept:
         return model
     out = {**model, **{s: [dict(r) for r in rows] for s, rows in kept["sheets"].items()}}
-    now = module.rows(model) if module and module.rows else {}
+    for sheet, part in (kept.get("columns") or {}).items():
+        held = {tuple(_word(r.get(c)) for c in key_columns(sheet)): r for r in part["rows"]}
+        out[sheet] = [{**r, **{c: kept_row.get(c) for c in part["names"] if c in r or c in kept_row}} if (kept_row := held.get(tuple(_word(r.get(c)) for c in key_columns(sheet)))) else r
+                      for r in _rows(model, sheet)]
+    now = module.rows(model) if module else {}
     for sheet in dict.fromkeys([*now, *kept["rows"]]):
         held = kept["rows"].get(sheet, [])
         gone = now.get(sheet, set()) | {_word(r.get("name")) for r in held}
-        out[sheet] = [r for r in _rows(model, sheet) if _word(r.get("name")) not in gone] + [dict(r) for r in held]
+        out[sheet] = [r for r in _rows(out, sheet) if _word(r.get("name")) not in gone] + [dict(r) for r in held]
     for sheet in [s for s in dict.fromkeys([*model, *kept["series"]]) if is_series(s) and s not in kept["sheets"]]:
         part = sheet.split("-", 1)[0]
         held = kept["series"].get(sheet)
         gone = now.get(part, set()) | {_word(r.get("name")) for r in kept["rows"].get(part, [])}
+        if part in kept["sheets"]:  # its components are those of then, so are its series
+            gone |= set(_series(model, sheet))
         rows = [{k: v for k, v in r.items() if k not in gone} for r in _rows(model, sheet)] if gone & set(_series(model, sheet)) else model.get(sheet, [])
         if held and held["axis"] == _digest(axis := _axis_of(model, sheet)):
             rows = [{**r, **{n: v[i] for n, v in held["columns"].items()}} for i, r in enumerate(rows or axis)]
@@ -346,18 +359,18 @@ def fold(module: Any | None, case: dict[str, Any], project: Model, start: Model,
     """
     base = based(module, project, case)
     held = {identity(c): c for c in case["changes"]}
-    for edit in diff(module, start, end):
+    for edit in diff(start, end):
         sheet, name = edit["sheet"], identity(edit)
         if edit["op"] == TABLE or any(c["op"] == TABLE for c in held.values() if c["sheet"] == sheet):
             held = {k: c for k, c in held.items() if c["sheet"] != sheet}
-            held |= {identity(c): c for c in diff(module, base, end, [sheet])}
+            held |= {identity(c): c for c in diff(base, end, [sheet])}
             continue
         if "series" in edit:
             values = _series(end, sheet).get(edit["series"])
             there = _series(base, sheet).get(edit["series"])
             found = None if _same_series(there, values) else {**edit, "op": REMOVE if values is None else ADD if there is None else CHANGE}
         else:
-            before, after = _by_name(module, base, sheet) or {}, _by_name(module, end, sheet) or {}
+            before, after = _by_name(base, sheet) or {}, _by_name(end, sheet) or {}
             touched = set(edit["values"]) if edit["op"] == CHANGE else None
             found = _fold_row(held.get(name), before.get(name[2]), after.get(name[2]), edit["key"], sheet, touched)
         if found is None:
@@ -385,11 +398,11 @@ def fold_settings(case: dict[str, Any], base: dict[str, Any], start: dict[str, A
     return out
 
 
-def edited(module: Any | None, model: Model, edits: list[dict[str, Any]]) -> Model:
+def edited(model: Model, edits: list[dict[str, Any]]) -> Model:
     """``model`` with edits as an agent or a cell of the compare table states them.
 
     Args:
-        edits: ``{sheet, row: name or {column: value}, values: {column: value}}`` changes or adds a row, with ``remove: true`` it is removed;
+        edits: ``{sheet, rows: [{column: value}]}`` puts these rows in place of the whole sheet; ``{sheet, row: name or {column: value}, values: {column: value}}`` changes or adds a row, with ``remove: true`` it is removed;
             ``{sheet, series: name, values: [number]}`` does the same for a series.
 
     Raises:
@@ -398,19 +411,25 @@ def edited(module: Any | None, model: Model, edits: list[dict[str, Any]]) -> Mod
     out = dict(model)
     for i, edit in enumerate(edits, start=1):
         said, sheet = f"change {i}", str(edit.get("sheet") or "")
-        if unknown := set(edit) - {"sheet", "row", "series", "values", "remove"}:
-            raise FlowValidationError(f"{said} has no field {', '.join(sorted(unknown))}. Its fields: sheet, row or series, values, remove.")
+        if unknown := set(edit) - {"sheet", "row", "rows", "series", "values", "remove"}:
+            raise FlowValidationError(f"{said} has no field {', '.join(sorted(unknown))}. Its fields: sheet, row, rows or series, values, remove.")
         if not sheet or sheet.startswith(NO_INPUT):
             raise FlowValidationError(f"{said}: enter the sheet." if not sheet else f"{said}: {sheet} is no input of a case.")
         if is_series(sheet):
             out[sheet] = _edited_series(out, sheet, edit, said)
             continue
-        columns = key_columns(module, sheet)
+        columns = key_columns(sheet)
+        if "rows" in edit or not columns:
+            rows = edit.get("rows")
+            if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+                raise FlowValidationError(f"{said}: enter the rows of {sheet} as a list of {{column: value}}" + ("." if columns else ": none of them has a name, so the sheet is changed whole."))
+            out[sheet] = [dict(r) for r in rows]
+            continue
         name = edit.get("row")
         key = dict(name) if isinstance(name, dict) else {columns[0]: name} if len(columns) == 1 else {}
         if set(key) != set(columns) or blank(key.get(columns[0])):
             raise FlowValidationError(f"{said}: name the row of {sheet} in row, by {' and '.join(columns)}" + (f", such as {json.dumps(dict.fromkeys(columns, '...'))}." if len(columns) > 1 else "."))
-        rows = _by_name(module, out, sheet)
+        rows = _by_name(out, sheet)
         if rows is None:
             raise FlowValidationError(f"{said}: {sheet} has a row without a name, or two rows with the same name, so no row of it can be told from the others. Name the rows in the project first.")
         at = tuple(_word(key[c]) for c in columns)
@@ -444,7 +463,7 @@ def _edited_series(model: Model, sheet: str, edit: dict[str, Any], said: str) ->
     return [{**r, name: v} for r, v in zip(rows, values, strict=True)]
 
 
-def taken_back(module: Any | None, case: dict[str, Any], refs: list[dict[str, Any]] | str) -> dict[str, Any]:
+def taken_back(case: dict[str, Any], refs: list[dict[str, Any]] | str) -> dict[str, Any]:
     """The case without these differences.
 
     Args:
@@ -471,7 +490,7 @@ def taken_back(module: Any | None, case: dict[str, Any], refs: list[dict[str, An
             continue
         sheet, found = ref.get("sheet"), []
         row = ref.get("row")
-        key = tuple(_word(row.get(c)) for c in key_columns(module, str(sheet))) if isinstance(row, dict) else (_word(row),)
+        key = tuple(_word(row.get(c)) for c in key_columns(str(sheet))) if isinstance(row, dict) else (_word(row),)
         for change in out["changes"]:
             if change["sheet"] == sheet and (("series" not in ref and row is None) or ("series" in ref and change.get("series") == ref["series"]) or (row is not None and "key" in change and identity(change)[2] == key)):
                 found.append(change)
@@ -501,13 +520,14 @@ def _stored(case: dict[str, Any], sheet: str, kind: str, key: tuple[str, ...]) -
     return next((c for c in case["changes"] if identity(c) == (sheet, kind, key)), None)
 
 
-def _sheet_table(module: Any | None, sheet: str, project: Model, applied: dict[str, Applied], cases: list[dict[str, Any]], names: set[str] | None, *, everything: bool) -> dict[str, Any] | None:
-    """The rows of one sheet with the project and each case beside each other. ``names``: the rows that belong to the module (``None`` = all)."""
-    tables = {"project": _by_name(module, project, sheet), **{c["id"]: _by_name(module, applied[c["id"]].model, sheet) for c in cases}}
+def _sheet_table(sheet: str, project: Model, applied: dict[str, Applied], cases: list[dict[str, Any]], names: set[str] | None, own: tuple[str, ...], *, everything: bool) -> dict[str, Any] | None:
+    """The rows of one sheet with the project and each case beside each other. ``names``: the rows that belong to the module (``None`` = all); ``own``: its columns in a
+    sheet that it shares (none = all)."""
+    tables = {"project": _by_name(project, sheet), **{c["id"]: _by_name(applied[c["id"]].model, sheet) for c in cases}}
     if any(t is None for t in tables.values()):
-        differs = [c["id"] for c in cases if diff(module, project, applied[c["id"]].model, [sheet])]
+        differs = [c["id"] for c in cases if diff(project, applied[c["id"]].model, [sheet])]
         return {"sheet": sheet, "whole": True, "differs": differs, "rows": []} if everything or differs else None
-    columns = key_columns(module, sheet)
+    columns = key_columns(sheet)
     stored_keys = {identity(c)[2]: c["key"] for case in cases for c in case["changes"] if c["sheet"] == sheet and "key" in c}
     rows = []
     for key in dict.fromkeys(k for t in tables.values() for k in t) | dict.fromkeys(stored_keys):
@@ -522,7 +542,7 @@ def _sheet_table(module: Any | None, sheet: str, project: Model, applied: dict[s
             there = values.pop("project")
             stored = [i for i, h in held.items() if h and column in (h.get("values") or {})]
             differs = [i for i, v in values.items() if found[i] is not None and found["project"] is not None and not same(v, there)]
-            if stored or differs or ((everything or some is not found["project"] or not all(found.values())) and not (blank(there) and all(blank(v) for v in values.values()))):
+            if stored or differs or (((everything and (not own or column in own)) or some is not found["project"] or not all(found.values())) and not (blank(there) and all(blank(v) for v in values.values()))):
                 cells.append({"column": column, "project": there, "cases": values, "stored": stored, "differs": differs})
         presence = {w: r is not None for w, r in found.items()}
         moved = any(presence[c["id"]] != presence["project"] for c in cases)
@@ -574,15 +594,16 @@ def compare(module: Any | None, project: Model, settings: dict[str, Any], cases:
         Only what is stored or differs; ``everything``: also the rest of what the module has.
     """
     applied = {c["id"]: on(module, project, c) for c in cases}
-    own = module.rows(project) if everything and module and module.rows else {}
-    shown = [*(module.sheets if module else ()), *own, *(s for s in project if is_series(s) and s.split("-", 1)[0] in own)] if everything else []
+    own = module.rows(project) if everything and module else {}
+    shown = [*module.sheets, *module.columns, *own, *(s for s in project if is_series(s) and (s in module.series or s.split("-", 1)[0] in own))] if everything and module else []
     touched = [s for a in applied.values() for s, rows in a.model.items() if rows is not project.get(s)]
     tables, series = [], []
     for sheet in dict.fromkeys([*shown, *touched, *(c["sheet"] for case in cases for c in case["changes"])]):
-        whole = module is not None and sheet in module.sheets
+        whole = module is not None and (sheet in module.sheets or sheet in module.series)
+        columns = module.columns.get(sheet, ()) if module and not whole else ()
         if is_series(sheet):
             series += _series_table(sheet, project, applied, cases, None if whole else own.get(sheet.split("-", 1)[0], set()), everything=everything)
-        elif table := _sheet_table(module, sheet, project, applied, cases, None if whole else own.get(sheet, set()), everything=everything):
+        elif table := _sheet_table(sheet, project, applied, cases, None if whole or columns else own.get(sheet, set()), columns if sheet not in own else (), everything=everything):
             tables.append(table)
     return {
         "cases": [{"id": c["id"], "name": c["name"], "keptAt": (c.get("kept") or {}).get("at"), "problems": applied[c["id"]].problems, "notes": applied[c["id"]].notes} for c in cases],

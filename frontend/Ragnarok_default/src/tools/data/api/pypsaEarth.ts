@@ -6,8 +6,8 @@
  * the ingested workbook fragment. All gated behind server availability
  * (`RAGNAROK_PYPSA_EARTH_DIR` — else `available` is false with setup guidance).
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants/config';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 
 export interface PypsaEarthAvailability {
@@ -75,7 +75,7 @@ export async function startBuild(req: BuildRequest): Promise<BuildJobStatus> {
   return j(await fetch(`${API_BASE}/api/pypsa-earth/build`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...req }),
+    body: JSON.stringify({ sessionId: PLACE_SESSION, ...req }),
   }));
 }
 

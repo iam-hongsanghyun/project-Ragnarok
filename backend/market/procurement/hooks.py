@@ -13,10 +13,8 @@ from .run_setting import SETTINGS
 from .series import realign
 from .tables import (
     CASES,
-    COLUMNS,
     ENERGIES,
     KEY,
-    LATER,
     OFFERS,
     OPTION,
     PROGRAMS,
@@ -271,21 +269,10 @@ def _stored(ctx: mh.RunContext) -> dict[str, Any]:
     return {}
 
 
-def _named(sheet: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [{**r, "line": name} for r, name in zip(rows, line_names(rows), strict=True)] if sheet == TARIFFS else rows
+def _with_lines(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{**r, "line": name} for r, name in zip(rows, line_names(rows), strict=True)]
 
 
-def _wrong_now(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
-    """What an edit of a case made wrong in the tables. A value that is only missing is no fault yet: the run asks for it."""
-    unknown = [f"{s} has no column {c!r}. The columns are {', '.join(known)}." for s, known in COLUMNS.items()
-               for c in dict.fromkeys(k for r in rows_of(after, s) for k in r) if c not in known and c not in LATER[s] and not any(c in r for r in rows_of(before, s))]
-    there = {p.text for p in read(before).problems}
-    return unknown or [p.text for p in read(after).problems if not p.missing and p.text not in there]
-
-
-mh.register("flow_module", "procurement", lambda: mh.FlowModule(
-    "procurement", "Procurement", sheets=(*KEY, SERIES), keys=KEY, settings=(OPTION,), entry="procurement", solves="procurement", option=OPTION,
-    rows=site.own_rows, named=_named, check=_wrong_now), module=MODULE, order=40)
 # After every other hook that changes the model (scenario values, physical risk), so the site is taken from what the run would solve.
 mh.register("submit", "procurement-site", _submit, module=MODULE, order=900)
 mh.register("guard", "procurement", _guard, module=MODULE, order=45)
@@ -307,9 +294,10 @@ mh.register("run_choice", "procurement", lambda: [
 mh.register("run_setting", "procurement", lambda: SETTINGS, module=MODULE)
 mh.register("inputs", "procurement", lambda: [
     Inputs("procurementSite", sheets={SITES: KEY[SITES]}, series=(SERIES,), result_tables={"procurement": "RAGNAROK_ResultProcurement"}),
-    Inputs("procurementEquipment", rows={sheet: "what stands on the buses of a site" for sheet in ("generators", "storage_units", "stores", "links", "loads", "buses")}),
+    Inputs("procurementEquipment", rows={sheet: "what stands on the buses of a site" for sheet in ("generators", "storage_units", "stores", "links", "loads", "buses")},
+           own_rows=site.own_rows),
     Inputs("procurementOffers", sheets={OFFERS: KEY[OFFERS]}),
-    Inputs("procurementTariffs", sheets={TARIFFS: KEY[TARIFFS]}),
+    Inputs("procurementTariffs", sheets={TARIFFS: KEY[TARIFFS]}, names={TARIFFS: _with_lines}),
     Inputs("procurementTarget", sheets={TARGETS: KEY[TARGETS]}),
     Inputs("procurementPrograms", sheets={PROGRAMS: KEY[PROGRAMS]}),
     Inputs("procurementRisk", sheets={RISK: KEY[RISK], CASES: KEY[CASES]}),

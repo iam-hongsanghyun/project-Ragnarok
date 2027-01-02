@@ -1,5 +1,6 @@
+import { PLACE_SESSION } from 'app/place/session';
 import { ChangeEvent, useRef } from 'react';
-import { DEFAULT_SESSION_ID, getSessionMeta, isSeriesSheet, putSessionModel, seriesSheetCounts } from 'app/session/api/session';
+import { getSessionMeta, isSeriesSheet, putSessionModel, seriesSheetCounts } from 'app/session/api/session';
 import { readModelSettings } from 'app/run_settings/logic/modelSettings';
 import type { CostBasisMigration } from 'app/session/api/session';
 import type { ModelLoad } from 'app/session/useModelLoad';
@@ -196,7 +197,7 @@ export function useOpenRun({
         const promoteResp = await fetch(`${API_BASE}/api/runs/${encodeURIComponent(name)}/promote`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID }),
+          body: JSON.stringify({ sessionId: PLACE_SESSION }),
         });
         if (!promoteResp.ok) {
           showToast('Stored run could not be imported.', 'error');

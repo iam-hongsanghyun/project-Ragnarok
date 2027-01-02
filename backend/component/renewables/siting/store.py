@@ -37,7 +37,7 @@ def plan_key(potential_id: str) -> str:
 def _folder(session: str, potential_id: str = "") -> Path:
     if not tables.is_safe(session) or (potential_id and not tables.is_safe(potential_id)):
         raise PotentialError("That is no session or potential.")
-    root = data_root() / "siting_potentials" / session
+    root = data_root() / "siting_potentials" / model_store.files_session(session)
     return root / potential_id if potential_id else root
 
 

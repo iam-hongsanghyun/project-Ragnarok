@@ -2,6 +2,7 @@
  * NetworkPane — the Model tab's right pane: a segmented switch between the geographic map and the single-line diagram.
  * The choice is remembered per viewer in localStorage (a bad or missing value falls back to the map).
  */
+import { placeStorage } from 'app/place/session';
 import React, { useState } from 'react';
 import type { LatLngBoundsExpression } from 'leaflet';
 import type { GridRow, WorkbookModel } from 'app/types';
@@ -14,7 +15,7 @@ const STORAGE_KEY = 'ui:model-network-view';
 
 export function readNetworkView(): NetworkView {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === 'sld' ? 'sld' : 'map';
+    return placeStorage().getItem(STORAGE_KEY) === 'sld' ? 'sld' : 'map';
   } catch {
     return 'map';
   }
@@ -31,7 +32,7 @@ export function NetworkPane({ model, bounds, busIndex, onSelect }: Props) {
   const [view, setView] = useState<NetworkView>(readNetworkView);
   const choose = (next: NetworkView) => {
     setView(next);
-    try { window.localStorage.setItem(STORAGE_KEY, next); } catch { /* private mode: the choice just is not remembered */ }
+    try { placeStorage().setItem(STORAGE_KEY, next); } catch { /* private mode: the choice just is not remembered */ }
   };
   return (
     <div className="network-switch">

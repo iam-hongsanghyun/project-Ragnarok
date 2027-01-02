@@ -126,8 +126,14 @@ class Inputs:
     shared_series: tuple[str, ...] = ()
     #: Sheets that it shares and in which whole rows are its own -> which ones, in words.
     rows: Mapping[str, str] = field(default_factory=dict)
+    #: ``fn(model) -> sheet -> names``: these rows. Without it nothing can tell them from the others, and the sheet is taken whole.
+    own_rows: Callable[[dict[str, Any]], dict[str, set[str]]] | None = None
+    #: Own sheets in which the user may leave a naming column blank -> ``fn(rows) -> rows`` with the names filled in.
+    names: Mapping[str, Callable[[list[dict[str, Any]]], list[dict[str, Any]]]] = field(default_factory=dict)
     #: Options of a run that it owns and that are no :class:`RunSetting`.
     settings: tuple[str, ...] = ()
+    #: Of these, the ones that the project keeps and that are no run setting -> the key of its app state. One without a key is an option of a single run.
+    kept_at: Mapping[str, str] = field(default_factory=dict)
     #: Own sheets that hold what the program wrote and no input.
     records: tuple[str, ...] = ()
     #: Own sheets that the screen writes with defaults when it opens a project without them.
@@ -216,6 +222,11 @@ def series_of() -> dict[str, str]:
 def keyed_by_component() -> dict[str, tuple[str, ...]]:
     """The sheets whose rows belong to a component and are named by more than it: ``(component, name, attribute)``."""
     return {s: stated.sheets[s] for stated in inputs() for s in stated.with_component}
+
+
+def names_filled() -> dict[str, Callable[[list[dict[str, Any]]], list[dict[str, Any]]]]:
+    """Sheet -> what fills in the names of its rows that the user left blank."""
+    return {k: v for stated in inputs() for k, v in stated.names.items()}
 
 
 def made_by_screen() -> tuple[str, ...]:
