@@ -9,7 +9,6 @@ import { useWorkingModel } from 'app/session/useWorkingModel';
 import { reloadPage } from 'app/project_settings/logic/reload';
 import { ExperimentalSwitch, useTellServer } from 'app/project_settings/ExperimentalSwitch';
 import { HiddenPlaceBanner } from 'app/project_settings/ExperimentalBanner';
-import { SettingProblemsBanner } from 'app/project_settings/SettingProblems';
 import { useSettings } from 'app/project_settings/useSettings';
 import { CompositeEditModal } from 'app/composites/CompositeEditModal';
 import { useComposites } from 'app/composites/useComposites';
@@ -29,7 +28,7 @@ import { DialogProvider } from 'app/components/Dialog';
 import { ToastProvider, useToast } from 'app/components/Toast';
 import { ErrorBoundary } from 'app/shell/ErrorBoundary';
 import { ExternalModuleHost } from 'app/shell/tabs/external/ExternalModuleHost';
-import { FunctionPage, pageOfTab } from 'app/shell/FunctionPage';
+import { FunctionPage } from 'app/shell/FunctionPage';
 import { allOf, optional, use } from 'app/register/register';
 import type { AppParts } from 'app/shell/tabs/appParts';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
@@ -338,9 +337,6 @@ function AppInner() {
     <ExperimentalSwitch.Provider value={settings.showExperimental}>
     <div className="studio-shell">
       <div className="app-banners">
-        {!settingsPendingReload && !pageOfTab(tab) && (
-          <SettingProblemsBanner onOpen={openItem} />
-        )}
         {views.hiddenPlace && (
           <HiddenPlaceBanner
             place={views.hiddenPlace}

@@ -19,7 +19,7 @@ import { blockChanges, runBlocks, takeBlocks, type RunBlockConfigs, type RunBloc
 import type { ModelSettings } from './logic/modelSettings';
 import { buildScenarioPreset } from './logic/scenarios';
 import { DEFAULT_ITERATIVE_EXPANSION } from 'app/run_settings/logic/advancedSolve';
-import { advancedWithBlocks, withBlocks, type RunStart } from 'app/run_settings/logic/runChoice';
+import { advancedWithBlocks, blocksToKeep, withBlocks, type RunStart } from 'app/run_settings/logic/runChoice';
 
 /** The live settings of the next run: read as a scenario, and set from one. */
 export function useRunControls({ settings, updateSettings }: { settings: AppSettings; updateSettings: (patch: Partial<AppSettings>) => void }) {
@@ -100,9 +100,10 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     advancedSolve: advancedWithBlocks(settings.advancedSolve ?? {}, start.blocks, () => ({ ...DEFAULT_ITERATIVE_EXPANSION })),
   }), [captureCurrentScenario, settings.advancedSolve]);
 
-  /** Store the choice in the settings of the pages: what is started and what the pages show are the same. Only the blocks it changes are written. */
+  /** Store what the choice switched off in the settings of the pages. What it switched on is only in the run that was started (`blocksToKeep`). */
   const applyChoice = useCallback((start: RunStart) => {
-    const { preset, advancedSolve } = captureChoice(start);
+    const blocks = blocksToKeep(start.blocks);
+    const { preset, advancedSolve } = captureChoice({ ...start, blocks });
     const write: Record<string, () => void> = {
       pathwayConfig: () => setPathwayConfig(preset.pathwayConfig),
       rollingConfig: () => setRollingConfig(preset.rollingConfig),
@@ -110,8 +111,8 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
       twoStage: () => updateSettings({ advancedSolve }),
       iterativeExpansion: () => updateSettings({ advancedSolve }),
     };
-    Object.keys(start.blocks).forEach((key) => write[key]?.());
-    const changed = runBlocks().filter(({ key }) => key in start.blocks).map(({ key }) => [key, preset[key]]);
+    Object.keys(blocks).forEach((key) => write[key]?.());
+    const changed = runBlocks().filter(({ key }) => key in blocks).map(({ key }) => [key, preset[key]]);
     setModes((now) => ({ ...now, ...Object.fromEntries(changed) }));
     setForceLp(start.forceLp);
     setDryRun(start.dryRun);

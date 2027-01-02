@@ -187,7 +187,7 @@ def test_an_opened_project_is_as_it_was_and_the_agent_is_told(tmp_path: Path, mo
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setattr(server, "_client", RagnarokClient(Config(api_base="http://x", session_id="opened", timeout=30), transport=httpx.ASGITransport(app=app)))
     blocks = {"stochasticConfig": rs.run_modes.merged("stochasticConfig", None, STOCHASTIC), "essConfig": {"enabled": True, "maxHours": "four"}}
-    state = {rs.CONTROLS_KEY: json.dumps({"scenario": blocks, "rollingConfig": {"enabled": False}})}
+    state = {rs.CONTROLS_KEY: json.dumps({"scenario": blocks, "rollingConfig": {"enabled": False}}), "project_ragnarok_settings": json.dumps({"showExperimental": True})}
     model_store.save_model("opened", {**GRID, **CURVE, "RAGNAROK_AppState": rs.app_state.to_rows(state)}, filename="old")
     stored = json.loads((model_store.get_app_state("opened") or {})[rs.CONTROLS_KEY])
     assert stored["scenario"] == blocks
@@ -197,6 +197,16 @@ def test_an_opened_project_is_as_it_was_and_the_agent_is_told(tmp_path: Path, mo
     assert any(s == "essConfig" and "maxHours" in r for s, r in reasons)
     model_store.set_app_state("opened", {rs.CONTROLS_KEY: "{}"})
     assert "settingProblems" not in asyncio.run(get_world_state())
+
+
+def test_a_clash_is_named_at_both_settings_and_what_one_of_them_lacks_only_at_it() -> None:
+    blocks = {"procurementConfig": {"enabled": True}, "reserveConfig": {"enabled": True}}
+    found = rs.run_modes.problems({}, blocks, GRID)
+    said = {k: " ".join(p["reason"] for p in found if p["setting"] == k) for k in blocks}
+    assert all("cannot be combined" in text for text in said.values())
+    assert "no row" in said["procurementConfig"] and "no row" not in said["reserveConfig"]
+    assert "requirementType" in said["reserveConfig"] and "requirementType" not in said["procurementConfig"]
+    assert said["reserveConfig"].count("requirementType") == 1  # each thing once
 
 
 def test_rolling_is_checked_against_the_modes_that_are_on() -> None:

@@ -3,17 +3,18 @@
 A block is checked when it is written through ``PUT /api/session/run-settings`` (:mod:`.run_settings`), with what the
 run itself uses: the run-options reference for field names and types, the parsers and guards of the run for the rest.
 A project that is opened and a setting the screen saves are never refused or changed: :func:`problems` states what a run
-would refuse in them, and the screen, ``get_world_state`` and ``check_model`` show it.
+would refuse in them, for ``get_world_state`` and ``check_model``. The screen says it when a dry run or a run is started.
 """
 from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from fastapi import HTTPException
 
+from backend import experimental
 from backend.app.hook_registry.table import use
 from backend.run.scenarios import presets
 
@@ -230,7 +231,7 @@ def model_errors(scenario: dict[str, Any], options: dict[str, Any], model: dict[
     return [*errors, *guards.run_input_problems(model, scenario, options, after=errors)]
 
 
-def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any] | None, *, stage: bool = False) -> list[str]:
+def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any] | None, *, stage: bool = False, checked: bool = False) -> list[str]:
     """Every reason a run of ``model`` with these settings would be refused for before it is solved.
 
     What the ``submit`` hooks refuse is asked first (hook kind ``submit_check``). A chain is then checked as the runs it is made of.
@@ -241,9 +242,9 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
         model: the session's model (:func:`session_model`), or None when it is not at hand; the checks that read it are
             then left to the run.
         stage: this is one run of a chain, whose submission is checked already.
+        checked: the caller made the checks of :func:`model_errors` itself.
     """
     module_hooks = use("hook_registry.module_hooks")
-    refuse_reserve = use("reserves.refuse_reserve")
     guards = use("options.guards")
     refuse_stochastic_piecewise = use("network_engine.refuse_stochastic_piecewise")
     parse_optimise_options = use("engine.parse_optimise_options")
@@ -251,7 +252,8 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
     read_run_modes = use("engine.read_run_modes")
     refuse_stochastic_constraints = use("engine.refuse_stochastic_constraints")
 
-    found: list[str] = []
+    engine = use("engines.engine_problem")(options)
+    found: list[str] = [engine] if engine else []
     parts: list[dict[str, Any]] = []
     for hook in [] if stage else module_hooks.hooks("submit_check"):
         try:
@@ -264,7 +266,7 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
         # A chain that may not run has no stages yet: what else is on is then checked as one run over the whole window.
         off = {k: {**(options.get(k) or {}), "enabled": False} for k in ("rollingConfig", "dayAheadConfig", "pathwayConfig")}
         parts = parts or [{**options, **off, "chainRun": {"definition": {}}}]
-        return list(dict.fromkeys([*found, *(r for part in parts for r in refusals(scenario, part, model, stage=True))]))
+        return list(dict.fromkeys([*found, *(r for part in parts for r in refusals(scenario, part, model, stage=True, checked=checked))]))
 
     def attempt(step: Callable[..., Any], *args: Any) -> Any:
         try:
@@ -291,7 +293,6 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
     found += guards.option_name_problem(options, scenario)
     found += use("required_inputs.missing_inputs")(options, model)
     attempt(refuse_stochastic_constraints, modes.stochastic, scenario)
-    attempt(refuse_reserve, options.get("reserveConfig") or {}, modes.stochastic)
     attempt(lambda: parse_optimise_options(options, require_installed=False))
     context = module_hooks.RunContext(
         model=model or {}, scenario=scenario, options=options, pathway=modes.pathway, rolling=modes.rolling,
@@ -306,9 +307,32 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
                 attempt(_check_branches, options[key].get("branchOutages"), model)
         if modes.stochastic.enabled:
             attempt(refuse_stochastic_piecewise, model)
-        if model.get("snapshots"):
+        if model.get("snapshots") and not checked:
             found += attempt(model_errors, scenario, options, model) or []
     return list(dict.fromkeys(found))
+
+
+def new_reasons(found: list[str], known: Iterable[str]) -> list[str]:
+    """What ``found`` says beside ``known``, each thing once. Some checks join the sentences of others, so a text made only of texts
+    that are there already is left out, and so is one that stands whole in another."""
+    known = set(known)
+    fresh = [r for r in found if r not in known]
+
+    def joined(text: str) -> bool:
+        for part in sorted({*known, *fresh} - {text}, key=len, reverse=True):
+            text = text.replace(part, "")
+        return not text.strip()
+
+    left = [r for r in fresh if not joined(r)]
+    return [r for r in left if not any(r != other and r in other for other in left)]
+
+
+def without_hidden(options: dict[str, Any], state: dict[str, Any] | None) -> dict[str, Any]:
+    """The options without the experimental functions, while the switch of the project (``state``: its app state) is off: no page shows them, so they give no warning."""
+    if experimental.switch_is_on(state):
+        return options
+    hidden = {key for key, _ in experimental.enabled_experimental_options(options)}
+    return {k: {**v, "enabled": False, "parts": {}} if k in hidden and isinstance(v, dict) else v for k, v in options.items() if k not in hidden or isinstance(v, dict)}
 
 
 def modes_on(options: dict[str, Any]) -> list[str]:
@@ -320,7 +344,8 @@ def problems(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
     """What a run would refuse because of a mode that is on, or of an engine that is gone: ``[{setting, reason}]``.
 
     A reason belongs to a mode when it goes away with that mode switched off, so faults of the model itself are not
-    listed here (``/api/validate`` has them) and a clash of two modes is listed at both.
+    listed here (``/api/validate`` has them) and a clash of two modes is listed at both. Some checks join the sentences
+    of others: what is refused without the mode too is taken out of its reasons.
     """
     engine_problem = use("engines.engine_problem")
 
@@ -336,8 +361,13 @@ def problems(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
         off = {**options, key: {**options[key], "enabled": False}}
         if key == "pathwayConfig":
             off[key]["planningMode"] = "single_period"
-        left = set(refusals(scenario, off, model))
-        out += [{"setting": key, "reason": r.removeprefix(f"Run setting {key}: ")} for r in all_reasons if r not in left]
+        left = refusals(scenario, off, model)
+        own = []
+        for reason in new_reasons(all_reasons, left):
+            for other in sorted(left, key=len, reverse=True):
+                reason = reason.replace(other, "")
+            own.append(" ".join(reason.split()))
+        out += [{"setting": key, "reason": r.removeprefix(f"Run setting {key}: ")} for r in new_reasons(own, ())]
     return out
 
 
@@ -362,11 +392,13 @@ def check(written: dict[str, dict[str, Any]], scenario: dict[str, Any], options:
 
 
 def session_problems(session_id: str) -> list[dict[str, str]]:
-    """:func:`problems` of the project in a session, as it is stored (empty without a project)."""
+    """:func:`problems` of the project in a session, as it is stored (empty without a project), without what it does not show (:func:`without_hidden`)."""
     model_store = use("session.model_store")
     from backend.run.scenarios import run_settings
 
-    scenario, options = run_settings.payload_defaults(model_store.get_app_state(session_id))
+    state = model_store.get_app_state(session_id)
+    scenario, options = run_settings.payload_defaults(state)
+    options = without_hidden(options, state)
     return problems(scenario, options, session_model(session_id) if modes_on(options) else None)
 
 

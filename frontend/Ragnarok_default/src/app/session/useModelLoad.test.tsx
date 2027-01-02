@@ -10,7 +10,6 @@ import { useModelRestore } from 'app/run_settings/useModelRestore';
 import { useModelLoad, type ModelLoad } from './useModelLoad';
 
 jest.mock('./api/session');
-jest.mock('app/project_settings/logic/settingProblems');
 jest.mock('app/project_settings/logic/appState');
 jest.mock('app/components/Dialog', () => ({ useDialog: () => ({ alert: async () => undefined }) }));
 

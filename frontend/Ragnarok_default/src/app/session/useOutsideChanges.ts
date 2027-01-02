@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SERVER_CHANGED_EVENT, subscribeAppStateChanges, subscribeServerChanges } from 'app/events/sessionEvents';
 import { adoptProjectAppState } from 'app/project_settings/logic/appState';
-import { useSettingProblemsSync } from 'app/project_settings/useSettingProblems';
 import { useToast } from 'app/components/Toast';
 import { useServerChange } from 'app/hooks/useServerChange';
 import { DEFAULT_SESSION_ID, getSessionMeta } from './api/session';
@@ -36,7 +35,6 @@ export function useOutsideChanges({ restore, modelLoad }: { restore: ModelRestor
     window.dispatchEvent(new CustomEvent(SERVER_CHANGED_EVENT, { detail: event }));
   }), []);
 
-  useSettingProblemsSync();
   useSessionSync((event) => {
     void (async () => {
       await refreshStaticFromSession();

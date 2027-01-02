@@ -9,10 +9,9 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import { LeftRail } from 'app/components/primitives';
 import { ExperimentalFunctionNotice } from 'app/project_settings/ExperimentalBanner';
 import { experimentalEntryForItem, isExperimentalItem } from 'app/project_settings/logic/experimental';
-import { SettingProblemsNote } from 'app/project_settings/SettingProblems';
 import { ResizablePanels } from './ResizablePanels';
 import { shownItems } from './tabs/hidden';
-import { functionLabel, functionOfTab, placeOf, storageKeyOf } from './tabs/registry';
+import { functionLabel, functionOfTab, storageKeyOf } from './tabs/registry';
 import { isView, type FunctionMenu, type MenuItem } from './tabs/types';
 import type { AppParts } from './tabs/appParts';
 import { allOf } from 'app/register/register';
@@ -82,21 +81,13 @@ function Page({ fn, app, children }: { fn: FunctionMenu; app: AppParts; children
   const expEntry = experimentalEntryForItem(fn.id, open.id);
   const expNotice = expEntry ? <ExperimentalFunctionNotice entry={expEntry} /> : null;
 
-  const note = (
-    <SettingProblemsNote
-      section={open.id}
-      label={(id) => placeOf(id)?.item.label ?? id}
-      onOpen={(id) => (fn.items.some((i) => i.id === id) ? openItem(id, fn.id) : openItem(id))}
-    />
-  );
   const content = isView(open) ? (
     <>{expNotice}{open.view(app)}{children}</>
   ) : open.plain ? (
-    <>{expNotice}{note}{open.render(app.sections)}</>
+    <>{expNotice}{open.render(app.sections)}</>
   ) : (
     <main className="settings-section-main">
       {expNotice}
-      {note}
       {open.withNextRun && <p className="sg-setting-hint">This study is carried out by the next run: state it here, then press Run. Its result is in Results → Results → Analytics.</p>}
       {open.render(app.sections)}
     </main>

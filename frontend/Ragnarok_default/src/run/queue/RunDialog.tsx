@@ -1,7 +1,7 @@
 /**
  * The run box. First page: the one thing the run solves (`ChoicePage`). Second page: the conditions of that solve, and the buttons that start it.
  * Both have Cancel, which starts nothing and changes no setting: what is set here is a draft (`useRunBox`) until a run is started, queued
- * or stored as a scenario. The values of the ways and studies are entered on their own pages.
+ * or stored as a scenario, and what it switches on holds for that run only. The values of the ways and studies are entered on their own pages.
  */
 import React from 'react';
 import type { PathwayConfig, RollingHorizonConfig, SamplingConfig } from 'app/types';

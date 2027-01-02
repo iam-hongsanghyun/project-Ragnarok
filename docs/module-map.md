@@ -394,7 +394,7 @@ the screen. A part registers with it, or hands over what it needs. Three files j
 | `run/flow` | `results/analytics` | an extract box reads the KPIs of a stored run |
 | `run/flow` | `results/history` | Flow reads stored runs to extract duals/KPIs and cache solved branches |
 | `results/history` | `run/queue` | the files of the queue |
-| `run/scenarios` | `market/reserves`, `policy/constraints` | which run modes fit together; the constraint sheet |
+| `run/scenarios` | `policy/constraints` | the constraint sheet |
 | `structure/stages` | `analysis/reliability` | PASA measures reliability, and uses the cuts between regions |
 | `structure/stages` | `model/time`, `network/reduction` | a stage cuts its window out of the model and takes longer time steps |
 | `structure/stages` | `generation/plants` | plans and inflow scenarios of dams in a cascade |

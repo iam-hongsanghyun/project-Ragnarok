@@ -56,7 +56,7 @@ The climate risk analysis starts from its own page and is not in the list.
 4. *Next* opens the second page: the run dialog of today, with the choice in its title and the conditions that it takes. A condition that does not go with another turns grey with the reason; taking the other back frees it.
    A condition that is on in the project and that the choice does not take stays in sight, in red, and the run cannot start until it is taken back.
 5. For Flow the second page shows its name and how many solves are to be made. *Run Flow* starts what is not solved yet, as the page of Flow does, and opens that page.
-6. A choice that is only preselected changes no saved setting. What the user starts is saved in the same settings as the switches of the pages, so both always show the same.
+6. A choice that is only preselected changes no saved setting. What a start switched off is saved in the switches of the pages. What it switched on holds for that run only: a module is on in later runs only if the user switched it on at its own page (owner, 2027-01-02).
 7. The queue, History and the result say what the run solved.
 8. *Cancel* stands on both pages of the box: it closes the box, starts nothing and changes no saved setting. *Back* goes from the conditions to the choice.
 9. A run that is going can be cancelled from *Running* in the top bar, without opening the queue.
@@ -68,6 +68,9 @@ What exists, when it can run, and what goes with what comes from the backend: on
 experimental is **not in the list at all** while the switch of the project is off (decided by the owner 2027-01-02; before that the plan had it grey).
 
 A run over MCP or the API that does not state a choice works as today. One that names two things to solve, or has two switched on, is refused, and the reason points to Flow.
+
+**Where a problem is said** (owner, 2027-01-02). No page has a standing warning. What is missing is said in the run box for what is chosen there, when a dry run or a run is started, and when the user presses a check
+button of a page: the input by name and where to enter it. A module that is not chosen, and an experimental one while the switch of the project is off, causes no warning.
 
 ## Steps
 
@@ -106,6 +109,8 @@ list: the checks of the run are asked once with the row and once without it, and
 - What is known only once the network is built, or only once an earlier stage is solved, is a note on the chosen row (retirement, capacity market, stages, procurement, market clearing).
 - *Dry run*, *Force LP*, *Export LP*, *Queue next Run* and *Add as Scenario* are absent where the way of the choice has none; the second page names each with the reason.
 - The buttons for the resolution stay on the second page. They change the workbook at once, as before, and *Cancel* does not undo that; the page says so.
-- A switch of an experimental function that is on while the functions are off is named on the second page, and a start switches it off.
+- A switch of an experimental function that is on while the functions are off is named on the second page, and a start switches it off. A run over MCP or the API that names its choice is without it too; one that names none is refused, and the
+  reason names the function.
+- *Add as Scenario* makes the new scenario the active one only if its choice switched nothing on: the active scenario is the one whose settings the project has.
 - A run over the API or MCP can name its choice (`options.runChoice = {solve, with}`, `submit_solve(run_choice=...)`). Without one it works as before.
 - The chain refuses a window of fewer than two snapshots before it is queued, not in its MT stage.

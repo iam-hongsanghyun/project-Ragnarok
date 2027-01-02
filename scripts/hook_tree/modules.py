@@ -25,9 +25,9 @@ from backend.paths import BACKEND_DIR, PART_FOLDERS, REPO_ROOT
 
 SCREEN = REPO_ROOT / "frontend" / "Ragnarok_default" / "src"
 TABS = SCREEN / "app" / "shell" / "tabs"
-#: How an entry of ``items`` in a ``menu.tsx`` is written: a literal, or a call of one of the three helpers of the screen.
+#: How an entry of ``items`` in a ``menu.tsx`` is written: a literal, or a call of one of the four helpers of the screen.
 _LITERAL = re.compile(r"\{ id: '([^']+)', label: '([^']+)'")
-_HELPER = re.compile(r"(forgeTool|compositesItem|outagesItem)\('([^']+)'(?:, '([^']+)')?")
+_HELPER = re.compile(r"(forgeTool|compositesItem|outagesItem|marketPage)\('([^']+)'(?:, '([^']+)')?")
 
 
 def _text(path: Path) -> str:
@@ -49,8 +49,8 @@ def _items(path: Path, text: str) -> list[dict[str, str]]:
     body = re.search(r"^  items: \[(.*?)^  \],|^  items: \[()\],", text, re.M | re.S)
     if body is None:
         raise ValueError(f"{path}: no items")
-    tools = dict(re.findall(r"\{ id: '(\w+)', label: '([^']+)', group:", _text(SCREEN / "tools" / "forge" / "operations.ts")))
-    composites = re.search(r"id: tab, label: '([^']+)'", _text(SCREEN / "app" / "composites" / "menuItem.ts"))
+    tools = dict(re.findall(r"\{ id: '(\w+)', label: '([^']+)', group:", _text(TABS / "forgeTools.ts")))
+    composites = re.search(r"compositesItem = .*?label: '([^']+)'", _text(SCREEN / "app" / "composites" / "menuItem.tsx"), re.S)
     out = []
     for line in (body[1] or "").splitlines():
         if not re.match(r"    \S", line) or line.lstrip().startswith(("//", "/*", "*", "}", ")")):
@@ -69,14 +69,31 @@ def _items(path: Path, text: str) -> list[dict[str, str]]:
 
 
 def _menus() -> Iterator[tuple[Path, str]]:
-    """The ``menu.tsx`` of every function folder, in the order of the menu bar; one the bar does not have comes last."""
-    bar = _text(TABS / "registry.ts")
-    folder_of = dict(re.findall(r"import \{ menu as (\w+) \} from '([^']+)/menu';", bar))
-    listed = re.search(r"FUNCTIONS: readonly FunctionMenu\[\] = \[(.*?)\];", bar, re.S)
-    order = [folder_of[name] for name in re.findall(r"\w+", listed[1] if listed else "")]
-    found = {path.parent.relative_to(SCREEN).as_posix(): path for path in SCREEN.rglob("menu.tsx")}
-    for folder in sorted(found, key=lambda f: (order.index(f) if f in order else len(order), f)):
-        yield found[folder], folder
+    """The ``menu.tsx`` of every function folder, in the order of the menu bar: groups and parts as in ``parts.ts``, then the function's own ``order``."""
+    parts = _text(TABS / "parts.ts")
+    groups = parts.split("GROUPS: readonly", 1)[1].split("\n];", 1)[0]
+    places = ["/".join(at) for at in _places(groups)]
+    right = re.search(r"RIGHT_PARTS[^=]*= \[(.*?)\]", parts, re.S)
+    last = re.findall(r"'(\w+)'", right[1] if right else "")
+    found = []
+    for path in SCREEN.rglob("menu.tsx"):
+        folder = path.parent.relative_to(SCREEN).as_posix()
+        text = _text(path)
+        order = re.search(r"^  order: (\d+)", text, re.M)
+        place = next((at for at in ("/".join(folder.split("/")[:2]), folder.split("/")[0]) if at in places), None)
+        fn_id = _words(text, "id")
+        at = places.index(place) if place else len(places) + (last.index(fn_id) if fn_id in last else len(last))
+        found.append((at, int(order[1]) if order else 0, folder, path))
+    for _, _, folder, path in sorted(found):
+        yield path, folder
+
+
+def _places(groups: str) -> Iterator[tuple[str, ...]]:
+    """Every part of every group, and the group itself after its parts (what stands beside the parts comes after them)."""
+    for group in re.split(r"^  \{", groups, flags=re.M)[1:]:
+        name, *its = re.findall(r"id: '(\w+)'", group)
+        yield from ((name, part) for part in its)
+        yield (name,)
 
 
 def _names_of_places() -> dict[str, str]:

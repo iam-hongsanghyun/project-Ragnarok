@@ -76,6 +76,12 @@ export function rowOfPage(what: readonly RunChoiceRow[], page: OpenPage | null, 
 const isBlock = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isOn = (value: unknown): boolean => (isBlock(value) ? value.enabled === true : Boolean(value));
 
+/** The block switches something on: itself, or one of its parts. */
+const switchesOn = (value: unknown): boolean => isOn(value) || (isBlock(value) && isBlock(value.parts) && Object.values(value.parts).some(isOn));
+
+/** What a start leaves in the settings of the project: only what it switched off. What it switched on holds for this one run, so it is not on in later runs. */
+export const blocksToKeep = (blocks: RunBlocks): RunBlocks => Object.fromEntries(Object.entries(blocks).filter(([, block]) => !switchesOn(block)));
+
 /** The run settings with the blocks of a choice over them. A block that is not one of these settings is left out. */
 export function withBlocks<T extends Partial<ScenarioPreset>>(preset: T, blocks: RunBlocks): T {
   const out: Record<string, unknown> = { ...preset };

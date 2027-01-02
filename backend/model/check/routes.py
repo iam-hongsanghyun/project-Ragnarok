@@ -33,7 +33,8 @@ def validate_case(payload: RunPayload) -> dict[str, Any]:
     unknown_choices = use("required_inputs.unknown_choices")
     if unknown := unknown_choices(resolved.options, resolved.scenario, words_only=True):
         report = validate_model(resolved.model_copy(update={"options": {}}))  # what a word stands for is not known, so the model alone is looked at
-        return {**report, "valid": False, "errors": [*(report.get("errors") or []), *unknown]}
+        said = [*(report.get("errors") or []), *unknown]
+        return {**report, "valid": False, "errors": [*said, *submit.mode_problems(resolved.model, resolved.scenario, resolved.options, said)]}
     unread = unknown_choices(resolved.options, resolved.scenario)  # a number that cannot be read: the checks below name it with every other fault
     report = validate_model(resolved.model_copy(update={"options": {}}) if unread else resolved)
     # The same pre-run guards a run is refused for (WA4), so validating first
@@ -64,7 +65,9 @@ def model_check_case(payload: RunPayload) -> dict[str, Any]:
     model = resolved.model
     if not isinstance(model, dict):
         raise HTTPException(status_code=400, detail="The model to check is not a workbook of sheets.")
-    report = check_model(model, resolved.scenario, resolved.options)
+    app_state = use("project_settings.app_state")
+    shown = use("scenarios.run_modes").without_hidden(resolved.options or {}, app_state.from_rows(model.get(app_state.SHEET) or []))
+    report = check_model(model, resolved.scenario, shown)
     errors = validate_case(payload)["errors"]
     if errors:
         report["verdict"] = f"A run is refused for {len(errors)} thing(s), named in errors." + (f" {report['verdict']}" if report["warnCount"] else "")

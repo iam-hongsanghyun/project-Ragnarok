@@ -19,7 +19,7 @@ from __future__ import annotations
 import functools
 import inspect
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +27,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from .catalogue import build_instructions
-from .client import RagnarokClient
+from .client import RagnarokAPIError, RagnarokClient
 from .experimental import (
     attach_warning,
     disabled_response,
@@ -240,7 +240,12 @@ def _wrap_experimental_tool(name: str, orig_fn: Any, entry: dict[str, Any]) -> A
 
 
 async def _solve_uses(client: Any, given: dict[str, Any]) -> list[tuple[str, list[Any]]]:
-    return [("", experimental_run_uses(given.get("options"), await read_saved_run_options(client)))]
+    """What the run would use. One that names its choice is without the saved switches that the choice has off, as ``list_run_choices`` says."""
+    saved = await read_saved_run_options(client)
+    if choice := given.get("run_choice"):
+        with suppress(RagnarokAPIError):  # no choice of the list: the tool gives the reason of the app
+            saved |= (await client.list_run_choices(choice.get("solve"), choice.get("with")))["options"]
+    return [("", experimental_run_uses(given.get("options"), saved))]
 
 
 async def _scenario_uses(client: Any, given: dict[str, Any]) -> list[tuple[str, list[Any]]]:

@@ -159,7 +159,7 @@ def into_options(state: dict[str, str] | None, stated: dict[str, Any] | None, op
         raise _bad(_several(on, shown))
     if raw is None:
         return rest
-    now = _chosen(rows, rest)
+    now = _chosen(shown, rest)  # as the list: an experimental function that is on while they are off is left out
     solve, chosen_all = solve or now[0], now[1] if chosen is None else chosen
     row = next(r for r in rows if r.choice_id == solve)
     if row.way in _OWN_START:
@@ -209,21 +209,6 @@ def _own_reasons(row: Any, session_id: str, seen: str) -> list[str]:
     return found
 
 
-def new_reasons(found: list[str], known: Iterable[str]) -> list[str]:
-    """What ``found`` says beside ``known``, each thing once. Some checks join the sentences of others, so a text made only of texts
-    that are there already is left out, and so is one that stands whole in another."""
-    known = set(known)
-    fresh = [r for r in found if r not in known]
-
-    def joined(text: str) -> bool:
-        for part in sorted({*known, *fresh} - {text}, key=len, reverse=True):
-            text = text.replace(part, "")
-        return not text.strip()
-
-    left = [r for r in fresh if not joined(r)]
-    return [r for r in left if not any(r != other and r in other for other in left)]
-
-
 class _Asked:
     """The checks of a run of one project for any choice, each asked once."""
 
@@ -246,7 +231,7 @@ class _Asked:
 
     def added(self, with_it: tuple[str, Iterable[str]], without: tuple[str, Iterable[str]]) -> list[str]:
         """What is refused with a row and not without it."""
-        return new_reasons(self.of(*with_it), self.of(*without))
+        return run_modes.new_reasons(self.of(*with_it), self.of(*without))
 
 
 def _row(row: Any, chosen: bool, reasons: list[str], accepted: bool = True) -> dict[str, Any]:
@@ -306,7 +291,7 @@ def _listing(session_id: str, solve: str | list[str] | None, chosen: list[str] |
         mine = row.choice_id
         never = [alone] if alone else []
         if queued != GRID:  # refused for this thing to solve and not for the grid: it does not take it
-            never = new_reasons(asked.added((queued, [mine]), (queued, ())), asked.added((GRID, [mine]), (GRID, ())))
+            never = run_modes.new_reasons(asked.added((queued, [mine]), (queued, ())), asked.added((GRID, [mine]), (GRID, ())))
         if never:
             reasons = never
         elif mine in used:
@@ -320,7 +305,7 @@ def _listing(session_id: str, solve: str | list[str] | None, chosen: list[str] |
         reasons = next(r["reasons"] for r in what if r["id"] == solve)
         changed = {}
     else:
-        reasons = list(dict.fromkeys([*problems, *new_reasons(asked.of(solve, used), problems)]))
+        reasons = list(dict.fromkeys([*problems, *run_modes.new_reasons(asked.of(solve, used), problems)]))
         final = _options_of(everything, options, solve, used)
         changed = {r.option: final.get(r.option) for r in everything if r.option and r.way == "queue" and final.get(r.option) != options.get(r.option)}
     if pairs:
@@ -356,7 +341,7 @@ def _name_pairs(asked: _Asked, listed: list[dict[str, Any]], rows: dict[str, Any
             if said := one.alone or two.alone:
                 reasons = [said]
             else:
-                reasons = new_reasons(asked.of(*key(a["id"], b["id"])), [*asked.of(*key(a["id"])), *asked.of(*key(b["id"]))])
+                reasons = run_modes.new_reasons(asked.of(*key(a["id"], b["id"])), [*asked.of(*key(a["id"])), *asked.of(*key(b["id"]))])
             if reasons:
                 text = " ".join(reasons)
                 a["notWith"].append({"id": b["id"], "reason": text})
