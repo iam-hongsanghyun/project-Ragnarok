@@ -239,10 +239,14 @@ def test_the_app_gets_the_routes_of_every_module_that_can_give_them(monkeypatch:
     def broken() -> Any:
         raise RuntimeError("boom in the routes")
 
+    def needs_a_part() -> Any:
+        raise ModuleNotFoundError("gone", name="backend.market.policy")
+
     monkeypatch.setattr(mh, "_diagnostics", [])
     with mh.isolated():
         mh.register("routes", "a", broken, module="a")
         mh.register("routes", "b", lambda: ["router"], module="b")
+        mh.register("routes", "c", needs_a_part, module="c")
         assert list(mh.routers()) == ["router"]
         assert [d["module"] for d in mh.diagnostics()] == ["a"]
 

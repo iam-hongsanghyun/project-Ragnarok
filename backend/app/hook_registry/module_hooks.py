@@ -331,10 +331,13 @@ def routers() -> Iterator[Any]:
     """The routers of every module (hook kind ``routes``), in the order of the hooks.
 
     Like a ``hooks.py`` that does not load, a module whose routes do not load is recorded in :func:`diagnostics` and the app starts.
+    Routes that need a whole part which is not there are passed over (:func:`part_may_be_absent`).
     """
     for hook in hooks("routes"):
+        found: list[Any] = []
         try:
-            found = hook.fn()
+            with part_may_be_absent():
+                found = hook.fn()
         except Exception as exc:  # noqa: BLE001 - a broken module is reported and skipped
             _log.exception("module %s failed to load its routes", hook.module)
             _diagnostics.append({"module": hook.module, "error": f"routes: {type(exc).__name__}: {exc}"})
