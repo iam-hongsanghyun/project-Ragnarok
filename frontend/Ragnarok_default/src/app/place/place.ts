@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef } from 'react';
 import type { GridRow } from 'app/types';
+import { writeOnLeaving } from './frame';
 import { IN_CASE, PLACE_SESSION } from './session';
 
 /** An edit that a page holds. `write` sends it and throws with the reason where the server refuses it. */
@@ -37,7 +38,7 @@ const drafts = new Map<object, () => PlaceDraft>();
 /** The drafts that the open pages hold now. */
 export const openDrafts = (): PlaceDraft[] => Array.from(drafts.values()).map((held) => held()).filter((d) => d.changed);
 
-/** Say what this page holds and has not written yet, so that the window of a case can write it before it is left. Nothing happens in the project. */
+/** Say what this page holds and has not written yet, so that it is written when the window of a case is saved, and when the page is left there. Nothing happens in the project. */
 export function usePlaceDraft(changed: boolean, write: () => Promise<unknown>): void {
   const held = useRef<PlaceDraft>({ changed, write });
   held.current = { changed, write };
@@ -45,6 +46,9 @@ export function usePlaceDraft(changed: boolean, write: () => Promise<unknown>): 
     if (!IN_CASE) return undefined;
     const key = {};
     drafts.set(key, () => held.current);
-    return () => { drafts.delete(key); };
+    return () => {
+      drafts.delete(key);
+      if (held.current.changed) writeOnLeaving(held.current.write);
+    };
   }, []);
 }

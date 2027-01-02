@@ -32,10 +32,11 @@ export function useCaseFrame({ workingModel, tab, openFunction }: { workingModel
     const flush = async () => {
       (document.activeElement as HTMLElement | null)?.blur?.(); // a field may hand on its value only when it is left
       await wait(LAST_EDIT_MS);
-      for (const draft of openDrafts()) await taken(draft.write);
       await allWritten();
       if (!(await now.current.workingModel.modelPushRef.current)) throw new Error('The model did not reach the copy of this case.');
       await now.current.workingModel.handleSessionSync();
+      // after the model of the app: a page writes past it, and what it wrote must not be replaced by the older model
+      for (const draft of openDrafts()) await taken(draft.write);
       await flushAppState();
       await allWritten();
     };

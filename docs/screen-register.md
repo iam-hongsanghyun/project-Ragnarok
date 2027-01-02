@@ -63,3 +63,13 @@ Where the order is seen, the kind has an `order`.
 Delete its folder and build: the script writes the register without it, and its menu entry, cards, settings and dialogs are gone. What it kept stays in a project, except the settings of a run: a scenario is saved without the block of a function that is not there.
 
 Three functions carry the app itself and cannot be taken away: `run/queue`, `results/results/history` and `file/files`. `App.tsx` takes their hooks with `use`. The build does not check types. `npx tsc --noEmit` then lists every place that takes something of the removed function; such a place draws nothing there, or needs a `has`.
+
+## Where a page reads and writes
+
+A page can be open in the project or in a case of a Flow, and does not know which. Three rules make that work, and `src/app/place/guard.test.ts` checks them in the source:
+
+- The session id is `PLACE_SESSION`, and the store of the settings is `placeStorage()` or `usePersistedState`, both from `app/place/session.ts`. No function uses `localStorage`, `sessionStorage`, `DEFAULT_SESSION_ID` or `'default'` itself.
+- Every request that reads or writes a session names it. `postJson` and `postOr` (`app/utils/postJson.ts`) add it. One without it is refused in a case, with the address in the message.
+- A page that holds an edit until its own Save calls `usePlaceDraft(changed, save)`, so *Save* of the window of a case writes it too.
+
+Nothing else is needed for a function to be in Flow ([plan-flow-cases.md](./plan-flow-cases.md)).

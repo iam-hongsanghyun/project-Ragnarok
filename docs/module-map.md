@@ -200,7 +200,7 @@ src/
     runs/                    the shown run, the stored runs, the cards with a result
     run_settings/            the settings of a run, scenarios, the payload
     market_cards/            the cards of the actor market
-    place/                   where a page writes: the project, or a case of a Flow
+    place/                   where a page reads and writes: the project, or a case of a Flow (session id, store of the settings)
     components/              UI parts
       primitives/            the smallest of them: buttons, fields, cards
     hooks/                   React hooks

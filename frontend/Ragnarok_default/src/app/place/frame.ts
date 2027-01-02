@@ -50,6 +50,11 @@ export async function taken(work: () => Promise<unknown>): Promise<void> {
   } finally { notTaken = null; }
   if (said.length > 0) throw new Error(said.join(' '));
 }
+/** Write what a page held that is being left. The window waits for it, and says where it was not taken. */
+export function writeOnLeaving(work: () => Promise<unknown>): void {
+  const held: Promise<unknown> = work().catch((e) => tellWindow({ what: 'refused', text: e instanceof Error ? e.message : String(e) })).finally(() => writing.delete(held));
+  writing.add(held);
+}
 async function noteRefusal(said: string[], r: Response): Promise<void> {
   const body = (await r.clone().json().catch(() => null)) as { detail?: unknown } | null;
   said.push(typeof body?.detail === 'string' ? body.detail : `The server did not take an edit (HTTP ${r.status}).`);

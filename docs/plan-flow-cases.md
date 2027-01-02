@@ -1,6 +1,6 @@
 # Plan: modules and cases in Flow
 
-Status: **agreed with the owner 2027-01-02; steps 1 and 2 are built (*As built* below); steps 3 and 4 are open.** It builds on [plan-flow.md](./plan-flow.md) (Flow as built) and [plan-run-choice.md](./plan-run-choice.md) (a Run solves one thing; several things are a Flow).
+Status: **agreed with the owner 2027-01-02; built (*As built* below). Every function that takes something in is a module of Flow by itself; nothing is registered for it by hand.** It builds on [plan-flow.md](./plan-flow.md) (Flow as built) and [plan-run-choice.md](./plan-run-choice.md) (a Run solves one thing; several things are a Flow).
 
 ## The problem
 
@@ -42,10 +42,10 @@ A scenario is a single run that the user has set up. A case is a part of a Flow.
 
 ## What has to change in the code
 
-- The pages of modules write straight into the project. They need one place that says where a page reads and writes: the project, or a case. This is the largest part, done module by module.
+- The pages of modules write straight into the project. One place says where a page reads and writes: the project, or a case. It is decided once, below the pages, and not page by page.
 - Rows of a case are found by name: a row added, changed or removed by the case. A row that the project has renamed or removed is reported in the case, not dropped silently.
 - A solve box names what it solves, by the list of the run choice.
-- A module registers what it offers to Flow (its page, its sheets, its run settings), so a removed module is not in the list.
+- What a module has (its page, sheets, settings) comes from the register of the modules, so a removed module is not in the list, and a new one is there without a line for it.
 - Every step includes its MCP side: list modules, add a module, add, copy, change, compare and delete cases, apply to the project.
 
 ## As built: step 1
@@ -60,45 +60,50 @@ Code: `backend/run/flow/cases.py` (what a case is: differences found, put on a m
 - **In a run** the cases on the way to a solve box are put on the model in their order, between the edits of the other boxes. Settings of a case go into a copy of the settings of the project; the lower box wins. The input hash holds the cases and the project, so a change of either makes the solve stale.
 - **What is solved.** A solve box with `solves` (the name of a run choice) switches that on, whatever the project has switched on, and keeps the rest of its settings. The name shown comes from the list of run choices where the modules register one.
 - **Adding.** The untouched starter Flow gives way to the module. The first case under a box takes over the solve box that stood there when it solves the same; every other case gets one of its own. Where a case could hang under several boxes, the user is asked which. Deleting a case deletes what hangs below it, and the answer names it.
-- **A module registers itself** with the hook `flow_module` (`FlowModule` in `module_hooks.py`): its sheets, the columns that name their rows, its settings, its rows in shared sheets, what is solved, and a check of an edit.
+- **The modules** are the functions of [module-register.md](./module-register.md) that take something in (`backend/run/flow/modules.py`), in the order of the menus. See *As built: every function*.
 - The currency is that of the project; a case cannot state one.
 
 Limit: a case is compared with the project, not with the case above it. A row that only the upper case adds is not shown in the lower one; a change of it can be entered by its name and is stored as an added row, which the run writes over that of the upper case and says so.
 
-## As built: step 2
+## As built: the screen
 
-Code: `src/run/flow/cases/` (`CaseWindow` the popup, `CompareTable`, `RowEditor`, `FlowDialogs`, `useFlowCases`), `src/run/flow/logic/cases.ts`, `src/app/place/` (where a page writes), and `backend/run/flow/place.py`.
+Code: `src/run/flow/cases/` (`CaseWindow` the popup, `CompareTable`, `FlowDialogs`, `useFlowCases`), `src/run/flow/logic/cases.ts`, `src/app/place/` (where a page reads and writes), and in the backend `run/flow/place.py` (the copy) and `app/session/in_case.py` (what is refused).
 
-- **The Flow.** The module list stands above the groups at the left. A module is dragged onto a box, or added with *Add*. A case box has *Open*, *Copy*, *Under...* (with *Under all*), *Keep* / *Release*, *Apply to project* and delete; the band of the module has *+ Case*, *Compare* and *Results*. The number of solves, and of those still to run, stands beside *Run Flow*.
-- **The popup** edits a copy of the project with the case on it, a hidden session of its own on the server (`flowcase-...`). So the pages use their ordinary endpoints and the project cannot be reached from there. *Save* folds what was edited in the copy into the case; a second copy, as it was at the start, tells an edit from a change of the project in the meantime. The copies go when the popup closes; those left by a closed browser go after a day, when a case is next opened.
-- **Marks.** A field that differs shows the value of the project and *Take back*. With *Keep*, the mark is against the values that the case keeps.
-- **Compare** edits in the same draft as *Inputs*, and *Save* stores both.
-- **Results** uses the table of *Result > Comparison* for the last runs of the cases.
+- **The Flow.** The module list stands above the groups at the left. A module is dragged onto a box, or added with *Add*; above the list is what the solve box below it solves. A case box has *Open*, *Copy*, *Under...* (with *Under all*), *Keep* / *Release*, *Apply to project* and delete; the band of the module has *+ Case*, *Compare* and *Results*. The number of solves, and of those still to run, stands beside *Run Flow*.
+- **The popup** edits a copy of the project with the case on it, a hidden session of its own on the server (`flowcase-...`). *Save* folds what was edited in the copy into the case; a second copy, as it was when the pages had opened, tells an edit from what the pages fill in by themselves and from a change of the project in the meantime. The copies go when the popup closes; those left by a closed browser go after a day, when a case is next opened.
+- ***Inputs* is the app itself in a frame**, opened at the page of the function on the session of the copy. So every page works there as in the project: every action, a link to another page (*Back to ...* leads back), the composite builder, a page that is added later. What the frame leaves out is the menu bar, the run button and the notices of the app.
+- **Compare** edits in the same draft as *Inputs*, and *Save* stores both. Taking back is done there for every module; the pages of Procurement also have it beside the field.
+- **Results** uses the table for comparing runs that a module has (`ComparedRuns` in `menu.tsx`), else says where the runs can be compared.
 
-What differs from the plan:
+## As built: every function
 
-- *Price loop* and *Result* of Procurement are not in the popup: they work on runs, not on inputs. *A run solves* is not shown either, because the solve box says it.
-- A battery of a case is a new row in the row editor of the popup. A composite plant cannot be built in a case yet; the page says so.
+**Addresses.** An input has one address: `sheet / row / column`, `sheet / series` or `setting`, with `@ case` behind it for the value in a case (`backend/module_register.py`, `backend/run/flow/addresses.py`). Nothing in the model is renamed. Two functions that state the same sheet share its addresses, so a cell is one value in a case whichever page wrote it. Where two cases on one way down change the same address, the lower box wins, and the plan names the address.
 
-### How a page finds its place to write (for steps 3 and 4)
+**Where a page reads and writes** is decided once, in `src/app/place/session.ts`: the session id (`PLACE_SESSION`) and the store of the settings (`placeStorage()`). In the frame of a case, `frame.ts` runs before everything else:
 
-A page takes its model and settings from its props, as before. In a case the popup passes those of the copy. What a page has to do:
+- the stores of the browser are replaced by ones in memory, which the app fills from the copy and saves into it;
+- every request names the copy in the header `X-Ragnarok-Session`.
 
-1. Name `usePlace().sessionId` (`app/place/place.ts`) in every request that reads or writes a session. In the project it is the default session, so the page works as before. A request without it would reach the project, so let the functions that write take it as a required argument (`procurement/api.ts`): a page that leaves it out then does not compile.
-2. Report an edit that it holds until its own Save with `usePlaceDraft(changed, write)`. The popup writes it on *Save*, a change of page, view or case; the page hides its own Save while `usePlace().inCase` is set.
-3. Show marks with `TakeBack` and `inCase.base(sheet)`, the rows that the case is compared with.
-4. Use `usePersistedState` for what the screen remembers. In a case it is kept for the popup only and not written to the project.
-5. Hide, or explain, what only the project has (`inCase`).
+**The server holds a case to its copy.** A request from a case that names another session, or leaves it out where the route would take the project, is answered 409 and changes nothing. The same for what cannot be done in a case (`REFUSED` in `in_case.py`, each with its reason; a test checks that every one is a route that exists):
 
-To take part, a module registers the hook `flow_module` in the backend and the field `flow` (`FlowPages`) in its `menu.tsx`: its input pages, the names of its sheets, where a series is edited, and its table of results.
+| Refused in a case | Why |
+|---|---|
+| a run, a market run, a game, *ST again* | the Flow runs: the solve box below the case |
+| delete, rename or promote a stored run | stored runs belong to the project |
+| open or import another model, project, example or country model; *Clear* | another model in the place of this one; the same in the project |
+| a PyPSA-Earth build | a job of the installation that builds another model |
+| add or remove the files of Siting and of the site screening | they are kept with the project; a case reads them |
+| the Flow itself | it is changed in its own view |
+| API keys, plug-ins, external modules, backends, data folder, reload of the configuration, deleting the log | of the installation, or of the project |
 
-The popup answers a fixed set of the actions of `SectionProps`: the module's settings, reload, edit of a row, add on a bus, conversions and navigation. Any other `on...` action is refused with its name, so a page that needs more shows it at the first try instead of writing into the project. Those that steps 3 and 4 need have to be added in `CaseWindow`; the composite builder is the first.
+A file that a page only reads, such as a CSV, can be chosen in a case.
+
+**A page that holds an edit until its own Save** says so with `usePlaceDraft(changed, save)`; *Save* of the popup then writes it too, and stays open with the reason when the server does not take it. `src/app/place/guard.test.ts` reads the source: no function may use the session of the app or the stores of the browser past `app/place/session.ts`, nor have a Save without this line.
+
+**What a solve box solves** is the list of the Run box. A new one solves what the pages of its module solve where that is one thing, else the grid; the list above the modules and the field *Solves* of the box change it.
+
+**Kept in the popup only, not in the case:** what a page remembers that is no input of the register: the fields of a tool before it is applied (Forge, the builders), the plan of a siting potential, filters and views. What the tool writes into the model is in the case.
 
 ## Steps
 
-| Step | Content | Done when |
-|---|---|---|
-| 1 | cases in the Flow: store differences, follow the project, keep, take back, apply; MCP | a case follows a change of the project except where it differs, and the project is never changed by a case |
-| 2 | module list with drag and drop, solve boxes that name what they solve; Procurement with popup and compare table | two cases of Procurement with different PPA prices run from the Flow and are compared; the owner tries it |
-| 3 | grid optimisation and the parts of the model it reads | the same for a case of the grid |
-| 4 | the other modules, one by one | each opens, saves and runs in a case |
+All built: cases and their MCP (1), the list, the popup and Procurement (2), and every other function from the register (3).
