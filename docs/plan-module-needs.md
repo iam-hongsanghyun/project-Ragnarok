@@ -8,6 +8,8 @@ With one function folder removed, the program starts, but for 21 folders every r
 
 ## The rules
 
+What a module is and how modules are connected: [module-rule.md](./module-rule.md). Here is what follows from it for the needs between them.
+
 1. **A function that is of use alone is a module of its own.** The question is: can a user who wants only this get an answer, when the values that come from elsewhere are typed in? If yes, it stands alone, however much the code is tied to others today. Somebody studies only the day-ahead market, only the chain, only a carbon price, only one contract. Two functions are one module only when one of them has no meaning without the other, whatever is typed in. That today's code calls back and forth is no reason to join; it is what has to be untied.
 2. **An optional module is asked for only when it is switched on.** Without its folder everything else runs. A run that switches it on is refused with its name.
 3. **A helper that several modules use is in the shared code**, `backend/app`, not in one of the modules.
