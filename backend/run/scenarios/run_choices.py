@@ -67,7 +67,7 @@ def _switched(row: Any, options: dict[str, Any], on: bool) -> dict[str, Any]:
         return options
     if row.way == "chain":
         return {**options, row.option: True} if on else {k: v for k, v in options.items() if k != row.option}
-    default = presets.CONFIG_BLOCKS[row.option][0]() if row.option in presets.CONFIG_BLOCKS else {}
+    default = presets.config_blocks()[row.option][0]() if row.option in presets.config_blocks() else {}
     block = {**default, **(options.get(row.option) or {}), "enabled": on}
     if row.option == "pathwayConfig":
         block["planningMode"] = "pathway" if on else "single_period"

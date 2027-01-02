@@ -1,8 +1,12 @@
 """What the simulation of companies declares (see :mod:`backend.app.hook_registry.module_hooks`): that it is one of the things Run can start."""
 from __future__ import annotations
 
+from fastapi import APIRouter
+
 from backend.app.hook_registry.table import use
 
+Inputs = use("hook_registry.Inputs")
+keys_of = use("exchange.keys_of")
 mh = use("hook_registry.module_hooks")
 
 MODULE = "market_clock"
@@ -26,3 +30,33 @@ mh.register("run_choice", "market-clock", lambda: [
                      "scenario": "A scenario holds the settings of one run, and this has settings of its own.",
                  }),
 ], module=MODULE, order=20)
+mh.register("inputs", "market-clock", lambda: [
+    Inputs("MarketSim", settings=("ragnarok:market:settings",), sheets=keys_of(
+        "RAGNAROK_SimActors",
+        "RAGNAROK_SimProjects",
+        "RAGNAROK_SimSites",
+        "RAGNAROK_SimDemands",
+        "RAGNAROK_SimShapes",
+        "RAGNAROK_SimMoves",
+        "RAGNAROK_SimOutlooks",
+        "RAGNAROK_SimOutlookValues",
+        "RAGNAROK_SimOutlookDays",
+        "RAGNAROK_SimMustRun",
+        "RAGNAROK_SimDemandPath",
+        "RAGNAROK_SimBaseline",
+        "RAGNAROK_SimBaselinePeriods",
+    )),
+], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from ..market_baseline import routes as market_baseline
+    from ..market_dispatch import routes as market_dispatch
+    from ..market_game import routes as market_game
+    from ..market_price_outlook import routes as market_price_outlook
+    from . import routes
+
+    return [market_dispatch.router, market_price_outlook.router, market_baseline.router, routes.router, market_game.router]
+
+
+mh.register("routes", "market-clock", _routes, module=MODULE)

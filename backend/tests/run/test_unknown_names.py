@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
-from backend.app.project_settings.limits import LIMITS
+from backend.app.project_settings import limits
 from backend.app.session import model_store, session_store
 from backend.app.setting_defaults.thresholds import THRESHOLDS
 from backend.mcp import server
@@ -79,7 +79,7 @@ def test_what_the_screen_sends_passes() -> None:
     options["reserveConfig"]["carrierErrors"] = {"my carrier": 0.1}
     options["transmissionLosses"] = {"mode": "secants", "atol": 1}
     options["networkConfig"] = {"xTol": 1e-6, "slackWeights": "p_set", "kmeansSeed": 42}
-    options["limits"], options["thresholds"] = dict.fromkeys(LIMITS, 5), {key: row[2] for key, row in THRESHOLDS.items()}
+    options["limits"], options["thresholds"] = dict.fromkeys(limits.every(), 5), {key: row[2] for key, row in THRESHOLDS.items()}
     options["solverOptions"] = {"my_option": 1}
     assert [p for p in run_input_problems(MODEL, body["scenario"], options) if "has no field" in p or "unknown option" in p] == []
 

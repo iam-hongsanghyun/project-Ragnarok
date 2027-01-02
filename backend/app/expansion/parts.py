@@ -42,7 +42,13 @@ class Part:
 
 def register(part: Part) -> None:
     """Add a part, as a hook of the kind ``expansion_part``. The same id twice is an error."""
-    module_hooks.register("expansion_part", part.id, lambda: part, module=f"{part.id}/expansion", order=part.order)
+    module = f"{part.id}/expansion"
+    module_hooks.register("expansion_part", part.id, lambda: part, module=module, order=part.order)
+    module_hooks.register("inputs", module, lambda: [use("hook_registry.Inputs")(
+        f"{part.id}Expansion",
+        columns={**{sheet: tuple(f"{size}{end}" for end in ("", "_extendable", "_min", "_max")) for sheet, size in part.components.items()},
+                 "carriers": ("max_growth", "max_relative_growth")},
+    )], module=module, order=part.order)
 
 
 def parts() -> list[Part]:

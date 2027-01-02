@@ -16,7 +16,7 @@ def _o(path: str, kind: str, meaning: str, unit: str | None = None, allowed: lis
     reader = {"financeConfig": _FINANCE, "essConfig": _ESS}.get(block, _SWAP)
     return {"path": f"options.{path}", "type": kind, "meaning": meaning, "unit": unit, "allowed": allowed, "reader": reader, "group": block}
 
-#: Fields of ``RunOption``; ``backend/app/main.py`` adds them to the reference of the run options.
+#: Fields of ``RunOption``; the hook ``option_choices`` adds them to the reference of the run options.
 OPTIONS: list[dict[str, Any]] = [
     _o("financeConfig.hoursPerYear", "number", "Hours a window total is made yearly with: x hoursPerYear / hours of the window. Absent = 8760; 8784 for a leap year; the hours of the "
        "window itself for a window that is the whole period. An amount per year (fixed cost, investment, other income) counts hoursPerYear / 8760, as the solve charges a window. Read by company finance, company statement, ESS business case and asset swap.", "hours"),

@@ -4,13 +4,16 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
-from . import limits, report
+from . import limits, report, routes
 
+Study = use("hook_registry.Study")
+Inputs = use("hook_registry.Inputs")
+stated_labels = use("hook_registry.labels")
 period_budgets = use("limits.period_budgets")
 build_emissions_breakdown = use("emission_charges.build_emissions_breakdown")
 pollutants = use("emission_charges.pollutants")
@@ -32,7 +35,7 @@ def _guard(ctx: mh.RunContext) -> None:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     limited = [p.name for p in rules.pollutants if p.limits] if rules else []
     # A stochastic run keeps the limit in every scenario; the other studies solve without the rows of a run.
-    modes = [label for key, label in mh.STUDIES_WITHOUT_RUN_LIMITS.items() if key != "stochasticConfig" and (ctx.options.get(key) or {}).get("enabled")]
+    modes = [label for key, label in stated_labels("solves_again").items() if key != "stochasticConfig" and (ctx.options.get(key) or {}).get("enabled")]
     if limited and modes:
         raise HTTPException(
             status_code=400,
@@ -94,3 +97,21 @@ def _stored_pollutants(ctx: mh.RunContext) -> dict[str, Any]:
 
 
 mh.register("stored_results", "pollutants", _stored_pollutants, module=MODULE, order=20)
+mh.register("inputs", "emissions", lambda: [
+    Inputs("pollutants", sheets=dict(routes.LISTS.values())),
+], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+
+    return [routes.router]
+
+
+mh.register("routes", "emissions", _routes, module=MODULE)
+mh.register("study_index", "emissions-breakdown", lambda: [
+    Study("emissions-breakdown", "Emissions by carrier, storage and PyPSA-basis total", ("emissionsBreakdown",),
+          enable="Computed on every solve."),
+    Study("pollutants", "SOx, NOx, dust and CO2: tonnes, cost, limits with shadow price, abatement, generators not counted", ("pollutants",),
+          enable="Pollutant rows on the model (set_pollutants)."),
+], module=MODULE)

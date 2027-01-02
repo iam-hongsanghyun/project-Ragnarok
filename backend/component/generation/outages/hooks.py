@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry.table import use
 from backend.app.outages import parts
 
 from . import on_log as _on_log  # noqa: F401 - registers its operation
 
+Study = use("hook_registry.Study")
 mh = use("hook_registry.module_hooks")
 is_variable_renewable = use("utils.is_variable_renewable")
 maintenance = use("outages_app.maintenance")
@@ -62,3 +63,16 @@ def _guard(ctx: mh.RunContext) -> None:
 
 
 mh.register("guard", "maintenance-guard", _guard, module="generation/outages", order=34)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+
+    return [routes.router]
+
+
+mh.register("routes", "generation-outages", _routes, module="generation/outages")
+mh.register("study_index", "maintenance", lambda: [
+    Study("maintenance", "Scheduled maintenance outcome", ("maintenance",), hook=None,
+          enable="Maintenance set on units (set_maintenance)."),
+], module="generation/outages")

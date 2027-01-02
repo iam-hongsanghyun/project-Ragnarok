@@ -31,6 +31,8 @@ from backend.market.policy.constraints.native_routing import (
     structured_candidates,
 )
 
+Inputs = use("hook_registry.Inputs")
+
 MODULE = "constraints"
 
 
@@ -148,3 +150,7 @@ def _holds(model: dict[str, Any], scenario: dict[str, Any], _options: dict[str, 
 mh.register("run_choice", "constraints", lambda: [
     mh.RunChoice("constraints", "model", "Constraints", place="Market > Policy > Constraints > Standard Constraints", item="constraints", holds=_holds),
 ], module=MODULE, order=340)
+mh.register("inputs", "constraints", lambda: [
+    Inputs("constraints", settings=("constraints",)),
+    Inputs("constraintsAdvanced", sheets={"RAGNAROK_CustomDSL": ()}),
+], module=MODULE)

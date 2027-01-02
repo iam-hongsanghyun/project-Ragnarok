@@ -36,6 +36,8 @@ weather_driven = use("utils.weather_driven")
 build_components = use("network_engine.build_components")
 
 RULES_SHEET = "RAGNAROK_MaintenanceRules"
+#: The columns of an asset that say what maintenance it needs.
+COLUMNS = ("maintainable", "maintenance_duration", "maintenance_events", "maintenance_pu", "maintenance_source")
 RULES = ("group", "crew", "gap", "allowed", "excluded")
 RULE_COLUMNS = ("rule", "column", "values", "per", "max_units", "max_mw", "min_days", "start", "end")
 SOURCES = ("series", "place", "none")

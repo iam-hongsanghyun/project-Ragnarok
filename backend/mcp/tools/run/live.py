@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from backend import module_register
 from backend.mcp.catalogue import declare_areas
 from backend.mcp.server import _RO, get_client, mcp
 
@@ -24,11 +25,8 @@ _IN_SETTINGS = ("discountRate", "enableLoadShedding", "loadSheddingCost")
 #: Fields the controls record repeats beside ``scenario``; the top-level copy wins.
 _TOP = ("carbonPrice", "carbonPriceSchedule", "snapshotStart", "snapshotEnd", "snapshotWeight", "forceLp", "constraints",
         "rollingConfig", "samplingConfig", "pathwayConfig")
-#: Every field of a saved scenario that is a run control (all but label, notes and modelOverrides).
-FIELDS = (*_TOP, *_IN_SETTINGS, "ownerColumn", "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "dayAheadConfig", "retirementConfig", "capacityMarketConfig", "outageMcConfig",
-          "correlatedSamplingConfig", "rampConfig", "elccConfig", "convergenceConfig", "lmpDecompositionConfig", "powerFlowConfig",
-          "marketSimConfig", "contingencyConfig", "mgaConfig", "merchantConfig", "bidStrategyConfig", "assetSwapConfig", "essConfig",
-          "ppaConfig", "procurementConfig", "demandResponseConfig", "financeConfig")
+#: Every field of a saved scenario that is a run control (all but label, notes and modelOverrides). The blocks of the modules come from their register.
+FIELDS = tuple(dict.fromkeys((*_TOP, *_IN_SETTINGS, "ownerColumn", *module_register.load()["scenarioBlocks"])))
 #: The blocks the screen reads even when a run does not name them (the defaults of backend/run/scenarios/presets.py).
 NO_PATHWAY = {"planningMode": "single_period", "enabled": False, "snapshotMappingMode": "explicit_period_column", "periods": [], "selectedPeriod": None}
 NO_ROLLING = {"enabled": False, "horizonSnapshots": None, "overlapSnapshots": None, "stepSnapshots": None}

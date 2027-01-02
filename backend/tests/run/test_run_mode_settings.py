@@ -40,14 +40,14 @@ def options(state: dict[str, str]) -> dict[str, Any]:
 
 def test_a_block_reaches_the_run_and_the_screen() -> None:
     state = rs.apply({}, {"reserveConfig": {"enabled": True, "fraction": 0.15}, "discountRate": 0.08}, labels=["a", "b"])
-    assert options(state)["reserveConfig"] == {**presets.default_reserve_config(), "enabled": True, "fraction": 0.15}
+    assert options(state)["reserveConfig"] == {**presets.config_blocks()["reserveConfig"][0](), "enabled": True, "fraction": 0.15}
     live = json.loads(state[rs.CONTROLS_KEY])["scenario"]
     # the screen reads the live scenario without a fallback, so a new one is whole
-    assert set(presets.CONFIG_BLOCKS) <= set(live) and live["constraints"] == []
+    assert set(presets.config_blocks()) <= set(live) and live["constraints"] == []
     assert live["discountRate"] == 0.08 and live["loadSheddingCost"] == 2000.0 and live["enableLoadShedding"] is False and live["snapshotEnd"] == 2
     again = rs.apply(state, {"reserveConfig": {"providers": "thermal"}})
     assert rs.read(again)["reserveConfig"]["fraction"] == 0.15 and rs.read(again)["reserveConfig"]["providers"] == "thermal"
-    assert rs.read(rs.apply(again, {"reserveConfig": {}}))["reserveConfig"] == presets.default_reserve_config()
+    assert rs.read(rs.apply(again, {"reserveConfig": {}}))["reserveConfig"] == presets.config_blocks()["reserveConfig"][0]()
     assert rs.read(rs.apply(again, {"reserveConfig": None})) == rs.read(again)
 
 
@@ -175,7 +175,7 @@ def test_a_wrong_branch_name_is_refused_with_the_reason_of_the_run(block: str) -
     assert "Line:L9, Transformer:T9" in reason
     assert rs.run_modes.problems({}, {block: named}, GRID) == [{"setting": block, "reason": reason}]
     assert rs.run_modes.problems({}, {block: {**named, "branchOutages": ["L1", "Transformer:T1"]}}, GRID) == []
-    if block in rs.run_modes.MODE_KEYS:
+    if block in rs.run_modes.mode_keys():
         refused_with_model({block: named}, GRID, reason)
 
 
@@ -220,13 +220,13 @@ def test_the_module_switches_of_an_older_project_are_ignored() -> None:
 
 def test_reset_puts_every_setting_back() -> None:
     labels = ["a", "b", "c"]
-    fresh = rs.apply({}, {}, labels=labels, reset=list(rs.BY_KEY))
+    fresh = rs.apply({}, {}, labels=labels, reset=list(rs.by_key()))
     values = {"windowStart": "b", "windowEnd": "b", "carbonPrice": 9, "rolling": True, "rollingWindowHours": 5, "rollingOverlapHours": 1,
               "queuePollSeconds": 7, "limitResultRows": 5, "crossover": "off", "adequacyReadout": False,
               "riskPreference": {"alpha": 0.9, "omega": 0.5}, "discountRate": 0.2, "reserveConfig": {"enabled": True, "fraction": 0.5}}
     changed = rs.apply(fresh, values, labels=labels)
     assert all(rs.read(changed, labels)[k] != rs.read(fresh, labels)[k] for k in values)
-    back = rs.apply(changed, {}, labels=labels, reset=list(rs.BY_KEY))
+    back = rs.apply(changed, {}, labels=labels, reset=list(rs.by_key()))
     assert rs.read(back, labels) == rs.read(fresh, labels)
     assert rs.read(back, labels)["windowStart"] == "a" and rs.read(back, labels)["windowEnd"] == "c"
     assert rs.read(back)["queuePollSeconds"] is None and "queuePollSeconds" not in json.loads(back[rs.SETTINGS_KEY])
@@ -242,7 +242,7 @@ def test_day_ahead_is_saved_and_checked_as_a_run_checks_it() -> None:
     refused({}, {"dayAheadConfig": {"enabled": True}}, "rolling horizon")
     refused({}, {"dayAheadConfig": {"enabled": True, "errorPersistence": 2}, "rolling": True, "rollingWindowHours": 2, "rollingOverlapHours": 0}, "errorPersistence", "between 0 and 1")
     state = rs.apply({}, {"rolling": True, "rollingWindowHours": 2, "rollingOverlapHours": 0, "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.5, "errorPersistence": 0.9, "errorCorrelation": 0.5}}, labels=["a", "b"])
-    assert options(state)["dayAheadConfig"] == {**presets.default_day_ahead_config(), "enabled": True, "loadErrorPct": 3.5, "errorPersistence": 0.9, "errorCorrelation": 0.5}
+    assert options(state)["dayAheadConfig"] == {**presets.config_blocks()["dayAheadConfig"][0](), "enabled": True, "loadErrorPct": 3.5, "errorPersistence": 0.9, "errorCorrelation": 0.5}
     refused({}, {"rolling": True, "rollingWindowHours": 2, "rollingOverlapHours": 0, "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.5}}, "(dayAheadConfig.errorPersistence)", "(dayAheadConfig.errorCorrelation)")
     kept = rs.apply(state, {"dayAheadConfig": {"lookaheadHours": 6}})
     assert rs.read(kept)["dayAheadConfig"]["loadErrorPct"] == 3.5 and rs.read(kept)["dayAheadConfig"]["lookaheadHours"] == 6
@@ -254,21 +254,21 @@ def test_the_auction_is_saved_field_by_field_and_checked() -> None:
     state = rs.apply(state, {"marketSimConfig": {"auction": {"ramps": True}}})
     block = options(state)["marketSimConfig"]
     assert block["engine"] == "auction"
-    assert block["auction"] == {**presets.default_auction_config(), "network": "zones", "hours": 48, "ramps": True}
+    assert block["auction"] == {**presets.config_blocks()["marketSimConfig"][0]()["auction"], "network": "zones", "hours": 48, "ramps": True}
     refused({}, {"marketSimConfig": {"auction": {"network": "planets"}}}, "auction.network", "zones")
     refused({}, {"marketSimConfig": {"auction": {"hour": 24}}}, "auction.hour", "hours")
     assert options(rs.apply(state, {"marketSimConfig": {}}))["marketSimConfig"]["enabled"] is False
 
 
 def test_retirement_and_the_capacity_market_are_saved_reach_a_run_and_are_checked() -> None:
-    assert set(rs.run_modes.MODE_KEYS) <= set(rs._SCENARIO_OPTION_KEYS)  # a saved block that is not in this list never reaches a run
+    assert set(rs.run_modes.mode_keys()) <= set(presets.config_blocks())  # a saved block that is not in this list never reaches a run
     refused({}, {"capacityMarketConfig": {"enabled": True}}, "(capacityMarketConfig.marginPct)")
     refused({}, {"capacityMarketConfig": {"enabled": True, "mode": "fixed"}}, "(capacityMarketConfig.payment)")
     refused({}, {"retirementConfig": {"enabled": True, "rules": [{"component": "generators", "column": "carrier", "values": []}]}}, "at least one value")
     rules = [{"component": "generators", "column": "carrier", "values": ["coal"]}]
     market = {"enabled": True, "marginPct": 10, "credits": [{"carrier": "coal", "credit": 0.9}]}
     state = rs.apply({}, {"retirementConfig": {"enabled": True, "rules": rules}, "capacityMarketConfig": market}, labels=["a", "b"])
-    assert options(state)["retirementConfig"] == {**presets.default_retirement_config(), "enabled": True, "rules": rules}
-    assert options(state)["capacityMarketConfig"] == {**presets.default_capacity_market_config(), **market}
+    assert options(state)["retirementConfig"] == {**presets.config_blocks()["retirementConfig"][0](), "enabled": True, "rules": rules}
+    assert options(state)["capacityMarketConfig"] == {**presets.config_blocks()["capacityMarketConfig"][0](), **market}
     # Rolling is no reason to refuse the setting: a chain needs it for ST.
     assert options(rs.apply(state, {"rolling": True, "rollingWindowHours": 2, "rollingOverlapHours": 0}))["retirementConfig"]["enabled"]

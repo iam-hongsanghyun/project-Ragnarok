@@ -13,7 +13,9 @@ from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
 from .options import OPTIONS
+from .run_setting import SETTINGS
 
+Study = use("hook_registry.Study")
 number = use("utils.number")
 
 _log = logging.getLogger(__name__)
@@ -46,16 +48,16 @@ def _lmp_decomposition(ctx: mh.RunContext) -> dict[str, Any]:
 
 def _guard_reference_bus(ctx: mh.RunContext) -> None:
     """A decomposition against one bus needs that bus, and a bus of the model."""
-    from .lmp_decomposition import REFERENCE_BUS
+    from .lmp_decomposition import reference_bus_input
 
     cfg = ctx.options.get("lmpDecompositionConfig") or {}
     if not bool(cfg.get("enabled")) or str(cfg.get("referenceMode") or "").lower() != "bus":
         return
     bus = str(cfg.get("referenceBus") or "")
     if not bus:
-        raise HTTPException(status_code=400, detail=str(REFERENCE_BUS.error()))
+        raise HTTPException(status_code=400, detail=str(reference_bus_input().error()))
     if bus not in {str(r.get("name")) for r in ctx.model.get("buses") or []}:
-        raise HTTPException(status_code=400, detail=f"The reference bus {bus!r} is not a bus of the model. Choose another in {REFERENCE_BUS.where}.")
+        raise HTTPException(status_code=400, detail=f"The reference bus {bus!r} is not a bus of the model. Choose another in {reference_bus_input().where}.")
 
 
 mh.register("option_choices", "prices", lambda: OPTIONS, module=MODULE)  # the worker, which has no queue, knows the fields too
@@ -67,3 +69,10 @@ mh.register("run_choice", "prices", lambda: [
     mh.RunChoice("lmp-decomposition", "add", "LMP decomposition", "The price at each bus by energy, congestion and losses.",
                  place="Results > Prices > LMP decomposition", item="lmpDecomposition", option="lmpDecompositionConfig"),
 ], module=MODULE, order=160)
+mh.register("run_setting", "prices", lambda: SETTINGS, module=MODULE)
+mh.register("study_index", "lmp-decomposition", lambda: [
+    Study("lmp-decomposition", "LMP decomposition (energy, congestion, loss components)", ("lmpDecomposition",), option="lmpDecompositionConfig",
+          enable="options.lmpDecompositionConfig={enabled: true}."),
+    Study("price-formation", "Price vs residual demand and the price-setting carrier", ("priceFormation",),
+          enable="Computed on every LP solve (null on a non-LP run)."),
+], module=MODULE)

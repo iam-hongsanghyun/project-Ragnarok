@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
@@ -31,6 +31,9 @@ from . import (
 from .inputs import VomTable, read_vom
 from .plan import PLAN_ATTR
 
+Study = use("hook_registry.Study")
+Inputs = use("hook_registry.Inputs")
+stated_labels = use("hook_registry.labels")
 limits = use("project_settings.limits")
 paths = use("chain.paths")
 
@@ -95,7 +98,7 @@ def _guard_contracts(ctx: mh.RunContext) -> None:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     if _contracts_off(ctx):
         return
-    studies = [label for key, label in mh.STUDIES_WITHOUT_RUN_LIMITS.items() if (ctx.options.get(key) or {}).get("enabled")]
+    studies = [label for key, label in stated_labels("solves_again").items() if (ctx.options.get(key) or {}).get("enabled")]
     given = [label for on, label in ((ctx.pf_enabled, "power flow"), (ctx.contingency_enabled, "contingency analysis")) if on]
     if studies or given:
         raise contract_solve.refuse(f"the contracts ({', '.join(c.name for c in found)}) cannot be kept in {', '.join(studies + given)}. "
@@ -259,3 +262,23 @@ def _holds(model: dict[str, Any], _scenario: dict[str, Any], options: dict[str, 
 mh.register("run_choice", "fuel", lambda: [
     mh.RunChoice("fuel-prices", "model", "Fuel prices", place="Market > Fuel > Fuel costs", item="fuelContracts", holds=_holds),
 ], module=MODULE, order=310)
+mh.register("inputs", "fuel", lambda: [
+    Inputs("fuelContracts", settings=("fuelCosts",), series=(inputs.SHEET_PRICES,),
+           sheets={contracts.SHEET: contracts.KEY, inputs.SHEET_VOM: ("component", "name", "carrier"), inputs.SHEET_PRICE_SCENARIOS: ("scenario", "carrier")},
+           columns={"carriers": (inputs.FLAT_COLUMN, inputs.ELECTRIC_COLUMN, inputs.UNIT_COLUMN, inputs.UNIT_MWH_COLUMN)}),
+], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+
+    return [routes.router]
+
+
+mh.register("routes", "fuel", _routes, module=MODULE)
+mh.register("study_index", "fuel-costs", lambda: [
+    Study("fuel-costs", "Fuel / VOM / carbon split of each unit's marginal cost, ex-post LCOE", ("fuelCosts",), option="fuelCosts",
+          enable="On when the model has fuel prices, VOM rows or carriers.fuel_cost_thermal (set_fuel_price, set_vom); options.fuelCosts.enabled=false switches it off."),
+    Study("fuel-contracts", "Fuel contracts: taken, unused take-or-pay and its payment, cost, shadow price; contract and spot fuel per carrier", ("fuelContracts",),
+          enable="Contract rows on the model (set_fuel_contracts)."),
+], module=MODULE)

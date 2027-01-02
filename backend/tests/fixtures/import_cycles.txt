@@ -17,7 +17,6 @@ file/files -> results/history
 file/files -> run/queue
 file/files -> run/scenarios
 generation/plants -> market/fuel
-generation/plants -> run/queue
 market/companies -> market/contracts
 market/companies -> market/rules
 market/companies -> policy/carbon

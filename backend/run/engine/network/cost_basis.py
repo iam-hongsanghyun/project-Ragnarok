@@ -215,7 +215,7 @@ def resolve_discount_rate(
 
 
 def _fallback_rate() -> float:
-    return float(use("project_settings.run_settings").reader().BY_KEY["discountRate"].default)  # the default of the Settings
+    return float(use("project_settings.run_settings").reader().by_key()["discountRate"].default)  # the default of the Settings
 
 
 def _fallback_lifetime() -> float:

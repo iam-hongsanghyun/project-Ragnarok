@@ -258,7 +258,7 @@ FUNCTIONS: dict[str, Function] = {
     "scenario cell": Function(one_day, {"modelOverrides": [{"sheet": "generators", "name": "g", "column": "marginal_cost", "value": 25}]}, formula=_cell),
     "two-stage solve": Function(_sizes, {"twoStage": True}, formula=_two_stage),
 }
-BLOCKS = {key.split(".")[0] for f in FUNCTIONS.values() for key in f.options} & set(presets.CONFIG_BLOCKS)
+BLOCKS = {key.split(".")[0] for f in FUNCTIONS.values() for key in f.options} & set(presets.config_blocks())
 
 
 # ── the checks ───────────────────────────────────────────────────────────────
@@ -273,7 +273,7 @@ def test_1_the_core_solves_with_no_module_registered() -> None:
 
 
 def test_1_a_function_that_is_off_asks_for_nothing(desk: Desk) -> None:
-    off = {name: {**presets.CONFIG_BLOCKS[name][0](), "enabled": False} for name in BLOCKS}
+    off = {name: {**presets.config_blocks()[name][0](), "enabled": False} for name in BLOCKS}
     desk.store(one_day())
     assert desk.dry_run(off).status_code == 200
     _dispatch(desk.solve(off))

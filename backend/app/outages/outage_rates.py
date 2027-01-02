@@ -25,6 +25,8 @@ import numpy as np
 import pandas as pd
 import pypsa
 
+#: The sheets whose rows may state them.
+SHEETS = ("generators", "links")
 RATE_COLUMN = "forced_outage_rate"
 REPAIR_COLUMN = "mean_time_to_repair"
 PARTIAL_RATE_COLUMN = "partial_outage_rate"

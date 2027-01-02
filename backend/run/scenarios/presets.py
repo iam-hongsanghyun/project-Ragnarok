@@ -27,7 +27,6 @@ Porting notes (JavaScript semantics kept on purpose):
 
 from __future__ import annotations
 
-import copy
 import json
 import math
 import re
@@ -35,6 +34,8 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.app.hook_registry.table import use
+
+statements = use("hook_registry.statements")
 
 SCENARIO_SHEET = "RAGNAROK_Scenarios"
 CARBON_LIBRARY_SHEET = "RAGNAROK_CarbonSchedules"
@@ -51,12 +52,6 @@ UI_RUN_DEFAULTS: dict[str, Any] = {
     "solveAcceptance": "lenient",
     "objectiveAutoScale": True,
 }
-
-#: Run options of Run -> Queue -> Solver -> Advanced; sent only when set.
-ADVANCED_OPTION_KEYS = (
-    "solverName", "crossover", "fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
-    "computeInfeasibilities", "piecewiseOptions", "riskPreference", "twoStage", "iterativeExpansion", "cofiringConfig", "adequacyReadout", "flexDemandFixed",
-)
 
 _MISSING = object()
 
@@ -142,225 +137,8 @@ def _truthy(value: Any) -> bool:
 # ── defaults (scenarios.ts / pathway.ts / rolling.ts / sampling.ts) ──────────
 
 
-def default_pathway_config() -> dict[str, Any]:
-    return {
-        "planningMode": "single_period",
-        "enabled": False,
-        "snapshotMappingMode": "explicit_period_column",
-        "periods": [],
-        "selectedPeriod": None,
-    }
-
-
-def default_rolling_config() -> dict[str, Any]:
-    return {
-        "enabled": False,
-        "horizonSnapshots": None,
-        "overlapSnapshots": None,
-        "stepSnapshots": None,
-    }
-
-
-def default_sampling_config() -> dict[str, Any]:
-    return {"enabled": False, "mode": None, "blockSize": None, "blockCount": None, "gapSnapshots": None}
-
-
-def default_stochastic_config() -> dict[str, Any]:
-    return {"enabled": False, "scenarios": []}
-
-
-def default_sclopf_config() -> dict[str, Any]:
-    return {"enabled": False}
-
-
-def default_reserve_config() -> dict[str, Any]:
-    return {"enabled": False, "requirementType": "fraction", "fraction": None, "providers": "all", "reserveCost": 0}
-
-
-def default_day_ahead_config() -> dict[str, Any]:
-    DEFAULTS = use("engine.DEFAULTS")
-
-    return {k: int(v) if isinstance(v, float) and v == int(v) else v for k, v in DEFAULTS.items()}
-
-
-def default_retirement_config() -> dict[str, Any]:
-    return {"enabled": False, "units": "selected", "rules": [], "wholeUnits": False}
-
-
-def default_capacity_market_config() -> dict[str, Any]:
-    # The numbers are blank: a run asks for them, because none of them has a usual value.
-    return {"enabled": False, "mode": "clearing", "requirement": "peak", "marginPct": None, "requirementMw": None, "shortfallPrice": None, "payment": None, "credits": []}
-
-
-def default_outage_mc_config() -> dict[str, Any]:
-    return {
-        "enabled": False,
-        "nMembers": 200,
-        "seed": 42,
-        "forcedOutageRate": None,
-        "mttrHours": None,
-        "includeRenewableEnsemble": False,
-        "physicalRiskUplift": False,
-        "physicalRiskSessionId": "",
-    }
-
-
-def default_correlated_sampling_config() -> dict[str, Any]:
-    return {
-        "enabled": False,
-        "nMembers": 200,
-        "seed": 42,
-        "loadSensitivity": None,
-        "renewableSensitivity": None,
-        "inflowSensitivity": None,
-        "loadStd": None,
-        "renewableStd": None,
-        "inflowStd": None,
-    }
-
-
-def default_ramp_config() -> dict[str, Any]:
-    return {"enabled": False, "rampLimitUp": None, "rampLimitDown": None, "appliesTo": "all"}
-
-
-def default_elcc_config() -> dict[str, Any]:
-    return {"enabled": False, "nMembers": 200, "seed": 42, "forcedOutageRate": None, "mttrHours": None, "carriers": []}
-
-
-def default_convergence_config() -> dict[str, Any]:
-    return {
-        "enabled": False,
-        "targetMetric": "eue",
-        "tolerance": 0.05,
-        "batchSize": 50,
-        "maxMembers": 2000,
-        "seed": 42,
-        "forcedOutageRate": None,
-        "mttrHours": None,
-        "maintenanceEnabled": False,
-        "maintenanceWeeks": None,
-        "maintenanceCarriers": [],
-    }
-
-
-def default_lmp_decomposition_config() -> dict[str, Any]:
-    return {"enabled": False, "referenceMode": "load-weighted", "referenceBus": ""}
-
-
-def default_power_flow_config() -> dict[str, Any]:
-    return {"enabled": False, "linear": False}
-
-
-def default_auction_config() -> dict[str, Any]:
-    return {
-        "network": "single",
-        "zoneColumn": "zone",
-        "zoneLimits": "lines",
-        "hours": 24,
-        "unitCommitment": False,
-        "ramps": False,
-        "storage": "rule",
-        "blockLoss": "mark",
-        "makeWhole": False,
-        "mipGap": 0.0001,
-    }
-
-
-def default_market_sim_config() -> dict[str, Any]:
-    return {
-        "enabled": False,
-        "pricing": "uniform",
-        "voll": None,
-        "chargeQuantile": None,
-        "dischargeQuantile": None,
-        "clearingModel": "singleSided",
-        "demandElasticFraction": None,
-        "demandWtp": None,
-        "demandBids": [],
-        "engine": "stack",
-        "auction": default_auction_config(),
-    }
-
-
-def default_contingency_config() -> dict[str, Any]:
-    return {"enabled": False}
-
-
-def default_mga_config() -> dict[str, Any]:
-    return {"enabled": False, "slack": None, "carriers": []}
-
-
-def default_merchant_config() -> dict[str, Any]:
-    return {"enabled": False, "owner": "", "priceSource": "", "flatPrice": None}
-
-
-def default_bid_strategy_config() -> dict[str, Any]:
-    return {
-        "enabled": False,
-        "mode": "fixed",
-        "owner": "",
-        "markupType": "percent",
-        "markup": None,
-        "maxMarkup": None,
-        "steps": 8,
-    }
-
-
-def default_asset_swap_config() -> dict[str, Any]:
-    return {
-        "enabled": False,
-        "removeFilters": [],
-        "addCarrier": "",
-        "addCapitalCost": None,
-        "addMarginalCost": None,
-        "replaceRatio": 1,
-        "sizeReplacement": False,
-        "addStorageMW": 0,
-        "addStorageHours": None,
-        "addStorageCapexPerMW": None,
-    }
-
-
-def default_ess_config() -> dict[str, Any]:
-    return {
-        "enabled": False,
-        "bus": "",
-        "maxHours": None,
-        "capitalCostPerMW": None,
-        "minSizeMW": None,
-        "maxSizeMW": None,
-        "steps": 6,
-        "roundTripEfficiency": 1,
-    }
-
-
-def default_ppa_config() -> dict[str, Any]:
-    return {"enabled": False, "owner": "", "volumeType": "generation", "flatMW": None, "strikePrice": None}
-
-
-def default_procurement_config() -> dict[str, Any]:
-    return {"enabled": False}
-
-
-def default_demand_response_config() -> dict[str, Any]:
-    return {
-        "enabled": False,
-        "loads": [],
-        "shiftFraction": None,
-        "maxShiftHours": None,
-        "elasticEnabled": False,
-        "elasticFraction": None,
-        "wtpMax": None,
-        "elasticTiers": 4,
-    }
-
-
 def default_owner_column() -> str:
     return "owner"
-
-
-def default_finance_config() -> dict[str, Any]:
-    return {"gearing": 0, "interestRate": None, "tenorYears": None}
 
 
 # ── normalise / clone ────────────────────────────────────────────────────────
@@ -418,58 +196,6 @@ def get_default_selected_period(config: dict[str, Any]) -> Any:
     return periods[0].get("period")
 
 
-def _clone_pathway(config: dict[str, Any]) -> dict[str, Any]:
-    out = dict(config)
-    out["periods"] = [dict(row) for row in config["periods"]]  # KeyError == browser TypeError
-    return out
-
-
-def _clone_stochastic(config: dict[str, Any]) -> dict[str, Any]:
-    out = dict(config)
-    out["scenarios"] = [
-        {**s, "overrides": [dict(o) for o in _or(s.get("overrides"), [])]} for s in _or(config.get("scenarios"), [])
-    ]
-    return out
-
-
-def _clone_flat(config: dict[str, Any]) -> dict[str, Any]:
-    return dict(config)
-
-
-def _clone_list_field(field: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
-    def clone(config: dict[str, Any]) -> dict[str, Any]:
-        out = dict(config)
-        out[field] = list(_or(config.get(field), []))
-        return out
-
-    return clone
-
-
-def _clone_reserve(config: dict[str, Any]) -> dict[str, Any]:
-    """The lists (products, regions, sharing) are copied; a block without one stays without."""
-    return copy.deepcopy(config)
-
-
-def _clone_market_sim(config: dict[str, Any]) -> dict[str, Any]:
-    return {**default_market_sim_config(), **config, "auction": {**default_auction_config(), **(config.get("auction") or {})}}
-
-
-def _clone_merchant(config: dict[str, Any]) -> dict[str, Any]:
-    out = dict(config)
-    series = config.get("priceSeries")
-    if series:
-        out["priceSeries"] = list(series)
-    else:
-        out.pop("priceSeries", None)
-    return out
-
-
-def _clone_asset_swap(config: dict[str, Any]) -> dict[str, Any]:
-    out = dict(config)
-    out["removeFilters"] = [{**f, "values": list(_or(f.get("values"), []))} for f in _or(config.get("removeFilters"), [])]
-    return out
-
-
 def clone_schedule(schedule: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
     return [dict(row) for row in (schedule or [])]
 
@@ -486,36 +212,9 @@ def clone_model_overrides(overrides: list[Any] | None) -> list[dict[str, Any]]:
     return out
 
 
-#: key -> (default factory, clone). Order is the order the browser writes them.
-CONFIG_BLOCKS: dict[str, tuple[Callable[[], dict[str, Any]], Callable[[dict[str, Any]], dict[str, Any]]]] = {
-    "pathwayConfig": (default_pathway_config, _clone_pathway),
-    "rollingConfig": (default_rolling_config, lambda c: normalize_rolling_config(dict(c))),
-    "stochasticConfig": (default_stochastic_config, _clone_stochastic),
-    "securityConstrainedConfig": (default_sclopf_config, _clone_flat),
-    "reserveConfig": (default_reserve_config, _clone_reserve),
-    "dayAheadConfig": (default_day_ahead_config, lambda c: {**default_day_ahead_config(), **c}),
-    "retirementConfig": (default_retirement_config, lambda c: {**default_retirement_config(), **c, "rules": [{**r, "values": list(r.get("values") or [])} for r in c.get("rules") or []]}),
-    "capacityMarketConfig": (default_capacity_market_config, lambda c: {**default_capacity_market_config(), **c, "credits": [dict(r) for r in c.get("credits") or []]}),
-    "outageMcConfig": (default_outage_mc_config, _clone_flat),
-    "correlatedSamplingConfig": (default_correlated_sampling_config, _clone_flat),
-    "rampConfig": (default_ramp_config, _clone_flat),
-    "elccConfig": (default_elcc_config, _clone_list_field("carriers")),
-    "convergenceConfig": (default_convergence_config, _clone_list_field("maintenanceCarriers")),
-    "lmpDecompositionConfig": (default_lmp_decomposition_config, _clone_flat),
-    "powerFlowConfig": (default_power_flow_config, _clone_flat),
-    "marketSimConfig": (default_market_sim_config, _clone_market_sim),
-    "contingencyConfig": (default_contingency_config, _clone_flat),
-    "mgaConfig": (default_mga_config, _clone_list_field("carriers")),
-    "merchantConfig": (default_merchant_config, _clone_merchant),
-    "bidStrategyConfig": (default_bid_strategy_config, _clone_flat),
-    "assetSwapConfig": (default_asset_swap_config, _clone_asset_swap),
-    "essConfig": (default_ess_config, _clone_flat),
-    "ppaConfig": (default_ppa_config, _clone_flat),
-    "procurementConfig": (default_procurement_config, lambda c: {"enabled": bool(c.get("enabled")), **({"gridRun": str(c["gridRun"])} if c.get("gridRun") else {})}),
-    "demandResponseConfig": (default_demand_response_config, _clone_list_field("loads")),
-    "financeConfig": (default_finance_config, _clone_flat),
-    "samplingConfig": (default_sampling_config, lambda c: normalize_sampling_config(c)),
-}
+def config_blocks() -> dict[str, tuple[Callable[[], dict[str, Any]], Callable[[dict[str, Any]], dict[str, Any]]]]:
+    """key -> (default factory, clone) of every block of a scenario, as its module states it (:mod:`backend.app.hook_registry.statements`)."""
+    return {key: (s.default, s.clone) for key, s in statements.blocks().items()}
 
 
 def fill_unset(scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -540,8 +239,8 @@ def fill_unset(scenario: dict[str, Any] | None, options: dict[str, Any] | None) 
     sc, opts = dict(scenario or {}), dict(options or {})
     for key in ("carbonPrice", "discountRate"):
         if key in sc and sc[key] is None:
-            sc[key] = run_settings.BY_KEY[key].default
-    for key, (default, _) in CONFIG_BLOCKS.items():
+            sc[key] = run_settings.by_key()[key].default
+    for key, (default, _) in config_blocks().items():
         if isinstance(opts.get(key), dict):
             opts[key] = filled(opts[key], default())
     return sc, opts
@@ -563,7 +262,7 @@ def build_scenario_preset(inp: dict[str, Any]) -> dict[str, Any]:
         "enableLoadShedding": inp.get("enableLoadShedding"),
         "loadSheddingCost": inp.get("loadSheddingCost"),
     }
-    for key, (default, clone) in CONFIG_BLOCKS.items():
+    for key, (default, clone) in config_blocks().items():
         out[key] = clone(_or(inp.get(key), default()))
     out["ownerColumn"] = _or(inp.get("ownerColumn"), default_owner_column()) or default_owner_column()
     out["constraints"] = [dict(row) for row in inp.get("constraints") or []]
@@ -583,7 +282,7 @@ def _normalize_catalog(catalog: dict[str, Any]) -> dict[str, Any]:
         n["label"] = str(s["label"]).strip() or "Scenario"
         n["notes"] = _or(s.get("notes"), "")
         n["carbonPriceSchedule"] = clone_schedule(s.get("carbonPriceSchedule"))
-        for key, (default, clone) in CONFIG_BLOCKS.items():
+        for key, (default, clone) in config_blocks().items():
             n[key] = clone(_or(s.get(key), default()))
         n["ownerColumn"] = _or(s.get("ownerColumn"), default_owner_column()) or default_owner_column()
         n["constraints"] = [dict(row) for row in s.get("constraints") or []]
@@ -623,7 +322,7 @@ def _scenario_from_row(row: dict[str, Any], snapshot_count: int | None) -> dict[
             # Not stated: None, and the run takes the setting of the project (build_run_payload).
             "enableLoadShedding": None if payload.get("enableLoadShedding") is None else primitive_boolean(payload["enableLoadShedding"], False),
             "loadSheddingCost": primitive_number(payload.get("loadSheddingCost"), None),
-            **{key: payload.get(key) for key in CONFIG_BLOCKS},
+            **{key: payload.get(key) for key in config_blocks()},
             "ownerColumn": owner_column,
             "constraints": payload["constraints"] if isinstance(payload.get("constraints"), list) else [],
             "modelOverrides": payload["modelOverrides"] if isinstance(payload.get("modelOverrides"), list) else [],
@@ -719,10 +418,11 @@ _SCENARIO_JSON_SCALARS = (
     "snapshotStart", "snapshotEnd", "snapshotWeight", "carbonPrice", "carbonPriceSchedule",
     "discountRate", "forceLp", "enableLoadShedding", "loadSheddingCost",
 )
-#: Fields a caller may set on a preset (``id`` comes from the URL / tool argument).
-SCENARIO_FIELDS = frozenset(
-    ("label", "notes", *_SCENARIO_JSON_SCALARS, *CONFIG_BLOCKS, "ownerColumn", "constraints", "modelOverrides")
-)
+
+
+def scenario_fields() -> frozenset[str]:
+    """Fields a caller may set on a preset (``id`` comes from the URL / tool argument)."""
+    return frozenset(("label", "notes", *_SCENARIO_JSON_SCALARS, *config_blocks(), "ownerColumn", "constraints", "modelOverrides"))
 
 
 def write_scenario_catalog(
@@ -735,7 +435,7 @@ def write_scenario_catalog(
     rows: list[dict[str, Any]] = []
     for sc in normalized["scenarios"]:
         payload: dict[str, Any] = {key: sc.get(key) for key in _SCENARIO_JSON_SCALARS}
-        payload.update({key: sc.get(key) for key in CONFIG_BLOCKS})
+        payload.update({key: sc.get(key) for key in config_blocks()})
         payload["ownerColumn"] = sc.get("ownerColumn")
         payload["constraints"] = sc.get("constraints")
         payload["modelOverrides"] = sc.get("modelOverrides")
@@ -765,10 +465,10 @@ def upsert_scenario(
     sid = str(scenario_id or "").strip()
     if not sid:
         raise ScenarioResolveError("scenario id must not be blank")
-    unknown = sorted(set(fields) - SCENARIO_FIELDS)
+    unknown = sorted(set(fields) - scenario_fields())
     if unknown:
         raise ScenarioResolveError(
-            f"unknown scenario field(s): {', '.join(unknown)}; allowed: {', '.join(sorted(SCENARIO_FIELDS))}"
+            f"unknown scenario field(s): {', '.join(unknown)}; allowed: {', '.join(sorted(scenario_fields()))}"
         )
     catalog = read_scenario_catalog(model)
     scenarios = list(catalog["scenarios"])
@@ -887,6 +587,8 @@ def build_run_payload(
     preset: dict[str, Any], ui_opts: dict[str, Any], constraint_specs: list[dict[str, Any]]
 ) -> dict[str, Any]:
     """Port of ``buildRunPayload``: ``{scenario, options}`` for ``POST /api/queue``."""
+    from . import run_settings
+
     scenario = {
         "constraints": [c for c in preset["constraints"] if _truthy(c.get("enabled"))],
         "constraintSpecs": constraint_specs,
@@ -908,26 +610,22 @@ def build_run_payload(
         "solverType": ui_opts["solverType"],
         "solveAcceptance": ui_opts["solveAcceptance"],
         "objectiveAutoScale": ui_opts["objectiveAutoScale"],
-        "pathwayConfig": {**preset["pathwayConfig"], "selectedPeriod": get_default_selected_period(preset["pathwayConfig"])},
-        "rollingConfig": normalize_rolling_config(preset["rollingConfig"]),
-        "samplingConfig": normalize_sampling_config(preset["samplingConfig"]),
     }
     for key in ("enableLoadShedding", "loadSheddingCost"):  # the scenario's, else the project's; neither: the run completes it
         value = _or(preset[key], ui_opts.get(key))
         if value is not None:
             options[key] = value
-    for key in (
-        "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "dayAheadConfig", "retirementConfig", "capacityMarketConfig", "outageMcConfig",
-        "correlatedSamplingConfig", "rampConfig", "elccConfig", "convergenceConfig",
-        "lmpDecompositionConfig", "powerFlowConfig", "marketSimConfig", "contingencyConfig",
-        "mgaConfig", "merchantConfig", "bidStrategyConfig", "assetSwapConfig", "essConfig",
-        "ppaConfig", "procurementConfig", "demandResponseConfig", "ownerColumn", "financeConfig", "carbonPriceSchedule",
-    ):
+    for key in (*config_blocks(), "ownerColumn", "carbonPriceSchedule"):
         options[key] = preset[key]
+    if "pathwayConfig" in options:
+        options["pathwayConfig"] = {**options["pathwayConfig"], "selectedPeriod": get_default_selected_period(options["pathwayConfig"])}
+    for key, normalize in (("rollingConfig", normalize_rolling_config), ("samplingConfig", normalize_sampling_config)):
+        if key in options:
+            options[key] = normalize(options[key])
     if preset.get("modelOverrides"):
         options["modelOverrides"] = preset["modelOverrides"]
     # Run -> Queue -> Solver -> Advanced, already as run options (run_settings.advanced_options).
-    options.update({k: ui_opts[k] for k in ADVANCED_OPTION_KEYS if ui_opts.get(k) is not None})
+    options.update({k: ui_opts[k] for k in run_settings.advanced_fields() if ui_opts.get(k) is not None})
     return {"scenario": scenario, "options": options}
 
 
@@ -938,8 +636,8 @@ class ScenarioResolveError(ValueError):
 def summarize_preset(preset: dict[str, Any]) -> dict[str, Any]:
     """A short row for ``list_scenarios``: what differs from a plain run, in one glance."""
     enabled_blocks = sorted(
-        key for key in CONFIG_BLOCKS
-        if key not in ("financeConfig",) and isinstance(preset.get(key), dict) and preset[key].get("enabled")
+        key for key in config_blocks()
+        if isinstance(preset.get(key), dict) and preset[key].get("enabled")
     )
     return {
         "id": preset["id"],

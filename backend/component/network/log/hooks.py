@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from backend.app.hook_registry.table import use
 
+mh = use("hook_registry.module_hooks")
 parts = use("log_app.parts")
 _line_rating = use("line_rating.on_log")  # registers its operations
 

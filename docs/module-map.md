@@ -288,6 +288,7 @@ Their files are directly in the folder of the part.
 |---|---|---|
 | `backend/__init__.py` | `app` | process start: loads `.env`, sets the pandas option for every part |
 | `backend/experimental.py` | `app` | the register of the experimental functions (options, sheets, routes, tools) and the message of a refused run; the app and the MCP server read it, and the MCP server never imports `backend.app` |
+| `backend/module_register.py` | `app` | reads the register of the modules (`backend/data/config/modules.json`) and the address of an input; the app and the MCP server read it. See [module-register.md](./module-register.md) |
 | `backend/env_file.py` | `app` | reads `.env`; needs only the standard library, so the light MCP install can import it |
 | `backend/paths.py` | `app` | the folders of the program and the list of parts; never moves |
 | `backend/app/main.py` | `app` | starts the app: middleware, list of routes, web client. `backend.app.main:app` is its published address |
@@ -402,7 +403,7 @@ the screen. A part registers with it, or hands over what it needs. Three files j
 | `structure/stages` | `results/history`, `run/scenarios` | a stage is a stored run, with the run settings of the project |
 | `tools/data` | `settings` | the stored keys of the importers |
 | `tools/master` | `file/files` | the project workbook of the full model |
-| `demand/p2x`, `file/files`, `generation/plants`, `market/day_ahead`, `market/fuel`, `model`, `policy`, `structure` | `run/queue` | they describe their run options, submit runs or use the run guards |
+| `demand/p2x`, `file/files`, `market/day_ahead`, `market/fuel`, `model`, `policy`, `structure` | `run/queue` | they describe their run options, submit runs or use the run guards |
 
 ## 2. Every file and its target
 
@@ -787,6 +788,7 @@ There are 274 routes. `main.py` holds 38 of them. Every address stays the same.
 | `model/model_check` | **Done.** `/api/validate`, `/api/model-check` |
 | `run/queue` | `/api/queue` (get, post), `/api/queue/concurrency`, `/api/queue/{item_id}` (delete) and its `cancel`, `rerun`, `import` |
 | `run/scenarios` (choices) | `/api/session/run-choices` (get): `run_choices.py`, what a run can solve, with the reasons of the run. Each part registers its rows (hook kind `run_choice`) |
+| `app/hook_registry` (register) | `/api/module-register` (get): `routes.py`, every function of the program with its place, pages and inputs, from `backend/module_register.py` |
 | `run/queue` (screen) | `RunDialog.tsx` (the run box), `ChoicePage.tsx` (its first page, the one thing to solve), `ConditionRows.tsx` and `FlowConditions.tsx` (second page), `useRunBox.ts` (the draft), `RunningMenu.tsx` (the Running chip of the top bar), `logic/runChoice.ts`, `api/runChoices.ts` |
 | `run/queue` (code) | **Done.** `files.py`: what is on disk (names, payload, outcome), shared by the queue and the worker. `queue.py`: queue items, pump, orphan watch. `worker.py`: `_solve_worker`, `log_to_terminal`. `submit.py`: `_resolve_payload_model`, `_refuse_invalid_model`, `_model_with_session_series`, `_session_series_only`, `app_state_sheet_missing` |
 | `run/store` | **Done**, with `export_jobs.py`, `import_results.py` (an imported result becomes a run) and `media_types.py`. `/api/runs`, `/api/runs/{name}` (get, delete) and its `rename`, `promote`, `series`, `model/sheet`, `xlsx`, `package`; `/api/exports` (post), `/api/exports/{job_id}`, its `download`, and the export jobs; `/api/import/result` |
@@ -830,6 +832,7 @@ Targets are under `backend/mcp/tools/`. Done in steps 3.5 and 3.6. The second co
 | `modules/control_panel` | | `get_control_switches`, `preview_control_switches`, `get_column_values`, `set_control_switches` |
 | `run/queue` | `submit_solve`, `get_queue`, `cancel_solve`, `rerun_queue_item`, `delete_queue_item`, `load_queue_item`, `set_queue_concurrency` | |
 | `run/options` | `describe_run_options` | `describe_optimise_options`, `export_lp` |
+| `app/hook_registry` | | `get_module_register` |
 | `run/scenarios` | | `list_run_choices`, `list_scenarios`, `describe_scenario`, `submit_scenario`, `submit_scenarios`, `save_scenario`, `set_active_scenario`, `delete_scenario` |
 | `run/chain` | | all 24 in `tools_chain.py`: `get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`, `build_chain_paths`, `get_built_chain_paths`, `apply_chain_paths`, `get_chain_definition`, `set_chain_definition`, `preview_chain`, `submit_chain`, `list_chain_runs`, `get_chain_run`, `rerun_chain_st`, `apply_chain_capacities`, `get_maintenance_plan`, `get_pasa_regions`, `place_maintenance`, `set_maintenance_schedule`, `get_partial_outages`, `set_partial_outages`, `get_inflow_scenarios`, `set_inflow_scenarios`, `get_water_values` |
 | `run/store` | `list_runs`, `rename_run`, `delete_run`, `promote_run`, `export_run`, `import_result`, `get_run_series`, `get_run_model_sheet` | |

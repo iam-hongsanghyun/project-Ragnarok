@@ -292,7 +292,7 @@ def test_tools_that_write_at_once_do_not_promise_a_preview() -> None:
 def test_run_settings_named_in_descriptions_can_be_set() -> None:
     wrong = [
         f"{t.name}: {name}" for t in asyncio.run(mcp.list_tools())
-        for name in re.findall(r"set_run_settings\(\{(\w+):", t.description or "") if name not in run_settings.BY_KEY
+        for name in re.findall(r"set_run_settings\(\{(\w+):", t.description or "") if name not in run_settings.by_key()
     ]
     assert not wrong
 

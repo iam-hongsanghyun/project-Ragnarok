@@ -47,8 +47,8 @@ _IT = "backend/component/network/expansion/iterative_expansion.py (run_iterative
 
 
 def _o(path: str, type_: str, meaning: str, default: Any = None, *, allowed: list[Any] | None = None,
-       unit: str | None = None, reader: str = _OO, source: str = "api") -> RunOption:
-    return RunOption(path, type_, meaning, default, unit, allowed, reader, source)
+       unit: str | None = None, reader: str = _OO, source: str = "api", any_case: bool = False) -> RunOption:
+    return RunOption(path, type_, meaning, default, unit, allowed, reader, source, any_case=any_case)
 
 
 # Run options added for the PyPSA 1.4 optimise surface (P19-P27, P34, P38). "ui" = Run -> Queue -> Solver
@@ -63,7 +63,7 @@ register_options([
     ),
     _o("options.solverName", "string", "linopy solver (installed only; GET /api/optimise/options lists them). tz-highs is HiGHS loaded from the TZ-HiGHS build (faster HiPO; more memory); solverType and the other HiGHS settings apply to it. Follow-on studies (merchant, bid, asset swap, ESS) always re-solve on HiGHS.", "highs", source="ui"),
     _o("options.solverOptions", "object", "Raw solver options passed verbatim, merged over the HiGHS solverThreads/solverType/crossover translation (a run_crossover here wins over options.crossover).", {}),
-    _o("options.crossover", "string", "HiGHS run_crossover after an interior-point solve (solverType ipm or hipo, solverName highs or tz-highs; no effect on simplex, PDLP or integer models). on: always, the solution is a vertex. off: skipped, faster on large models; dispatch and prices can be a mix between equally cheap optima, and a run note says so. auto (HiGHS 'choose'): only when interior point ends without proving optimality.", "on", allowed=["on", "off", "auto"], source="ui"),
+    _o("options.crossover", "string", "HiGHS run_crossover after an interior-point solve (solverType ipm or hipo, solverName highs or tz-highs; no effect on simplex, PDLP or integer models). on: always, the solution is a vertex. off: skipped, faster on large models; dispatch and prices can be a mix between equally cheap optima, and a run note says so. auto (HiGHS 'choose'): only when interior point ends without proving optimality.", "on", any_case=True, allowed=["on", "off", "auto"], source="ui"),
     _o("options.transmissionLosses", "boolean | object", "Line/link losses: true = secants, or {mode: secants, atol, rtol, max_segments} / {mode: tangents, segments}. atol (MW) is how far a secant may lie above the true loss, 1 in PyPSA where blank: state less where lines lose less than that. An int is read as tangents segments.", False, source="ui"),
     _o("options.transmissionLosses.mode", "string", "secants or tangents.", "secants", source="ui"),
     _o("options.transmissionLosses.atol", "number", "Mode secants: how far a secant may lie above the true loss.", None, unit="MW", source="ui"),
@@ -73,17 +73,13 @@ register_options([
     _o("options.transmissionLosses.segments", "integer", "Mode tangents: segments of a line, 1 or more; needed in this mode.", None, unit="segments", source="ui"),
     _o("options.linearizedUnitCommitment", "boolean", "Relax committable binaries (LP).", False, source="ui"),
     _o("options.committableBigM", "number", "Big-M for committable + extendable units.", None, unit="MW", source="ui"),
-    _o("options.cycleBasisMethod", "string", "Cycle basis for Kirchhoff voltage law.", "bfs-refined", allowed=["bfs-refined", "paton"], source="ui"),
+    _o("options.cycleBasisMethod", "string", "Cycle basis for Kirchhoff voltage law.", "bfs-refined", any_case=True, allowed=["bfs-refined", "paton"], source="ui"),
     _o("options.meshedThresholds", "number[]", "PyPSA meshed_thresholds.", None),
     _o("options.computeInfeasibilities", "boolean", "On an infeasible solve append the solver IIS to the error (Gurobi/Xpress/HiGHS); other solvers fall back to Ragnarok's diagnosis.", False, source="ui"),
     _o("options.fixedLimitsAsBounds", "boolean", "Hand the dispatch limits of fixed capacity to HiGHS as variable bounds instead of constraint rows: about half the peak memory on a full-year model, same speed. mu_lower / mu_upper come from the reduced costs. Used by a single LP solve only; ignored with rolling, pathway, stochastic, SCLOPF, two-stage, iterative expansion and integer variables.", False, reader="backend/run/engine/fixed_limits.py", source="ui"),
     _o("options.modelKwargs", "object", "linopy.Model kwargs (solver_dir, chunk).", {}),
     _o("options.logToConsole", "boolean", "Forward the solver log to the console.", None),
     _o("options.riskPreference", "object", "CVaR in stochastic mode: {alpha: 0<a<1, omega: 0..1} (n.set_risk_preference). 400 without stochasticConfig.", None, reader=_OO + ", " + _RES),
-    _o("options.networkConfig", "object", "Numbers of the network calculations (Settings > Calculation): {xTol, slackWeights} for the power flow and the AC check where the run states none of its own, kmeansSeed for clustering.", None, source="ui", reader="backend/app/project_settings/module_configs.py"),
-    *(_o(f"options.networkConfig.{name}", "string" if field.choices else "integer" if field.whole else "number", f"{field.label}. {field.meaning}", field.default,
-         allowed=list(field.choices) or None, unit=field.unit or None, reader="backend/app/project_settings/module_configs.py", source="ui")
-      for name, field in use("project_settings.module_configs").MODULE_CONFIGS["networkConfig"][1].items()),
     _o("options.iterativeExpansion", "object", "Iterative transmission expansion: {enabled, msqThreshold=0.05, minIterations=1, maxIterations=10, lineUnitSize, lineThreshold, fractionalLastUnitSize, linkUnitSize{}, linkThreshold{}}.", None, reader="backend/component/network/expansion/iterative_expansion.py (run_iterative_expansion)"),
     _o("options.riskPreference.alpha", "number", "CVaR confidence level: the objective weighs the worst (1 - alpha) share of scenario probability. 0 < alpha < 1. Required with riskPreference.", None, unit="probability 0-1", reader=_OO + " (apply_risk_preference)"),
     _o("options.riskPreference.omega", "number", "Weight of the CVaR term against the expected cost: 0 = risk-neutral expected cost, 1 = pure CVaR. 0 <= omega <= 1. Required with riskPreference.", None, unit="weight 0-1", reader=_OO + " (apply_risk_preference)"),
@@ -133,10 +129,6 @@ def optimise_options() -> dict[str, Any]:
     return {**optimise_option_catalogue(), "backends": available_backends()}
 
 
-#: Run modes that solve several problems one after another, or none.
-_NOT_ONE_PROBLEM = ("rollingConfig", "dayAheadConfig", "powerFlowConfig", "contingencyConfig", "marketSimConfig", "twoStage", "iterativeExpansion")
-
-
 class ExportLpRequest(_SessionBody):
     fileName: str = "model.lp"
 
@@ -148,7 +140,7 @@ def export_lp(req: ExportLpRequest) -> dict[str, Any]:
     The file lands in ``<data>/exports/lp/`` (``.lp`` or ``.mps``); the problem is
     exactly what the run would hand the solver, with every constraint a module adds. A
     ``scenario`` or ``options`` key that is not stated comes from the project's settings.
-    A run that solves several problems, or none (:data:`_NOT_ONE_PROBLEM`), is written as
+    A run that solves several problems, or none (``not_one_problem`` of its run setting), is written as
     the one problem over the whole window.
     """
     write_lp_file = use("engine.write_lp_file")
@@ -167,7 +159,8 @@ def export_lp(req: ExportLpRequest) -> dict[str, Any]:
     run = submit._resolve_payload_model(RunPayload(sessionId=req.sessionId, scenario=req.scenario or {}, options=req.options or {}))
     if experimental := experimental_problem(run.model, run.options):
         raise HTTPException(status_code=400, detail=experimental)
-    options = {k: v for k, v in (run.options or {}).items() if k not in _NOT_ONE_PROBLEM}
+    several = use("hook_registry.labels")("not_one_problem")
+    options = {k: v for k, v in (run.options or {}).items() if k not in several}
     info: dict[str, Any] = {}
     try:
         build_problem(run.model or {}, run.scenario or {}, options, use=lambda n: info.update(write_lp_file(n.model, path)))

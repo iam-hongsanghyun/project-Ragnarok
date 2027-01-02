@@ -225,6 +225,7 @@ from .tools.demand import flexibility_value  # noqa: F401
 from .tools.market import auction as market_studies  # noqa: F401
 from .tools.results import reporting  # noqa: F401
 from .tools.app import log  # noqa: F401
+from .tools.app import hook_registry  # noqa: F401
 
 
 def _wrap_experimental_tool(name: str, orig_fn: Any, entry: dict[str, Any]) -> Any:

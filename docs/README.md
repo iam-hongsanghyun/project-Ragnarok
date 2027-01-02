@@ -20,12 +20,13 @@ New here? Start with [user-manual.md](./user-manual.md) (§1 launches the app in
 | Document | For |
 |---|---|
 | [project-file.md](./project-file.md) | SQLite project (`project.db` v2) and solved run (`<run>.db`) file format and scripting guide |
-| [bifrost-agent.md](./bifrost-agent.md) | Bifrost MCP server: 388 tools, default unified `call` mode, runtime exposure switching, client setup |
+| [bifrost-agent.md](./bifrost-agent.md) | Bifrost MCP server: 389 tools, default unified `call` mode, runtime exposure switching, client setup |
 | [mcp-coverage.md](./mcp-coverage.md) | MCP reach audit: features mapped to screens, `/api` routes, MCP tools, and documented exclusions |
 | [ALGORITHM.md](./ALGORITHM.md) | Mathematical equations behind Ragnarok features and their assumptions |
 | [SUPPORT_MATRIX.md](./SUPPORT_MATRIX.md) | Generated PyPSA feature/attribute support matrix (`npm run generate:support-matrix`) |
 | [module-map.md](./module-map.md) | Where every file lives and where new features go (enforced by `test_module_map.py`) |
 | [structure-map.md](./structure-map.md) | Feature-order folder layout across the repository |
+| [module-register.md](./module-register.md) | Register of the modules (`backend/data/config/modules.json`): every function, its pages, what it takes in, and the address of an input |
 | [hook-tree.md](./hook-tree.md) | Cross-unit import table (`backend/app/hook_registry/table.py`) and guards |
 | [screen-register.md](./screen-register.md) | How the functions of the screen connect: generated register, names, kinds |
 | [reference-model.md](./reference-model.md) | Reference model used for regression and bug tests |

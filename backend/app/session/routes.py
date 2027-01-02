@@ -75,7 +75,7 @@ def merge_static(payload: SessionModelPayload) -> dict:
     """
     stored = model_store.load_full_model(payload.sessionId, static_only=True) or {}
     # The run settings a project does not have yet are written by the screen as it opens; the user did nothing.
-    made = [s for s in sent_back.MADE_BY_SCREEN if payload.model.get(s) and not stored.get(s)] if actor_context.current().actor == "user" else []
+    made = [s for s in use("hook_registry.statements").made_by_screen() if payload.model.get(s) and not stored.get(s)] if actor_context.current().actor == "user" else []
     token = model_store.unasked.set(frozenset(made))
     try:
         meta = model_store.merge_static_model(payload.sessionId, sent_back.as_stored(dates.read_model(payload.model, model_store.get_app_state(payload.sessionId)), stored.get))

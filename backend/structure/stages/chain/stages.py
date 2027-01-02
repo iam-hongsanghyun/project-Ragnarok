@@ -39,11 +39,12 @@ from . import capacities, figures, inflow_scenarios, pathway
 from .capacities import is_on
 
 app_state = use("project_settings.app_state")
+stated_labels = use("hook_registry.labels")
 control_panel = use("control_panel.package")
 retirement = use("retirement_app.config")
 carrier_output_cap = use("limits.carrier_output_cap")
 investment_periods = use("limits.investment_periods")
-MODULE_SERIES_SHEETS = use("session.MODULE_SERIES_SHEETS")
+module_series_sheets = use("session.module_series_sheets")
 solve_progress = use("progress.solve_progress")
 temporal_cluster = use("time.temporal_cluster")
 slice_model = use("reduction.slice_model")
@@ -70,21 +71,13 @@ _SOLVE = "chain_mt_solve_other"
 INVEST = "invest"
 _EPS = 1e-9
 
-#: Run modes that solve something else than the year once; a plan cannot be read from them.
-_REFUSED = {
-    "pathwayConfig": "multi-year pathway", "stochasticConfig": "stochastic", "samplingConfig": "sampled blocks",
-    "securityConstrainedConfig": "security-constrained (N-1)", "powerFlowConfig": "power flow", "marketSimConfig": "market simulation",
-    "contingencyConfig": "contingency", "mgaConfig": "MGA", "procurementConfig": "procurement of a site", "procurementGridConfig": "the grid run of a price loop",
-}
-#: Studies on a finished result. A coarse MT result is not what they are for.
-_SKIPPED = (
-    "outageMcConfig", "correlatedSamplingConfig", "elccConfig", "convergenceConfig", "lmpDecompositionConfig", "merchantConfig",
-    "bidStrategyConfig", "assetSwapConfig", "essConfig", "ppaConfig",
-)
-#: Ways to solve in parts. A coarse stage solves its window once.
-_WHOLE = {"rollingConfig": "rolling windows", "dayAheadConfig": "day-ahead and real time", "twoStage": "two stages (commitment, then dispatch)"}
-#: What a coarse stage leaves out.
-NOT_COARSE = (*_SKIPPED, *_WHOLE)
+
+def not_coarse() -> tuple[str, ...]:
+    """What a coarse stage leaves out: the studies on a finished result, for which a coarse result is not meant, and the ways to solve in parts, for it
+    solves its window once."""
+    return (*stated_labels("after_solve"), *stated_labels("in_parts"))
+
+
 _COMMITMENT = ("committable", "p_min_pu", "ramp_limit_start_up", "ramp_limit_shut_down", "min_up_time", "min_down_time", "up_time_before", "down_time_before")
 
 
@@ -113,7 +106,8 @@ def check(model: dict[str, Any], options: dict[str, Any], *, places_maintenance:
     ``sizes``: LT chooses the capacities first; only LT can solve a multi-year pathway."""
     if options.get("backend") not in (None, "", "pypsa"):
         raise _bad("needs the PyPSA backend.")
-    modes = [label for key, label in _REFUSED.items() if not (sizes and key == "pathwayConfig") and is_on((options.get(key) or {}).get("enabled"))]
+    # A plan cannot be read from a mode that solves something else than the year once.
+    modes = [label for key, label in stated_labels("other_problem").items() if not (sizes and key == "pathwayConfig") and is_on((options.get(key) or {}).get("enabled"))]
     if modes:
         raise _bad(f"cannot be made in {', '.join(modes)} mode. Switch it off for this run.")
     free = [f"{sheet} {name}" for sheet, name in capacities.free(model)]
@@ -241,7 +235,7 @@ def _block_means(model: dict[str, Any], run: pd.DatetimeIndex, fine: dict[str, A
     out = dict(model)
     # Investment periods may use the same dates; a module's sheet without a period then holds for each of them.
     blocks = _instants(model["snapshots"])
-    for sheet in MODULE_SERIES_SHEETS:
+    for sheet in module_series_sheets():
         rows = out.get(sheet)
         if not rows:
             continue
@@ -340,11 +334,11 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         inflow, frames = inflow_scenarios.resolve(whole, run, _instants(model["snapshots"]), None if seen_to is None else pd.Timestamp(seen_to))
         model = {**model, inflow_scenarios.SERIES: inflow_scenarios.to_rows(frames, [str(r["snapshot"]) for r in model["snapshots"]])}
     borders = _borders(s, options, run, fine_step, _instants(model["snapshots"]), end, again=bool(raw.get("state"))) if future else []
-    skipped = [key for key in _SKIPPED if is_on((options.get(key) or {}).get("enabled"))]
-    modes = [label for key, label in _WHOLE.items() if is_on((options.get(key) or {}).get("enabled"))]
+    skipped = [key for key in stated_labels("after_solve") if is_on((options.get(key) or {}).get("enabled"))]
+    modes = [label for key, label in stated_labels("in_parts").items() if is_on((options.get(key) or {}).get("enabled"))]
     if modes or skipped:
         said.append("This run solves the whole window at once, so what the run settings ask for is not done in it: " + ", ".join([*modes, *skipped]) + ".")
-    for key in (*skipped, *_WHOLE):
+    for key in (*skipped, *stated_labels("in_parts")):
         options[key] = {**(options.get(key) or {}), "enabled": False}
     count = len(model["snapshots"])
     options.update({

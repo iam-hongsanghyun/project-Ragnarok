@@ -21,12 +21,6 @@ from .message import is_given
 
 module_hooks = use("hook_registry.module_hooks")
 
-#: Paths whose reader takes the word in capitals too.
-ANY_CASE = frozenset(f"options.{path}" for path in (
-    "solverType", "solveAcceptance", "crossover", "cycleBasisMethod", "rollingConfig.window", "convergenceConfig.targetMetric", "lmpDecompositionConfig.referenceMode",
-    "stochasticConfig.scenarios[].overrides[].scopeType", "stochasticConfig.scenarios[].overrides[].operation", "piecewiseOptions[].method",
-    "rfnboConfig.temporal", "rfnboConfig.unknownBuildYearAs",
-))
 #: Older spellings that a reader still takes.
 ALSO = {"options.solverType": ("choose", "highs")}
 #: Checked where the engines are known (``engines.engine_problem``).
@@ -157,7 +151,7 @@ def _problems(root: str, at: dict[str, Any], below: str = "", words_only: bool =
             if not words_only and (fault := _value_fault(str(row.get("type")), value) or _range_fault(row, value)):
                 out.append(value_refusal(field, label, value, fault))
             continue
-        word = str(value).strip().lower() if field in ANY_CASE else str(value)
+        word = str(value).strip().lower() if row.get("any_case") else str(value)
         if word not in (*allowed, *ALSO.get(field, ())):
             out.append(choice_refusal(field, label, value, allowed))
     return out

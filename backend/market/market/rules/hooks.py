@@ -6,11 +6,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
+from . import auction_inputs
+from .run_setting import SETTINGS
+
+Study = use("hook_registry.Study")
+Inputs = use("hook_registry.Inputs")
+keys_of = use("exchange.keys_of")
 refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
 day_ahead_config = use("engine.day_ahead_config")
 
@@ -129,3 +135,21 @@ mh.register("run_choice", "market-sim", lambda: [
                  notes=("The clearing takes the place of the optimisation, so a study that reads the result of an optimisation is not in the result.",),
                  without={"exportLp": "It solves no optimisation problem, so there is no LP file."}),
 ], module=MODULE, order=30)
+mh.register("run_setting", "rules", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "rules", lambda: [
+    Inputs("marketsim", sheets=auction_inputs.KEYS),
+    Inputs("actorRules", sheets=keys_of("RAGNAROK_SimMarket")),
+], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import market_routes, routes
+
+    return [routes.router, market_routes.router]
+
+
+mh.register("routes", "rules", _routes, module=MODULE)
+mh.register("study_index", "market-simulation", lambda: [
+    Study("market-simulation", "Market simulation: merit-order stack or auction (zone prices, blocks, reserve, settlement), and strategic bidding", ("marketSimulation", "strategicBidding",), option="marketSimConfig", hook=None,
+          enable="options.marketSimConfig={enabled: true, engine: 'stack' | 'auction', ...} (replaces the LP). Auction rows: set_auction_inputs."),
+], module=MODULE)

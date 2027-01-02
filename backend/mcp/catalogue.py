@@ -20,6 +20,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from backend import module_register
+
 from .experimental import experimental_tool_names
 
 # A recipe is (request in words, ordered steps). A step is a tool name, optionally followed by "(args)"
@@ -1069,8 +1071,9 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
 
 def render_sheets() -> str:
     """Ragnarok's own workbook sheets, one line each with their tools (``tool_catalogue(area='sheets')``)."""
+    gone = module_register.gone()
     lines = ["Sheets of the project workbook that are Ragnarok's own (columns: describe_project_file). A PyPSA component has its sheet by name (list_components)."]
-    lines += [f"- {name}: {what} -> {', '.join(tools)}" for name, (what, tools) in SHEETS.items()]
+    lines += [f"- {name}: {what} -> {', '.join(tools)}" for name, (what, tools) in SHEETS.items() if name not in gone]
     return "\n".join(lines)
 
 

@@ -65,7 +65,7 @@ The connection only, once per step: the names resolve and the guard holds (`test
 
 ## Does not fit
 
-The list holds 454 lines, and nothing else is left; the counts are from `rewrite.py backend --dry-run` on 2026-12-25. This is decided: the type names stay plain imports, there is no `types.py`, and a folder move rewrites them with the move script, together with the paths in the tests.
+The list holds 452 lines, and nothing else is left; the counts are from `rewrite.py backend --dry-run` on 2026-12-25. This is decided: the type names stay plain imports, there is no `types.py`, and a folder move rewrites them with the move script, together with the paths in the tests.
 
 | Kind | Names | Why | At a folder move |
 |---|---:|---|---|

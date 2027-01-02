@@ -11,7 +11,7 @@ def _o(name: str, kind: str, meaning: str, unit: str | None = None, allowed: lis
             "reader": "backend/results/analysis/contracts/ppa.py", "group": "ppaConfig"}
 
 
-#: Fields of ``RunOption``; ``backend/app/main.py`` adds them to the reference of the run options.
+#: Fields of ``RunOption``; the hook ``option_choices`` adds them to the reference of the run options.
 OPTIONS: list[dict[str, Any]] = [
     _o("structure", "string", "What the contract pays the seller: cfd = strike less price; floor = only when the price is below the strike; cap = the seller pays what the price is "
        "above capPrice; collar = floor and cap. Absent = cfd.", allowed=list(STRUCTURES)),

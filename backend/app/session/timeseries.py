@@ -19,30 +19,31 @@ import pandas as pd
 from backend.app.hook_registry.table import use
 
 read_time = use("utils.read_time")
+statements = use("hook_registry.statements")
 
 # Candidate index columns for a time-series sheet, in priority order. A series
 # row is ``{<index>: <timestamp>, <assetA>: value, …}``.
 INDEX_KEYS = ("snapshot", "name", "datetime", "period")
 
-#: Module-owned temporal sheets whose names do not follow the PyPSA ``<component>-<attribute>`` convention.
-#: They are wide, one row per snapshot (``snapshot`` + one column per entity), and are stored, windowed,
-#: retargeted and read as series like any ``<list>-<attr>`` sheet. One home for the list: the stores
-#: (``session_store`` / ``sqlite_store`` / ``run_store``), the fragment merge and the frontend mirror
-#: (``isSeriesSheet`` in ``app/session/api/session.ts``) all read it.
-MODULE_SERIES_SHEETS = frozenset({
-    "RAGNAROK_CarrierOutputCap", "RAGNAROK_CarrierOutputFloor", "RAGNAROK_FuelPrices", "RAGNAROK_FlexDemandMin", "RAGNAROK_FlexDemandMax",
-    "RAGNAROK_ForecastLoad", "RAGNAROK_ForecastAvailability", "RAGNAROK_InflowSeries", "RAGNAROK_LogSeries", "RAGNAROK_BuySeries",
-})
-
 #: The points and branches of the log (:mod:`backend.app.log.tree`). They are stored like a series, so the screen does not hold them, but have no row per snapshot.
 LOG_TREE_SHEETS = frozenset({"RAGNAROK_LogTree", "RAGNAROK_LogBranches", "RAGNAROK_LogChanges"})
+
+
+def module_series_sheets() -> frozenset[str]:
+    """Module-owned temporal sheets whose names do not follow the PyPSA ``<component>-<attribute>`` convention, as the modules state them.
+
+    They are wide, one row per snapshot (``snapshot`` + one column per entity), and are stored, windowed, retargeted and read as series like any
+    ``<list>-<attr>`` sheet: by the stores (``session_store`` / ``sqlite_store`` / ``run_store``) and by the fragment merge. The screen has the same list
+    (``isSeriesSheet`` in ``app/session/api/session.ts``).
+    """
+    return statements.series_sheets()
 
 
 def is_series_sheet_name(name: str) -> bool:
     """True for a temporal sheet by name: ``<component>-<attribute>`` (not ``-pw``, not ``snapshots``) or a registered module sheet."""
     if name == "snapshots":
         return False
-    if name in MODULE_SERIES_SHEETS or name in LOG_TREE_SHEETS:
+    if name in module_series_sheets() or name in LOG_TREE_SHEETS:
         return True
     return "-" in name and not name.endswith("-pw")  # -pw = piecewise table
 

@@ -4,26 +4,50 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry.table import use
 
 from . import bill, choice, grid, least, resolve, risk, site, solve
+from .run_setting import SETTINGS
 from .series import realign
-from .tables import COLUMNS, ENERGIES, KEY, LATER, OPTION, SERIES, SITES, TARIFFS, has_rows, line_names, read, rows_of
+from .tables import (
+    CASES,
+    COLUMNS,
+    ENERGIES,
+    KEY,
+    LATER,
+    OFFERS,
+    OPTION,
+    PROGRAMS,
+    RISK,
+    SERIES,
+    SITES,
+    TARGETS,
+    TARIFFS,
+    has_rows,
+    line_names,
+    read,
+    rows_of,
+)
 from .years import Axis
 
+Study = use("hook_registry.Study")
+Inputs = use("hook_registry.Inputs")
+stated_labels = use("hook_registry.labels")
 mh = use("hook_registry.module_hooks")
 
 MODULE = "procurement"
 ATTR = "_ragnarok_procurement"
 _log = logging.getLogger(__name__)
 
-#: Option -> what it is called, where a run of a site cannot be combined with it.
-WITHOUT = {
-    "rollingConfig": "a rolling horizon", "securityConstrainedConfig": "security-constrained (N-1)",
-    "powerFlowConfig": "power flow", "contingencyConfig": "contingency analysis", "reserveConfig": "operating reserve", "capacityMarketConfig": "the capacity market", **mh.STUDIES_WITHOUT_RUN_LIMITS,
-}
+
+def _without() -> dict[str, str]:
+    """Option -> what it is called, where a run of a site cannot be combined with it."""
+    return {
+        "rollingConfig": "a rolling horizon", "securityConstrainedConfig": "security-constrained (N-1)",
+        "powerFlowConfig": "power flow", "contingencyConfig": "contingency analysis", "reserveConfig": "operating reserve", "capacityMarketConfig": "the capacity market", **stated_labels("solves_again"),
+    }
 
 
 def is_on(options: dict[str, Any] | None) -> bool:
@@ -94,7 +118,7 @@ def _guard(ctx: mh.RunContext) -> None:
     if not is_on(ctx.options):
         return None
     faults = []
-    if on := _on(ctx.options, WITHOUT):
+    if on := _on(ctx.options, _without()):
         faults.append(f"Procurement: a run of the site cannot be combined with {', '.join(on)}. Switch it off, or switch off the site run in Market > Procurement > Site ({OPTION}.enabled).")
     if ctx.options.get("backend") not in (None, "", "pypsa"):
         faults.append("Procurement: it needs the PyPSA backend.")
@@ -280,3 +304,29 @@ mh.register("run_choice", "procurement", lambda: [
                  place="Market > Procurement > Site", item="procurementSite", option=OPTION,
                  notes=("Whether a choice between tariffs goes with line expansion in rounds or two-stage sizing is known only when the site is built; the run then stops and says so.",)),
 ], module=MODULE, order=40)
+mh.register("run_setting", "procurement", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "procurement", lambda: [
+    Inputs("procurementSite", sheets={SITES: KEY[SITES]}, series=(SERIES,), result_tables={"procurement": "RAGNAROK_ResultProcurement"}),
+    Inputs("procurementEquipment", rows={sheet: "what stands on the buses of a site" for sheet in ("generators", "storage_units", "stores", "links", "loads", "buses")}),
+    Inputs("procurementOffers", sheets={OFFERS: KEY[OFFERS]}),
+    Inputs("procurementTariffs", sheets={TARIFFS: KEY[TARIFFS]}),
+    Inputs("procurementTarget", sheets={TARGETS: KEY[TARGETS]}),
+    Inputs("procurementPrograms", sheets={PROGRAMS: KEY[PROGRAMS]}),
+    Inputs("procurementRisk", sheets={RISK: KEY[RISK], CASES: KEY[CASES]}),
+], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+
+    return [routes.router]
+
+
+mh.register("routes", "procurement", _routes, module=MODULE)
+mh.register("study_index", "procurement", lambda: [
+    Study("procurement", "Procurement of a buyer: purchase plan, bill by line, own equipment, total cost", ("procurement",), option="procurementConfig",
+          enable="options.procurementConfig={enabled: true}: the run solves the site of make_procurement_site with its offers and tariff (set_procurement_rows) instead of the whole model. "
+                 "gridRun = a stored run of procurementGridConfig gives the market price (set by set_procurement_loop)."),
+    Study("procurement-grid", "Price loop of a large buyer, the grid side: load and price of each site, change of the price", ("procurementGrid",), option="procurementGridConfig",
+          enable="Set by the Flow of set_procurement_loop; read all passes with get_procurement_loop."),
+], module=MODULE)

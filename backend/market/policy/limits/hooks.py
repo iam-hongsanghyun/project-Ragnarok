@@ -8,10 +8,13 @@ from __future__ import annotations
 from typing import Any
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 from backend.experimental import acting_rows
 from backend.market.policy.constraints import limits_link
 
-from . import carrier_output_cap, investment_periods, period_budgets
+from . import annual_budgets, carrier_output_cap, investment_periods, period_budgets
+
+Inputs = use("hook_registry.Inputs")
 
 MODULE = "constraints"
 
@@ -58,3 +61,7 @@ def _holds(model: dict[str, Any], _scenario: dict[str, Any], _options: dict[str,
 mh.register("run_choice", "limits", lambda: [
     mh.RunChoice("policies", "model", "Policies and limits", place="Market > Policy > Limits > Annual budgets", item="annualBudgets", holds=_holds),
 ], module=MODULE, order=330)
+mh.register("inputs", "limits", lambda: [
+    Inputs("annualBudgets", sheets={annual_budgets.SHEET: ("component", "name", "attribute"), period_budgets.SHEET: ("name",)}, series=carrier_output_cap.SHEETS,
+           columns={sheet: columns for sheet, (_, columns) in annual_budgets.TARGETS.items()}),
+], module=MODULE)

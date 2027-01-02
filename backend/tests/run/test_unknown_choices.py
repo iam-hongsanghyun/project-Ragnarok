@@ -8,11 +8,12 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.app.required_inputs.choices import ANY_CASE, ELSEWHERE, unknown_choices
+from backend.app.required_inputs.choices import ELSEWHERE, unknown_choices
 from backend.run.engine.results import run_pypsa
 from backend.run.queue.options import reference
 from backend.tests._function_checks import SID, Project, small
 
+ANY_CASE = {e.path for e in reference.all_entries() if e.any_case}
 CHOICES = {e.path: [str(w) for w in e.allowed] for e in reference.all_entries() if e.allowed and e.source != "unread" and e.path not in ELSEWHERE}
 
 

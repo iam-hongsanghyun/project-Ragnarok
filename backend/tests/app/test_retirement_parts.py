@@ -10,7 +10,6 @@ from fastapi import HTTPException
 
 from backend.app.retirement import config, parts
 from backend.app.retirement_view import listing
-from backend.run.queue.options import reference
 from backend.run.scenarios import run_modes
 from backend.tests.app.test_retirement_capacity_market import _run
 
@@ -40,7 +39,7 @@ ALL = {"enabled": True, "units": "all"}
 
 
 def test_every_asset_has_one_part() -> None:
-    assert [p.id for p in parts.parts()] == ["generation", "renewables", "storage"] == list(reference._RETIREMENT_PARTS)
+    assert [p.id for p in parts.parts()] == ["generation", "renewables", "storage"]
     out = listing.units(_model(), config.parse(ALL))
     assert {r["name"]: r["part"] for r in out["units"]} == {**OWN, "always": "generation"}
     for part in parts.parts():

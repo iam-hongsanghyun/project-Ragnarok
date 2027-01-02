@@ -67,14 +67,14 @@ def price(result: dict[str, Any]) -> float:
 @pytest.mark.parametrize("name", FUNCTIONS)
 def test_a_missing_value_stops_the_run_by_name(name: str) -> None:
     given, _, words = FUNCTIONS[name]
-    options = {**BESIDE.get(name, {}), name: {**presets.CONFIG_BLOCKS[name][0](), **given, "enabled": True}}
+    options = {**BESIDE.get(name, {}), name: {**presets.config_blocks()[name][0](), **given, "enabled": True}}
     with pytest.raises(HTTPException) as stop:
         run(small(), **options)
     assert stop.value.status_code == 400 and all(w in str(stop.value.detail) for w in words), stop.value.detail
 
 
 def test_nothing_is_asked_for_what_is_not_in_use() -> None:
-    off = {name: {**default(), "enabled": False} for name, (default, _) in presets.CONFIG_BLOCKS.items()}
+    off = {name: {**default(), "enabled": False} for name, (default, _) in presets.config_blocks().items()}
     assert run_input_problems(small(), SCENARIO, off) == []
     assert price(run(small(), **off)) == price(run(small())) == 10
 
@@ -82,7 +82,7 @@ def test_nothing_is_asked_for_what_is_not_in_use() -> None:
 @pytest.mark.parametrize("name", FUNCTIONS)
 def test_the_required_values_are_enough(name: str) -> None:
     given, required, _ = FUNCTIONS[name]
-    options = {**BESIDE.get(name, {}), name: {**presets.CONFIG_BLOCKS[name][0](), **given, **required, "enabled": True}}
+    options = {**BESIDE.get(name, {}), name: {**presets.config_blocks()[name][0](), **given, **required, "enabled": True}}
     assert run_input_problems(small(), SCENARIO, options) == []
     assert price(run(small(), **options)) == 10
 
@@ -94,10 +94,10 @@ def test_a_ramp_without_a_limit() -> None:
 
 
 def test_an_empty_setting_takes_the_default_of_settings() -> None:
-    assert presets.fill_unset({"discountRate": None}, {})[0]["discountRate"] == run_settings.BY_KEY["discountRate"].default == 0.05
+    assert presets.fill_unset({"discountRate": None}, {})[0]["discountRate"] == run_settings.by_key()["discountRate"].default == 0.05
     short = small(p_nom=20)
     keys = {k: v[2] for k, v in thresholds.THRESHOLDS.items()}
-    assert price(run(short, enableLoadShedding=True, loadSheddingCost=None)) == run_settings.BY_KEY["loadSheddingCost"].default
+    assert price(run(short, enableLoadShedding=True, loadSheddingCost=None)) == run_settings.by_key()["loadSheddingCost"].default
     blank, same = (run(small(), thresholds=t) for t in ({k: None for k in keys}, keys))
     assert blank["summary"] == same["summary"] and blank["narrative"] == same["narrative"]
     assert [thresholds.of_run({}, k) for k in keys] == list(keys.values())
@@ -109,7 +109,7 @@ def test_cvar_asks_for_both_numbers() -> None:
 
 
 def test_the_market_simulation_has_no_values_of_its_own() -> None:
-    sim = {**presets.default_market_sim_config(), "enabled": True}
+    sim = {**presets.config_blocks()["marketSimConfig"][0](), "enabled": True}
     numbers = ("voll", "chargeQuantile", "dischargeQuantile", "demandElasticFraction", "demandWtp")
     assert [sim[k] for k in numbers] == [None] * 5
     assert [presets.fill_unset({}, {"marketSimConfig": sim})[1]["marketSimConfig"][k] for k in numbers] == [None] * 5

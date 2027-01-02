@@ -13,7 +13,10 @@ from backend.app.hook_registry.table import use
 
 from .merchant import refuse_unknown_owner
 from .options import OPTIONS
+from .run_setting import SETTINGS
 
+Study = use("hook_registry.Study")
+Inputs = use("hook_registry.Inputs")
 required_inputs = use("required_inputs.package")
 is_given = use("required_inputs.is_given")
 refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
@@ -173,3 +176,18 @@ mh.register("run_choice", "bidding", lambda: [
     mh.RunChoice("bid-strategy", "add", "Bid strategy (market power)", "What an owner gains by offering above cost.",
                  place="Results > Bidding > Bid strategy (market power)", item="bidding", option="bidStrategyConfig"),
 ], module=MODULE, order=140)
+mh.register("run_setting", "bidding", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "bidding", lambda: [
+    Inputs("bidding", limits={
+        "limitBidSteps": ("Bid sweep steps", "steps", "Most markups the optimal-bid sweep solves; a longer sweep is cut to this and the result says so."),
+    }),
+], module=MODULE)
+mh.register("study_index", "merchant", lambda: [
+    Study("merchant", "Merchant revenue of one owner's fleet", ("merchant",), option="merchantConfig",
+          enable="options.merchantConfig={enabled: true, owner, priceSource: lmp | series, priceSeries, flatPrice (with series: the price where the series has none)}. owner and priceSource"
+                 " are required: no price is assumed."),
+    Study("bid-strategy", "Bid strategy: a fixed mark-up over marginal cost", ("bidStrategy",), option="bidStrategyConfig",
+          enable="options.bidStrategyConfig={enabled: true, mode: 'fixed', owner, markupType, markup}; markup is required."),
+    Study("optimal-bid", "Optimal bid: best mark-up of one owner against the market", ("optimalBid",), option="bidStrategyConfig",
+          enable="options.bidStrategyConfig={enabled: true, mode: 'optimal', owner, maxMarkup, steps}; maxMarkup is required."),
+], module=MODULE)

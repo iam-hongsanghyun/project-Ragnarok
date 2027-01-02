@@ -5,7 +5,7 @@ import functools
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
@@ -19,6 +19,7 @@ from .rows import (
     shift_kwargs,
     workbook_rows,
 )
+from .run_setting import SETTINGS
 from .shift import (
     apply_demand_response,
     apply_price_elastic,
@@ -27,6 +28,8 @@ from .shift import (
     refuse_incomplete,
 )
 
+Study = use("hook_registry.Study")
+Inputs = use("hook_registry.Inputs")
 STATE_PROVIDERS = use("engine.STATE_PROVIDERS")
 STATE_HAND_OVER = use("engine.STATE_HAND_OVER")
 handed_over = use("engine.handed_over")
@@ -243,3 +246,22 @@ mh.register("run_choice", "demand-response", lambda: [
     mh.RunChoice("demand-response", "add", "Demand response", "Loads may shift or give up part of their energy.",
                  place="Component > Demand > Flexible demand > Demand response", item="demandResponse", option="demandResponseConfig"),
 ], module=MODULE, order=230)
+mh.register("run_setting", "flexible", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "flexible", lambda: [
+    Inputs("demandResponse", sheets={flex.SHEET: ("name",)}, series=(flex.SHEET_MIN, flex.SHEET_MAX)),
+], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes, routes_flex, routes_value
+
+    return [routes_value.router, routes.router, routes_flex.router]
+
+
+mh.register("routes", "flexible", _routes, module=MODULE)
+mh.register("study_index", "demand-response", lambda: [
+    Study("demand-response", "Demand response and price-elastic demand outcome", ("demandResponse", "priceElastic",), option="demandResponseConfig",
+          enable="options.demandResponseConfig plus dr_* rows (apply_demand_response writes them)."),
+    Study("flex-demand", "Flexible demand resources: energy moved, reduced or served, what stayed unserved, and its cost", ("flexDemand",),
+          enable="Flexible demand resources in the project (set_flex_demand); every run then builds them."),
+], module=MODULE)

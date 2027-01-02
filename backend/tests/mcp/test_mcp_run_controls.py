@@ -108,8 +108,8 @@ def _run(coro: Any) -> Any:
 
 
 def test_the_live_fields_are_the_fields_of_a_saved_scenario() -> None:
-    assert set(live.FIELDS) == scenario_presets.SCENARIO_FIELDS - {"label", "notes", "modelOverrides"}
-    assert scenario_presets.default_pathway_config() == live.NO_PATHWAY and scenario_presets.default_rolling_config() == live.NO_ROLLING
+    assert set(live.FIELDS) == scenario_presets.scenario_fields() - {"label", "notes", "modelOverrides"}
+    assert scenario_presets.config_blocks()["pathwayConfig"][0]() == live.NO_PATHWAY and scenario_presets.config_blocks()["rollingConfig"][0]() == live.NO_ROLLING
     assert (live.CONTROLS_KEY, live.SETTINGS_KEY) == (run_settings.CONTROLS_KEY, run_settings.SETTINGS_KEY)
 
 
@@ -132,7 +132,7 @@ def test_a_scenario_saved_from_the_controls_carries_every_run_mode(fake: _Fake) 
     _run(scenarios_tools.save_scenario("c", {"label": "C", "carbonPrice": 45}, from_current=True))
     fields = fake.sent[-1][2]
     assert fields["carbonPrice"] == 45 and fields["essConfig"]["bus"] == "n1" and fields["loadSheddingCost"] == 1000
-    assert set(fields) <= scenario_presets.SCENARIO_FIELDS
+    assert set(fields) <= scenario_presets.scenario_fields()
     assert _run(live.get_run_controls())["controls"]["carbonPrice"] == 30
 
 

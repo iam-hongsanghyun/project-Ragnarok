@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import Any
 
 import pandas as pd
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
@@ -27,6 +27,8 @@ from . import (  # noqa: F401 - register the hooks of the LT and MT runs and of 
     stages,
 )
 
+Study = use("hook_registry.Study")
+Inputs = use("hook_registry.Inputs")
 outage_parts = use("outages_app.parts")
 operating_cost_range = use("engine.operating_cost_range")
 
@@ -139,3 +141,30 @@ mh.register("run_choice", "chain", lambda: [
                         "A stage that finds no solution is known only when the one before it is solved."),
                  without={"exportLp": "It solves several problems in turn, so there is no single LP file.", "scenario": "A scenario holds the settings of one run, not the stages."}),
 ], module=MODULE, order=10)
+mh.register("inputs", "chain", lambda: [
+    Inputs("Chain",
+           sheets={"RAGNAROK_ChainPaths": ("kind", "name", "period", "time"), "RAGNAROK_InflowScenarios": ("name",),
+                   "RAGNAROK_WaterCuts": ("time", "group", "cut", "name", "period"), "RAGNAROK_OutageSamples": ("sample", "component", "name", "start")},
+           series=("RAGNAROK_InflowSeries",), records=("RAGNAROK_WaterCuts", "RAGNAROK_OutageSamples"), settings=("chainRun", "chainStage", "chainSettings")),
+], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+
+    return [routes.router]
+
+
+mh.register("routes", "chain", _routes, module=MODULE)
+mh.register("study_index", "chain-mt-plan", lambda: [
+    Study("chain-mt-plan", "Plans of yearly limits and long storage made by an MT run", ("chainPlan",), option="chainStage",
+          enable="build_chain_paths; read with get_built_chain_paths."),
+    Study("chain-lt-capacities", "Capacities chosen by an LT run, with their investment cost", ("chainCapacities",), option="chainStage",
+          enable="submit_chain on a model with extendable assets; read with get_chain_run, write into the project with apply_chain_capacities."),
+    Study("chain-follow", "How far a rolling run left its plans of yearly limits and long storage", ("chainFollow",), hook="chain-paths-report",
+          enable="A rolling run with chain paths, or submit_chain; get_chain_run compares it with its MT run."),
+    Study("chain-updates", "When MT was solved again during a rolling run, why, and which plans it replaced", ("chainUpdates",), hook="chain-paths-report",
+          enable="A rolling run with chain paths, or submit_chain, with the chain setting mtUpdate on (set_chain_settings); get_chain_run shows it as updates."),
+    Study("chain-hand-over", "What one investment period of a chain leaves for the next: use of each limit, storage levels at the end", ("chainHandOver",),
+          enable="submit_chain with a pathway and the chain setting carryLimits or carryStorage on (set_chain_settings)."),
+], module=MODULE)

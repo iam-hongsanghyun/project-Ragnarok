@@ -61,6 +61,7 @@ A new button that works only in the browser is not seen by a test.
 |---|---|---|---|---|
 | Every run setting, app state, API keys | the function of each setting; Settings | `/api/config/reload`, `/api/import/secrets`, `/api/session` | `get_run_settings`, `set_run_settings`, `get_app_state`, `set_app_state`, `reload_config`, `list_import_secrets`, `set_import_secret`, `delete_import_secret` | all 8 |
 | Run controls as the screen shows them | the function of each setting | `/api/session` | `get_run_controls` | all 1 |
+| The register of the modules: every function and what it takes in | not on the screen yet | `/api/module-register` | `get_module_register` | all 1 |
 | What a run can solve, and why not | Run (the run box) | `/api/session/run-choices` | `list_run_choices` | all 1 |
 | Run options, solver options, LP file | Run: Queue (Solver) | `/api/config`, `/api/optimise/export-lp`, `/api/optimise/options`, `/api/run-options`, `/api/scenarios/resolve` | `describe_run_options`, `describe_optimise_options`, `export_lp` | all 3 |
 | Queue | Run: Queue | `/api/queue`, `/api/queue/concurrency`, `/api/queue/{item_id}`, `/api/runs`, `/api/runs/{name}`, `/api/session` | `get_queue`, `submit_solve`, `cancel_solve`, `rerun_queue_item`, `delete_queue_item`, `set_queue_concurrency`, `load_queue_item` | all 7 |

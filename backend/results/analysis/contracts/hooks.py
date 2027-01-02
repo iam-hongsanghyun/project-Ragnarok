@@ -10,7 +10,9 @@ from backend.app.hook_registry.table import use
 
 from .options import OPTIONS
 from .ppa import build_ppa, check_ppa_inputs, ppa_terms
+from .run_setting import SETTINGS
 
+Study = use("hook_registry.Study")
 number = use("utils.number")
 required_inputs = use("required_inputs.package")
 refuse_unknown_owner = use("bidding.refuse_unknown_owner")
@@ -71,3 +73,8 @@ mh.register("run_choice", "contracts", lambda: [
     mh.RunChoice("ppa", "add", "PPA contract", "What a power purchase agreement is worth at the prices of the run.",
                  place="Results > Contracts > PPA contract", item="ppa", option="ppaConfig"),
 ], module=MODULE, order=170)
+mh.register("run_setting", "contracts", lambda: SETTINGS, module=MODULE)
+mh.register("study_index", "ppa", lambda: [
+    Study("ppa", "PPA valuation against the LMP", ("ppa",), option="ppaConfig",
+          enable="options.ppaConfig={enabled: true, owner, strikePrice, flatMW, volumeType}; strikePrice is required, and flatMW with a flat volume."),
+], module=MODULE)

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
@@ -12,7 +12,10 @@ from .asset_swap import matches_all, normal_filters
 from .cashflow import finance_terms
 from .company import _owner_map
 from .options import OPTIONS
+from .run_setting import SETTINGS
 
+Study = use("hook_registry.Study")
+Inputs = use("hook_registry.Inputs")
 required_inputs = use("required_inputs.package")
 is_given = use("required_inputs.is_given")
 limits = use("project_settings.limits")
@@ -21,8 +24,6 @@ number = use("utils.number")
 
 MODULE = "company"
 UNIT_SHEETS = ("generators", "storage_units", "stores", "processes", "links")
-ESS_PLACE = required_inputs.input_of("essConfig", "maxHours").place
-SWAP_PLACE = required_inputs.input_of("assetSwapConfig", "addCarrier").place
 mh.register("option_choices", "company", lambda: OPTIONS, module=MODULE)
 
 
@@ -47,14 +48,14 @@ def _refuse_unknown_names(block: str, cfg: dict[str, Any], model: dict[str, Any]
     if block == "essConfig":
         bus = str(cfg.get("bus") or "").strip()
         if bus and bus not in {str(r.get("name")) for r in model.get("buses") or []}:
-            raise ValueError(f"The bus {bus!r} of the ESS business case is not a bus of the model. Correct it in {ESS_PLACE} (essConfig.bus); blank = the electricity bus with the most volatile price.")
+            raise ValueError(f"The bus {bus!r} of the ESS business case is not a bus of the model. Correct it in {required_inputs.input_of('essConfig', 'maxHours').place} (essConfig.bus); blank = the electricity bus with the most volatile price.")
         return
     filters, rows = normal_filters(cfg.get("removeFilters"), str(cfg.get("removeCarrier") or "")), model.get("generators") or []
     if absent := [f["field"] for f in filters if not any(f["field"] in r for r in rows)]:
-        raise ValueError(f"The generators sheet has no column {', '.join(absent)} to choose what is retired. Correct it in {SWAP_PLACE} (assetSwapConfig.removeFilters).")
+        raise ValueError(f"The generators sheet has no column {', '.join(absent)} to choose what is retired. Correct it in {required_inputs.input_of('assetSwapConfig', 'addCarrier').place} (assetSwapConfig.removeFilters).")
     if not any(matches_all(r, filters) for r in rows):
         asked = " and ".join(f"{f['field']} = {' or '.join(f['values'])}" for f in filters) or "nothing"
-        raise ValueError(f"No generator matches what the asset swap is to retire ({asked}). Correct it in {SWAP_PLACE} (assetSwapConfig.removeFilters).")
+        raise ValueError(f"No generator matches what the asset swap is to retire ({asked}). Correct it in {required_inputs.input_of('assetSwapConfig', 'addCarrier').place} (assetSwapConfig.removeFilters).")
 
 
 def _guard_inputs(ctx: mh.RunContext) -> None:
@@ -246,3 +247,38 @@ mh.register("run_choice", "company", lambda: [
     mh.RunChoice("ess", "add", "ESS business case", "Income and cost of a battery at the prices of the run.",
                  place="Results > Company > ESS business case", item="ess", option="essConfig"),
 ], module=MODULE, order=180)
+mh.register("run_setting", "company", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "company", lambda: [
+    Inputs("company", settings=("ownerColumn",), columns={sheet: ("owner",) for sheet in ("generators", "storage_units")}, limits={
+        "limitFinanceYears": ("Company finance horizon", "years", "Longest cash flow in company finance; a longer asset lifetime is cut to this and the result says so."),
+    }),
+    Inputs("ess", limits={
+        "limitEssSteps": ("ESS sweep steps", "steps", "Most battery sizes the ESS business case solves; a longer sweep is cut to this and the result says so."),
+    }),
+], module=MODULE)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes
+
+    return [routes.router]
+
+
+mh.register("routes", "company", _routes, module=MODULE)
+mh.register("study_index", "asset-swap", lambda: [
+    Study("asset-swap", "Asset swap between owners", ("assetSwap",), option="assetSwapConfig",
+          enable="options.assetSwapConfig={enabled: true, removeFilters: [{field, values}], addCarrier, addCapitalCost, addMarginalCost, ...}; what is retired (a column of the generators "
+                 "and its values) and the carrier of the replacement are required, and the two costs for a carrier that is not in the model. options.financeConfig.hoursPerYear: the year "
+                 "its amounts are of."),
+    Study("ess", "Energy-storage business case", ("essBusinessCase",), option="essConfig",
+          enable="options.essConfig={enabled: true, maxHours, minSizeMW, maxSizeMW, capitalCostPerMW, capitalCostPerMWh, lifetimeYears, ...}; the first three and a capital cost are "
+                 "required, a blank lifetime has no end. options.financeConfig.hoursPerYear: the year its amounts are of."),
+    Study("company-breakdown", "Per-owner capacity, energy, revenue and emissions", ("companies",), option="ownerColumn",
+          enable="Assets tagged with an owner (options.ownerColumn names the column, default 'owner')."),
+    Study("company-finance", "Company project finance (NPV, IRR, payback, DSCR)", ("companyFinance",), option="financeConfig",
+          enable="Owner-tagged assets with a lifetime (an owner with an asset without one is left out and named in notes of the result; companies is empty when that is every owner) and "
+                 "scenario.discountRate; options.financeConfig adds debt terms: gearing with interestRate and tenorYears; financeConfig.hoursPerYear is the year that margin and capital "
+                 "charge are both of (blank 8760; the hours of the window for a window that is the whole period)."),
+    Study("company-statement", "Company annual P&L (revenue to net income)", ("companyStatement",), option="financeConfig",
+          enable="Owner-tagged assets on an LP run; options.financeConfig adds debt terms; financeConfig.hoursPerYear is the year that every amount is of, as in company-finance."),
+], module=MODULE)

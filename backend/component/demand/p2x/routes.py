@@ -37,8 +37,9 @@ router = APIRouter(tags=["p2x"])
 _RF = "backend/component/demand/p2x/rfnbo.py"
 
 
-def _o(path: str, type_: str, meaning: str, default: Any = None, *, allowed: list[Any] | None = None, unit: str | None = None) -> RunOption:
-    return RunOption(path, type_, meaning, default, unit, allowed, _RF, "api", "p2x")
+def _o(path: str, type_: str, meaning: str, default: Any = None, *, allowed: list[Any] | None = None, unit: str | None = None,
+       any_case: bool = False) -> RunOption:
+    return RunOption(path, type_, meaning, default, unit, allowed, _RF, "api", "p2x", any_case=any_case)
 
 
 register_options([
@@ -51,7 +52,7 @@ register_options([
     _o("options.rfnboConfig.temporal", "string",
        "Matching period: hourly = every snapshot (Art. 6, required from 1 Jan 2030); monthly = calendar month (allowed until 31 Dec 2029, "
        "sums over the snapshots of the month with snapshot weightings); auto = monthly before hourlyFrom, hourly from it. Required with enabled.", None,
-       allowed=["hourly", "monthly", "auto"]),
+       any_case=True, allowed=["hourly", "monthly", "auto"]),
     _o("options.rfnboConfig.hourlyFrom", "string", "temporal=auto: first date of the hourly regime (Art. 6(2): 2030-01-01; a Member State may apply it from 2027-07-01).", "2030-01-01"),
     _o("options.rfnboConfig.chainId", "string | null", "Only this P2X chain's electrolyser and designated generators (default every chain in the model).", None),
     _o("options.rfnboConfig.electrolysers", "string[]", "Electrolyser Link names to match; empty = the P2X chains' electrolysers, else every Link with carrier 'electrolysis'.", []),
@@ -60,7 +61,7 @@ register_options([
        "Candidate filter, not an LP constraint: designated generators failing Art. 5(a) (came into operation more than 36 months before the electrolyser) "
        "are removed from the matching set. An extendable generator without build_year is new. A run with no eligible generator is refused (400).", False),
     _o("options.rfnboConfig.additionalityMonths", "number", "Art. 5(a) window.", 36, unit="months"),
-    _o("options.rfnboConfig.unknownBuildYearAs", "string", "A designated generator with no build_year under enforceAdditionality.", "fail", allowed=["fail", "pass"]),
+    _o("options.rfnboConfig.unknownBuildYearAs", "string", "A designated generator with no build_year under enforceAdditionality.", "fail", any_case=True, allowed=["fail", "pass"]),
     _o("options.rfnboConfig.enforceGeographic", "boolean",
        "Candidate filter: drop designated generators in a different bidding zone (Art. 7(1)(a)). Zone = the bus's bidding_zone / zone / country column, else the bus.", False),
     _o("options.rfnboConfig.zoneColumn", "string | null", "Bus column that holds the bidding zone (default: first of bidding_zone, zone, country).", None),

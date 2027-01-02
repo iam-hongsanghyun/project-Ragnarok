@@ -11,8 +11,12 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
-from . import catalog
+from . import catalog, options, startcosts
+from .run_setting import SETTINGS
 
+Study = use("hook_registry.Study")
+Inputs = use("hook_registry.Inputs")
+stated_labels = use("hook_registry.labels")
 types = use("composites.types")
 day_ahead = use("engine.day_ahead")
 STATE_HAND_OVER = use("engine.STATE_HAND_OVER")
@@ -171,7 +175,7 @@ def _guard_configurations(ctx: mh.RunContext) -> None:
     if not plans:
         return
     named = ", ".join(p.plant for p in plans)
-    if studies := [label for key, label in mh.STUDIES_WITHOUT_RUN_LIMITS.items() if (ctx.options.get(key) or {}).get("enabled")]:
+    if studies := [label for key, label in stated_labels("solves_again").items() if (ctx.options.get(key) or {}).get("enabled")]:
         raise HTTPException(status_code=400, detail=(
             f"Operating configurations ({named}) cannot be combined with {', '.join(studies)}: it solves the network again without the rows of the configurations, "
             "so the plant would run as one unit with one efficiency. Switch it off, or clear the configurations of the plant."))
@@ -252,3 +256,14 @@ mh.register("run_choice", "ramp", lambda: [
     mh.RunChoice("ramp", "add", "Ramp-rate limits", "The output of a unit changes only as fast as the unit states.",
                  place="Component > Generation > Plants > Ramp-rate limits", item="ramp", option="rampConfig"),
 ], module=MODULE, order=220)
+mh.register("run_setting", "plants", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "plants", lambda: [
+    Inputs("generation/plants/composites", sheets={startcosts.SHEET: ("component", "name", "attribute")}, with_component=(startcosts.SHEET,)),
+], module=MODULE)
+mh.register("option_choices", "cofiring", lambda: options.ROWS, module=MODULE)
+mh.register("study_index", "commitment", lambda: [
+    Study("commitment", "Unit commitment: starts, start-up costs, on / off pattern", ("commitment",), hook=None,
+          enable="Computed when units are committable (not with force-LP / linearised unit commitment)."),
+    Study("ramp", "Ramp-rate limits and which bind", ("ramp",), option="rampConfig", hook=None,
+          enable="options.rampConfig={enabled: true, ...} or per-unit ramp rows (set_time_units)."),
+], module=MODULE)

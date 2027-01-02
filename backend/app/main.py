@@ -90,11 +90,8 @@ async def _lifespan(_app: FastAPI):
         for w in watchers:
             if not w.done():
                 w.cancel()
-        # Stop the physical-risk run executor without waiting for an in-flight
-        # CLIMADA job, so shutdown/reload during a run returns promptly.
-        _physical_risk_store = use("climate_risk.store")
-
-        _physical_risk_store.shutdown_executor()
+        for hook in mh.hooks("shutdown"):
+            hook.fn()
 
 
 # Every route: one that belongs to an experimental function is refused while the switch of the project is off.
@@ -121,11 +118,6 @@ app.add_middleware(CORSMiddleware, **_cors_kwargs())
 use("log_app.store")  # hands itself to the journal
 _journal.wrap_model_store()
 
-
-# Run options that their module states as data (no default: blank keeps what the study does without them).
-_RunOption = use("options.RunOption")
-use("options.register_options")([_RunOption(default=None, **row) for unit in (use("bidding.options"), use("company.options"), use("contracts.options"), use("prices.options"), use("reliability.options")) for row in unit.OPTIONS])
-
 # The server itself: health, start-up status, log, identity.
 _server_routes = use("server.routes")
 app.include_router(_server_routes.router)
@@ -136,35 +128,16 @@ app.include_router(_server_routes.router)
 # in one boot call.
 _config_router = use("settings.routes")
 app.include_router(_config_router.router)
+_module_register_routes = use("hook_registry.routes")
+app.include_router(_module_register_routes.router)
 _project_file_router = use("project_file.routes")
 app.include_router(_project_file_router.router)
 
-# External-data importer subsystem (Data view). The browser POSTs a
-# filter blob to /api/import/run; fetch + convert run server-side.
-_importers_router = use("data.routes")
-app.include_router(_importers_router.router)
-_demand_db_router = use("data.routes_demand_db")  # (D2: self-hosted hourly demand snapshot)
-app.include_router(_demand_db_router.router)
-_reduction_routes = use("reduction.routes")
-app.include_router(_reduction_routes.router)
-_capacity_routes = use("forge.routes_capacity")
-app.include_router(_capacity_routes.router)
-_profiles_routes = use("data.routes_profiles")
-app.include_router(_profiles_routes.router)
-
-# Forge "Query & Edit" — database-query-like bulk edits (filters + one-hop joins,
-# static or temporal attributes). Pure resolver in tools/forge/resolver.py.
-_forge_query_router = use("forge.routes_query")
-app.include_router(_forge_query_router.router)
-
-# Forge/Build helpers (snap, adjust, conversions) + the single fragment merge, and
-# server-side results (comparison, KPIs, companies, asset details) — one
-# implementation shared by the GUI and the MCP server (WA7 / WA8).
-_forge_routes = use("forge.routes")
+# Build helpers and the single fragment merge, and server-side results (comparison, KPIs, asset details):
+# one implementation shared by the GUI and the MCP server (WA7 / WA8).
 _build_routes = use("build.routes")
 _model_check_routes = use("check.routes")
 _workbook_routes = use("session.routes_fragment")
-_company_routes = use("company.routes")
 _analysis_routes = use("analysis_analytics.routes")
 _asset_result_routes = use("assets.routes")
 _comparison_routes = use("comparison.routes")
@@ -174,16 +147,11 @@ _statistics_routes = use("statistics.routes")
 _stored_run_routes = use("stored_run.routes")
 app.include_router(_build_routes.snap_router)
 app.include_router(_model_check_routes.repair_router)
-app.include_router(_forge_routes.router)
 app.include_router(_build_routes.router)
 app.include_router(_workbook_routes.router)
 app.include_router(_comparison_routes.router)
 app.include_router(_kpi_routes.router)
-app.include_router(_company_routes.router)
 app.include_router(_stored_run_routes.period_router)
-with mh.part_may_be_absent():
-    _annual_budgets_run_routes = use("annual_budgets.routes_run")
-    app.include_router(_annual_budgets_run_routes.router)
 app.include_router(_asset_result_routes.router)
 app.include_router(_analysis_routes.router)
 app.include_router(_pivot_routes.router)
@@ -193,22 +161,16 @@ app.include_router(_pivot_routes.router)
 _session_routes = use("session.routes")
 _project_settings_routes = use("settings.routes_project")
 _run_settings_routes = use("scenarios.routes_run_settings")
-_frontend_plugins_routes = use("plugins.routes_frontend_plugins")
 _backends_routes = use("server.routes_backends")
 _series_transform_routes = use("series_transform.routes")
 _snapshots_routes = use("time.routes_snapshots")
-_demand_forecast_routes = use("forecast.routes")
-_ev_demand_routes = use("ev.routes_demand")
 app.include_router(_session_routes.router)
 app.include_router(_project_settings_routes.router)
 app.include_router(_run_settings_routes.router)
 app.include_router(_session_routes.sheets_router)
 app.include_router(_series_transform_routes.router)
 app.include_router(_snapshots_routes.router)
-app.include_router(_ev_demand_routes.router)
-app.include_router(_demand_forecast_routes.router)
 app.include_router(_session_routes.clear_router)
-app.include_router(_frontend_plugins_routes.router)
 app.include_router(_backends_routes.router)
 app.include_router(_session_routes.sessions_router)
 
@@ -221,121 +183,19 @@ _journal_router = use("journal.routes")
 app.include_router(_journal_router.router)
 app.include_router(_events_router.router)
 
-# Master model + derive-by-filter: a multi-year model imported once, from which
-# year/attribute-filtered working models are carved (Model view → Master…).
-_master_router = use("master.routes")
-app.include_router(_master_router.router)
-
 # Bundled starter projects ("Start with Examples" on the welcome screen).
 _examples_router = use("project_file.routes_examples")
 app.include_router(_examples_router.router)
 
-# Backend (server-side) plugins. Discovered from disk and run in-process — they
-# import the bundled PyPSA source directly (no separate server / plugins.env).
-_plugins_router = use("plugins.routes_plugins")
-app.include_router(_plugins_router.router)
-
-# Third-party TAB-MODULES (a whole tab, not a plugin). Installed under
-# backend/data/modules/ so a module belongs to the project and survives a
-# browser cache clear or an app update — see docs/module.md.
-_tab_modules_router = use("plugins.routes_tab_modules")
-app.include_router(_tab_modules_router.router)
-
-# PyPSA-Earth network builder (I9) — an async, queued build job (own conda env +
-# CDS key). Gated behind RAGNAROK_PYPSA_EARTH_DIR; reports availability so the UI
-# can guide setup.
-_pypsa_earth_router = use("data.routes_pypsa_earth")
-app.include_router(_pypsa_earth_router.router)
-
-_flexibility_value_router = use("flexible.routes_value")
-app.include_router(_flexibility_value_router.router)
-with mh.part_may_be_absent():
-    _market_studies_router = use("rules.routes")  # (sheets of the auction)
-    app.include_router(_market_studies_router.router)
-# Market simulation: finance of candidate projects and the effect of policies on it.
-with mh.part_may_be_absent():
-    _project_finance_router = use("project_finance.routes")
-    app.include_router(_project_finance_router.router)
-# Market simulation: one day of dispatch and its price.
-with mh.part_may_be_absent():
-    _market_dispatch_router = use("market_dispatch.routes")
-    app.include_router(_market_dispatch_router.router)
-# Market simulation: the price a yearly decision can expect when no daily market has run.
-with mh.part_may_be_absent():
-    _market_capacity_limits_router = use("build_limits.routes")
-    app.include_router(_market_capacity_limits_router.router)
-with mh.part_may_be_absent():
-    _market_price_outlook_router = use("market_price_outlook.routes")
-    app.include_router(_market_price_outlook_router.router)
-# Market simulation: optimisation in the place of the actors, and the three ways side by side.
-with mh.part_may_be_absent():
-    _market_baseline_router = use("market_baseline.routes")
-    app.include_router(_market_baseline_router.router)
-# Market simulation: the clock with its runs, and the ledger.
-with mh.part_may_be_absent():
-    _market_clock_router = use("market_clock.routes")
-    app.include_router(_market_clock_router.router)
-with mh.part_may_be_absent():
-    _market_game_router = use("market_game.routes")
-    app.include_router(_market_game_router.router)
-with mh.part_may_be_absent():
-    _market_ledger_router = use("market_ledger.routes")
-    app.include_router(_market_ledger_router.router)
-with mh.part_may_be_absent():
-    _market_rules_router = use("rules.market_routes")
-    app.include_router(_market_rules_router.router)
-with mh.part_may_be_absent():
-    _company_rules_router = use("companies.rules_routes")
-    app.include_router(_company_rules_router.router)
-with mh.part_may_be_absent():
-    _market_policies_router = use("market_policies.routes")
-    app.include_router(_market_policies_router.router)
-with mh.part_may_be_absent():
-    _market_contracts_router = use("market_contracts.routes")
-    app.include_router(_market_contracts_router.router)
-with mh.part_may_be_absent():
-    _market_tariffs_router = use("market_tariffs.routes")
-    app.include_router(_market_tariffs_router.router)
 _piecewise_router = use("piecewise.routes")
 app.include_router(_piecewise_router.router)
 
-# PyPSA-native Excel/CSV/MATPOWER/pandapower I/O + seasonal-rating transform (P18, P41-P43).
+# PyPSA-native Excel/CSV/MATPOWER/pandapower I/O (P18, P41-P43).
 _pypsa_io_routes = use("pypsa_io.routes")
 app.include_router(_pypsa_io_routes.router)
-_line_rating_routes = use("line_rating.routes")
-app.include_router(_line_rating_routes.router)
 
-# Native physical-climate-risk capability: portfolio seeded from the model,
-# evaluated by the CLIMADA worker (a separate conda env).
-_physical_risk_router = use("climate_risk.routes")
-app.include_router(_physical_risk_router.router)
-
-# Siting: shares an uploaded renewable potential among the buses and adds it to
-# the model as plants or as projects of the market simulation.
-_siting_router = use("siting.routes")
-app.include_router(_siting_router.router)
-
-# P2X use-case surface (technologies, chain builder, RFNBO checks, results) - builds into the core model.
-_p2x_router = use("p2x.routes")
-app.include_router(_p2x_router.router)
 # The composite plant builder (one endpoint per action); generation, storage and demand register their plant types in their hooks.
 _plants_router = use("composites.routes")
-_cofiring_options = use("plants_generation.options")  # (registers options.cofiringConfig)
-with mh.part_may_be_absent():
-    _carbon_pricing_routes = use("carbon_pricing.routes")
-    app.include_router(_carbon_pricing_routes.router)
-with mh.part_may_be_absent():
-    _annual_budgets_routes = use("annual_budgets.routes")
-    app.include_router(_annual_budgets_routes.router)
-with mh.part_may_be_absent():
-    _pollutants_routes = use("emissions.routes")  # (SOx, NOx, dust: factors, prices, limits, abatement)
-    app.include_router(_pollutants_routes.router)
-with mh.part_may_be_absent():
-    _fuel_costs_router = use("fuel.routes")
-    app.include_router(_fuel_costs_router.router)
-with mh.part_may_be_absent():
-    _procurement_tables_routes = use("procurement_market.routes")
-    app.include_router(_procurement_tables_routes.router)
 _stepping_options = use("options.stepping")  # (registers options.rollingConfig and samplingConfig)
 _temporal_routes = use("time.routes")
 app.include_router(_temporal_routes.router)
@@ -343,37 +203,15 @@ _flow_routes = use("flow.routes")
 app.include_router(_flow_routes.router)
 _outages_routes = use("server.routes_outages")  # (outages and maintenance by part of the system)
 app.include_router(_outages_routes.router)
-_planned_outages_routes = use("outages_generation.routes")
-app.include_router(_planned_outages_routes.router)
 _retirement_routes = use("retirement_view.routes")
 app.include_router(_retirement_routes.router)
 _expansion_room_routes = use("expansion_view.routes")
 app.include_router(_expansion_room_routes.router)
-_demand_response_routes = use("flexible.routes")
-app.include_router(_demand_response_routes.router)
-_flex_demand_routes = use("flexible.routes_flex")
-app.include_router(_flex_demand_routes.router)
-_ev_fleet_router = use("ev.routes")  # (EV fleets: smart charging and V2G rows)
-app.include_router(_ev_fleet_router.router)
-with mh.part_may_be_absent():
-    _control_panel_router = use("control_panel.routes")
-    app.include_router(_control_panel_router.router)
-with mh.part_may_be_absent():
-    _chain_router = use("chain.routes")
-    app.include_router(_chain_router.router)
 app.include_router(_plants_router.router)
-_screening_router = use("screening.routes")  # (a part of Siting; its place keeps the order of the routes)
-app.include_router(_screening_router.router)
-
-# Reports — perspective-based report documents (policy maker, investor, PPA
-# buyer, …) assembled from stored run analytics. Pure selection and framing of
-# what the run already carries; deterministic given the run, no AI involved.
-_reports_router = use("reporting.routes")
-app.include_router(_reports_router.router)
 
 # Optimisation-adjacent PyPSA 1.4 endpoints — solver/option catalogue, LP export,
 # consistency check, network analysis (PTDF/BODF), parametrised statistics,
-# temporal clustering, slice/merge.
+# temporal clustering, merge.
 _run_options_routes = use("options.routes")
 app.include_router(_run_options_routes.router)
 app.include_router(_model_check_routes.analysis_router)
@@ -381,7 +219,6 @@ app.include_router(_statistics_routes.router)
 _merge_routes = use("build.routes_merge")
 _temporal_cluster_routes = use("time.routes_cluster")
 app.include_router(_temporal_cluster_routes.router)
-app.include_router(_reduction_routes.slice_router)
 app.include_router(_merge_routes.router)
 
 # Scenario presets / carbon library / DSL sheet resolved server-side (WA6), so a
@@ -417,6 +254,10 @@ app.include_router(_pypsa_io_routes.network_files_router)
 # What is applied to the model, by function, and taking it out again.
 _function_log_routes = use("log_app.routes")
 app.include_router(_function_log_routes.router)
+
+# Every other function brings its own routes (hook kind ``routes``), so one whose folder is gone has none.
+for _router in mh.routers():
+    app.include_router(_router)
 
 # ── Serve the built client (server mode) ─────────────────────────────────────
 # Server mode: ONE process serves both the API and the SPA, so a browser on

@@ -1025,6 +1025,9 @@ class RagnarokClient:
         out = await self._get("/api/session/run-settings/problems", {"session_id": self.session_id})
         return out.get("problems") or []
 
+    async def get_module_register(self, function: str | None = None) -> Any:
+        return await self._get("/api/module-register", {"session_id": self.session_id, **({"function": function} if function else {})})
+
     async def list_run_choices(self, solve: str | None = None, with_items: list[str] | None = None, pairs: bool = False) -> Any:
         params: dict[str, Any] = {"session_id": self.session_id, "pairs": str(pairs).lower()}
         if solve is not None:

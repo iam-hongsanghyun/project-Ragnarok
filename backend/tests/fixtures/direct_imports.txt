@@ -39,7 +39,6 @@ backend/component/generation/plants/catalog.py: backend.app.composites.registry:
 backend/component/generation/plants/catalog.py: backend.app.composites.types:Spec
 backend/component/generation/plants/hooks.py: backend.app.hook_registry.module_hooks
 backend/component/generation/plants/hydro.py: backend.app.composites.registry:Ctx
-backend/component/generation/plants/options.py: backend.run.queue.options.reference:RunOption
 backend/component/generation/plants/results.py: backend.app.composites.results:PlantRead
 backend/component/generation/plants/results.py: backend.app.composites.stored_run:StoredRun
 backend/component/generation/plants/thermal.py: backend.app.composites.registry:Ctx
@@ -387,7 +386,6 @@ backend/structure/stages/market_clock/routes.py: backend.app.exchange:Tables
 backend/structure/stages/market_clock/runner.py: backend.app.exchange.demands:Shapes
 backend/structure/stages/market_clock/runner.py: backend.app.exchange:Row
 backend/structure/stages/market_clock/runner.py: backend.app.exchange:Tables
-backend/structure/stages/market_clock/runner.py: backend.market.market.companies.market_ledger.stand_in
 backend/structure/stages/market_clock/seen.py: backend.app.exchange.demands:MonthlyUse
 backend/structure/stages/market_clock/seen.py: backend.app.exchange.demands:Shapes
 backend/structure/stages/market_clock/seen.py: backend.app.exchange:Row

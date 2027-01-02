@@ -136,7 +136,7 @@ def run_check(data: dict[str, Any]) -> list[dict[str, Any]] | None:
     if not (data.get("options") or {}).get(OPTION_KEY):
         return None
     options = prepare(data)["options"]
-    off = {key: {**(options.get(key) or {}), "enabled": False} for key in stages.NOT_COARSE}
+    off = {key: {**(options.get(key) or {}), "enabled": False} for key in stages.not_coarse()}
     later = {key: {**(options.get(key) or {}), "enabled": False} for key in ("pathwayConfig", "capacityMarketConfig")}
     if retirement.is_on(options):
         later[retirement.OPTION_KEY] = {"enabled": False}

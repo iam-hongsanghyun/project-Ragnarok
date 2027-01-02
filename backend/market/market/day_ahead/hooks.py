@@ -9,7 +9,10 @@ from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
 from . import results
+from .run_setting import SETTINGS
 
+Study = use("hook_registry.Study")
+Inputs = use("hook_registry.Inputs")
 STATE_SOLVED = use("reserves.STATE_SOLVED")
 chain_settings = use("chain.settings")
 solve_progress = use("progress.solve_progress")
@@ -69,3 +72,16 @@ mh.register("run_choice", "day-ahead", lambda: [
     mh.RunChoice("day-ahead", "how", "Day-ahead and real time", "Each window of a rolling run is decided twice: the day before, and again in real time.",
                  place="Market > Day-ahead > Day-ahead and real time", item="dayAhead", option="dayAheadConfig"),
 ], module=MODULE, order=40)
+mh.register("run_setting", "day-ahead", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "day-ahead", lambda: [
+    Inputs("dayAhead", series=(day_ahead.LOAD_SHEET, day_ahead.AVAILABILITY_SHEET),
+           series_of={day_ahead.LOAD_SHEET: "loads", day_ahead.AVAILABILITY_SHEET: "generators"},
+           columns={sheet: (day_ahead.SLOW_COLUMN,) for sheet in ("generators", "links", "processes")}),
+], module=MODULE)
+mh.register("study_index", "day-ahead", lambda: [
+    Study("day-ahead", "Day-ahead plan against real time: cost, redispatch, two-stage settlement", ("dayAhead",), option="dayAheadConfig", hook="day-ahead-results",
+          enable="options.dayAheadConfig={enabled: true, loadErrorPct, windErrorPct, solarErrorPct, intervalHours, lookaheadHours, slowMinUpHours, reserveHeldPct} together with "
+                 "options.rollingConfig (one window = one day-ahead decision). Forecasts of your own: the sheets RAGNAROK_ForecastLoad (MW per load) and RAGNAROK_ForecastAvailability "
+                 "(share of capacity per generator), one row per snapshot. All other results of the run are those of real time. missedLimits lists limits that a wrong forecast made "
+                 "impossible to keep. Not together with marketSimConfig."),
+], module=MODULE)

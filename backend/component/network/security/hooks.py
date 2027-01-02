@@ -17,6 +17,10 @@ from backend.component.network.security.contingency import (
 from backend.component.network.security.phase_shift import build_phase_shifters
 from backend.component.network.security.power_flow import run_power_flow, unrated_note
 
+from .run_setting import SETTINGS
+
+Study = use("hook_registry.Study")
+Inputs = use("hook_registry.Inputs")
 module_configs = use("project_settings.module_configs")
 
 MODULE = "network-security"
@@ -107,3 +111,20 @@ mh.register("run_choice", "network-security", lambda: [
     mh.RunChoice("sclopf", "how", "N-1 constraints (SCLOPF)", "The dispatch must hold after the loss of any one branch.",
                  place="Component > Network > Security > Security-constrained (SCLOPF)", item="sclopf", option="securityConstrainedConfig"),
 ], module=MODULE, order=50)
+mh.register("run_setting", "security", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "security", lambda: [
+    Inputs("powerflow", numbers={"networkConfig": module_configs.Numbers("Network", {
+        "xTol": module_configs.Field("Power flow tolerance", 1e-6, "p.u.", "Newton-Raphson stops when the largest mismatch is below this (power flow, and the AC check after an optimisation).", 0),
+        "slackWeights": module_configs.Field("Slack shared by", "p_set", "", "What shares the slack among the generators where a run distributes it.", choices=("p_set", "p_nom", "p_nom_opt")),
+    }, in_a_run=True)}),
+], module=MODULE)
+mh.register("study_index", "power-flow", lambda: [
+    Study("power-flow", "Power flow and AC feasibility", ("powerFlow", "acFeasibility",), option="powerFlowConfig", hook=None,
+          enable="options.powerFlowConfig={enabled: true, linear} (replaces the LP), or options.nonLinearPowerFlowAfterOptimise={enabled: true} after it."),
+    Study("contingency", "N-1 contingency analysis", ("contingency",), option="contingencyConfig", hook=None,
+          enable="options.contingencyConfig={enabled: true, ...} (replaces the LP). At least one line or transformer needs a rating (s_nom); without any the run is refused."),
+    Study("security-constrained", "Security-constrained optimisation (SCLOPF)", ("securityConstrained",), option="securityConstrainedConfig", hook=None,
+          enable="options.securityConstrainedConfig={enabled: true, branchOutages}."),
+    Study("phase-shifters", "Phase-shifting transformers", ("phaseShifters",),
+          enable="Transformers with an optimised phase shift in the model."),
+], module=MODULE)

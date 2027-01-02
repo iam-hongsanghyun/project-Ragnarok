@@ -51,7 +51,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
 }
 
 #: pinned sha256 of ``json.dumps(module_hooks.registered(), sort_keys=True)``: the registered-surface anchor.
-REGISTERED_SURFACE_ANCHOR = "7d4c28e8bc8e3eb04e1e1c2dc192b488aa8f9ecc0955522eb588f9594e429722"
+REGISTERED_SURFACE_ANCHOR = "bbe8b75a675883b57f152fa009265a2a461a6819f901467bb765658ff35ed7ff"
 
 
 def _anchor() -> str:
@@ -233,6 +233,22 @@ def test_a_module_inside_a_group_is_discovered_and_its_hooks_run(tmp_path: Path)
         app_pkg.__path__.remove(str(tmp_path))
         _forget("backend.app.zz_group")
         _forget("backend.app.zz_flat")
+
+
+def test_the_app_gets_the_routes_of_every_module_that_can_give_them(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken() -> Any:
+        raise RuntimeError("boom in the routes")
+
+    def needs_a_part() -> Any:
+        raise ModuleNotFoundError("gone", name="backend.market.policy")
+
+    monkeypatch.setattr(mh, "_diagnostics", [])
+    with mh.isolated():
+        mh.register("routes", "a", broken, module="a")
+        mh.register("routes", "b", lambda: ["router"], module="b")
+        mh.register("routes", "c", needs_a_part, module="c")
+        assert list(mh.routers()) == ["router"]
+        assert [d["module"] for d in mh.diagnostics()] == ["a"]
 
 
 def test_hooks_that_discovery_cannot_reach_are_reported_not_silently_skipped(tmp_path: Path) -> None:

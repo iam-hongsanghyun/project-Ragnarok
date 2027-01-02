@@ -12,8 +12,6 @@ from typing import Any
 
 Row = dict[str, Any]
 SNAPSHOT = "snapshot"
-#: Run settings that the screen writes as a row of defaults when it opens a project without them.
-MADE_BY_SCREEN = ("RAGNAROK_Pathway", "RAGNAROK_Rolling", "RAGNAROK_Sampling", "RAGNAROK_Scenarios")
 
 
 def _time(value: Any) -> datetime | None:

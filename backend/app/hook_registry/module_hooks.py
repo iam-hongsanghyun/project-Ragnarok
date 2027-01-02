@@ -51,6 +51,14 @@ Hook kinds, in the order a run reaches them:
     Not a step of a run: ``fn() -> [RunChoice]``, what the module lets a run solve, how, or what it adds.
 ``flow_module``
     Not a step of a run: ``fn() -> FlowModule``, what the module offers to Flow: its inputs, of which a Flow holds cases (:mod:`backend.run.flow.cases`).
+``run_setting`` and ``inputs``
+    Not steps of a run: what a module states about itself, its run settings and its sheets (:mod:`.statements`).
+``study_index``
+    Not a step of a run: ``fn() -> [Study]`` (:mod:`.statements`): what a user can read of the results of a run, and what switches it on.
+``routes``
+    ``fn() -> [APIRouter]``: the addresses of the module. The app adds them after those of the core (:func:`routers`).
+``shutdown``
+    ``fn()`` when the server stops.
 ``option_choices``
     ``fn() -> [row]``: options of a run as rows with ``path`` and, where only some words are allowed, ``allowed``; ``backend/app/required_inputs/choices.py`` refuses
     any other word.
@@ -98,16 +106,9 @@ _log = logging.getLogger(__name__)
 
 #: Where the engine asks the parts besides the kinds above: see :mod:`.engine_hooks`, which also runs them.
 ENGINE_KINDS = ("workbook_upgrade", "model_check", "horizon_step", "solve_loop", "after_solve", "time_axis", "stored_results")
-KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", "outage_part", "log_part", "option_choices", "health", "run_choice", "submit_check", "flow_module", *ENGINE_KINDS)
+KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", "outage_part", "log_part", "option_choices", "health", "run_choice", "submit_check", "flow_module", "run_setting", "inputs", "study_index", "routes", "shutdown", *ENGINE_KINDS)
 #: Kinds whose hooks return keys of the result.
 PAYLOAD_KINDS = ("study", "post_solve", "after_solve")
-
-
-#: Studies that solve again without the run's own constraints, so a module's yearly limit would be left out there: option key -> its name.
-STUDIES_WITHOUT_RUN_LIMITS = {
-    "mgaConfig": "near-optimal alternatives (MGA)", "bidStrategyConfig": "bid-strategy simulation", "assetSwapConfig": "asset swap",
-    "merchantConfig": "merchant analysis", "marketSimConfig": "market simulation", "stochasticConfig": "stochastic scenarios",
-}
 
 
 class HookConflict(ValueError):
@@ -324,6 +325,24 @@ def part_may_be_absent() -> Iterator[None]:
     except ModuleNotFoundError as exc:
         if exc.name not in parts | {name.rpartition(".")[0] for name in parts} - {"backend"}:
             raise
+
+
+def routers() -> Iterator[Any]:
+    """The routers of every module (hook kind ``routes``), in the order of the hooks.
+
+    Like a ``hooks.py`` that does not load, a module whose routes do not load is recorded in :func:`diagnostics` and the app starts.
+    Routes that need a whole part which is not there are passed over (:func:`part_may_be_absent`).
+    """
+    for hook in hooks("routes"):
+        found: list[Any] = []
+        try:
+            with part_may_be_absent():
+                found = hook.fn()
+        except Exception as exc:  # noqa: BLE001 - a broken module is reported and skipped
+            _log.exception("module %s failed to load its routes", hook.module)
+            _diagnostics.append({"module": hook.module, "error": f"routes: {type(exc).__name__}: {exc}"})
+            continue
+        yield from found
 
 
 def _part_dirs(roots: Iterable[str] | None) -> Iterator[tuple[str, Path]]:

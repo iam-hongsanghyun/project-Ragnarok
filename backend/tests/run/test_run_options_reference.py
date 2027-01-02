@@ -184,12 +184,12 @@ def _ts_default(rel: str, fn: str):
 @pytest.mark.parametrize("block", sorted(_TS_DEFAULTS))
 def test_block_defaults_equal_the_frontend_defaults(block: str) -> None:
     rel, fn = _TS_DEFAULTS[block]
-    assert sp.CONFIG_BLOCKS[block][0]() == _ts_default(rel, fn)
+    assert sp.config_blocks()[block][0]() == _ts_default(rel, fn)
 
 
 def test_every_default_key_has_a_reference_entry_and_vice_versa() -> None:
     documented = ref.documented_paths()
-    for block, (default_fn, _clone) in sp.CONFIG_BLOCKS.items():
+    for block, (default_fn, _clone) in sp.config_blocks().items():
         for key in default_fn():
             assert f"options.{block}.{key}" in documented or f"options.{block}.{key}[]" in documented, (block, key)
 
@@ -198,7 +198,7 @@ def test_reference_default_matches_the_preset_default() -> None:
     by_path = {e.path: e for e in ref.all_entries()}
     assert by_path["options.essConfig.steps"].default == 6
     assert by_path["options.essConfig.maxHours"].default is None  # a size, a cost or a price has no value of Ragnarok's own
-    assert by_path["options.essConfig"].default == sp.default_ess_config()
+    assert by_path["options.essConfig"].default == sp.config_blocks()["essConfig"][0]()
 
 
 def test_ui_run_defaults_equal_app_config_json() -> None:

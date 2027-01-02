@@ -4,10 +4,15 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from fastapi import APIRouter
+
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 
 from . import _num, apply_to_network, extra_functionality, migrate_e_sum
 from . import on_log as _on_log  # noqa: F401 - registers its operation
+
+Study = use("hook_registry.Study")
 
 MODULE = "annual-budgets"
 
@@ -43,3 +48,16 @@ mh.register("workbook_upgrade", "annual-budgets", _upgrade, module=MODULE, order
 mh.register("horizon_step", "annual-budgets", _horizon_values, module=MODULE, order=10)
 # Rolling horizon: each window's share of an e_sum budget (a no-op in a single-shot solve).
 mh.register("constraints", "annual-budgets", lambda ctx: extra_functionality, module=MODULE, order=20)
+
+
+def _routes() -> list[APIRouter]:
+    from . import routes, routes_run
+
+    return [routes_run.router, routes.router]
+
+
+mh.register("routes", "annual-budgets", _routes, module=MODULE)
+mh.register("study_index", "annual-budgets", lambda: [
+    Study("annual-budgets", "Annual and period budgets: use against each limit", ("annualBudgets",), option="annualBudgets", hook=None,
+          enable="Budgets on the model (set_annual_budget)."),
+], module=MODULE)

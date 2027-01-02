@@ -63,7 +63,7 @@ def test_the_guard_sees_an_import_inside_a_function_and_a_relative_one(text: str
     assert name in _imports(ENGINE / "rolling.py", text)
 
 
-#: Who acts at one place, in the order the calls had when the engine named them.
+#: Who acts at one place, in the order the calls had when the engine named them. A part that came later states its own place (``order``) and needs no line.
 ORDER = {
     "workbook_upgrade": ["annual-budgets"],
     "horizon_step": ["annual-budgets"],
@@ -78,7 +78,7 @@ ORDER = {
 
 @pytest.mark.parametrize("kind", ORDER)
 def test_the_parts_act_in_the_order_they_had_in_the_engine(kind: str) -> None:
-    assert [h.hook_id for h in mh.hooks(kind)] == ORDER[kind]
+    assert [h.hook_id for h in mh.hooks(kind) if h.hook_id in ORDER[kind]] == ORDER[kind]
     assert set(mh.ENGINE_KINDS) <= set(ORDER)
 
 

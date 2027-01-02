@@ -55,7 +55,7 @@ def test_upsert_merges_over_the_stored_preset_and_keeps_others() -> None:
     assert [s["id"] for s in catalog["scenarios"]] == ["base", "hi"]
     assert catalog["activeScenarioId"] == "hi"
     # a new preset starts from the defaults, like the UI's "New scenario"
-    assert preset["pathwayConfig"] == sp.CONFIG_BLOCKS["pathwayConfig"][0]()
+    assert preset["pathwayConfig"] == sp.config_blocks()["pathwayConfig"][0]()
 
 
 def test_written_rows_read_back_identically() -> None:

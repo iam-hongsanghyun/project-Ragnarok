@@ -297,12 +297,7 @@ def derive_results_from_outputs(
     # ``enableLoadShedding`` only injects the ``load_shedding_*`` generators at
     # build time (no extra solve); stripping it made ``_attach_outputs`` drop
     # their stored dispatch columns and report a run's shed energy as zero.
-    for key in (
-        "mgaConfig", "merchantConfig", "bidStrategyConfig", "assetSwapConfig",
-        "essConfig", "marketSimConfig", "powerFlowConfig", "contingencyConfig",
-        "rollingConfig", "dayAheadConfig", "stochasticConfig", "pathwayConfig",
-        "securityConstrainedConfig",
-    ):
+    for key in (*use("hook_registry.labels")("not_built"), "pathwayConfig"):
         options.pop(key, None)
     # ``pathwayConfig`` is a build-time option too: it makes the snapshot axis a
     # (period, timestep) MultiIndex and sets the period weightings, so it is

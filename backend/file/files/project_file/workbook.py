@@ -50,6 +50,7 @@ run_currency = use("utils.currency")
 ps = use("engine.pypsa_schema")
 SCHEMA_SHEET = use("network_engine.SCHEMA_SHEET")
 solver_label = use("engine.solver_label")
+statements = use("hook_registry.statements")
 
 logger = logging.getLogger("pypsa_gui.project_workbook")
 
@@ -62,8 +63,6 @@ CONSTRAINTS_SHEET = "RAGNAROK_Constraints"
 RUN_STATE_SHEET = "RAGNAROK_RunState"
 RUN_HISTORY_SHEET = "RAGNAROK_RunHistory"
 PROVENANCE_SHEET = "RAGNAROK_Provenance"
-#: Result block -> the sheet of its ``table``, a flat list of rows. To read only: the bundle carries the block itself.
-RESULT_TABLES = {"procurement": "RAGNAROK_ResultProcurement"}
 # ``{sheet, original}`` for every sheet whose name did not fit Excel's 31-char
 # limit. Six real PyPSA time-series sheets are longer than that
 # (``storage_units-state_of_charge_set``, ``storage_units-efficiency_dispatch``,
@@ -96,7 +95,6 @@ _META_SHEETS = {
     BUNDLE_SHEET,
     SUMMARY_SHEET,
     SHEET_NAMES_SHEET,
-    *RESULT_TABLES.values(),
 }
 
 # JSON metadata is chunked at this many chars/row (Excel cell limit is 32 767).
@@ -488,7 +486,7 @@ def bundle_to_workbook(
         # 4) Result meta + plugin analytics (Result part).
         if include_result:
             wrote_any |= _write_rows(writer, RESULT_META_SHEET, _result_meta_rows(result), used)
-            for key, sheet in RESULT_TABLES.items():
+            for key, sheet in statements.result_tables().items():
                 block = result.get(key) if isinstance(result, dict) else None
                 if isinstance(block, dict) and block.get("table"):
                     _write_rows(writer, sheet, block["table"], used)
@@ -693,6 +691,7 @@ def workbook_to_bundle(data: bytes, filename: str = "") -> dict[str, Any]:
             if isinstance(written, str) and isinstance(original, str) and original.strip():
                 real_names[written] = original
 
+    left_out = {*_META_SHEETS, *statements.result_tables().values()}
     for written_name in excel.sheet_names:
         rows = _df_rows(excel.parse(written_name))
         sheet = real_names.get(written_name, written_name)
@@ -731,7 +730,7 @@ def workbook_to_bundle(data: bytes, filename: str = "") -> dict[str, Any]:
             if plugin:
                 result["pluginAnalytics"] = plugin
             continue
-        if sheet in _META_SHEETS:
+        if sheet in left_out:
             continue  # PluginConfigs / Provenance / RunHistory — not needed in the bundle
         if sheet.startswith("RAGNAROK_"):
             # A model-side Ragnarok sheet (scenarios, pathway, module inputs, the app state):

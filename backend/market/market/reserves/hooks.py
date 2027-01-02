@@ -7,8 +7,9 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 
-from . import products, regions
+from . import products, regions, reserves
 from .products import STATE_PROVIDERS
 from .reserves import (
     SolvedReserve,
@@ -19,6 +20,10 @@ from .reserves import (
     unknown_carriers,
     validate_reserve_config,
 )
+from .run_setting import SETTINGS
+
+Study = use("hook_registry.Study")
+Inputs = use("hook_registry.Inputs")
 
 MODULE = "reserves"
 STATE_SOLVED = "reserveSolved"
@@ -114,3 +119,17 @@ mh.register("run_choice", "reserves", lambda: [
     mh.RunChoice("reserve", "add", "Operating reserve", "Capacity is held back for reserve, beside the energy.",
                  place="Market > Reserves > Operating reserve", item="reserve", option="reserveConfig"),
 ], module=MODULE, order=100)
+mh.register("run_setting", "reserves", lambda: SETTINGS, module=MODULE)
+mh.register("inputs", "reserves", lambda: [
+    Inputs("reserve", columns={"generators": (reserves.MIN_LOAD_COLUMN, reserves.MAX_RESERVE_COLUMN), "storage_units": (reserves.MAX_RESERVE_COLUMN,)}),
+], module=MODULE)
+mh.register("study_index", "reserves", lambda: [
+    Study("reserves", "Operating-reserve co-optimisation and reserve price", ("reserve",), option="reserveConfig",
+          enable="options.reserveConfig={enabled: true, requirementType, fraction, providers, shortfallPrice, products}. With shortfallPrice the result states the reserve that was missing "
+                 "(shortfallMwSeries, shortfallMwh, shortfallHours, shortfallCost). Reserve per unit and hour: get_run_series sheets generators-r and storage_units-r (MW; a unit without a "
+                 "column held none). More products, up and down: reserveConfig.products; their results are in products, their hourly reserve in generators-r2, generators-r3, ... "
+                 "(products[].series). includeFlexDemand lets flexible demand hold it, each resource only what it can still make up; series generators-r_flex (reductions) and links-r_flex "
+                 "(shift, serve, sites), r2_flex, ... for the products. Reserve by region: regionColumn (a column of the buses sheet), regions (what differs by region) and regionSharing "
+                 "(MW that others may hold for a region), in reserveConfig or in a product; the result has the sums, and in regions one block per region with requirement, held, "
+                 "receivedMwSeries, lentMwSeries, shortfall and price, and in sharing the MW of each pair."),
+], module=MODULE)

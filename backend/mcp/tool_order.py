@@ -379,4 +379,5 @@ TOOL_ORDER: tuple[str, ...] = (
     "get_log_point",
     "go_to_log_point",
     "name_log_branch",
+    "get_module_register",
 )

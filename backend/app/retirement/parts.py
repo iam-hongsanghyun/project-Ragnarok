@@ -39,7 +39,18 @@ class Part:
 
 def register(part: Part) -> None:
     """Add a part, as a hook of the kind ``retirement_part``. The same id twice is an error."""
-    module_hooks.register("retirement_part", part.id, lambda: part, module=f"{part.id}/retirement", order=part.order)
+    module = f"{part.id}/retirement"
+    module_hooks.register("retirement_part", part.id, lambda: part, module=module, order=part.order)
+    module_hooks.register("inputs", module, lambda: [_inputs(part)], module=module, order=part.order)
+
+
+def _inputs(part: Part) -> Any:
+    from .closings import RULE_COLUMN
+    from .fixed_cost import COST_COLUMN, FOM_COLUMN
+    from .rule import FLAG_COLUMN
+
+    columns = (FLAG_COLUMN, RULE_COLUMN, FOM_COLUMN, COST_COLUMN)
+    return use("hook_registry.Inputs")("retirement", function=f"{part.id}/retirement", columns=dict.fromkeys(part.components, columns))
 
 
 def parts() -> list[Part]:

@@ -270,10 +270,10 @@ def report_age(n: Any, model: dict[str, Any]) -> dict[str, Any] | None:
 
 def refuse_modes(options: dict[str, Any]) -> list[str]:
     """Run modes that cannot choose what retires, by their names on the screen."""
-    STUDIES_WITHOUT_RUN_LIMITS = use("hook_registry.STUDIES_WITHOUT_RUN_LIMITS")
+    stated_labels = use("hook_registry.labels")
 
     modes = {
-        "pathwayConfig": "investment periods (a unit has one size for all periods, so a year of retirement cannot come out)", **STUDIES_WITHOUT_RUN_LIMITS,
+        "pathwayConfig": "investment periods (a unit has one size for all periods, so a year of retirement cannot come out)", **stated_labels("solves_again"),
         "securityConstrainedConfig": "security-constrained (N-1)", "powerFlowConfig": "power flow", "contingencyConfig": "contingency",
         "iterativeExpansion": "iterative transmission expansion", "twoStage": "two-stage solve",
     }
