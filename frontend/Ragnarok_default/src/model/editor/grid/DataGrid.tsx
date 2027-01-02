@@ -1,3 +1,4 @@
+import { placeStorage } from 'app/place/session';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DataEditor, {
   CellClickedEventArgs,
@@ -125,7 +126,7 @@ const COL_WIDTH_STORAGE_PREFIX = 'pypsa.gridColumnWidths.';
 function loadColumnWidths(key: string | undefined): Record<string, number> {
   if (!key) return {};
   try {
-    const raw = window.localStorage.getItem(COL_WIDTH_STORAGE_PREFIX + key);
+    const raw = placeStorage().getItem(COL_WIDTH_STORAGE_PREFIX + key);
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return {};
@@ -142,7 +143,7 @@ function loadColumnWidths(key: string | undefined): Record<string, number> {
 function saveColumnWidths(key: string | undefined, widths: Record<string, number>): void {
   if (!key) return;
   try {
-    window.localStorage.setItem(COL_WIDTH_STORAGE_PREFIX + key, JSON.stringify(widths));
+    placeStorage().setItem(COL_WIDTH_STORAGE_PREFIX + key, JSON.stringify(widths));
   } catch {
     /* storage unavailable */
   }

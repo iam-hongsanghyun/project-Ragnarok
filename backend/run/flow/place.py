@@ -17,7 +17,6 @@ from . import cases as case_of
 from .schema import FlowValidationError
 
 model_store = use("session.model_store")
-timeseries = use("session.timeseries")
 
 PREFIX = model_store.PLACE_PREFIX
 _DAY_SECONDS = 86400
@@ -52,7 +51,7 @@ def open_case(session_id: str, flow: dict[str, Any], box_id: str | None, case_id
 
     Returns:
         ``place`` (its session id), ``base`` (the rows that the differences of the case are seen against, by sheet: those of the project, or those the case keeps),
-        ``settings`` (the run settings of the module in the case), and the ``problems`` and ``notes`` of the case.
+        and the ``problems`` and ``notes`` of the case.
     """
     _remove_old()
     box = boxes.module_box(flow, box_id)
@@ -65,6 +64,7 @@ def open_case(session_id: str, flow: dict[str, Any], box_id: str | None, case_id
     done = case_of.on(module, project, case)
     try:
         model_store.copy_session(session_id, place)
+        model_store.mark_place(place, session_id)
         changed = {s: rows for s, rows in done.model.items() if rows is not project.get(s)}
         if series := {s: rows for s, rows in changed.items() if case_of.is_series(s)}:
             model_store.merge_series_sheets(place, series)
@@ -79,27 +79,26 @@ def open_case(session_id: str, flow: dict[str, Any], box_id: str | None, case_id
         raise
     base = case_of.based(module, project, case)
     own = {*module.sheets, *module.columns, *module.row_words, *changed}
-    now = boxes.settings_now(after, timeseries.snapshot_labels(project))
     return {
         "place": place, "base": {s: base.get(s) or [] for s in sorted(own) if not case_of.is_series(s)},
-        "settings": {k: now.get(k) for k in module.settings}, "problems": done.problems, "notes": done.notes,
+        "problems": done.problems, "notes": done.notes,
     }
 
 
-def collect(session_id: str, flow: dict[str, Any], box_id: str | None, case_id: str, place: str, settings: dict[str, Any] | None = None) -> dict[str, Any]:
-    """The Flow with what was edited in the copy put into the case. ``settings``: run settings that the pages changed."""
+def begin(place: str) -> None:
+    """The pages are open: what they wrote while they opened (the view, defaults) is no edit, so edits are seen against the copy as it is now."""
+    _is_place(place)
+    model_store.copy_session(place, _start_of(place))
+
+
+def collect(session_id: str, flow: dict[str, Any], box_id: str | None, case_id: str, place: str) -> dict[str, Any]:
+    """The Flow with what was edited in the copy put into the case."""
     _is_place(place)
     box = boxes.module_box(flow, box_id)
     case = boxes.case_in(box, case_id)
     start, end = _read(_start_of(place)), _read(place)
     model = {s: start[0][s] if rows == start[0].get(s) else rows for s, rows in end[0].items()}
     out = boxes.folded(session_id, flow, box, case, start, (model, end[1]))
-    after = boxes.put_settings(end[1], [(settings or {}, [])], model, who=case["name"])
-    if settings:
-        box = boxes.module_box(out, box["id"])
-        out = boxes.folded(session_id, out, box, boxes.case_in(box, case["id"]), (model, end[1]), (model, after), list(settings))
-    if after != end[1]:
-        model_store.set_app_state(place, after)
     model_store.copy_session(place, _start_of(place))
     return out
 

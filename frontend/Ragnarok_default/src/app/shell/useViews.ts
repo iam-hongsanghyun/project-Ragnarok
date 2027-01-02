@@ -9,15 +9,21 @@ import { land, shownItems, type HiddenPlace } from './tabs/hidden';
 import { isKnownTab, placeOfFunction, placeOfItem, savedPlace, type Place } from './tabs/savedPlace';
 import { viewsOnOffer, type ViewEntry } from './tabs/viewsOnOffer';
 
-/** `?view=model` (any case) opens that view on load; undefined without one. Navigation only: the session's model stays. */
-const tabFromUrl = (): WorkspaceTab | undefined => new URLSearchParams(window.location.search).get('view')?.trim() || undefined;
-
 /** Store what the place needs before it is drawn; a page that is open now takes it in at once. */
 function store(place: Place) {
   if (place.set.length === 0) return;
   try { place.set.forEach(([key, value]) => window.localStorage.setItem(key, JSON.stringify(value))); } catch { /* the view opens on its first item */ }
   window.dispatchEvent(new CustomEvent<string[]>(APP_STATE_LIVE_EVENT, { detail: place.set.map(([key]) => key) }));
 }
+
+/** `?view=model` (any case) opens that view on load; undefined without one. Navigation only: the session's model stays. */
+const tabFromUrl = (): WorkspaceTab | undefined => {
+  const asked = new URLSearchParams(window.location.search);
+  // `?function=<id>` opens the page of a function (the window of a case)
+  const place = asked.get('function') ? placeOfFunction(asked.get('function')!) : null;
+  if (place) store(place);
+  return place?.tab ?? (asked.get('view')?.trim() || undefined);
+};
 
 /** The open view, the menus and the ways to switch between views. */
 export function useViews(showExperimental = true) {

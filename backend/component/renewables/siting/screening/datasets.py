@@ -114,6 +114,7 @@ def datasets_dir(session_id: str) -> Path:
     """Folder holding a session's datasets (resolved at call time so tests can retarget the data root)."""
     if not is_safe(session_id):
         raise DatasetError(f"Invalid session id {session_id!r}.")
+    session_id = use("session.model_store").files_session(session_id)
     _migrate_legacy(session_id)
     return data_root() / "screening_datasets" / session_id
 

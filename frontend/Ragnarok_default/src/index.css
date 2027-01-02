@@ -11875,35 +11875,24 @@ section.data-import-filters__group {
   min-height: 0;
 }
 
-.case-window__body > .settings-section-nav {
-  flex: 0 0 210px;
+.case-window__body--page {
+  overflow: hidden;
 }
 
-.case-window__body > .settings-section-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: auto;
+.case-window__frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
+
+/* drawn, so that the page in it lays itself out, but not to be used before edits are told from what it writes as it opens */
+.case-window__frame--opening {
+  visibility: hidden;
 }
 
 .case-window__body--compare {
   display: block;
   padding: 12px 16px;
-  overflow: auto;
-}
-
-.case-window__over {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgba(15, 23, 42, 0.38);
-}
-
-.case-row-editor__fields {
-  max-height: 60vh;
   overflow: auto;
 }
 

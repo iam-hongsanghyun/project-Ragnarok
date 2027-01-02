@@ -6,8 +6,8 @@
  * the project (`_app_state`). The backend reads that key at submit time and applies the switched-off rules to the run's
  * own copy of the model. These calls only read the SESSION workbook to preview what a rule selects.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
 /** The app-state key the rules live under (mirrors `STATE_KEY` of `backend/market/policy/constraints/control_panel`). */
 export const CONTROL_PANEL_KEY = 'ragnarok:control-panel:rules';
@@ -80,9 +80,9 @@ async function request<T>(path: string, body?: Record<string, unknown>): Promise
   const resp = body
     ? await fetch(`${API_BASE}${path}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
+      body: JSON.stringify({ sessionId: PLACE_SESSION, ...body }),
     })
-    : await fetch(`${API_BASE}${path}?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`);
+    : await fetch(`${API_BASE}${path}?session_id=${encodeURIComponent(PLACE_SESSION)}`);
   if (!resp.ok) {
     let detail = resp.statusText;
     try { detail = (await resp.json())?.detail ?? detail; } catch { /* non-JSON */ }

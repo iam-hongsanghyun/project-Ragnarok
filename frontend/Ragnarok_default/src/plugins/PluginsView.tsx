@@ -9,6 +9,7 @@
  * A left rail lists both (backend ones grouped under their own heading); the
  * main pane shows the selected plugin's config + actions.
  */
+import { placeStorage } from 'app/place/session';
 import React, { useEffect, useRef, useState } from 'react';
 import { WorkbookModel } from 'app/types';
 import { FrontendPluginHost, peekPackageKind } from './frontendPlugins';
@@ -99,7 +100,7 @@ export function PluginsView(props: Props) {
       // Free the browser-side footprint too: drop this plugin's persisted config
       // so nothing lingers after removal (server-side files are deleted by the
       // DELETE endpoint).
-      try { window.localStorage.removeItem(`ui:be-plugin-cfg:${id}`); } catch { /* ignore */ }
+      try { placeStorage().removeItem(`ui:be-plugin-cfg:${id}`); } catch { /* ignore */ }
       if (selectedKey === `be:${id}`) setSelectedKey(null);
       await refreshBackendPlugins();
       showToast(`Uninstalled "${id}"`, 'info');

@@ -6,9 +6,9 @@
  * output). The source is the run's current setting (scalar or schedule) or any stored schedule. The server computes the
  * adders; the browser lists them.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import React, { useState } from 'react';
 import type { CarbonPriceScheduleEntry } from 'app/types';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import {
   getServerCarbonSchedules,
   previewCarbonPrice,
@@ -32,7 +32,7 @@ const money = (n: number): string => (Math.round(n * 100) / 100).toLocaleString(
 export function CarbonPreviewPanel({ carbonPrice, carbonPriceSchedule, currencySymbol, onSessionSync }: CarbonPreviewPanelProps) {
   // Re-read the stored library after each sync: edits made in this browser reach the session only then.
   const [syncs, setSyncs] = useState(0);
-  const library = useAsync<ServerCarbonSchedule[]>(`carbon-library-${syncs}`, () => getServerCarbonSchedules(DEFAULT_SESSION_ID));
+  const library = useAsync<ServerCarbonSchedule[]>(`carbon-library-${syncs}`, () => getServerCarbonSchedules(PLACE_SESSION));
   const [source, setSource] = useState<string>(CURRENT);
   const [preview, setPreview] = useState<CarbonPreview | null>(null);
   const [busy, setBusy] = useState(false);

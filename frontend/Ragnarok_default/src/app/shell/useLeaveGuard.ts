@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import { isAppLeaving } from 'app/project_settings/logic/reload';
+import { IN_CASE } from 'app/place/session';
 import { SHEETS } from 'app/constants';
 
 /** Asks before the browser leaves the page while there is a model or a run to lose. */
@@ -17,6 +18,7 @@ export function useLeaveGuard({ workingModel, hasJobs }: { workingModel: Working
   // fixed by the browser) and only armed when there is work to protect, so the
   // empty Welcome screen never prompts.
   useEffect(() => {
+    if (IN_CASE) return undefined; // the window around it asks
     const hasWork =
       hasJobs || SHEETS.some((sheet) => (model[sheet]?.length ?? 0) > 0);
     if (!hasWork) return undefined;

@@ -1,6 +1,6 @@
 /** P35 — `POST /api/transform/temporal`: PyPSA native temporal clustering of the session model. */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { WorkbookModel } from 'app/types';
 
 export type TemporalMethod = 'resample' | 'downsample' | 'segment';
@@ -27,7 +27,7 @@ export interface TemporalResult {
 }
 
 /** Request body carrying only the parameters the chosen method reads. */
-export function buildTemporalBody(o: TemporalOptions, sessionId: string = DEFAULT_SESSION_ID): Record<string, unknown> {
+export function buildTemporalBody(o: TemporalOptions, sessionId: string = PLACE_SESSION): Record<string, unknown> {
   const body: Record<string, unknown> = { sessionId, method: o.method };
   if (o.method === 'resample') {
     body.offset = o.offset;
@@ -41,7 +41,7 @@ export function buildTemporalBody(o: TemporalOptions, sessionId: string = DEFAUL
   return body;
 }
 
-export async function postTemporalCluster(o: TemporalOptions, sessionId: string = DEFAULT_SESSION_ID): Promise<TemporalResult> {
+export async function postTemporalCluster(o: TemporalOptions, sessionId: string = PLACE_SESSION): Promise<TemporalResult> {
   const resp = await fetch(`${API_BASE}/api/transform/temporal`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

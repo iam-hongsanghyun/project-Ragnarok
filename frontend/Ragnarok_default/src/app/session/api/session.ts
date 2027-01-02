@@ -7,20 +7,11 @@
  * never lives in browser memory. See backend `app/session/routes.py`.
  */
 import { API_BASE } from 'app/constants';
+import { PLACE_SESSION } from 'app/place/session';
 import type { GridRow, WorkbookModel } from 'app/types';
 
-/**
- * The working-model session this screen shows: `?session=<id>` in its address, else `default`.
- * A host that keeps several sessions side by side (bridge, one per owner) opens the screen on its
- * own; the MCP server reaches the same session through `RAGNAROK_SESSION_ID`.
- */
-export const DEFAULT_SESSION_ID: string = (() => {
-  try {
-    return new URLSearchParams(window.location.search).get('session') || 'default';
-  } catch {
-    return 'default';
-  }
-})();
+/** The working-model session this screen shows (`app/place/session.ts`). The MCP server reaches the same one through `RAGNAROK_SESSION_ID`. */
+export const DEFAULT_SESSION_ID: string = PLACE_SESSION;
 
 /** Names the session on a request that has no session in its body or address, so the server applies that session's Settings > Limits. */
 export const SESSION_HEADER: Record<string, string> = { 'X-Ragnarok-Session': DEFAULT_SESSION_ID };

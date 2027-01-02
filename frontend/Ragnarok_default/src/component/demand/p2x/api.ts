@@ -4,10 +4,10 @@
  * The backend does all the work; nothing here computes a cost. The chain is applied through the
  * ordinary fragment merge (`onApplyFragment`), so this client only previews.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
 import type { WorkbookModel } from 'app/types';
 import type { WorkbookFragment } from 'app/workbook/mergeFragment';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { WaterfallStep } from 'app/composites/api';
 
 export type P2XProduct = 'H2' | 'NH3' | 'MeOH' | 'eFuel';
@@ -62,7 +62,7 @@ export interface ChainPreview {
   applied: boolean;
 }
 export const previewChain = (spec: ChainSpec, model: WorkbookModel) =>
-  sendJson<ChainPreview>('POST', '/api/p2x/chain', { sessionId: DEFAULT_SESSION_ID, spec, model, apply: false });
+  sendJson<ChainPreview>('POST', '/api/p2x/chain', { sessionId: PLACE_SESSION, spec, model, apply: false });
 
 // ── RFNBO ──────────────────────────────────────────────────────────────────────
 
@@ -97,11 +97,11 @@ export interface RfnboChecks {
   regulation: string;
 }
 export const fetchRfnboConfig = () =>
-  getJson<{ config: RfnboConfig | null; defaults: RfnboConfig }>(`/api/p2x/rfnbo/config?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`);
+  getJson<{ config: RfnboConfig | null; defaults: RfnboConfig }>(`/api/p2x/rfnbo/config?session_id=${encodeURIComponent(PLACE_SESSION)}`);
 export const saveRfnboConfig = (config: RfnboConfig) =>
-  sendJson<{ config: RfnboConfig }>('PUT', '/api/p2x/rfnbo/config', { sessionId: DEFAULT_SESSION_ID, config });
+  sendJson<{ config: RfnboConfig }>('PUT', '/api/p2x/rfnbo/config', { sessionId: PLACE_SESSION, config });
 export const fetchRfnboChecks = (config: RfnboConfig, model: WorkbookModel) =>
-  sendJson<RfnboChecks>('POST', '/api/p2x/rfnbo/checks', { sessionId: DEFAULT_SESSION_ID, config, model });
+  sendJson<RfnboChecks>('POST', '/api/p2x/rfnbo/checks', { sessionId: PLACE_SESSION, config, model });
 
 // ── results ────────────────────────────────────────────────────────────────────
 

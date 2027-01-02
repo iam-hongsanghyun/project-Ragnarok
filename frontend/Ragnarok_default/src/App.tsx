@@ -33,6 +33,8 @@ import { allOf, optional, use } from 'app/register/register';
 import type { AppParts } from 'app/shell/tabs/appParts';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { TopBar } from 'app/shell/TopBar';
+import { IN_CASE } from 'app/place/session';
+import { useCaseFrame } from 'app/place/useCaseFrame';
 import { useLeaveGuard } from 'app/shell/useLeaveGuard';
 import { useViews } from 'app/shell/useViews';
 import { openPageOf } from 'app/shell/tabs/savedPlace';
@@ -140,6 +142,7 @@ function AppInner() {
   const timeAxis = useTimeAxisActions({ workingModel, runControls, scenarios, shownRun, modelLoad });
   const { handleApplyResolution, handleSetWeightingsFromSpacing, handleMakeNonCyclic } = timeAxis;
   const { clearModel, handleClearModel, handleClearCache } = useClearModel({ modelLoad, setFileHandle: workbookFile.setFileHandle, setStatus });
+  useCaseFrame({ workingModel, tab, openFunction });
   useLeaveGuard({ workingModel, hasJobs: queueJobs.length > 0 });
   usePluginStorageNotice();
   const pluginActions = usePluginModelActions({ workingModel, scenarios, modelLoad, setTab });
@@ -336,7 +339,8 @@ function AppInner() {
   return (
     <ExperimentalSwitch.Provider value={settings.showExperimental}>
     <div className="studio-shell">
-      <div className="app-banners">
+      {/* The frame of a case shows the page alone: what is around it is of the project. */}
+      {!IN_CASE && <div className="app-banners">
         {views.hiddenPlace && (
           <HiddenPlaceBanner
             place={views.hiddenPlace}
@@ -351,9 +355,9 @@ function AppInner() {
             <button type="button" className="tb-btn tb-btn--muted" onClick={() => setSettingsPendingReload(false)}>Later</button>
           </div>
         )}
-      </div>
+      </div>}
 
-      <TopBar
+      {!IN_CASE && <TopBar
         views={views}
         pieces={pieces('bar')}
         filename={filename}
@@ -366,7 +370,7 @@ function AppInner() {
         onClearCache={() => void handleClearCache()}
         onAction={setDialog}
         onRun={() => openRunBox()}
-      />
+      />}
 
       <div className="workspace-body">
         <div className="workspace-main">

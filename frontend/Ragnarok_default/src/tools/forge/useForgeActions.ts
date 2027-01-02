@@ -1,5 +1,6 @@
+import { PLACE_SESSION } from 'app/place/session';
 import { useCallback } from 'react';
-import { DEFAULT_SESSION_ID, putStaticModel } from 'app/session/api/session';
+import { putStaticModel } from 'app/session/api/session';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { ShownRun } from 'app/runs/useShownRun';
@@ -52,7 +53,7 @@ export function useForgeActions({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionId: DEFAULT_SESSION_ID,
+          sessionId: PLACE_SESSION,
           nClusters: opts.nClusters,
           method: opts.method,
           resolveConflicts: opts.resolveConflicts,
@@ -118,7 +119,7 @@ export function useForgeActions({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionId: DEFAULT_SESSION_ID,
+          sessionId: PLACE_SESSION,
           carrier: opts.carrier,
           targetMw: opts.targetMw,
           method: opts.method,
@@ -169,7 +170,7 @@ export function useForgeActions({
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/session/snapshots/retarget`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...opts }),
+        body: JSON.stringify({ sessionId: PLACE_SESSION, ...opts }),
       });
       if (!resp.ok) throw new Error((await resp.text()) || `Retarget failed (HTTP ${resp.status})`);
       const data = await resp.json();
@@ -186,7 +187,7 @@ export function useForgeActions({
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/session/snapshots/forecast`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...opts }),
+        body: JSON.stringify({ sessionId: PLACE_SESSION, ...opts }),
       });
       if (!resp.ok) throw new Error((await resp.text()) || `Forecast failed (HTTP ${resp.status})`);
       const data = await resp.json();
@@ -208,7 +209,7 @@ export function useForgeActions({
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/session/snapshots/driver-forecast`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, snapshotWeight, ...opts }),
+        body: JSON.stringify({ sessionId: PLACE_SESSION, snapshotWeight, ...opts }),
       });
       if (!resp.ok) throw new Error((await resp.text()) || `Driver forecast failed (HTTP ${resp.status})`);
       const data = await resp.json();
@@ -225,7 +226,7 @@ export function useForgeActions({
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/session/snapshots/ev-demand`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, snapshotWeight, ...opts }),
+        body: JSON.stringify({ sessionId: PLACE_SESSION, snapshotWeight, ...opts }),
       });
       if (!resp.ok) throw new Error((await resp.text()) || `EV demand failed (HTTP ${resp.status})`);
       const data = await resp.json();
@@ -256,7 +257,7 @@ export function useForgeActions({
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/transform/hydro-inflow`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...opts }),
+        body: JSON.stringify({ sessionId: PLACE_SESSION, ...opts }),
       });
       if (!resp.ok) throw new Error((await resp.text()) || `Hydro inflow failed (HTTP ${resp.status})`);
       const data = await resp.json();
@@ -286,7 +287,7 @@ export function useForgeActions({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionId: DEFAULT_SESSION_ID,
+          sessionId: PLACE_SESSION,
           dateFrom: opts.dateFrom,
           dateTo: opts.dateTo,
           performanceRatio: opts.performanceRatio,

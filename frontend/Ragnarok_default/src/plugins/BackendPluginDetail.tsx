@@ -13,6 +13,7 @@
  * dir, and the config holds only the chosen filename. So nothing heavy lives in
  * the browser, and editing any other field stays cheap.
  */
+import { placeStorage } from 'app/place/session';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ModuleConfigField,
@@ -226,7 +227,7 @@ export function BackendPluginDetail({ manifest, model, results, onBuilt }: Props
   const storeKey = `ui:be-plugin-cfg:${manifest.id}`;
   const [config, setConfig] = useState<Record<string, unknown>>(() => {
     try {
-      const raw = window.localStorage.getItem(storeKey);
+      const raw = placeStorage().getItem(storeKey);
       return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
     } catch {
       return {};
@@ -240,7 +241,7 @@ export function BackendPluginDetail({ manifest, model, results, onBuilt }: Props
         for (const [k, v] of Object.entries(config)) {
           if (!isHeavyValue(v)) slim[k] = v;
         }
-        window.localStorage.setItem(storeKey, JSON.stringify(slim));
+        placeStorage().setItem(storeKey, JSON.stringify(slim));
       } catch {
         /* quota / privacy mode — ignore */
       }

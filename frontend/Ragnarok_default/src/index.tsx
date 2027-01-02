@@ -1,3 +1,4 @@
+import 'app/place/frame'; // first: in the frame of a case it replaces the stores that other files read while they load
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';

@@ -6,6 +6,7 @@
  * fresh rather than throw. One small external store, so the host overlay and the
  * "Take the tour" buttons share state without prop plumbing through App.
  */
+import { placeStorage } from 'app/place/session';
 export const TOUR_STORAGE_KEY = 'ragnarok:tour:v1';
 const TOUR_STORAGE_VERSION = 1;
 
@@ -47,7 +48,7 @@ export function serializePersisted(p: PersistedTour): string {
 
 function readStorage(): PersistedTour {
   try {
-    return parsePersisted(window.localStorage.getItem(TOUR_STORAGE_KEY));
+    return parsePersisted(placeStorage().getItem(TOUR_STORAGE_KEY));
   } catch {
     return UNSEEN;
   }
@@ -66,7 +67,7 @@ export const tourStore = {
     if (next.status === current.status && next.stepId === current.stepId) return;
     current = next;
     try {
-      window.localStorage.setItem(TOUR_STORAGE_KEY, serializePersisted(next));
+      placeStorage().setItem(TOUR_STORAGE_KEY, serializePersisted(next));
     } catch {
       /* storage unavailable: the tour still works for this page load */
     }

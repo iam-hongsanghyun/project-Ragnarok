@@ -107,12 +107,12 @@ export function useFlowCases({ flow, plan, menus, sections, commit, say, show }:
       )}
       {open && sections && (
         <CaseWindow
-          key={`${open.groupId}/${open.caseId}/${open.view}`} {...open} menu={menuOf(moduleBox(open.flow, open.groupId))} sections={sections}
+          key={`${open.groupId}/${open.caseId}/${open.view}`} {...open} menu={menuOf(moduleBox(open.flow, open.groupId))}
           onSave={(draft) => { commit(savedFromWindow(now.current, open.flow, draft, open.groupId)); say('The cases were saved in the Flow. The project is as it was.'); }}
           onClose={() => setOpen(null)}
         />
       )}
-      {box && <CaseResults name={box.name} runs={runsOfCases(flow, box.id, plan)} Results={menuOf(box)?.flow?.Results} onClose={() => setResults(null)} />}
+      {box && <CaseResults name={box.name} runs={runsOfCases(flow, box.id, plan)} Results={menuOf(box)?.ComparedRuns} onClose={() => setResults(null)} />}
     </>
   );
 

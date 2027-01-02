@@ -5,8 +5,8 @@
  * `RAGNAROK_TimeUnits` sheet; the server converts them to PyPSA's per-snapshot values at solve time. The browser edits
  * the sheet like any other and only DISPLAYS the converted table the server returns.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
 export const TIME_UNITS_SHEET = 'RAGNAROK_TimeUnits';
 
@@ -58,10 +58,10 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export function getTimeUnits(): Promise<TimeUnitsVocabulary> {
-  return call<TimeUnitsVocabulary>(`/api/time-units?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`);
+  return call<TimeUnitsVocabulary>(`/api/time-units?session_id=${encodeURIComponent(PLACE_SESSION)}`);
 }
 
 /** What a run would write for PyPSA, per snapshot step. Reads the SESSION model, so push local edits first. */
 export function previewTimeUnits(options: Record<string, unknown> = {}): Promise<TimeUnitsPreview> {
-  return call<TimeUnitsPreview>('/api/time-units/preview', { sessionId: DEFAULT_SESSION_ID, options });
+  return call<TimeUnitsPreview>('/api/time-units/preview', { sessionId: PLACE_SESSION, options });
 }

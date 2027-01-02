@@ -1,7 +1,7 @@
 /** REST API client and browser file download/parse helpers for Flow (`/api/flow`). */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
 import type { GridRow } from 'app/types';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { AssumptionRow, FlowAssumptionsSummary, FlowDefinition, FlowLoopState, FlowModule, SolveChoice, FlowPackage, FlowPlan, FlowWaiting } from '../logic/types';
 
 export const ASSUMPTIONS_SHEET = 'RAGNAROK_Assumptions';
@@ -20,7 +20,7 @@ async function jsonOrThrow<T>(resp: Response): Promise<T> {
   return resp.json() as Promise<T>;
 }
 
-export async function fetchFlow(sessionId = DEFAULT_SESSION_ID): Promise<{
+export async function fetchFlow(sessionId = PLACE_SESSION): Promise<{
   saved: boolean;
   flow: FlowDefinition;
   plan: FlowPlan;
@@ -32,7 +32,7 @@ export async function fetchFlow(sessionId = DEFAULT_SESSION_ID): Promise<{
 }
 
 /** Read ``RAGNAROK_Assumptions`` rows via the existing session sheet API (``[]`` when absent). */
-export async function fetchAssumptionsSheet(sessionId = DEFAULT_SESSION_ID): Promise<AssumptionRow[]> {
+export async function fetchAssumptionsSheet(sessionId = PLACE_SESSION): Promise<AssumptionRow[]> {
   const resp = await fetch(
     `${API_BASE}/api/session/sheet/${ASSUMPTIONS_SHEET}?session_id=${encodeURIComponent(sessionId)}&offset=0&limit=100000`,
   );
@@ -51,7 +51,7 @@ export async function fetchAssumptionsSheet(sessionId = DEFAULT_SESSION_ID): Pro
 /** Replace ``RAGNAROK_Assumptions`` rows via the existing ``PATCH /api/session/sheet/RAGNAROK_Assumptions`` endpoint. */
 export async function saveAssumptionsSheet(
   rows: AssumptionRow[],
-  sessionId = DEFAULT_SESSION_ID,
+  sessionId = PLACE_SESSION,
 ): Promise<AssumptionRow[]> {
   const existing = await fetchAssumptionsSheet(sessionId);
   const ops: Array<Record<string, unknown>> = [];
@@ -85,7 +85,7 @@ export async function saveAssumptionsSheet(
 
 export async function saveFlowRemote(
   flow: FlowDefinition,
-  sessionId = DEFAULT_SESSION_ID,
+  sessionId = PLACE_SESSION,
 ): Promise<{ saved: boolean; flow: FlowDefinition; plan: FlowPlan }> {
   const resp = await fetch(`${API_BASE}/api/flow`, {
     method: 'PUT',
@@ -99,7 +99,7 @@ export async function planFlowRemote(
   flow?: FlowDefinition,
   targetNodeIds?: string[],
   force = false,
-  sessionId = DEFAULT_SESSION_ID,
+  sessionId = PLACE_SESSION,
 ): Promise<FlowPlan> {
   const resp = await fetch(`${API_BASE}/api/flow/plan`, {
     method: 'POST',
@@ -125,7 +125,7 @@ export async function runFlowRemote(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      sessionId: opts.sessionId ?? DEFAULT_SESSION_ID,
+      sessionId: opts.sessionId ?? PLACE_SESSION,
       targetNodeIds: opts.targetNodeIds,
       force: opts.force ?? false,
       dryRun: opts.dryRun ?? false,
@@ -136,7 +136,7 @@ export async function runFlowRemote(
 
 export async function exportFlowRemote(
   includeModel = false,
-  sessionId = DEFAULT_SESSION_ID,
+  sessionId = PLACE_SESSION,
 ): Promise<FlowPackage> {
   const resp = await fetch(`${API_BASE}/api/flow/export`, {
     method: 'POST',
@@ -149,7 +149,7 @@ export async function exportFlowRemote(
 export async function importFlowRemote(
   pkg: FlowPackage | FlowDefinition,
   loadModel = false,
-  sessionId = DEFAULT_SESSION_ID,
+  sessionId = PLACE_SESSION,
 ): Promise<{ flow: FlowDefinition; modelLoaded: boolean; plan: FlowPlan }> {
   const resp = await fetch(`${API_BASE}/api/flow/import`, {
     method: 'POST',
@@ -164,7 +164,7 @@ export async function importFlowRemote(
 
 async function post<T>(path: string, body: object): Promise<T> {
   return jsonOrThrow<T>(await fetch(`${API_BASE}/api/flow/${path}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: PLACE_SESSION, ...body }),
   }));
 }
 
@@ -176,7 +176,7 @@ export interface CaseChange { sheet: string; row?: Record<string, unknown>; seri
 
 export interface FlowModules { modules: FlowModule[]; solveChoices: SolveChoice[] }
 export const fetchFlowModules = async (): Promise<FlowModules> =>
-  jsonOrThrow<FlowModules>(await fetch(`${API_BASE}/api/flow/modules?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`));
+  jsonOrThrow<FlowModules>(await fetch(`${API_BASE}/api/flow/modules?session_id=${encodeURIComponent(PLACE_SESSION)}`));
 export const addModule = (flow: FlowDefinition, module: string, under?: Under) => post<ChangedFlow>('modules', { flow, module, under });
 export const addCase = (flow: FlowDefinition, groupId: string, opts: { copyOf?: string; under?: Under } = {}) => post<ChangedFlow>('cases/add', { flow, groupId, ...opts });
 export const changeCase = (flow: FlowDefinition, groupId: string, caseId: string, change: {
@@ -200,10 +200,12 @@ export interface CompareAnswer {
 export const compareCases = (flow: FlowDefinition, groupId: string, all: boolean) => post<CompareAnswer>('cases/compare', { flow, groupId, all });
 
 /** The copy of the project in which the pages edit a case. `base`: the rows its differences are seen against, by sheet. */
-export interface OpenedPlace { place: string; base: Record<string, GridRow[]>; settings: Record<string, unknown>; problems: { text: string }[]; notes: string[] }
+export interface OpenedPlace { place: string; base: Record<string, GridRow[]>; problems: { text: string }[]; notes: string[] }
 export const openPlace = (flow: FlowDefinition, groupId: string, caseId: string) => post<OpenedPlace>('cases/place/open', { flow, groupId, caseId });
-export const collectPlace = (flow: FlowDefinition, groupId: string, caseId: string, place: string, settings: Record<string, unknown>) =>
-  post<ChangedFlow>('cases/place/collect', { flow, groupId, caseId, place, settings });
+export const collectPlace = (flow: FlowDefinition, groupId: string, caseId: string, place: string) =>
+  post<ChangedFlow>('cases/place/collect', { flow, groupId, caseId, place });
+/** The pages are open there: what is written from now on is an edit. */
+export const beginPlace = (place: string) => post<{ begun: boolean }>('cases/place/begin', { place });
 export const closePlace = async (place: string): Promise<void> => {
   await fetch(`${API_BASE}/api/flow/cases/place/close`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ place }) });
 };

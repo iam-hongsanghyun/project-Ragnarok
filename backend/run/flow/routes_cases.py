@@ -59,10 +59,10 @@ class ChangeCaseBody(OneCaseBody):
 
 class PlaceBody(OneCaseBody):
     place: str
-    settings: dict[str, Any] | None = None
 
 
-class ClosePlaceBody(Body):
+class OnePlaceBody(Body):
+    sessionId: str = "default"
     place: str
 
 
@@ -140,15 +140,23 @@ def open_place(body: OneCaseBody) -> dict[str, Any]:
     return place.open_case(body.sessionId, _flow(body), body.groupId, body.caseId)
 
 
+@router.post("/cases/place/begin")
+@said()
+def begin_place(body: OnePlaceBody) -> dict[str, Any]:
+    """The pages are open there: from now on what is written is an edit."""
+    place.begin(body.place)
+    return {"begun": True}
+
+
 @router.post("/cases/place/collect")
 @said()
 def collect_place(body: PlaceBody) -> dict[str, Any]:
     """What was edited there goes into the case of the Flow."""
-    return _answer(body, place.collect(body.sessionId, _flow(body), body.groupId, body.caseId, body.place, body.settings))
+    return _answer(body, place.collect(body.sessionId, _flow(body), body.groupId, body.caseId, body.place))
 
 
 @router.post("/cases/place/close")
-def close_place(body: ClosePlaceBody) -> dict[str, Any]:
+def close_place(body: OnePlaceBody) -> dict[str, Any]:
     """Remove the copy."""
     place.close(body.place)
     return {"closed": True}

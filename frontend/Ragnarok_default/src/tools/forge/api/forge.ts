@@ -3,6 +3,7 @@
  * dry run (match count + before/after sample); apply writes through the session
  * store. Both take the full query spec built by `tools/forge/logic/queryEdit`.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
 import type {
   QueryApplyResult,
@@ -10,7 +11,6 @@ import type {
   QueryPreview,
 } from 'tools/forge/logic/queryEdit';
 import type { RoundOp } from 'tools/forge/logic/transforms';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
 async function post<T>(path: string, req: { sessionId?: string }): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {
@@ -20,7 +20,7 @@ async function post<T>(path: string, req: { sessionId?: string }): Promise<T> {
     // (as `undefined` when the caller named none), and a spread placed after the
     // default overwrote it - JSON then dropped it and the server fell back to its
     // own `default` session instead of the editor's.
-    body: JSON.stringify({ ...req, sessionId: req.sessionId ?? DEFAULT_SESSION_ID }),
+    body: JSON.stringify({ ...req, sessionId: req.sessionId ?? PLACE_SESSION }),
   });
   if (!resp.ok) {
     let detail = `HTTP ${resp.status}`;

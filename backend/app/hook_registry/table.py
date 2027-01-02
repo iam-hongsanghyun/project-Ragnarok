@@ -854,6 +854,7 @@ TABLE: dict[str, str] = {
     "session.merge_rows": "backend.app.session.rule_rows:merge_rows",
     "session.model_store": "backend.app.session.model_store",
     "session.module_series_sheets": "backend.app.session.timeseries:module_series_sheets",
+    "session.refuse_outside": "backend.app.session.in_case:refuse_outside",
     "session.refuse_unknown": "backend.app.session.rule_rows:refuse_unknown",
     "session.routes": "backend.app.session.routes",
     "session.routes_fragment": "backend.app.session.routes_fragment",

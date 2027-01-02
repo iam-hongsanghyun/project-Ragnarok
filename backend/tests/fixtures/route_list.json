@@ -96,6 +96,7 @@
   "POST /api/flow/cases/delete",
   "POST /api/flow/cases/compare",
   "POST /api/flow/cases/place/open",
+  "POST /api/flow/cases/place/begin",
   "POST /api/flow/cases/place/collect",
   "POST /api/flow/cases/place/close",
   "POST /api/flow/cases/apply",

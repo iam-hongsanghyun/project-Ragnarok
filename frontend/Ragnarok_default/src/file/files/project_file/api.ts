@@ -4,8 +4,8 @@
  * active session; loading one is therefore just a POST + a session rehydrate —
  * no client-side workbook parsing. See backend `model/files/project_file/routes_examples.py`.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
 export interface ExampleMeta {
   id: string;
@@ -24,7 +24,7 @@ export async function listExamples(): Promise<ExampleMeta[]> {
 /** Load an example into the active session; returns its label. */
 export async function loadExample(id: string): Promise<{ label: string }> {
   const resp = await fetch(
-    `${API_BASE}/api/examples/${encodeURIComponent(id)}/load?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`,
+    `${API_BASE}/api/examples/${encodeURIComponent(id)}/load?session_id=${encodeURIComponent(PLACE_SESSION)}`,
     { method: 'POST' },
   );
   if (!resp.ok) throw new Error((await resp.text()) || `Failed to load example (HTTP ${resp.status})`);

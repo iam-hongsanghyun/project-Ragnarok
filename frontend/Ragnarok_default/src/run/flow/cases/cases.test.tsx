@@ -1,9 +1,9 @@
-/** Cases on the Flow screen: adding by drop and by button, the window with the real pages of Procurement, Compare, and what Save and Cancel do. */
+/** Cases on the Flow screen: adding by drop and by button, the window with the page of Procurement in its frame, Compare, and what Save and Cancel do. */
 import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { button, click, mount, setValue, settle, stubFetch, type Mounted } from 'app/testing/dom';
+import type { FrameOfCase } from 'app/place/place';
 import { FUNCTIONS } from 'app/shell/tabs/registry';
-import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { FlowView } from '../FlowView';
 import { mustChoose, renameCase, runsOfCases, savedFromWindow, withoutBranches } from '../logic/cases';
 import type { FlowCase, FlowDefinition, FlowNode } from '../logic/types';
@@ -85,57 +85,59 @@ describe('the module list', () => {
 describe('the window of a case', () => {
   const opened = flowOf([held('a', 'Low', 50), held('c', 'High')]);
   const collected = flowOf([held('a', 'Low', 40), held('c', 'High')]);
-  const setup = async (view: 'inputs' | 'compare' = 'inputs') => {
-    const row = { ...OFFER, price: 50 };
-    const calls = stubFetch((url, body) => {
-      if (url.includes('/place/open')) return { json: { place: 'flowcase-1', base: { RAGNAROK_BuyOffers: [OFFER] }, settings: { procurementConfig: { enabled: false } }, problems: [], notes: ['A note of the case.'] } };
-      if (url.includes('/place/collect')) return { json: { flow: collected, plan: PLAN } };
+  const setup = async (view: 'inputs' | 'compare' = 'inputs', answer = collected) => {
+    const calls = stubFetch((url) => {
+      if (url.includes('/place/open')) return { json: { place: 'flowcase-1', base: { RAGNAROK_BuyOffers: [OFFER] }, problems: [], notes: ['A note of the case.'] } };
+      if (url.includes('/place/collect')) return { json: { flow: answer, plan: PLAN } };
       if (url.includes('/cases/change')) return { json: { flow: collected, plan: PLAN } };
       if (url.includes('/cases/compare')) {
         return { json: { cases: [{ id: 'a', name: 'Low', keptAt: null, problems: [], notes: [] }, { id: 'c', name: 'High', keptAt: null, problems: [], notes: [] }], series: [], settings: [],
           tables: [{ sheet: 'RAGNAROK_BuyOffers', whole: false, differs: [], rows: [{ row: { offer: 'PPA' }, label: 'PPA', there: { project: true, a: true, c: true }, stored: { a: 'change' },
             cells: [{ column: 'price', project: 60, cases: { a: 50, c: 60 }, stored: ['a'], differs: ['a'] }] }] }] } };
       }
-      if (url.includes('/procurement/tables')) return { json: { site: null, tables: {}, series: [], check: null, problems: [], tariffByHour: {} } };
-      if (url.includes('/procurement/rows')) return { json: { rows: body.rows, problems: [] } };
-      if (url.includes('/session/')) return { json: { model: { RAGNAROK_BuyOffers: [row] }, RAGNAROK_BuyOffers: [row] } };
       return { json: {} };
     });
     const onSave = jest.fn<(f: FlowDefinition) => void>();
     const onClose = jest.fn();
-    const project = jest.fn();
-    const sections = { model: { RAGNAROK_BuyOffers: [OFFER] }, procurementConfig: { enabled: true }, onProcurementConfigChange: project, onSessionSync: project, onSessionReload: project, onUpdateRow: project, pathwayConfig: undefined } as unknown as SectionProps;
-    m = await mount(<CaseWindow flow={opened} groupId="mod" caseId="a" view={view} menu={procurementMenu} sections={sections} onSave={onSave} onClose={onClose} />);
-    return { calls, onSave, onClose, project };
+    m = await mount(<CaseWindow flow={opened} groupId="mod" caseId="a" view={view} menu={procurementMenu} onSave={onSave} onClose={onClose} />);
+    return { calls, onSave, onClose };
   };
-  const openOffers = async () => {
-    await waitFor(() => document.body.querySelector('[data-case-page="procurementOffers"]:not([disabled])') && document.body.textContent?.includes('The solve box below'));
-    await click(document.body.querySelector('[data-case-page="procurementOffers"]'));
-    await waitFor(() => document.body.textContent?.includes('PPA'));
+  /** The app in the frame, as far as the window talks to it. */
+  const appInFrame = async (hasDraft = false) => {
+    await waitFor(() => document.body.querySelector('iframe'));
+    const frame = document.body.querySelector('iframe')!;
+    const app = { flush: jest.fn(async () => undefined), hasDraft: () => hasDraft, open: jest.fn() };
+    (frame.contentWindow as Window).ragnarokCase = app;
+    const tell = async (news: object) => { await act(async () => { frame.dispatchEvent(new CustomEvent('ragnarok-case', { detail: news })); }); await settle(); };
+    return { frame, app, tell };
   };
 
-  it('shows the page of the module with the value of the case, marks what differs and takes it back', async () => {
-    const { calls, onSave, onClose, project } = await setup();
-    await openOffers();
-    await waitFor(() => document.body.querySelector('[data-case-mark^="Price"]'));
-    expect(document.body.querySelector('[data-case-mark^="Price"]')!.textContent).toContain('Project: 60');
-    expect(inBody('Save in the project')).toBeNull();
-    await click(document.body.querySelector('[aria-label^="Take back Price"]'));
-    expect(document.body.querySelector('[data-case-mark^="Price"]')).toBeNull();
+  it('opens the page of the function on the copy, and takes its edits over on Save', async () => {
+    const { calls, onSave, onClose } = await setup();
+    const { frame, app, tell } = await appInFrame();
+    expect(new URL(frame.src).search).toBe('?session=flowcase-1&function=market%2Fprocurement');
+    expect((frame as unknown as FrameOfCase).caseBase).toEqual({ RAGNAROK_BuyOffers: [OFFER] });
+    expect(document.body.textContent).toContain('A note of the case.');
+    expect((inBody('Save') as HTMLButtonElement).disabled).toBe(true);
+    await tell({ what: 'ready' });
+    // what the pages wrote while they opened is no edit
+    expect(calls.filter((c) => c.url.endsWith('/place/begin')).map((c) => c.body.place)).toEqual(['flowcase-1']);
+    await tell({ what: 'page', functionId: 'model/editor' });
+    await click(inBody('Back to Procurement'));
+    expect(app.open).toHaveBeenCalledWith('market/procurement');
+    await tell({ what: 'refused', text: 'This cannot be done in a case: a run.' });
+    expect(document.body.querySelector('[role="alert"]')!.textContent).toContain('cannot be done in a case');
     await click(inBody('Save'));
     await waitFor(() => onClose.mock.calls.length > 0);
-    const rows = calls.find((c) => c.url.includes('/procurement/rows'))!;
-    expect(rows.body.sessionId).toBe('flowcase-1');
-    expect((rows.body.rows as { price: unknown }[])[0].price).toBe(60);
+    expect(app.flush).toHaveBeenCalled();
     expect(onSave).toHaveBeenCalledWith(collected);
-    expect(project).not.toHaveBeenCalled();
-    expect(calls.filter((c) => c.body.sessionId === 'default' && !c.url.includes('/flow/cases/'))).toEqual([]);
   });
 
   it('asks once before it drops a change, also after Escape', async () => {
     const { onSave, onClose } = await setup();
-    await openOffers();
-    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    const { tell } = await appInFrame(true);
+    await tell({ what: 'ready' });
+    await tell({ what: 'escape' });
     await waitFor(() => inBody('Discard'));
     expect(onClose).not.toHaveBeenCalled();
     await click(inBody('Go on editing'));

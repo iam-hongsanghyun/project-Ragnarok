@@ -1,5 +1,5 @@
 /** The price a yearly decision can expect from costs and the market structure: `POST /api/market/price-outlook` (backend/structure/stages/market_price_outlook/routes.py). */
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
 
 /** `place`: the bus of a zonal price; null = one price for all. Prices in currency/MWh. */
@@ -24,7 +24,7 @@ export async function getPriceOutlook(year: number, years: number[]): Promise<Pr
   const resp = await fetch(`${API_BASE}/api/market/price-outlook`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, year, years }),
+    body: JSON.stringify({ sessionId: PLACE_SESSION, year, years }),
   });
   if (!resp.ok) {
     let detail: unknown = resp.statusText;

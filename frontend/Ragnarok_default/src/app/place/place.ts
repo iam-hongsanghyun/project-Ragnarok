@@ -1,28 +1,25 @@
 /**
- * The place where a page reads and writes: the project, or a case of a Flow.
+ * What a page can know of the place it works in, for the few things that differ in a case of a Flow.
  *
- * A page of a module reads its model and its settings from its props and writes to a session on the server. In a case both are those of a working copy
- * (`run/flow/cases/CaseWindow.tsx`), so the page does the same and the project is not touched. What a page needs of it:
- *   - `usePlace().sessionId` in every request that names a session;
- *   - `usePlaceDraft` for an edit that the page holds until Save: in a case there is no Save of the page, the window writes it;
- *   - `usePlace().inCase` for what only the project has, and for what the case differs in (`base`).
+ * A page needs none of it to work on a case: its session and its settings are those of the copy already (`session.ts`). It is for
+ *   - an edit that the page holds until its own Save: `usePlaceDraft` hands it to the window, which writes it before it takes the edits over;
+ *   - the mark beside an input that differs from the project (`TakeBack`): `inCase.base` are the rows it is seen against.
  */
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { GridRow } from 'app/types';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
+import { IN_CASE, PLACE_SESSION } from './session';
 
 /** An edit that a page holds. `write` sends it and throws with the reason where the server refuses it. */
 export interface PlaceDraft { changed: boolean; write: () => Promise<unknown> }
 
+/** What the window lays on the element of the frame before the page starts. */
+export interface FrameOfCase { caseName?: string; caseBase?: Record<string, GridRow[]> }
+const frame = (): FrameOfCase => (window.frameElement ?? {}) as unknown as FrameOfCase;
+
 export interface CasePlace {
-  name: string;
+  readonly name: string;
   /** What the differences of the case are seen against: the rows of the project, or those that the case keeps. */
   base: (sheet: string) => GridRow[];
-  /** What the screen remembers while the window is open, such as the open tab. It is not written into the project. */
-  memory: Map<string, unknown>;
-  drafts: Map<object, () => PlaceDraft>;
-  /** Show every cell of one row of the model, to edit it. */
-  openRow: (sheet: string, name: string) => void;
 }
 
 export interface Place {
@@ -30,21 +27,24 @@ export interface Place {
   inCase: CasePlace | null;
 }
 
-const PROJECT: Place = { sessionId: DEFAULT_SESSION_ID, inCase: null };
-const PlaceContext = createContext<Place>(PROJECT);
+const PLACE: Place = {
+  sessionId: PLACE_SESSION,
+  inCase: IN_CASE ? { get name() { return frame().caseName ?? ''; }, base: (sheet) => frame().caseBase?.[sheet] ?? [] } : null,
+};
+export const usePlace = (): Place => PLACE;
 
-export const PlaceProvider = PlaceContext.Provider;
-export const usePlace = (): Place => useContext(PlaceContext);
+const drafts = new Map<object, () => PlaceDraft>();
+/** The drafts that the open pages hold now. */
+export const openDrafts = (): PlaceDraft[] => Array.from(drafts.values()).map((held) => held()).filter((d) => d.changed);
 
 /** Say what this page holds and has not written yet, so that the window of a case can write it before it is left. Nothing happens in the project. */
 export function usePlaceDraft(changed: boolean, write: () => Promise<unknown>): void {
-  const { inCase } = usePlace();
   const held = useRef<PlaceDraft>({ changed, write });
   held.current = { changed, write };
   useEffect(() => {
-    if (!inCase) return undefined;
+    if (!IN_CASE) return undefined;
     const key = {};
-    inCase.drafts.set(key, () => held.current);
-    return () => { inCase.drafts.delete(key); };
-  }, [inCase]);
+    drafts.set(key, () => held.current);
+    return () => { drafts.delete(key); };
+  }, []);
 }

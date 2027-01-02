@@ -1,3 +1,4 @@
+import { placeStorage } from 'app/place/session';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
@@ -106,7 +107,7 @@ const HIDDEN_COLS_PREFIX = 'pypsa.hiddenCols.';
 
 function loadHiddenCols(sheet: string): Set<string> {
   try {
-    const raw = window.localStorage.getItem(HIDDEN_COLS_PREFIX + sheet);
+    const raw = placeStorage().getItem(HIDDEN_COLS_PREFIX + sheet);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
     return new Set(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []);
   } catch {
@@ -116,8 +117,8 @@ function loadHiddenCols(sheet: string): Set<string> {
 
 function saveHiddenCols(sheet: string, hidden: Set<string>): void {
   try {
-    if (hidden.size === 0) window.localStorage.removeItem(HIDDEN_COLS_PREFIX + sheet);
-    else window.localStorage.setItem(HIDDEN_COLS_PREFIX + sheet, JSON.stringify(Array.from(hidden)));
+    if (hidden.size === 0) placeStorage().removeItem(HIDDEN_COLS_PREFIX + sheet);
+    else placeStorage().setItem(HIDDEN_COLS_PREFIX + sheet, JSON.stringify(Array.from(hidden)));
   } catch {
     /* storage unavailable */
   }

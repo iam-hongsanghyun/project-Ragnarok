@@ -8,6 +8,7 @@
  * With `followRun` the default layout is the one built for the opened run (the Result tab). It is shown as it is until
  * the person changes it. A changed layout is kept, and the cards that this run has and no run before had are added to it.
  */
+import { placeStorage } from 'app/place/session';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DashboardLayout, NamedLayout, STORAGE_KEY } from 'results/results/analytics/logic/dashboard/types';
 
@@ -55,7 +56,7 @@ interface UseDashboardLayout {
 
 function readStored(key: string): Stored | null {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = placeStorage().getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Stored;
     if (!parsed?.active?.rows || !Array.isArray(parsed.saved)) return null;
@@ -67,7 +68,7 @@ function readStored(key: string): Stored | null {
 
 function writeStored(key: string, value: Stored): void {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    placeStorage().setItem(key, JSON.stringify(value));
   } catch {
     /* quota or privacy mode — silently drop */
   }

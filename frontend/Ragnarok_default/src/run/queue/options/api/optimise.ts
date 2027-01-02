@@ -4,8 +4,8 @@
  * The export builds the session model exactly as a run would and writes the LP file on the server without solving;
  * `downloadExportedLp` then fetches that file so the browser saves it.
  */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
 export interface ExportLpInfo {
   /** Server path of the written file. */
@@ -29,7 +29,7 @@ export async function exportLp(
 ): Promise<ExportLpInfo> {
   const resp = await fetch(`${API_BASE}/api/optimise/export-lp`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body, fileName }),
+    body: JSON.stringify({ sessionId: PLACE_SESSION, ...body, fileName }),
   });
   if (!resp.ok) await fail(resp);
   return resp.json() as Promise<ExportLpInfo>;

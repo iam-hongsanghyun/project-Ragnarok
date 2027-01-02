@@ -1,6 +1,6 @@
 /** Siting over HTTP: `/api/siting/*`. A potential (a file with places and their greatest MW) is uploaded, planned, previewed and added to the model. */
+import { PLACE_SESSION } from 'app/place/session';
 import { API_BASE } from 'app/constants';
-import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { Plan } from './logic/plan';
 
 type Row = Record<string, string | number | boolean | null>;
@@ -71,7 +71,7 @@ export interface ApplyResult { applied: string; added: Record<string, number>; a
 export type IfApplied = '' | 'replace' | 'add';
 
 const BASE = `${API_BASE}/api/siting`;
-const session = `session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`;
+const session = `session_id=${encodeURIComponent(PLACE_SESSION)}`;
 
 async function ask<T>(route: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(`${BASE}/${route}`, init);
@@ -83,12 +83,12 @@ async function ask<T>(route: string, init?: RequestInit): Promise<T> {
 }
 
 const post = <T>(route: string, body: object) =>
-  ask<T>(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }) });
+  ask<T>(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: PLACE_SESSION, ...body }) });
 
 const send = <T>(route: string, files: File[], fields: Record<string, string>) => {
   const form = new FormData();
   files.forEach((f) => form.append('file', f));
-  form.append('sessionId', DEFAULT_SESSION_ID);
+  form.append('sessionId', PLACE_SESSION);
   Object.entries(fields).forEach(([k, v]) => form.append(k, v));
   return ask<T>(route, { method: 'POST', body: form });
 };

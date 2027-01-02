@@ -1,6 +1,6 @@
 /** The list of modules at the left of a Flow, the choice of the box that a case hangs under, and the results of cases beside each other. */
 import React from 'react';
-import type { FlowPages } from 'app/shell/tabs/types';
+import type { FunctionMenu } from 'app/shell/tabs/types';
 import type { CaseRun } from '../logic/cases';
 import type { FlowModule, FlowNode } from '../logic/types';
 
@@ -76,7 +76,7 @@ export function UnderDialog({ what, boxes, groupName, onChoose, onClose }: {
 }
 
 /** The stored runs of the cases, with the table that the module has for comparing runs. */
-export function CaseResults({ name, runs, Results, onClose }: { name: string; runs: CaseRun[]; Results?: FlowPages['Results']; onClose: () => void }) {
+export function CaseResults({ name, runs, Results, onClose }: { name: string; runs: CaseRun[]; Results?: FunctionMenu['ComparedRuns']; onClose: () => void }) {
   const there = runs.filter((r) => r.runName);
   return (
     <Dialog title={`Results of ${name}`} wide onClose={onClose}>

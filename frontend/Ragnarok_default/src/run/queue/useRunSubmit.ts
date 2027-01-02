@@ -1,5 +1,6 @@
+import { PLACE_SESSION } from 'app/place/session';
 import { useCallback, useState } from 'react';
-import { DEFAULT_SESSION_ID, putStaticModel } from 'app/session/api/session';
+import { putStaticModel } from 'app/session/api/session';
 import { flushAppState } from 'app/project_settings/logic/appState';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { AppSettings } from 'app/project_settings/logic/types';
@@ -159,7 +160,7 @@ export function useRunSubmit({
         options.dryRun = false; // the Run dialog's switch, which the project keeps, is not for this button
         const resp = await fetch(`${API_BASE}/api/queue`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, scenario, options }),
+          body: JSON.stringify({ sessionId: PLACE_SESSION, scenario, options }),
         });
         if (resp.ok) queued += 1;
         else refused.add(await refusalText(resp, `Failed to queue run (status ${resp.status}).`));
@@ -314,7 +315,7 @@ export function useRunSubmit({
         const response = await fetch(`${API_BASE}/api/validate`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, scenario, options }),
+          body: JSON.stringify({ sessionId: PLACE_SESSION, scenario, options }),
         });
         if (!response.ok) throw new Error(await refusalText(response, `Validation failed (HTTP ${response.status})`));
         const result = await response.json();
@@ -342,7 +343,7 @@ export function useRunSubmit({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // Stated, because the project may still hold the switch as it was a moment ago.
-        body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, scenario, options: { ...options, dryRun: false } }),
+        body: JSON.stringify({ sessionId: PLACE_SESSION, scenario, options: { ...options, dryRun: false } }),
       });
       if (!resp.ok) {
         throw new Error(await refusalText(resp, `Failed to queue run (status ${resp.status}).`));

@@ -204,11 +204,18 @@ def test_the_pages_edit_a_case_in_a_copy_of_the_project(flow: Cases) -> None:
     opened = flow.post("place/open", flow=saved, caseId="Case 1")
     place = opened["place"]
     assert opened["base"][OFFERS][0]["price"] == 70 and model_store.load_full_model(place)[OFFERS][0]["price"] == 60 and place not in json.dumps(model_store.list_sessions())
+    in_case = {"X-Ragnarok-Session": place}
+    # the app writes its settings as it opens, with what it takes for the blank ones: no edit
+    opening = {"sessionId": place, "values": {"procurementConfig": {"enabled": False}}}
+    assert flow.client.put("/api/session/run-settings", json=opening, headers=in_case).status_code == 200
+    assert flow.client.post("/api/flow/cases/place/begin", json={"place": place}).status_code == 200
     rows = [{**r, **({"max_mw": 8} if r["offer"] == "ppa" else {})} for r in model_store.load_full_model(place)[OFFERS]]
-    assert flow.client.post("/api/procurement/rows", json={"sessionId": place, "table": "offers", "rows": rows, "replace": True}).status_code == 200
+    assert flow.client.post("/api/procurement/rows", json={"sessionId": place, "table": "offers", "rows": rows, "replace": True}, headers=in_case).status_code == 200
+    settings = {"sessionId": place, "values": {"procurementConfig": {"gridRun": "r"}}}
+    assert flow.client.put("/api/session/run-settings", json=settings, headers=in_case).status_code == 200
     assert flow.held() == before
     flow.project("other", price=95)
-    draft = flow.post("place/collect", flow=saved, caseId="Case 1", place=place, settings={"procurementConfig": {"gridRun": "r"}})["flow"]
+    draft = flow.post("place/collect", flow=saved, caseId="Case 1", place=place)["flow"]
     case = next(g for g in draft["groups"] if g.get("module"))["cases"][0]
     assert [c["values"] for c in case["changes"]] == [{"price": 60, "max_mw": 8}] and case["settings"] == {"procurementConfig": {"gridRun": "r"}}
     again = flow.post("place/collect", flow=draft, caseId="Case 1", place=place)["flow"]

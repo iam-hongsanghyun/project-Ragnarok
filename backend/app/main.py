@@ -94,8 +94,8 @@ async def _lifespan(_app: FastAPI):
             hook.fn()
 
 
-# Every route: one that belongs to an experimental function is refused while the switch of the project is off.
-app = FastAPI(title="Ragnarok Backend", version="0.1.0", lifespan=_lifespan, dependencies=[Depends(use("options.refuse_route"))])
+# Every route: one that belongs to an experimental function is refused while the switch of the project is off, and a page in a case of a Flow reaches only the copy it edits.
+app = FastAPI(title="Ragnarok Backend", version="0.1.0", lifespan=_lifespan, dependencies=[Depends(use("session.refuse_outside")), Depends(use("options.refuse_route"))])
 
 
 # Actor context (who is editing: user / mcp / agent) + the mutation journal.
