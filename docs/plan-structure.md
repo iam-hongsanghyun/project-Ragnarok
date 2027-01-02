@@ -71,8 +71,8 @@ Example, a capacity of 100 in the base, which is later set to 200:
 It must be plain at every moment what an edit will change. One selector at the top, beside the name of the project, on every page:
 
 ```
-Three-bus example  >  [ Base v ]              [ Revert ]  [ Apply to Base ]         [ Run ]
-Three-bus example  >  [ High demand v ]       [ Revert ]  [ Apply to High demand ]  [ Run ]
+Three-bus example  >  [ Base v ]              [ Apply to Base ]         [ Run ]
+Three-bus example  >  [ High demand v ]       [ Apply to High demand ]  [ Run ]
 ```
 
 - The list has Base first, then the scenarios, then *New scenario*.
@@ -85,7 +85,7 @@ Three-bus example  >  [ High demand v ]       [ Revert ]  [ Apply to High demand
 
 ## 5. Apply
 
-One button for the whole program, to the left of Run. Its state follows the page that is open:
+One button for the whole program, at the top, directly before Run: *Apply*, then *Run*. No page and no table has an Apply of its own. Its state follows the page that is open:
 
 | State of the page | Button |
 |---|---|
@@ -120,9 +120,10 @@ A setting of the project, *Apply*, with two choices:
 
 ### Revert
 
-One button beside Apply. It takes back **the last Apply, and only that one**.
+One button **at the top of the log**, not beside Apply, so that it is not pressed by mistake. It takes back **the last Apply, and only that one**.
 
 - It acts on what is open: the last Apply of the base, or of the scenario.
+- It is in the log panel at the right of a function, and in File > Log. In the panel of a function it is active only when the last Apply was made by that function; otherwise it is grey and names the one that was.
 - It names what it takes back: *Revert: generators, carrier gas, times 1.5*.
 - After a Revert the button is grey until something is applied again. Going further back is done in the log.
 - **The values it took back stand on their page again, as a draft**: seen, but not applied. To put another value in the place of one just applied: Revert, change the number, Apply.
@@ -166,7 +167,7 @@ Each entry holds:
 Today the log of everything is on one page, File > Log, and only Forge shows a little of it beside its inputs.
 
 - **On the page of each function, at the right**: the entries of that function alone, newest first, for the base or the scenario that is open. In a scenario the entries of the base stand below its own, marked as such. From an entry one can see what it changed and go back to the point before it, with a word on what else came after and is left as well.
-- It is a panel that folds away, as several pages have a table or a map at the right already. It is the same panel on every page, filled by the program from the log; no module makes its own.
+- It is a panel that opens and folds away, with Revert at its top, as several pages have a table or a map at the right already. It is the same panel on every page, filled by the program from the log; no module makes its own.
 - **File > Log stays** as the log of everything, with its branches.
 
 ### What is there and what is missing
@@ -230,9 +231,11 @@ backend/
   engines/      links to the programs that solve; those are installed outside
     pypsa/
     mago/
+  calc/         calculations that several modules use, one folder for each subject
+    project_finance/  market_day/  adequacy/  contract_terms/  ...
   modules/      the functions, side by side, no groups
-    chain/  actor_market/  procurement/  day_ahead/  reserves/  contracts/
-    companies/  support/  reliability/  ...
+    chain/  actor_market/  procurement/  day_ahead/  reserves/
+    project_finance/  support/  reliability/  ...
   mcp/
 ```
 
@@ -248,11 +251,17 @@ backend/
 |---|---|---|
 | module | another module | never; through the database |
 | file of a module | file of the same module | direct import |
-| module, engine | shared code in `app/` | direct import |
+| module, engine | `app/`, `calc/` | direct import |
+| calculation | another calculation | direct import, never in a circle |
+| calculation | module, engine, database | never; it gets values and returns values |
 | shared code | module | never by name, only through what its `hooks.py` states |
 | module | engine | asks the shared code to solve |
 
-Shared code holds only the program itself and **calculations that take values and return values**. A function that reads the tables of one module belongs to that module. Otherwise `app/` would only be a new place for the same tangle.
+`app/` holds only the program itself. `calc/` holds only **calculations that take values and return values**, divided by subject. A function that reads the tables of one module belongs to that module. Otherwise these two would only be a new place for the same tangle.
+
+**A calculation needs no register.** It is always there, it is called by the address of its folder, and the calls go one way only: module to calculation. A register was needed while modules called each other in both directions. What `calc/<name>/__init__.py` offers is what others may use; the other files of the folder are its own.
+
+A calculation and a module may have the same name: `calc/project_finance` is the formula, `modules/project_finance` is the function with its page, inputs, results and log.
 
 ## 10. `hooks.py`: what a module states about itself
 
@@ -288,7 +297,7 @@ These cannot go through the database for every value that passes inside them.
 
 - They read the model once at the start.
 - **After each step** (a window, a day, a year) the results are written and the memory is emptied. Only the last state goes on: storage level, cash, debt, capacity.
-- What the actor market needs every year of companies, contracts and support is a calculation with values in and values out, so it is shared code. It calls none of these modules.
+- What the actor market needs every year of companies, contracts and support is a calculation with values in and values out, so it is in `calc/`. It calls none of these modules.
 
 ## 11. MCP
 
@@ -329,44 +338,114 @@ The same names are used in the screen (`frontend/Ragnarok_default/src/modules/<n
 
 ### Modules
 
-| `modules/` | From | What it is |
+A module is the smallest unit of function that can be run by itself. Two questions decide: does a part give an answer with nothing but its own inputs? Then it is a module of its own. Does it give none? Then it is a part of the module that needs it. Ways of calculating the same answer, or stages of one run, are not modules.
+
+**Demand and plants**
+
+| `modules/` | From | What it answers or does |
 |---|---|---|
 | `forecast` | `component/demand/forecast` | demand of later years |
 | `ev` | `component/demand/ev` | electric vehicles |
-| `flexible_demand` | `component/demand/flexible` | demand response and other flexible demand |
+| `flexible_demand` | `component/demand/flexible` | demand that can move, and its value |
 | `power_to_x` | `component/demand/p2x` | hydrogen, ammonia, methanol, e-fuels |
 | `plants` | `component/generation/plants`, `component/storage/plants`, `app/composites` | plants built as one unit, with storage and hydro |
 | `expansion` | the `expansion` folders of generation, renewables, storage and network; `app/expansion_view` | what may be built |
 | `outages` | the `outages` folders of generation, renewables, storage and network | maintenance and forced outages |
 | `retirement` | the `retirement` folders of generation, renewables and storage; `app/retirement_view` | closing of plants |
-| `siting` | `component/renewables/siting` | sites for solar and wind, with screening |
+| `siting` | `component/renewables/siting` | plants from a renewable potential |
+| `screening` | `component/renewables/siting/screening` | comparison of sites and regions by their series |
+
+**Network**
+
+| `modules/` | From | What it answers or does |
+|---|---|---|
 | `line_rating` | `component/network/line_rating` | ratings of lines by season or weather |
-| `reduction` | `component/network/reduction` | clustering and slicing |
-| `security` | `component/network/security` | N-1; the solve with outages itself to `engines/pypsa` |
-| `fuel` | `market/market/fuel` | fuel prices and fuel contracts |
+| `clustering` | `component/network/reduction`: `cluster_model`, `extras` | fewer buses |
+| `slicing` | `component/network/reduction`: `slice_model` | a window of time or a set of buses |
+| `contingency` | `component/network/security`: `contingency` | loading of lines when one is out |
+
+**Market and fuel**
+
+| `modules/` | From | What it answers or does |
+|---|---|---|
+| `fuel_prices` | `market/market/fuel` | what fuel costs each plant |
+| `fuel_contracts` | `market/market/fuel`: `contracts`, `contract_solve` | quantities under contract, take-or-pay |
 | `market_simulation` | `market/market/rules` | clearing by stated rules |
-| `day_ahead` | `market/market/day_ahead` | day-ahead market |
-| `reserves` | `market/market/reserves` | reserves and balancing |
-| `capacity_market` | `market/market/capacity` | capacity auctions and payments |
-| `companies` | `market/market/companies` with `build_limits`, `results/analysis/company` | companies and project finance, before and after a run |
-| `contracts` | `market/market/contracts`, `results/analysis/contracts` | what a contract pays |
-| `support` | `market/policy/support` | what a policy pays |
-| `carbon_price` | `market/policy/carbon/carbon_pricing` | price of emissions |
-| `emissions` | `market/policy/carbon/emissions` | factors, CO2 and pollutants |
-| `limits` | `market/policy/limits` with `annual_budgets` | yearly limits and budgets |
-| `constraints` | `market/policy/constraints` with `control_panel` | the user's own constraints |
+| `day_ahead` | `market/market/day_ahead`, `run/engine/day_ahead` | day-ahead and real time |
+| `reserves` | `market/market/reserves` | operating reserve |
+| `capacity_market` | `market/market/capacity` | requirement and price of capacity |
 | `procurement` | `market/procurement` | buying of energy by a site |
-| `chain` | `structure/stages/chain` and the files of `structure/stages` that only it uses | LT, PASA, MT, ST |
-| `actor_market` | `structure/stages/market_clock`, `market_dispatch`, `market_baseline`, `market_price_outlook`, `market_optimise`, `market_game`, `market_pasa` | the market through the years |
-| `bidding` | `results/analysis/bidding` | analysis of offers |
-| `prices` | `results/analysis/prices` | analysis of prices |
-| `reliability` | `results/analysis/reliability` | adequacy |
-| `climate_risk` | `results/analysis/climate_risk`, `physical_risk_worker` | physical risk |
+| `chain` | `structure/stages/chain` | LT, PASA, MT, ST |
+
+**Policy**
+
+| `modules/` | From | What it answers or does |
+|---|---|---|
+| `carbon_price` | `market/policy/carbon/carbon_pricing` | price of emissions |
+| `emissions` | `market/policy/carbon/emissions` | pollutants: factors, prices, limits |
+| `limits` | `market/policy/limits` with `annual_budgets` | limits on energy and emissions over a stated time |
+| `constraints` | `market/policy/constraints` | the user's own constraints |
+| `control_panel` | `market/policy/constraints/control_panel` | attributes switched off for chosen components |
+| `support` | `market/policy/support` without `policy_choice` | what a policy pays, and to whom |
+
+**Market through the years**
+
+| `modules/` | From | What it answers or does |
+|---|---|---|
+| `actor_market` | `structure/stages/market_clock`, `market_optimise`, `market_pasa` | the market through the years |
+| `market_day` | `structure/stages/market_dispatch` | one day of a market |
+| `price_outlook` | `structure/stages/market_price_outlook` | expected price from costs and market rules |
+| `least_cost_plan` | `structure/stages/market_baseline` | what an optimiser would decide, and the ways side by side |
+| `bidding_game` | `structure/stages/market_game` | offers of a day as a game |
+| `project_finance` | `market/market/companies/project_finance` | return and needed price of one project |
+| `contract_matching` | `market/market/contracts/market_contracts` | who would sign a contract with whom |
+
+Parts of `actor_market`, because they give no answer without it: the accounts (`market_ledger`), the rules by which companies decide (`rules_*`), `build_limits`, tariffs that follow cost, grid finance and refunds (`market_tariffs`, `tariff_rules`, `refund_rules`), and `policy_choice`.
+
+**Analysis of results**
+
+| `modules/` | From | What it answers or does |
+|---|---|---|
+| `company_results` | `results/analysis/company` | figures and statement of each owner |
+| `asset_swap` | `results/analysis/company/asset_swap` | one plant in the place of another |
+| `battery_case` | `results/analysis/company/ess` | whether a battery pays |
+| `ppa_value` | `results/analysis/contracts` | value of one contract |
+| `merchant` | `results/analysis/bidding/merchant` | best operation for an owner who takes the price |
+| `bid_strategy` | `results/analysis/bidding` | offers above cost |
+| `lmp` | `results/analysis/prices/lmp_decomposition` | energy and congestion in a nodal price |
+| `price_formation` | `results/analysis/prices/price_formation` | what sets the price |
+| `reliability` | `results/analysis/reliability` | loss of load, by several ways of sampling |
+| `capacity_credit` | `results/analysis/reliability/elcc` | what a plant adds to adequacy |
+| `physical_risk` | `results/analysis/climate_risk`, `physical_risk_worker` | damage from climate |
+| `transition_risk` | `results/analysis/climate_risk/transition` | cost of carbon for a portfolio |
+
+**Tools**
+
+| `modules/` | From | What it answers or does |
+|---|---|---|
 | `forge` | `tools/forge` | changes of many values |
 | `data_import` | `tools/data` with `databases/openmeteo_renewable` | databases and country packs |
-| `master` | `tools/master` | the model of several years |
+| `master` | `tools/master` | a working model cut from a large one |
 
-The `log` folders of demand, generation, network, renewables, storage and policy disappear: each module states its own functions.
+To be checked in part 0: `support` and `contract_matching` use much of project finance today. If they give no answer when those values are typed in, `support` becomes a part of `project_finance` and `contract_matching` a part of `actor_market`.
+
+The `log` folders of demand, generation, network, renewables, storage and policy disappear: each module states its own functions. The pages keep their places in the menu.
+
+### Calculations: `calc/`
+
+| `calc/` | From | Used by |
+|---|---|---|
+| `project_finance` | `app/finance`, `app/discounting`, cash flow, debt, WACC and risk of `project_finance` | project_finance, actor_market, least_cost_plan, price_outlook, support, contract_matching, company_results, battery_case |
+| `market_day` | clearing and price of one day from `market_dispatch` | market_day, actor_market, price_outlook, bidding_game |
+| `contract_terms` | `contract_terms.py`, `tariffs.py` | contract_matching, actor_market, procurement, ppa_value |
+| `support_payment` | instruments and payments of `support`, certificates and obligations | support, project_finance, actor_market |
+| `carbon_cost` | `market/policy/carbon/carbon.py` | carbon_price, actor_market, project_finance |
+| `adequacy` | sampling, region cuts and loss of load of `reliability` | reliability, capacity_credit, chain, actor_market |
+| `outages`, `retirement`, `expansion` | `app/outages`, `app/retirement`, `app/expansion`: what only calculates | the modules of the same name, chain, actor_market, least_cost_plan |
+| `limits` | shares of a yearly amount by period | limits, chain, actor_market |
+| `time`, `units` | hours, weights, periods; `app/units` | all |
+
+The list is completed in part 2.
 
 ### Engines
 
@@ -385,26 +464,24 @@ The `log` folders of demand, generation, network, renewables, storage and policy
 | `files`, `settings`, `plugins` | `file/files`, `settings`, `app/project_settings`, `plugins` |
 | `model` | `model/build`, `model/editor`, `model/time`, `model/check`, `model/log` |
 | `results` | `results/results` with `history` and `reporting` |
-| `calc` | calculations with values in and values out: `app/discounting`, `app/finance`, `app/units`, `app/outages`, `app/retirement`, `app/expansion`, `app/events`, and what comes out of the modules in part 3 |
 | `app` itself | `experimental.py`, `paths.py`, `env_file.py`, `scripts/` |
-| stays | `app/exchange`, `app/server`, `app/selectors`, `app/upstream`, `app/utils`, `app/setting_defaults` |
+| stays | `app/events`, `app/exchange`, `app/server`, `app/selectors`, `app/upstream`, `app/utils`, `app/setting_defaults` |
 | removed at the end | `app/hook_registry/table.py`, `use()`, `module_register.py`, `data/config/modules.json` |
 
-`app/outages`, `app/retirement` and `app/expansion` are looked at file by file: what reads the tables of the function goes to its module, what only calculates to `calc`.
+`app/outages`, `app/retirement` and `app/expansion` are looked at file by file: what reads the tables of the function goes to its module, what only calculates to `calc/`.
 
 ### Calls between modules
 
-Today 113 pairs, 335 names. For each of them one of three: read the value from the database; move a pure calculation to `app/calc`; or find that the two are one function and join them.
+Today 113 pairs of folders, 335 names. For each of them one of three: read the value from the database; move a pure calculation to `calc/`; or it is inside one module after the new division.
 
-| Heaviest | Names | How it is untied |
-|---|---|---|
-| companies and support | 55 | cash flow, loan terms and payment formulas to `calc`; what a policy pays each year is a value in the database |
-| actor market and companies, support, contracts, carbon, limits, reserves | about 85 | the actor market reads them once at the start and uses `calc` inside a year |
-| companies and contracts | 29 | terms of a contract are its table; its payment formula to `calc` |
-| carbon and support, companies | 16 | emissions and prices from the database |
-| chain and reliability, reserves, plants, limits | 18 | values from the database, adequacy formulas to `calc` |
-| day-ahead, market simulation and reserves, bidding | 13 | requirements and offers from the database |
-| ev and forecast | 5 | reading of hours and weights to `calc` |
+| Heaviest | How it is untied |
+|---|---|
+| companies with the clock, contracts, support | accounts, rules of companies, tariffs and policy choice are parts of `actor_market` |
+| project finance with support, least-cost plan, price outlook | the formula is `calc/project_finance`; payments of a policy are `calc/support_payment` |
+| clock and optimised stages with the dispatch of a day | `calc/market_day` |
+| chain and reliability, reserves, plants, limits | values from the database, `calc/adequacy`, `calc/limits` |
+| day-ahead, market simulation and reserves, bidding | requirements and offers from the database |
+| ev and forecast | `calc/time` |
 
 ## 13. The work, in one go
 
@@ -428,20 +505,20 @@ Today 113 pairs, 335 names. For each of them one of three: read the value from t
 
 **Part 0. Before anything moves**
 - Save the results of the small models: grid, market simulation, chain, actor market, procurement.
-- Divide one year of the actor market on paper: what is read at the start, what is calculated, what is written. It settles which formulas go to `calc`.
+- Divide one year of the actor market on paper: what is read at the start, what is calculated, what is written. It settles which formulas go to `calc/`, and whether `support` and `contract_matching` stand alone.
 - Done when: the results are stored as a test, and the page on the actor market is in this folder.
 
 **Part 1. Folders** (first, so that all later work is done in its final place)
 - 1a. Backend and tests moved by script to section 12. Calls stay as they are for now; only addresses change.
 - 1b. The same for the screen. Starts after 1a, because both share the list of names.
 - 1c. `run/engine` divided between `engines/pypsa` and `app/run`, file by file.
-- Done when: nothing lies outside `app`, `engines`, `modules`, `mcp`, `data` and `tests`; results equal; no name of a page, setting or MCP tool has changed.
+- Done when: nothing lies outside `app`, `calc`, `engines`, `modules`, `mcp`, `data` and `tests`; results equal; no name of a page, setting or MCP tool has changed.
 
 **Part 2. Log and links** (at the same time)
 - 2a. Complete the log: rules and settings, clustering and the like, fuel, plants, power-to-X, siting, plans of the chain, plugins; conditions of a choice; a number for each row; every Apply on top of the one before.
-- 2b. Pure calculations of companies, support, contracts, carbon and reliability to `app/calc`.
+- 2b. Calculations that several modules use to `calc/`, one folder for each subject.
 - 2c. Each `hooks.py` states reads and writes with units and time step; reading what is not stated is reported.
-- Done when: every function leaves an entry; no shared code imports a module.
+- Done when: every function leaves an entry; neither `app/` nor `calc/` imports a module.
 
 **Part 3. The database as the centre**
 - 3a. Original kept, model worked out from original and log; both ways side by side until equal, then the new one is used.
@@ -450,8 +527,8 @@ Today 113 pairs, 335 names. For each of them one of three: read the value from t
 - Done when: the three cases of section 3 hold; Apply and Revert give the same model as before; an old project opens as a copy and is equal.
 
 **Part 4. Apply on the screen and by MCP** (at the same time)
-- 4a. Selector, Apply with its setting (button, or when leaving a cell), Revert, marks of what differs; tables and all pages with their own Apply changed to the one button.
-- 4b. Log panel at the right of each function; main branch as the straight line in File > Log.
+- 4a. Selector, the one Apply before Run with its setting (button, or when leaving a cell), marks of what differs; tables and all pages with their own Apply changed to the one button.
+- 4b. Log panel at the right of each function with Revert at its top; main branch as the straight line in File > Log.
 - 4c. MCP: base or scenario for every tool, one call one entry, Revert, differences, *MCP applies by itself*.
 - Done when: the same change by screen and by MCP gives the same model and the same entry; nothing acts before Apply.
 
@@ -462,9 +539,9 @@ Today 113 pairs, 335 names. For each of them one of three: read the value from t
 - Done when: results equal; a dry run finds each planted error of a small set; the memory of a rolling run does not grow with the number of windows.
 
 **Part 6. Modules on their own** (at the same time)
-- 6a. Grid side: fuel, plants, outages, expansion, limits, constraints, reserves, chain.
-- 6b. Market side: companies, support, contracts, carbon, capacity market, day-ahead, market simulation, actor market.
-- 6c. The rest: demand, siting, procurement, analyses, tools.
+- 6a. Demand, plants, network, fuel, limits, constraints, reserves, chain.
+- 6b. Market through the years with support and carbon, day-ahead, market simulation, capacity market.
+- 6c. Siting, screening, procurement, analysis of results, tools.
 - Done when: no module calls another; each runs with all others removed and its inputs typed in.
 
 **Part 7. Flow**
@@ -488,7 +565,7 @@ PPA from a place found in Siting (step 7 of [plan-procurement.md](./plan-procure
 
 ### Checked by tests
 
-- no module imports another one, and no shared code imports a module;
+- no module imports another one; neither `app/` nor `calc/` imports a module; `calc/` reads no database and has no circle;
 - each folder in `modules/` and `engines/` has a `hooks.py`, and no other code lies beside them;
 - a module reads and writes only what it states;
 - each module runs with all others removed and its inputs typed in;
