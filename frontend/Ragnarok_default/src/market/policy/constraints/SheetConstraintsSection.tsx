@@ -9,6 +9,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { WorkbookModel } from 'app/types';
 import { use, type Offered } from 'app/register/register';
+import { getSessionMeta } from 'app/session/api/session';
 
 type NumericColumnStats = Extract<Awaited<ReturnType<Offered<'editor.fetchColumnStats'>>>['columns'][number], { kind: 'numeric' }>;
 const fetchColumnStats = use('editor.fetchColumnStats');
@@ -35,15 +36,18 @@ function useGroupLimits(model: WorkbookModel): { limits: GroupLimit[]; error: st
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    Promise.all(
-      ([[FLOOR_SHEET, '>='], [CAP_SHEET, '<=']] as const).map(([sheet, sense]) =>
-        fetchColumnStats(sheet)
-          .then((s) => s.columns
-            .filter((c): c is NumericColumnStats => c.kind === 'numeric' && c.name !== 'snapshot')
-            .map((c) => ({ sheet, sense, group: c.name, stats: c })))
-          .catch((e: Error) => (/\(404\)/.test(e.message) ? [] : Promise.reject(e))),
-      ),
-    )
+    // Only the sheets the session holds are asked for: a model without them has no hourly limit.
+    getSessionMeta()
+      .then((meta) => {
+        const held = new Set((meta.sheets ?? []).map((s) => s.name));
+        return Promise.all(
+          ([[FLOOR_SHEET, '>='], [CAP_SHEET, '<=']] as const).filter(([sheet]) => held.has(sheet)).map(([sheet, sense]) =>
+            fetchColumnStats(sheet).then((s) => s.columns
+              .filter((c): c is NumericColumnStats => c.kind === 'numeric' && c.name !== 'snapshot')
+              .map((c) => ({ sheet, sense, group: c.name, stats: c }))),
+          ),
+        );
+      })
       .then((parts) => { if (alive) { setLimits(parts.flat()); setError(null); } })
       .catch((e: Error) => { if (alive) setError(e.message); })
       .finally(() => { if (alive) setLoading(false); });

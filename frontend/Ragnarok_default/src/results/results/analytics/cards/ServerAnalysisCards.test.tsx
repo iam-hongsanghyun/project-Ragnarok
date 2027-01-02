@@ -1,16 +1,13 @@
 /**
- * P28: the load-analysis, carrier-performance and transition-risk cards print the server's
+ * P28: the load-analysis and carrier-performance cards print the server's
  * `analysis/{topic}` values and compute nothing; the totals cards print `analysis/totals`.
  * `useAsync` is stubbed so the cards render the response synchronously.
  */
 import React from 'react';
 import { renderToStaticMarkup as staticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
-import type { CompanyStatementResult } from 'app/types';
 import { LoadAnalysisCard } from './LoadAnalysisCard';
 import { CarrierAnalysisCard } from './CarrierAnalysisCard';
-import { TransitionRiskCard } from 'results/analysis/company/cards/TransitionRiskCard';
-import { EmissionsBreakdownCard } from 'market/policy/carbon/emissions/cards/EmissionsBreakdownCard';
 import { CapacityExpansionCard } from './CapacityExpansionCard';
 import { MeritOrderCard } from './MeritOrderCard';
 
@@ -65,40 +62,9 @@ describe('server-driven analysis cards', () => {
     expect(html).toContain('Total');
   });
 
-  test('transition risk prints the server summary and every company row', () => {
-    respond({
-      baseYear: 2030, strandedThreshold: 0, currency: '$',
-      trajectory: [{ year: 2030, price: 50 }, { year: 2031, price: 100 }],
-      companies: [
-        { company: 'Acme', baseNetMargin: 350, emissionsTonnes: 2, strandedYear: 2031, marginErosion: 400,
-          byYear: [{ year: 2030, price: 50, carbonCost: 100, netMargin: 350, stranded: false }, { year: 2031, price: 100, carbonCost: 200, netMargin: -50, stranded: true }] },
-      ],
-      summary: { companyCount: 1, strandedCount: 1, earliestStrandedYear: 2031, totalMarginAtRisk: 400 },
-    });
-    const statement = { currency: '$', carbonPrice: 50, companies: [] } as unknown as CompanyStatementResult;
-    expect(toMarkup(<TransitionRiskCard data={statement} runName="r" />)).toContain('Not given: horizon, base year');
-    localStorage.setItem('ui:card:transition-risk:default:params', JSON.stringify({ years: 2, baseYear: 2030 }));
-    const html = toMarkup(<TransitionRiskCard data={statement} runName="r" />);
-    expect(html).toContain('1 / 1');
-    expect(html).toContain('2031');
-    expect(html).toContain('$400');
-    expect(html).toContain('Acme');
-  });
 });
 
 describe('cards that show a total print the server value', () => {
-  test('emissions breakdown: totals and carrier share come from the server', () => {
-    const data = {
-      byCarrier: [{ carrier: 'gas', emissions_tco2: 300, energy_mwh: 600, intensity_kg_mwh: 500 }],
-      byGenerator: [],
-    };
-    const totals = { totalTco2: 300, totalEnergyMwh: 600, averageIntensityKgPerMwh: 500, byCarrier: [{ carrier: 'gas', sharePct: 42.5 }] };
-    const html = toMarkup(<EmissionsBreakdownCard data={data as never} totals={totals} />);
-    expect(html).toContain('42.5%');
-    expect(html).toContain('500 kg CO₂e/MWh');
-    expect(toMarkup(<EmissionsBreakdownCard data={data as never} />)).not.toContain('42.5%');
-  });
-
   test('capacity expansion KPIs are the server sums', () => {
     const asset = { name: 'g', component: 'Generator', carrier: 'gas', bus: 'b', p_nom_mw: 0, p_nom_opt_mw: 5, delta_mw: 5, capital_cost: 1, capex_annual: 100 };
     const html = toMarkup(

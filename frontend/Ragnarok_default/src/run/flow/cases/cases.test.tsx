@@ -1,14 +1,16 @@
 /** Cases on the Flow screen: adding by drop and by button, the window with the real pages of Procurement, Compare, and what Save and Cancel do. */
 import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { menu as procurementMenu } from 'market/procurement/menu';
 import { button, click, mount, setValue, settle, stubFetch, type Mounted } from 'app/testing/dom';
+import { FUNCTIONS } from 'app/shell/tabs/registry';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { FlowView } from '../FlowView';
 import { mustChoose, renameCase, runsOfCases, savedFromWindow, withoutBranches } from '../logic/cases';
 import type { FlowCase, FlowDefinition, FlowNode } from '../logic/types';
 import { CaseWindow } from './CaseWindow';
 
+// Taken from the menus, not from the folder of the function.
+const procurementMenu = FUNCTIONS.find((f) => f.id === 'market/procurement')!;
 const node = (id: string, kind: FlowNode['kind'], groupId: string, parentId: string | null, params = {}, name = id): FlowNode => ({ id, name, kind, groupId, parentId, order: 0, params, sideFeeds: [], cache: {} });
 const held = (id: string, name: string, price?: number): FlowCase => ({ id, name, kept: null, settings: {}, changes: price ? [{ sheet: 'RAGNAROK_BuyOffers', key: { offer: 'PPA' }, op: 'change', values: { price } }] : [] });
 const group = (id: string, more = {}) => ({ id, name: id, kind: 'group' as const, collapsed: false, parentLoopId: null, loop: null, ...more });
