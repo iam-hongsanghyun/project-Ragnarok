@@ -1,6 +1,6 @@
 # Plan: the structure of the program
 
-Agreed with the owner in talk, 2027-01-02. Status: **a plan. No code has been changed for it.** It replaces the earlier rule of that day (one `interface.py` per module and a register), which was wrong: modules do not call each other. Points marked are not decided.
+Agreed with the owner in talk, 2027-01-02. Status: **a plan. No code has been changed for it.** It replaces the earlier rule of that day (one `interface.py` per module and a register), which was wrong: modules do not call each other.
 
 ## 1. The idea
 
