@@ -49,7 +49,7 @@ from .paths import price_cap
 
 ## 4. What is not in an interface
 
-- **A helper that several modules use** is not a part of one of them. It goes to the shared code, `backend/app`.
+- **A helper that several modules use** is not a part of one of them. It goes to the shared code, `backend/app`. Shared code is not a module: it has no interface and no line in the register, and everybody imports it directly. It imports no module.
 - **A result that another module needs** is handed over as the value of an input. The user types it, or Flow fills it in. No module calls another one for its result.
 - **How a module makes itself known to the program** (pages, inputs, what it does in a run, addresses of the API) is in its `hooks.py`. `interface.py` is for other modules, `hooks.py` for the program.
 
@@ -64,7 +64,3 @@ The same rule: one file per module stands for it to the outside, and the files i
 - nobody uses a name that is not in `__all__`, and no name in `__all__` is used by nobody;
 - no inner file imports the interface of its own module;
 - groups and subgroups have no code.
-
-## Open
-
-How the shared code (`backend/app`, 338 names in today's register) is reached: one `interface.py` for each shared folder, or directly.
