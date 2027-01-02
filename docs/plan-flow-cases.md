@@ -88,7 +88,7 @@ Code: `src/run/flow/cases/` (`CaseWindow` the popup, `CompareTable`, `FlowDialog
 
 | Refused in a case | Why |
 |---|---|
-| a run, a market run, a game, *ST again* | the Flow runs: the solve box below the case |
+| a run, a market run, a game, *ST again*, the price loop of Procurement | the Flow runs: the solve box below the case |
 | delete, rename or promote a stored run | stored runs belong to the project |
 | open or import another model, project, example or country model; *Clear* | another model in the place of this one; the same in the project |
 | a PyPSA-Earth build | a job of the installation that builds another model |
