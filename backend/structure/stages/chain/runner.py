@@ -55,7 +55,6 @@ from . import (
 from . import definition as chain_definition
 
 app_state = use("project_settings.app_state")
-capacity_market = use("capacity.config")
 retirement = use("retirement_app.config")
 retirement_units = use("retirement_app.units")
 run_store = use("history.run_store")
@@ -144,6 +143,14 @@ def run_check(data: dict[str, Any]) -> list[dict[str, Any]] | None:
     return [*first, {**options, **later}]
 
 
+def _capacity_market(options: dict[str, Any]) -> Any:
+    """The capacity market of the options, None when none is switched on. The module is asked for only then: a chain without one runs without it."""
+    block = options.get("capacityMarketConfig") or {}
+    if not block.get("enabled"):
+        return None
+    return use("capacity.config").parse(block)
+
+
 def _check_choices(model: dict[str, Any], options: dict[str, Any], *, sizes: bool, target: bool) -> None:
     """A 400 when retirement or the capacity market cannot be decided in this chain. ``sizes``: it has an LT stage; ``target``: it builds to a reliability target."""
     if retirement.is_on(options):
@@ -152,7 +159,9 @@ def _check_choices(model: dict[str, Any], options: dict[str, Any], *, sizes: boo
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=f"Retirement: {exc}") from None
     try:
-        market = capacity_market.parse(options.get(capacity_market.OPTION_KEY))
+        market = _capacity_market(options)
+        if market is None:
+            return
         if market.clears and not sizes:
             raise ValueError("nothing can clear without the LT stage, which chooses the capacities. Switch LT on, or use a fixed payment.")
         if market.by_target and not target:
@@ -304,7 +313,7 @@ def solve(
             return adequacy_loop.Pass(seen, chosen["rows"], chosen["investment"], (solved, chosen, placed, fixed))
 
         if loop:
-            chain["adequacy"], used = adequacy_loop.search(build, settings, pays=capacity_market.parse(options.get(capacity_market.OPTION_KEY)).by_target)
+            chain["adequacy"], used = adequacy_loop.search(build, settings, pays=bool((market := _capacity_market(options)) and market.by_target))
         else:
             used = build(0, None)
         lt, chosen, placed, model = used.kept

@@ -364,7 +364,7 @@ def test_what_cannot_be_used_stops_the_run_with_the_reason() -> None:
         ({"requirementMw": 5, "regions": [{"requirementMw": 5}]}, "row 1: name the region"), ({"requirementMw": 5, "regions": [{"region": "north", "size": 5}]}, r"unknown field\(s\) size"),
         ({"requirementMw": 5, "regions": "north"}, "list of rows"), ({"requirementMw": 5, "regions": [{"region": "north", "requirementMw": -5}]}, "region north"),
         ({"requirementMw": 5, "regions": [{"region": "north", "requirementType": "biggest"}]}, r"regions\[0\].requirementType is 'biggest', which is not one of fraction"),
-        ({"requirementMw": 5, **_share(-1)}, "mostMw must be"), ({"requirementMw": 5, **_share("many")}, "mostMw must be"),  # type: ignore[arg-type]
+        ({"requirementMw": 5, **_share(-1)}, "mostMw must be"), ({"requirementMw": 5, **_share("many")}, "mostMw is 'many', which is no number"),  # type: ignore[arg-type]
         ({"requirementMw": 5, **_share(5, "south", "south")}, "from itself"), ({"requirementMw": 5, "regionSharing": [{"mostMw": 5}]}, "receives the reserve"),
         ({"requirementMw": 5, "regionSharing": [*_share(5)["regionSharing"]] * 2}, "stated twice"),
         ({"requirementMw": 5, "regionSharing": [*_share(5)["regionSharing"], {"to": "south", "mostMw": 0}]}, "0 MW from all others"),

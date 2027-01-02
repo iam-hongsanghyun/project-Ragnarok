@@ -459,7 +459,7 @@ def test_a_reserve_rule_that_cannot_be_obeyed_stops_the_run() -> None:
         ({}, {"reserve_max_pu": -0.1}, "reserve_max_pu must be >= 0 for peaker"),
         ({}, {"reserve_max_pu": "ten"}, "reserve_max_pu is not a number for peaker"),
         ({"spinning": True, "minStableLoad": 0.5}, {"reserve_min_load_pu": 1.5}, "reserve_min_load_pu must be in (0, 1) for peaker"),
-        ({"fraction": "a tenth"}, {}, "must be numbers"),
+        ({"fraction": "a tenth"}, {}, "is 'a tenth', which is no number"),
         ({"reserveCost": -1}, {}, "reserveCost must be a finite number >= 0"),
     ]:
         model = _two_gen_model(load_mw=90.0)

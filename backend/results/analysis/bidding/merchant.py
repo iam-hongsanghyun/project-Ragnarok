@@ -35,7 +35,6 @@ required_inputs = use("required_inputs.package")
 emission_charges = use("emission_charges.package")
 electricity_buses = use("utils.electricity_buses")
 store_link_pairs = use("utils.store_link_pairs")
-storage_assets = use("company.storage_assets")
 freeze_expansion = use("results_engine.freeze_expansion")
 fixed_cost_of = use("results_engine.fixed_cost_of")
 fixed_cost_table = use("results_engine.fixed_cost_table")
@@ -241,6 +240,7 @@ def build_merchant(
     # Store capex (energy + its links) from the same rule finance uses, read
     # off the solved system network before the freeze. That rule reports per YEAR, so
     # n.nyears (PyPSA's horizon) turns it back into the horizon charge.
+    storage_assets = use("company.storage_assets")  # here: every run loads this file, the company statement need not be there
     store_capex = {
         a.name: a.capex_annual * float(network.nyears)
         for a in storage_assets(network, _price_of, weights, stores=own_stores)
