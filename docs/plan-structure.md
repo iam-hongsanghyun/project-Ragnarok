@@ -94,7 +94,8 @@ One button for the whole program, to the left of Run. Its state follows the page
 | changed again after applying | active again |
 | takes no input (results) | grey |
 
-- **Without Apply nothing acts.** Values typed and not applied are kept on their page, also when the user goes elsewhere, and belong to the base or the scenario they were typed in. They do not move along when the selector is changed.
+- **Before Apply no number changes.** Only what is seen on the page is different. The model in the database, the other pages, the results, a run and MCP all still have the old value. Apply is what updates the database. This holds for the tables as well, which today save each cell at once.
+- Values typed and not applied are a draft, apart from the model and the log, and are never calculated with. They are kept on their page, also when the user goes elsewhere, and belong to the base or the scenario they were typed in. They do not move along when the selector is changed.
 - One Apply is one entry of the log, also when it changes many cells.
 - The entries act **in the order in which they were applied**. All gas plants times 1.5, then a new gas plant: the new one keeps the capacity that was typed.
 - **Every Apply comes on top of the one before.** Times 1.5 and then times 1.2 is times 1.8. An Apply never replaces an earlier one, also not one of the same function. (Today the log does replace it, unless *on top* is chosen.)
@@ -123,7 +124,7 @@ So it does not matter whether the market was stated before or after a plant was 
 
 ## 6. The log
 
-The log is for going back and for knowing exactly what was done. It is detailed, and it is not turned into a Flow.
+The log is for going back and for knowing exactly what was done. It is detailed, and it is not turned into a Flow. **It records only what was applied**, and what was taken back by Revert; what was typed and never applied leaves no trace in it.
 
 That changes are laid on top of the base records the **values** by itself. The **function** has to be recorded as well: from "100 became 150" nobody can tell times 1.5 from 150 typed in, and only the first can be worked out again when the base changes.
 
@@ -341,6 +342,7 @@ The program stays usable after every step. Each step includes the screen and MCP
 - each folder in `modules/` and `engines/` has a `hooks.py`, and no other code lies beside them;
 - a module reads and writes only what it states;
 - each module runs with all others removed and its inputs typed in;
+- typing without Apply leaves the model and the log as they were;
 - a change of the base reaches every scenario, by the three cases of section 3;
 - going back and forward in the log gives the same model, and so does Apply followed by Revert;
 - the same change by the screen and by MCP gives the same model and the same entry;
