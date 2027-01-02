@@ -110,7 +110,7 @@ One button beside Apply. It takes back **the last Apply, and only that one**.
 - It acts on what is open: the last Apply of the base, or of the scenario.
 - It names what it takes back: *Revert: generators, carrier gas, times 1.5*.
 - After a Revert the button is grey until something is applied again. Going further back is done in the log.
-- To put another value in the place of one just applied: Revert, change, Apply.
+- **The values it took back stand on their page again, as a draft**: seen, but not applied. To put another value in the place of one just applied: Revert, change the number, Apply.
 - The entry it took back stays readable in the log, and becomes a side branch with the next Apply (section 6).
 
 ### Two kinds of input
@@ -373,4 +373,3 @@ The program stays usable after every step. Each step includes the screen and MCP
 4. **Carbon**: price and emissions as one module or two.
 5. **Run and Flow by the same engine inside**, a run being a Flow without branches.
 6. **Engine and solver options**: whether they are a part of a scenario, as today, or of the project.
-7. **After a Revert**: whether the values it took back stand on their page again, not applied, so that they can be corrected, or the page is as it was before they were typed.
