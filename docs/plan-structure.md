@@ -71,8 +71,8 @@ Example, a capacity of 100 in the base, which is later set to 200:
 It must be plain at every moment what an edit will change. One selector at the top, beside the name of the project, on every page:
 
 ```
-Three-bus example  >  [ Base v ]                [ Apply to Base ]       [ Run ]
-Three-bus example  >  [ High demand v ]         [ Apply to High demand ]  [ Run ]
+Three-bus example  >  [ Base v ]              [ Revert ]  [ Apply to Base ]         [ Run ]
+Three-bus example  >  [ High demand v ]       [ Revert ]  [ Apply to High demand ]  [ Run ]
 ```
 
 - The list has Base first, then the scenarios, then *New scenario*.
@@ -97,9 +97,20 @@ One button for the whole program, to the left of Run. Its state follows the page
 - **Without Apply nothing acts.** Values typed and not applied are kept on their page, also when the user goes elsewhere, and belong to the base or the scenario they were typed in. They do not move along when the selector is changed.
 - One Apply is one entry of the log, also when it changes many cells.
 - The entries act **in the order in which they were applied**. All gas plants times 1.5, then a new gas plant: the new one keeps the capacity that was typed.
+- **Every Apply comes on top of the one before.** Times 1.5 and then times 1.2 is times 1.8. An Apply never replaces an earlier one, also not one of the same function. (Today the log does replace it, unless *on top* is chosen.)
 - A value that is missing can be applied; it is named at a dry run or a run, not by a standing warning on the page.
 - When values are left unapplied, Run names the pages. They are not in the run.
 - The Apply buttons inside pages today (Forge, EV, demand response, maintenance, siting, line rating, chain capacities, plugins) become this one button.
+
+### Revert
+
+One button beside Apply. It takes back **the last Apply, and only that one**.
+
+- It acts on what is open: the last Apply of the base, or of the scenario.
+- It names what it takes back: *Revert: generators, carrier gas, times 1.5*.
+- After a Revert the button is grey until something is applied again. Going further back is done in the log.
+- To put another value in the place of one just applied: Revert, change, Apply.
+- A Revert is recorded in the log; the entry it took back stays readable there.
 
 ### Two kinds of input
 
@@ -128,9 +139,17 @@ Each entry holds:
 | what it acted on | Gas 1, Gas 2 |
 | values before and after | 100 to 150, 200 to 300 |
 
-- **Undo** goes back to an earlier point. What came after is kept as a branch, as it is today.
+- **Going back** to any earlier point is done in the log. What came after is kept as a branch, as it is today. The last Apply alone is taken back by Revert (section 5).
 - A row has a number of its own that never changes, so a new name does not cut it off from its entries.
 - A series is stored as the operation, not as 8760 new values, unless the values themselves were given.
+
+### Where the log is shown
+
+Today the log of everything is on one page, File > Log, and only Forge shows a little of it beside its inputs.
+
+- **On the page of each function, at the right**: the entries of that function alone, newest first, for the base or the scenario that is open. In a scenario the entries of the base stand below its own, marked as such. From an entry one can see what it changed and go back to the point before it, with a word on what else came after and is left as well.
+- It is a panel that folds away, as several pages have a table or a map at the right already. It is the same panel on every page, filled by the program from the log; no module makes its own.
+- **File > Log stays** as the log of everything, with its branches.
 
 ### What is there and what is missing
 
@@ -255,10 +274,32 @@ These cannot go through the database for every value that passes inside them.
 
 ## 11. MCP
 
-- The same as the screen: a tool applies, and each call is one entry of the log, with MCP as the one who did it.
-- A tool takes the base or the name of a scenario. Without one it writes to what is open. **The answer always says where it was applied.**
-- There are tools to open the base or a scenario, to list what is open, to read the log, to go back, and to do a dry run.
-- Cases of a Flow have the same addresses as on the screen.
+Everything that can be done on the screen can be done by MCP, with the same rules, the same checks and the same log. Both call the same code; a tool has no way of its own into the model. A step of the work is done only when its MCP part is there too.
+
+| On the screen | By MCP |
+|---|---|
+| the selector: base or scenario | list them, say which is open, open one; make, copy and delete a scenario |
+| type values and Apply | **one call of a tool is one Apply**: one entry of the log, also for many cells |
+| look before Apply | the same call as a preview: which rows, values before and after, nothing written |
+| Revert | take back the last Apply |
+| the log of a function, and File > Log | read the log: all, of one function, of one entry with its values |
+| go back or forward in the log | go to a point |
+| marks of what differs from the base | list what a scenario differs in; give a value back to the base |
+| Dry run | the same check, with every problem named by page and value, or by the number of the entry |
+| Run, and its progress | choose what is solved, start, follow, cancel |
+| a calculation from results | start it for a module, with the run it reads |
+| where an input comes from: typed, or a result | read and set it |
+| Flow: groups, boxes, cases, loops | build, change, check and run a Flow; cases by the same addresses |
+| the functions there are | list them with what they read and write, with units; made from `hooks.py`, so a new module has its tools without an entry by hand |
+
+- **Where a call writes**: a tool takes *base* or the name of a scenario. Without one it writes to what is open. The answer always says where it was applied, and the number of the entry.
+- **Screen and MCP at the same time**: both write to the same log, in the order in which their changes arrive. The screen shows at once what came by MCP. Values typed on the screen and not applied stay as they are. The log says for each entry whether it came from the screen or by MCP.
+- **Revert by MCP** is given the number of the entry it means. When something else was applied since, it refuses and names it, so that it never takes back what the user did in between.
+- **Nothing is left unapplied by MCP**: a call either applies or only previews.
+- Errors are the same sentences as on the screen. A name or a word that does not exist is an error and lists what there is.
+- Experimental functions follow the same switch as on the screen.
+
+What is there: reading the log and its tree, going to a point, taking an entry out, undoing an entry of the journal, scenarios, runs, dry run of a Flow, cases by address. What is missing: base or scenario as the target of every tool, one Apply for one call everywhere, Revert, the differences of a scenario, results as the source of an input, and what a function writes.
 
 ## 12. Where the code is now
 
@@ -282,11 +323,11 @@ For each of them one of three: read the value from the database; move a pure cal
 
 ## 13. Order of the work
 
-The program stays usable after every step. Each step includes the screen and MCP, and is compared with the results from before.
+The program stays usable after every step. Each step includes the screen and MCP (section 11), and is compared with the results from before.
 
 1. **Complete the log** (section 6, *What is missing*). The model is still written as today, so no project is at risk.
 2. **Work out the model from original and log**, and compare it with the stored one until both are equal.
-3. **Apply and the selector at the top**, with base and scenario. Scenarios of today are carried over into logs of their own.
+3. **Apply, Revert and the selector at the top**, with base and scenario, and the log at the right of each function. Scenarios of today are carried over into logs of their own.
 4. **Run and dry run read from the database** by the preparation of section 7. An old project is carried over as a copy when it is opened; its file stays as it is.
 5. **reads and writes in `hooks.py`**, first for one line: fuel, grid, procurement. If it holds, the others.
 6. **Flow**: joined by reads and writes, several Flows, cases by the same code as scenarios.
@@ -301,7 +342,9 @@ The program stays usable after every step. Each step includes the screen and MCP
 - a module reads and writes only what it states;
 - each module runs with all others removed and its inputs typed in;
 - a change of the base reaches every scenario, by the three cases of section 3;
-- going back and forward in the log gives the same model;
+- going back and forward in the log gives the same model, and so does Apply followed by Revert;
+- the same change by the screen and by MCP gives the same model and the same entry;
+- each function that `hooks.py` states can be reached by MCP;
 - results before and after a step of the work are equal.
 
 ### Where it can go wrong
@@ -316,10 +359,10 @@ The program stays usable after every step. Each step includes the screen and MCP
 
 ## 14. Not decided
 
-1. **The same function applied twice.** Today the log replaces the earlier entry: times 1.5 and then times 1.2 gives 1.2, and both act only if *on top* is chosen. By "changes are only laid on top" it would give 1.8.
-2. **A change for rows that come later.** At present by section 5: it acts on the rows that were there. Possibly a choice at the entry.
-3. **Clustering and the like**: an entry of the log as any other, or a new project.
-4. **Outages, retirement, expansion** have a folder in each of generation, renewables, storage and network, and one calculation. One module each, or one per part.
-5. **Carbon**: price and emissions as one module or two.
-6. **Run and Flow by the same engine inside**, a run being a Flow without branches.
-7. **Engine and solver options**: whether they are a part of a scenario, as today, or of the project.
+1. **A change for rows that come later.** At present by section 5: it acts on the rows that were there. Possibly a choice at the entry.
+2. **Clustering and the like**: an entry of the log as any other, or a new project.
+3. **Outages, retirement, expansion** have a folder in each of generation, renewables, storage and network, and one calculation. One module each, or one per part.
+4. **Carbon**: price and emissions as one module or two.
+5. **Run and Flow by the same engine inside**, a run being a Flow without branches.
+6. **Engine and solver options**: whether they are a part of a scenario, as today, or of the project.
+7. **After a Revert**: whether the values it took back stand on their page again, not applied, so that they can be corrected, or the page is as it was before they were typed.
