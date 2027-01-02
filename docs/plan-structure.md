@@ -1,6 +1,6 @@
 # Plan: the structure of the program
 
-State of the talk with the owner, 2027-01-02. **A plan: no code has been changed for it.** Section 14 lists what is not decided; everything else is agreed, or follows directly from what is.
+State of the talk with the owner, 2027-01-02. **A plan: no code has been changed for it.** Sections 1 to 11 are agreed, or follow directly from what is. Sections 12 and 13 are the work itself, laid out so that it can be done in one go. Section 14 has basic rules for what was still open; they wait for the owner's word.
 
 Earlier ideas of the same day that no longer hold: an `interface.py` for each module, a register of functions, a Build button, one list of steps per project that the user reorders, and a Flow made from the log.
 
@@ -308,39 +308,168 @@ Everything that can be done on the screen can be done by MCP, with the same rule
 
 What is there: reading the log and its tree, going to a point, taking an entry out, undoing an entry of the journal, scenarios, runs, dry run of a Flow, cases by address. What is missing: the setting *MCP applies by itself*, base or scenario as the target of every tool, one Apply for one call everywhere, Revert, the differences of a scenario, results as the source of an input, and what a function writes.
 
-## 12. Where the code is now
+## 12. Where everything goes
 
-| Now | To |
+The same names are used in the screen (`frontend/Ragnarok_default/src/modules/<name>`) and in the tests (`backend/tests/modules/<name>`). Names of pages, settings, sheets and MCP tools do not change, so old projects and habits are not touched.
+
+### Modules
+
+| `modules/` | From | What it is |
+|---|---|---|
+| `forecast` | `component/demand/forecast` | demand of later years |
+| `ev` | `component/demand/ev` | electric vehicles |
+| `flexible_demand` | `component/demand/flexible` | demand response and other flexible demand |
+| `power_to_x` | `component/demand/p2x` | hydrogen, ammonia, methanol, e-fuels |
+| `plants` | `component/generation/plants`, `component/storage/plants`, `app/composites` | plants built as one unit, with storage and hydro |
+| `expansion` | the `expansion` folders of generation, renewables, storage and network; `app/expansion_view` | what may be built |
+| `outages` | the `outages` folders of generation, renewables, storage and network | maintenance and forced outages |
+| `retirement` | the `retirement` folders of generation, renewables and storage; `app/retirement_view` | closing of plants |
+| `siting` | `component/renewables/siting` | sites for solar and wind, with screening |
+| `line_rating` | `component/network/line_rating` | ratings of lines by season or weather |
+| `reduction` | `component/network/reduction` | clustering and slicing |
+| `security` | `component/network/security` | N-1; the solve with outages itself to `engines/pypsa` |
+| `fuel` | `market/market/fuel` | fuel prices and fuel contracts |
+| `market_simulation` | `market/market/rules` | clearing by stated rules |
+| `day_ahead` | `market/market/day_ahead` | day-ahead market |
+| `reserves` | `market/market/reserves` | reserves and balancing |
+| `capacity_market` | `market/market/capacity` | capacity auctions and payments |
+| `companies` | `market/market/companies` with `build_limits`, `results/analysis/company` | companies and project finance, before and after a run |
+| `contracts` | `market/market/contracts`, `results/analysis/contracts` | what a contract pays |
+| `support` | `market/policy/support` | what a policy pays |
+| `carbon_price` | `market/policy/carbon/carbon_pricing` | price of emissions |
+| `emissions` | `market/policy/carbon/emissions` | factors, CO2 and pollutants |
+| `limits` | `market/policy/limits` with `annual_budgets` | yearly limits and budgets |
+| `constraints` | `market/policy/constraints` with `control_panel` | the user's own constraints |
+| `procurement` | `market/procurement` | buying of energy by a site |
+| `chain` | `structure/stages/chain` and the files of `structure/stages` that only it uses | LT, PASA, MT, ST |
+| `actor_market` | `structure/stages/market_clock`, `market_dispatch`, `market_baseline`, `market_price_outlook`, `market_optimise`, `market_game`, `market_pasa` | the market through the years |
+| `bidding` | `results/analysis/bidding` | analysis of offers |
+| `prices` | `results/analysis/prices` | analysis of prices |
+| `reliability` | `results/analysis/reliability` | adequacy |
+| `climate_risk` | `results/analysis/climate_risk`, `physical_risk_worker` | physical risk |
+| `forge` | `tools/forge` | changes of many values |
+| `data_import` | `tools/data` with `databases/openmeteo_renewable` | databases and country packs |
+| `master` | `tools/master` | the model of several years |
+
+The `log` folders of demand, generation, network, renewables, storage and policy disappear: each module states its own functions.
+
+### Engines
+
+| `engines/` | From |
 |---|---|
-| `app/hook_registry/table.py` (975 names), `use()` | removed |
-| `data/config/modules.json` | made at the start, not kept in a file |
-| `run/engine` | PyPSA's part to `engines/pypsa`, preparation and running to `app` |
-| connection to mago (`app/project_settings/mago_gate.py` and the package outside) | `engines/mago`, the link only |
-| `run/queue`, `run/scenarios`, `run/flow`, `file/`, `settings/`, `results/results/history` | `app`: the program itself |
-| `market/`, `component/`, `structure/`, `results/analysis`, `tools/` | `modules/<name>` |
-| seven `structure/stages/market_*` folders | one module `actor_market` |
-| `structure/horizon` | removed; `stochastic` to `engines/pypsa` |
-| model tables overwritten, first values and log beside them | original kept, the model worked out from it |
-| the browser holds a copy of the model and writes it back whole before a run | a run reads the database |
-| tables save each cell at once, settings after a moment, procurement by its own button | Apply everywhere |
+| `pypsa` | the files of `run/engine` that build, solve and read a network; `pypsa/`; `structure/horizon/stochastic`; iterative line expansion; rolling, multi-year, CVaR, MGA, security-constrained |
+| `mago` | the link in `app/project_settings/mago_gate.py` and what belongs to it |
 
-Calls between modules today: 113 pairs, 335 names. The heaviest: companies and support (55 names), actor market and companies (53), companies and contracts (29), support and carbon (9), companies and carbon (7).
+### The program and shared code: `app/`
 
-For each of them one of three: read the value from the database; move a pure calculation to `app`; or find that the two are one function and join them.
+| `app/` | From |
+|---|---|
+| `database`, `log` | `app/session`, `app/log`, `app/journal` |
+| `run` | preparation, checks and queue: the rest of `run/engine`, `run/queue`, `app/required_inputs` |
+| `scenarios`, `flow` | `run/scenarios`, `run/flow` |
+| `files`, `settings`, `plugins` | `file/files`, `settings`, `app/project_settings`, `plugins` |
+| `model` | `model/build`, `model/editor`, `model/time`, `model/check`, `model/log` |
+| `results` | `results/results` with `history` and `reporting` |
+| `calc` | calculations with values in and values out: `app/discounting`, `app/finance`, `app/units`, `app/outages`, `app/retirement`, `app/expansion`, `app/events`, and what comes out of the modules in part 3 |
+| `app` itself | `experimental.py`, `paths.py`, `env_file.py`, `scripts/` |
+| stays | `app/exchange`, `app/server`, `app/selectors`, `app/upstream`, `app/utils`, `app/setting_defaults` |
+| removed at the end | `app/hook_registry/table.py`, `use()`, `module_register.py`, `data/config/modules.json` |
 
-## 13. Order of the work
+`app/outages`, `app/retirement` and `app/expansion` are looked at file by file: what reads the tables of the function goes to its module, what only calculates to `calc`.
 
-The program stays usable after every step. Each step includes the screen and MCP (section 11), and is compared with the results from before.
+### Calls between modules
 
-1. **Complete the log** (section 6, *What is missing*). The model is still written as today, so no project is at risk.
-2. **Work out the model from original and log**, and compare it with the stored one until both are equal.
-3. **Apply, Revert and the selector at the top**, with base and scenario, and the log at the right of each function. Scenarios of today are carried over into logs of their own.
-4. **Run and dry run read from the database** by the preparation of section 7. An old project is carried over as a copy when it is opened; its file stays as it is.
-5. **reads and writes in `hooks.py`**, first for one line: fuel, grid, procurement. If it holds, the others.
-6. **Flow**: joined by reads and writes, several Flows, cases by the same code as scenarios.
-7. **Engines** to their folders.
-8. **Modules**, a few at a time: calls replaced and folder moved together. The easy ones first. Companies, support, contracts and actor market last, after one year of the actor market has been divided on paper.
-9. **Remove** the register, `use()` and the old folders.
+Today 113 pairs, 335 names. For each of them one of three: read the value from the database; move a pure calculation to `app/calc`; or find that the two are one function and join them.
+
+| Heaviest | Names | How it is untied |
+|---|---|---|
+| companies and support | 55 | cash flow, loan terms and payment formulas to `calc`; what a policy pays each year is a value in the database |
+| actor market and companies, support, contracts, carbon, limits, reserves | about 85 | the actor market reads them once at the start and uses `calc` inside a year |
+| companies and contracts | 29 | terms of a contract are its table; its payment formula to `calc` |
+| carbon and support, companies | 16 | emissions and prices from the database |
+| chain and reliability, reserves, plants, limits | 18 | values from the database, adequacy formulas to `calc` |
+| day-ahead, market simulation and reserves, bidding | 13 | requirements and offers from the database |
+| ev and forecast | 5 | reading of hours and weights to `calc` |
+
+## 13. The work, in one go
+
+### How it is carried out
+
+- Each piece below is one sub-session with its own branch. Central reads the change, tries it in the real app with a small model, merges to `main` and starts the next piece without asking, up to the end.
+- **The program is usable after every part.** A part is complete only with screen, MCP, tests and documents.
+- Pieces in the same part touch different files and run at the same time.
+- A piece commits after each finished bit, so that a usage limit in the middle loses nothing and the same piece goes on afterwards.
+- Opus 5.6 for what needs design, Sonnet 5.6 for moving, tests and documents.
+- Central asks the user only when a result would change, when something of the user's would be deleted, or when a rule of this plan turns out not to work.
+
+### Safety of projects
+
+- The user's projects are never the ones that are tried on. Trials use the small examples and a data folder of their own.
+- A project of the old form is opened as a copy in the new form; the old file stays as it is. Before the new form is switched on, model, settings and scenarios of the copy are compared with the old one.
+- Before part 1 the results of the small models are saved. Every later part must give the same ones.
+- The server of the user is only replaced when nothing runs on it.
+
+### The parts
+
+**Part 0. Before anything moves**
+- Save the results of the small models: grid, market simulation, chain, actor market, procurement.
+- Divide one year of the actor market on paper: what is read at the start, what is calculated, what is written. It settles which formulas go to `calc`.
+- Done when: the results are stored as a test, and the page on the actor market is in this folder.
+
+**Part 1. Folders** (first, so that all later work is done in its final place)
+- 1a. Backend and tests moved by script to section 12. Calls stay as they are for now; only addresses change.
+- 1b. The same for the screen. Starts after 1a, because both share the list of names.
+- 1c. `run/engine` divided between `engines/pypsa` and `app/run`, file by file.
+- Done when: nothing lies outside `app`, `engines`, `modules`, `mcp`, `data` and `tests`; results equal; no name of a page, setting or MCP tool has changed.
+
+**Part 2. Log and links** (at the same time)
+- 2a. Complete the log: rules and settings, clustering and the like, fuel, plants, power-to-X, siting, plans of the chain, plugins; conditions of a choice; a number for each row; every Apply on top of the one before.
+- 2b. Pure calculations of companies, support, contracts, carbon and reliability to `app/calc`.
+- 2c. Each `hooks.py` states reads and writes with units and time step; reading what is not stated is reported.
+- Done when: every function leaves an entry; no shared code imports a module.
+
+**Part 3. The database as the centre**
+- 3a. Original kept, model worked out from original and log; both ways side by side until equal, then the new one is used.
+- 3b. Base and scenarios with a log each; old scenarios carried over; *Back to the base*.
+- 3c. Drafts: what is typed and not applied, apart from the model.
+- Done when: the three cases of section 3 hold; Apply and Revert give the same model as before; an old project opens as a copy and is equal.
+
+**Part 4. Apply on the screen and by MCP** (at the same time)
+- 4a. Selector, Apply, Revert, marks of what differs; tables and all pages with their own Apply changed to the one button.
+- 4b. Log panel at the right of each function; main branch as the straight line in File > Log.
+- 4c. MCP: base or scenario for every tool, one call one entry, Revert, differences, *MCP applies by itself*.
+- Done when: the same change by screen and by MCP gives the same model and the same entry; nothing acts before Apply.
+
+**Part 5. Run from the database**
+- 5a. One preparation for dry run and run; the browser no longer sends the model; checks named by page and value or by entry.
+- 5b. Inputs typed or from a result; calculations from results started on their own page.
+- 5c. Rolling runs write and empty each window.
+- Done when: results equal; a dry run finds each planted error of a small set; the memory of a rolling run does not grow with the number of windows.
+
+**Part 6. Modules on their own** (at the same time)
+- 6a. Grid side: fuel, plants, outages, expansion, limits, constraints, reserves, chain.
+- 6b. Market side: companies, support, contracts, carbon, capacity market, day-ahead, market simulation, actor market.
+- 6c. The rest: demand, siting, procurement, analyses, tools.
+- Done when: no module calls another; each runs with all others removed and its inputs typed in.
+
+**Part 7. Flow**
+- Boxes joined by reads and writes; several Flows; cases by the same code as scenarios; loops; dry run of a whole Flow.
+- In the window of a case the buttons for the project file (Open, Save, Import Project) are not shown.
+- Done when: a Flow with grid, procurement and two cases solves and the project is as it was.
+
+**Part 8. Clearing up**
+- Register, `use()`, old folders and the list of modules removed. Documents, user manual, training and tour in step with the new screen.
+- Once, at the very end: all tests, the browser test, and a real project opened as a copy.
+- Plans that this one replaces are closed: [plan-module-needs.md](./plan-module-needs.md), [plan-confirm.md](./plan-confirm.md), [module-register.md](./module-register.md).
+
+```
+0 --> 1a --> 1b
+        \--> 1c --> 2a, 2b, 2c --> 3a --> 3b, 3c --> 4a, 4b, 4c --> 5a --> 5b, 5c --> 6a, 6b, 6c --> 7 --> 8
+```
+
+### Not part of it
+
+PPA from a place found in Siting (step 7 of [plan-procurement.md](./plan-procurement.md)), what is left in [plan-values-cleanup.md](./plan-values-cleanup.md), combined heat and power, gas networks, and faster solving. They come afterwards and are easier then.
 
 ### Checked by tests
 
@@ -353,7 +482,9 @@ The program stays usable after every step. Each step includes the screen and MCP
 - going back and forward in the log gives the same model, and so does Apply followed by Revert;
 - the same change by the screen and by MCP gives the same model and the same entry;
 - each function that `hooks.py` states can be reached by MCP;
-- results before and after a step of the work are equal.
+- results before and after a part are equal.
+
+Tests stay small: one snapshot where that is enough, never over 24 snapshots and 3 buses. Each part runs the tests of what it touched; everything together only once, in part 8.
 
 ### Where it can go wrong
 
@@ -365,11 +496,13 @@ The program stays usable after every step. Each step includes the screen and MCP
 - **Memory**: a rolling run keeps the results of all its windows in one network until the end. It has to write and empty each window, as the actor market does already. Preparing a run must go table by table, so that original and model are not both in memory. What a whole year solved at once needs is mostly the solver's own memory, and this structure does not reduce it (measured 19.2 GB, and 10.7 GB with `fixedLimitsAsBounds`).
 - **The file grows** with scenarios, Flows and results; the user needs a way to clear them.
 
-## 14. Not decided
+## 14. Basic rules for what was open
 
-1. **A change for rows that come later.** At present by section 5: it acts on the rows that were there. Possibly a choice at the entry.
-2. **Clustering and the like**: an entry of the log as any other, or a new project.
-3. **Outages, retirement, expansion** have a folder in each of generation, renewables, storage and network, and one calculation. One module each, or one per part.
-4. **Carbon**: price and emissions as one module or two.
-5. **Run and Flow by the same engine inside**, a run being a Flow without branches.
-6. **Engine and solver options**: whether they are a part of a scenario, as today, or of the project.
+Proposed by Central so that the work does not stop at them; the owner has not confirmed them yet.
+
+1. **Rows that come later**: an entry acts on the rows it was applied to, in a scenario as well. The log shows which newer rows would fit the same condition, and it can be applied to them.
+2. **Clustering and the like**: one entry of the log as any other, with its settings, so Revert takes it back. In a scenario it is worked out again when the base has changed, at the next opening or run.
+3. **Outages, retirement, expansion**: one module each. Their pages stay in the menu below generation, renewables, storage and network.
+4. **Carbon price and emissions**: two modules, as each is of use alone.
+5. **Run and Flow**: the same preparation and the same queue, but a run is not turned into a Flow.
+6. **Engine and solver options**: values as any other, in the base, and a scenario may differ.
