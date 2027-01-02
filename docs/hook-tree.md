@@ -1,6 +1,6 @@
 # The hook tree
 
-> The rule that holds is [module-rule.md](./module-rule.md): one line per module, to its `interface.py`. This page describes the register as it is until the code follows that rule.
+> This register goes: modules will be joined only through the project database ([plan-structure.md](./plan-structure.md)). This page describes it as it is until then.
 
 One table names everything that one unit of the backend takes from another: `backend/app/hook_registry/table.py`. When a folder moves, lines of the table change, not the files that use it.
 
